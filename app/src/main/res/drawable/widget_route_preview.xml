@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 今日の経路のウィジェットの静的なプレビュー（生成プレビューに対応しないランチャー向け。架空の線の図） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp"
+    android:height="160dp"
+    android:viewportWidth="250"
+    android:viewportHeight="160">
+    <path
+        android:fillColor="@color/widget_preview_background"
+        android:pathData="M16,0 H234 A16,16 0 0 1 250,16 V144 A16,16 0 0 1 234,160 H16 A16,16 0 0 1 0,144 V16 A16,16 0 0 1 16,0 Z" />
+    <path android:fillColor="@color/widget_preview_walking" android:pathData="M31.2,112.7 L38.1,109.2 L38.6,113.0 L31.7,116.5 Z M38.3,114.6 L45.3,111.1 L48.0,113.8 L41.1,117.2 Z M45.9,104.8 L53.5,106.3 L51.6,109.6 L44.0,108.1 Z M50.5,110.7 L58.1,112.1 L58.6,115.9 L51.0,114.4 Z M56.4,111.5 L61.9,106.0 L63.6,109.4 L58.1,114.9 Z M63.8,111.0 L69.3,105.5 L72.7,107.2 L67.3,112.6 Z M66.1,101.8 L71.6,96.3 L73.2,99.8 L67.8,105.2 Z" />
+    <path
+        android:pathData="M76.1,97.8 L104.9,80.6 L139.4,74.8 L174,51.8"
+        android:strokeColor="@color/widget_preview_vehicle"
+        android:strokeWidth="5.4"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M174,51.8 L191.3,63.3 L205.7,48.9 L220.1,57.5"
+        android:strokeColor="@color/widget_preview_bicycle"
+        android:strokeWidth="3.6"
+        android:strokeLineJoin="round" />
+    <path android:fillColor="@color/widget_preview_background" android:pathData="M22.5,118 a7.5,7.5 0 1,0 15.0,0 a7.5,7.5 0 1,0 -15.0,0" />
+    <path android:fillColor="@color/widget_preview_stay" android:pathData="M24.5,118 a5.5,5.5 0 1,0 11.0,0 a5.5,5.5 0 1,0 -11.0,0" />
+    <path android:fillColor="@color/widget_preview_background" android:pathData="M166.5,51.8 a7.5,7.5 0 1,0 15.0,0 a7.5,7.5 0 1,0 -15.0,0" />
+    <path android:fillColor="@color/widget_preview_stay" android:pathData="M168.5,51.8 a5.5,5.5 0 1,0 11.0,0 a5.5,5.5 0 1,0 -11.0,0" />
+    <path android:fillColor="@color/widget_preview_background" android:pathData="M212.6,57.5 a7.5,7.5 0 1,0 15.0,0 a7.5,7.5 0 1,0 -15.0,0" />
+    <path android:fillColor="@color/widget_preview_stay" android:pathData="M214.6,57.5 a5.5,5.5 0 1,0 11.0,0 a5.5,5.5 0 1,0 -11.0,0" />
+</vector>

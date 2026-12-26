@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 記録の状態のウィジェット（StatusWidget）。更新はアプリから行うので、定期の更新は使わない。
+     大きさに合わせてコンパクト（3×1 相当）と詳細（4×2 相当）を切り替える。
+     選択画面のプレビューはアプリが生成したもの（StatusWidget.publishPreviews）を使い、
+     対応しないランチャーでは previewLayout（架空の固定の内容）を出す -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_status_description"
+    android:minWidth="180dp"
+    android:minHeight="48dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="48dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:previewLayout="@layout/widget_status_preview"
+    android:initialLayout="@layout/glance_default_loading_layout" />

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ウィジェットの選択画面の静的なプレビュー（生成プレビューに対応しないランチャー向け） -->
+    <color name="widget_preview_tape">#FFFF5E94</color>
+    <color name="widget_preview_on_tape">#FF241C20</color>
+    <color name="widget_preview_on_tape_variant">#FF4A1D2C</color>
+    <color name="widget_preview_background">#FFFBF9F9</color>
+    <color name="widget_preview_stay">#FF241C20</color>
+    <color name="widget_preview_walking">#FFDB2263</color>
+    <color name="widget_preview_bicycle">#FF45919C</color>
+    <color name="widget_preview_vehicle">#FF5A41CF</color>
+</resources>

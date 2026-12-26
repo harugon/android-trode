@@ -1,0 +1,51 @@
+package com.harugon.trode.timeline
+
+import com.harugon.trode.data.local.ImportedSegmentEntity
+import com.harugon.trode.data.local.TripRouteEntity
+import com.harugon.trode.data.local.VehicleKindCorrectionEntity
+
+/**
+ * 通過した移動の手段（表示の名前とアイコンに使う）
+ *
+ * @property title 例: 横須賀線・車・歩行
+ */
+data class PassName(val title: String, val mode: MovementMode, val vehicleKind: VehicleKind? = null, val detail: ImportedTripTypes.Detail? = null)
+
+/**
+ * 移動の手段・路線の名前を、保存した記録から引く
+ *
+ * 優先順はタイムラインの表示と同じ（手で直した乗り物 > 地図と照らし合わせた結果 > 取り込み元の種類 > 同じ区間の移動からの推定 > 移動手段）。
+ *
+ * @param estimates 同じ区間の移動からの推定（移動の始まりの時刻ごと。[SectionKinds.estimates]）
+ */
+class PassNames(
+    private val routes: List<TripRouteEntity>,
+    private val corrections: List<VehicleKindCorrectionEntity>,
+    private val imported: List<ImportedSegmentEntity>,
+    private val estimates: Map<Long, SectionEstimate> = emptyMap()
+) {
+    fun of(pass: HerePass): PassName {
+        if (pass.mode != MovementMode.VEHICLE) return PassName(pass.mode.label, pass.mode)
+        val corrected = TripRoutes.correctedKind(corrections, pass.start, pass.end)
+        val route = TripRoutes.findRecord(routes, pass.start, pass.end)?.let(TripRoutes::routeOf)
+            ?.takeIf { corrected == null || it.kind == corrected }
+        val source = imported.firstOrNull { it.startTime < pass.end && it.endTime > pass.start }
+        val type = source?.let { ImportedTripTypes.of(it.sourceType) }?.takeIf { corrected == null || it.vehicleKind == corrected }
+        val known = corrected ?: route?.kind ?: type?.vehicleKind
+        // 取り込んだ移動は、乗り物を取り込み元が決めている（飛行機・船などを電車や車と推定しない）
+        val estimated = if (known == null && source == null) estimates[pass.start]?.kind else null
+        // 通った路線が1つに決まる電車だけ、路線の名前を出す（乗り換えのある移動は、どの路線で通ったか分からない）
+        val line = route?.takeIf { it.kind == VehicleKind.TRAIN }?.names?.singleOrNull()
+        val title = line ?: type?.detail?.label ?: known?.label ?: estimated?.let { "${it.label}（推定）" } ?: "乗り物"
+        return PassName(title, pass.mode, known ?: estimated, type?.detail)
+    }
+
+    companion object {
+        /** 1日の通過を1行で表す（例: 横須賀線で通過・車で2回通過・横須賀線ほかで3回通過） */
+        fun summary(names: List<PassName>): String {
+            val titles = names.map { it.title }.distinct()
+            val how = titles.first() + if (titles.size > 1) "ほか" else ""
+            return if (names.size == 1) "${how}で通過" else "${how}で${names.size}回通過"
+        }
+    }
+}

@@ -1,0 +1,6 @@
+Foursquare OS Places, Japan
+Copyright 2026 Foursquare Labs, Inc.
+Apache License 2.0. See LICENSE.txt and the unmodified FOURSQUARE-NOTICE.txt.
+Modifications by Trode: filtered to Japan, removed closed, flagged, duplicate
+and incomplete records. Kept the ID, name, location rounded to one millionth
+of a degree and first category. Encoded and compressed by geographic tile.

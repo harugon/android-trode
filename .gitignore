@@ -1,0 +1,25 @@
+*.iml
+.gradle
+.idea
+.DS_Store
+.kotlin/
+/build
+/captures
+.externalNativeBuild
+.cxx
+
+# 秘密・送信先（どれもリポジトリに入れない）
+local.properties
+google-services.json
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+
+# Webhook 受信サンプルの保存データ
+server/data/
+__pycache__/
+
+# 配布版の APK 用の施設データはビルド時に用意する
+/app/src/release/assets/fsq/*.fsqp

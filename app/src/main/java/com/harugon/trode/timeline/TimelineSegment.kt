@@ -1,0 +1,144 @@
+package com.harugon.trode.timeline
+
+import com.harugon.trode.data.local.ActivityEntity
+import com.harugon.trode.data.local.LocationEntity
+
+/**
+ * 移動手段
+ *
+ * label は画面・エクスポート・Webhook の表示用の日本語表記。区別には enum そのものを使い、label を識別子にしない。
+ */
+enum class MovementMode(val label: String) {
+    WALKING("歩行"),
+    RUNNING("走行"),
+    BICYCLE("自転車"),
+    VEHICLE("車/電車");
+
+    companion object {
+        /**
+         * ARの活動タイプを移動手段へ変換（STILL/UNKNOWN は移動手段ではないので null）
+         */
+        fun fromActivityType(type: String): MovementMode? = when (type) {
+            ActivityEntity.TYPE_WALKING -> WALKING
+            ActivityEntity.TYPE_RUNNING -> RUNNING
+            ActivityEntity.TYPE_ON_BICYCLE -> BICYCLE
+            ActivityEntity.TYPE_IN_VEHICLE -> VEHICLE
+            else -> null
+        }
+    }
+}
+
+/**
+ * 移動の推定理由（位置が取れなかった区間を前後から推定した場合）
+ */
+enum class TripInference(val label: String, val description: String) {
+    /**
+     * 地下鉄・トンネル: 基地局・駅Wi-Fiの粗い測位だけが続いた区間
+     *
+     * 電車か車かは区別できない（トンネルを抜ける車もある）ので、表示名では乗り物の種類を言わない。
+     * 名前は保存値（TimelineItemEntity.inference）なので変えない。
+     */
+    UNDERGROUND("乗り物（推定）", "地下やトンネルで正確な位置が取れなかった区間を、前後の位置と粗い測位から推定しています")
+}
+
+/**
+ * タイムラインエンジンの出力単位
+ */
+sealed interface TimelineSegment {
+    val startTime: Long
+    val endTime: Long
+    val durationMs: Long get() = endTime - startTime
+}
+
+/**
+ * 滞在（ある場所に一定時間以上とどまった区間）
+ *
+ * @property latitude 滞在中心（精度で重み付けした重心）
+ * @property radiusMeters 滞在点の広がり（80パーセンタイル）
+ * @property points 滞在中の点（はみ出し点を含む）
+ * @property isOngoing 現在も滞在中
+ * @property placeId ユーザーが決めた滞在先（VisitCorrections。null なら位置から場所を当てはめる）
+ * @property isCorrected ユーザーが直した滞在（分けた・つなげた・時刻や場所を直した）
+ */
+data class VisitSegment(
+    override val startTime: Long,
+    override val endTime: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val radiusMeters: Double,
+    val points: List<LocationEntity>,
+    val isOngoing: Boolean = false,
+    val placeId: Long? = null,
+    val isCorrected: Boolean = false
+) : TimelineSegment
+
+/**
+ * 移動（滞在と滞在の間を、移動手段ごとに分割した区間）
+ *
+ * @property points 経路点（前後の滞在との境界点を含むため地図上で途切れない）
+ * @property distanceMeters GPSの揺れを除いた経路長
+ */
+data class TripSegment(
+    override val startTime: Long,
+    override val endTime: Long,
+    val mode: MovementMode,
+    val points: List<LocationEntity>,
+    val distanceMeters: Double,
+    val medianSpeedMps: Double,
+    val maxSpeedMps: Double,
+    val isOngoing: Boolean = false,
+    /** 推定した移動なら理由（通常の移動は null） */
+    val inference: TripInference? = null,
+    /** ユーザーが移動手段を修正した（ModeCorrections） */
+    val isCorrected: Boolean = false
+) : TimelineSegment {
+    /** 表示名（推定した移動は「乗り物（推定）」など） */
+    val displayLabel: String
+        get() = inference?.label ?: mode.label
+
+    /** 平均速度（km/h） */
+    val averageSpeedKmh: Double
+        get() = if (durationMs > 0) distanceMeters / (durationMs / 1000.0) * 3.6 else 0.0
+
+    /**
+     * 経路のうち、位置が取れず前後の点を直線で結んだ区間（トンネル・地下など）
+     *
+     * 隣り合う点の間が [TimelineConfig.INFER_MIN_GAP_MS] 以上空いたところ。地図では実際に測った経路と区別して描く。
+     */
+    val inferredSpans: List<Pair<LocationEntity, LocationEntity>>
+        get() = points.zipWithNext().filter { (a, b) -> isPositionGap(a, b) }
+}
+
+/**
+ * 隣り合う経路点の間が、位置が取れなかった空白か（これ以上空いたところは前後を直線で結ぶ）
+ *
+ * 取り込んだ点はもともと数分おきにしかないので、時間が空いていても、離れすぎていなければ続いた経路とみなす。
+ */
+fun isPositionGap(a: LocationEntity, b: LocationEntity): Boolean =
+    b.fixTime - a.fixTime >= TimelineConfig.INFER_MIN_GAP_MS &&
+            (!a.isImported || !b.isImported || GeoMath.distance(a.latitude, a.longitude, b.latitude, b.longitude) >= IMPORTED_GAP_MIN_M)
+
+/** 取り込んだ点どうしの間を空白とみなす距離（新幹線の4分ほど。飛行機の両端の点などを、通った道として扱わない） */
+private const val IMPORTED_GAP_MIN_M = 20_000.0
+
+/**
+ * 経路を、位置が取れなかった空白（[isPositionGap]）で区切る
+ *
+ * 区切った各部分は実際に測った経路、部分と部分の間は推定の区間（[TripSegment.inferredSpans]）になる。
+ */
+fun splitAtPositionGaps(points: List<LocationEntity>): List<List<LocationEntity>> {
+    if (points.isEmpty()) return emptyList()
+    val parts = mutableListOf(mutableListOf(points.first()))
+    for ((a, b) in points.zipWithNext()) {
+        if (isPositionGap(a, b)) parts += mutableListOf(b) else parts.last() += b
+    }
+    return parts
+}
+
+/**
+ * 記録なし（移動中に位置情報が長時間途切れた区間）
+ */
+data class GapSegment(
+    override val startTime: Long,
+    override val endTime: Long
+) : TimelineSegment

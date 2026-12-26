@@ -1,0 +1,12 @@
+{
+  "event": "status", "formatVersion": 1, "app": "Trode",
+  "installationId": "0b9f6c1e-2d3a-4b5c-8d7e-9f0a1b2c3d4e", "deliveryId": "d-status-1",
+  "sentAt": "2026-10-05T10:00:04+09:00",
+  "data": {
+    "state": "visit", "since": "2026-10-05T09:12:00+09:00", "ongoing": true,
+    "placeId": 2, "placeName": "スターバックス 丸の内店", "category": "NONE",
+    "lastLocationAt": "2026-10-05T09:58:41+09:00",
+    "latitude": 35.682012, "longitude": 139.76602, "accuracyMeters": 12,
+    "trackingEnabled": true
+  }
+}

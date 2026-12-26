@@ -1,0 +1,93 @@
+<p align="center">
+  <img src="docs/brand/hero.svg" width="100%" alt="Trode。Your day, in tracks. 蛍光ピンクの地を、足あとが右上へ歩いていく">
+</p>
+
+# Trode
+
+**きょうの踏み跡を、自動で。**
+
+通った道といた場所を自動で記録し、1日の地図とタイムラインにする Android アプリです。
+（Your day, in tracks. An Android app that records where you go and where you stay, and turns each day into a map and a timeline.）
+
+<p align="center">
+  <img src="docs/images/timeline-light.webp" width="260" alt="タイムライン（ライト）。架空の1日">
+  <img src="docs/images/timeline-dark.webp" width="260" alt="タイムライン（ダーク）。架空の1日">
+</p>
+
+- **自動で記録**: 歩き・走り・自転車・車/電車と、滞在した場所を見分けます。移動は手段ごとの跡の形（靴底の刻み・わだち・線路）で描きます
+- **直せる**: 移動手段、滞在の時刻・場所・区切りを後から直せて、直した内容は判定をやり直しても残ります
+- **振り返れる**: 1日のリプレイ、統計（日・週・月・年）、年間のまとめ、行った市区町村と乗った鉄道の塗り分け、ふだんの言葉での検索
+- **持ち出せる**: GPX / CSV / JSON への書き出し、バックアップと復元、[Webhook](docs/webhook.md) で自分のサーバーへ送信、Google マップのタイムラインの取り込み
+
+> 開発中です。データの形式や画面は変わることがあります。
+
+## データの扱い
+
+記録した位置・場所・タイムラインは端末の中に保存し、開発者のサーバーには送りません（開発者のサーバーはありません）。
+地図の表示や、設定でオンにした機能（施設名の検索先・Webhook・Dropbox など）では、外部のサービスと通信します。
+何を・どこへ・いつ送るかは [プライバシーポリシー](docs/privacy-policy.md) にすべて書いています。
+
+このリポジトリをそのままビルドしたアプリには、利用状況の計測とクラッシュの送信の仕組みは**入りません**（下の「任意の設定」で送信先を渡したときだけ入り、入れても同意するまで送りません）。
+
+## 動く環境
+
+- Android 15（API 35）以上
+- Google Play 開発者サービス（位置と行動の認識に使います）
+
+## ビルド
+
+JDK 17 と Android SDK が要ります。鍵やトークンがなくてもビルドできます。
+
+```bash
+./gradlew :app:assembleDebug         # デバッグ版
+./gradlew :app:testDebugUnitTest     # 単体テスト（テスト名が日本語なので、LANG=C.UTF-8 などの UTF-8 のロケールで）
+```
+
+### 任意の設定
+
+`local.properties`（Git に入りません）か環境変数で渡します。渡さなければ、その機能がアプリに出ないだけです。
+
+| `local.properties` | 環境変数 | 使うもの |
+|---|---|---|
+| `dropbox.appKey` | `DROPBOX_APP_KEY` | Dropbox への自動バックアップ（App key。シークレットは使いません） |
+| `openplaces.api.key` | `OPEN_PLACES_API_KEY` | Open Places での施設の検索 |
+| `sentry.dsn` | `SENTRY_DSN` | クラッシュの送信（同意した人だけ） |
+| `support.email` | `TRODE_SUPPORT_EMAIL` | 不具合の報告の宛先 |
+| `update.baseUrl` | `TRODE_UPDATE_BASE_URL` | アプリの中からの更新 |
+| `app/google-services.json` を置く | | 利用状況の計測（同意した人だけ） |
+
+Mapbox の地図は、アプリの設定で自分の公開トークン（`pk.`）を入れると使えます。
+
+### リリース版の署名
+
+署名鍵は自分で作り、**リポジトリには絶対に入れないでください**。`local.properties` の `release.storeFile`・`release.storePassword`・`release.keyAlias`・`release.keyPassword`
+（または [release.yml](.github/workflows/release.yml) に書いた GitHub の Secrets）で渡します。渡さなければ、署名のない APK ができます。
+
+```bash
+keytool -genkeypair -v -keystore ~/trode-release.jks -alias trode -keyalg RSA -keysize 4096 -validity 10000
+```
+
+鍵をなくすと、入れてあるアプリを上書きで更新できなくなります。複数の場所に保管してください。
+
+## 中を知る
+
+| | |
+|---|---|
+| [docs/internals.md](docs/internals.md) | 記録・判定・保存・画面のしくみと、そう決めた理由 |
+| [docs/brand/](docs/brand/README.md) | ブランドガイド（名前・ロゴ・アイコン・配色・跡の形と、その SVG） |
+| [docs/ui-guidelines.md](docs/ui-guidelines.md) | 色・跡の形・文字・部品の基準 |
+| [docs/webhook.md](docs/webhook.md) | 外部連携（Webhook）で送る内容 |
+| [server/](server/README.md) | Webhook を受け取って MCP で読めるようにするサンプル |
+| [tools/](tools) | 地図・鉄道・施設のデータを作る道具と、GPS の記録を見る道具 |
+
+主な技術: Kotlin、Jetpack Compose（Material 3 Expressive）、Hilt、Room、WorkManager、MapLibre Native、Jetpack Glance、Activity Recognition API、ML Kit GenAI（端末の中の Gemini Nano）。
+
+## 使っているデータとソフトウェア
+
+同梱しているデータ・書体・画像と、その出典・ライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にあります。
+
+## ライセンス
+
+Copyright 2026 harugon
+
+Trode のソースは [Apache License 2.0](LICENSE) で公開しています。同梱しているデータ・書体・画像は、それぞれのライセンスに従います（[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。

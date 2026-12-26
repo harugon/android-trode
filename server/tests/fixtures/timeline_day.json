@@ -1,0 +1,37 @@
+{
+  "event": "timeline.day", "formatVersion": 1, "app": "Trode",
+  "installationId": "0b9f6c1e-2d3a-4b5c-8d7e-9f0a1b2c3d4e", "deliveryId": "d-day-1",
+  "sentAt": "2026-10-05T12:00:05+09:00",
+  "data": {
+    "date": "2026-10-05",
+    "timezone": "Asia/Tokyo",
+    "detail": "full",
+    "isFinal": false,
+    "summary": {
+      "visits": 2, "trips": 1, "distanceMeters": 850, "gapMinutes": 0,
+      "byMode": {"WALKING": {"minutes": 12, "distanceMeters": 850}},
+      "minutesByCategory": {"HOME": 540, "OTHER": 48}
+    },
+    "places": [
+      {"id": 1, "name": "自宅", "nameSource": "category", "category": "HOME", "categorySource": "auto",
+       "userName": null, "poiName": null, "poiType": null,
+       "address": "東京都千代田区丸の内1丁目9", "addressShort": "千代田区丸の内1丁目",
+       "latitude": 35.681236, "longitude": 139.767125, "radiusMeters": 60},
+      {"id": 2, "name": "スターバックス 丸の内店", "nameSource": "poi", "category": "NONE", "categorySource": null,
+       "userName": null, "poiName": "スターバックス 丸の内店", "poiType": "amenity=cafe",
+       "address": null, "addressShort": null,
+       "latitude": 35.682001, "longitude": 139.766012, "radiusMeters": 40}
+    ],
+    "timeline": [
+      {"type": "visit", "start": "2026-10-05T00:00:00+09:00", "end": "2026-10-05T09:00:00+09:00",
+       "minutes": 540, "startsBeforeDay": true,
+       "placeId": 1, "placeName": "自宅", "category": "HOME", "latitude": 35.681236, "longitude": 139.767125},
+      {"type": "trip", "start": "2026-10-05T09:00:00+09:00", "end": "2026-10-05T09:12:00+09:00", "minutes": 12,
+       "mode": "WALKING", "modeLabel": "歩行", "inferred": null, "distanceMeters": 850, "averageSpeedKmh": 4.3,
+       "fromPlaceId": 1, "toPlaceId": 2, "path": "_}rtE_mkoYgE?", "pathPoints": 14},
+      {"type": "visit", "start": "2026-10-05T09:12:00+09:00", "end": "2026-10-05T10:00:00+09:00", "minutes": 48,
+       "ongoing": true, "placeId": 2, "placeName": "スターバックス 丸の内店", "category": "NONE",
+       "latitude": 35.682001, "longitude": 139.766012}
+    ]
+  }
+}

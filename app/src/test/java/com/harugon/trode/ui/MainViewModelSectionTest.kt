@@ -1,0 +1,194 @@
+package com.harugon.trode.ui
+
+import androidx.lifecycle.SavedStateHandle
+import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.diagnostics.QualityRepository
+import com.harugon.trode.diagnostics.RecordingGapRepository
+import com.harugon.trode.diagnostics.StepIntervalRepository
+import com.harugon.trode.map.ReplayPreferencesStore
+import com.harugon.trode.photos.DevicePhotos
+import com.harugon.trode.photos.PhotoSettingsStore
+import com.harugon.trode.photos.PlaceImageFetcher
+import com.harugon.trode.service.ServiceStateManager
+import com.harugon.trode.timeline.CommuteFixture
+import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.NoteRepository
+import com.harugon.trode.timeline.OverpassClient
+import com.harugon.trode.timeline.TripRouteNamer
+import com.harugon.trode.timeline.VehicleKind
+import com.harugon.trode.tracker.TrackerStateStore
+import com.harugon.trode.ui.screens.TripModeChoice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * 同じ区間の移動からの推定が、タイムラインの画面と地図への問い合わせに効くこと
+ *
+ * 移動の点は2つだけなので、問い合わせの手前で「決めきれない」（kind が null）と残る（通信しない）。
+ * その行があるかで、地図へ問い合わせようとしたかを見分ける。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class MainViewModelSectionTest {
+    private lateinit var f: CommuteFixture
+    private lateinit var model: MainViewModel
+
+    @Before
+    fun setUp() = runBlocking {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        f = CommuteFixture()
+        val start = f.morning(10)
+        for ((minute, latitude) in listOf(1 to 35.11, 19 to 35.19)) {
+            val time = start + minute * 60_000L
+            f.db.locationDao().insert(
+                LocationEntity(fixTime = time, receivedAt = time, savedAt = time, latitude = latitude, longitude = 139.0, accuracy = 10f, provider = "fused", isAdopted = true)
+            )
+        }
+        val service = ServiceStateManager(f.context, TrackerStateStore(f.context), f.clock)
+        val gaps = RecordingGapRepository(f.db.locationDao(), f.db.diagnosticsDao(), service, f.clock)
+        val steps = StepIntervalRepository(f.db.diagnosticsDao())
+        val photos = PhotoSettingsStore(f.context)
+        model = MainViewModel(
+            service, f.timeline, f.settings, TimelineRequests(), SavedStateHandle(mapOf("timeline_epoch_day" to f.date(10).toEpochDay())), gaps,
+            QualityRepository(f.timeline, f.db.locationDao(), gaps, steps, f.db.vehicleKindCorrectionDao(), f.db.confirmationDao()), steps,
+            DevicePhotos(f.context, f.db.photoOverrideDao(), photos), photos,
+            TripRouteNamer(f.context, f.db.tripRouteDao(), f.settings, f.scope, f.clock, OverpassClient(f.clock), f.db.vehicleKindCorrectionDao()),
+            f.sections, f.clock, ReplayPreferencesStore(f.context), NoteRepository(f.db.noteDao(), f.materializer),
+            PlaceImageFetcher(f.db.placeDao(), f.clock)
+        )
+        Unit
+    }
+
+    @After
+    fun tearDown() {
+        f.close()
+        Dispatchers.resetMain()
+    }
+
+    /** 10日のタイムラインを開く（根拠を入れてから呼ぶ。根拠が足りないうちに開けば、地図へ問い合わせるのが正しい） */
+    private fun open() {
+        f.scope.launch { model.timelineItems.collect {} }
+    }
+
+    private suspend fun trip(fits: (TimelineItem) -> Boolean): TimelineItem = withTimeout(20_000) {
+        model.timelineItems.first { items -> items.any { it.kind == TimelineItem.Kind.TRIP && fits(it) } }.single { it.kind == TimelineItem.Kind.TRIP }
+    }
+
+    /** 表示中の日（10日）の移動を、地図へ問い合わせようとしたか */
+    private suspend fun asked(): Boolean = f.db.tripRouteDao().getAllNames().any { it.startTime == f.morning(10) }
+
+    @Test
+    fun `根拠が1つなら、推定を出しながら地図でも確かめる`() = runBlocking<Unit> {
+        f.db.tripRouteDao().insert(f.route(11, VehicleKind.TRAIN))
+        open()
+        val item = trip { it.vehicleEstimate != null }
+        assertEquals(VehicleKind.TRAIN, item.vehicleKind)
+        assertEquals("電車", item.tripTitle)
+        // ほかの移動の路線の名前は出さない
+        assertNull(item.routeVia)
+        withTimeout(20_000) { while (!asked()) delay(20) }
+        // 地図で決めきれなくても、推定を出し続ける
+        assertNull(trip { it.vehicleEstimate != null }.routeUndecidedReason)
+    }
+
+    @Test
+    fun `根拠がそろった区間は問い合わせず、手で頼めば調べる`() = runBlocking<Unit> {
+        for (day in 7..9) f.db.tripRouteDao().insert(f.route(day, VehicleKind.TRAIN))
+        open()
+        val item = trip { it.vehicleEstimate?.settled == true }
+        delay(500)
+        assertFalse(asked())
+        model.relookupTrip(item)
+        withTimeout(20_000) { while (!asked()) delay(20) }
+    }
+
+    @Test
+    fun `自動判別をオフからオンに戻しても、根拠を読み終えるまで問い合わせない`() = runBlocking<Unit> {
+        for (day in 7..9) f.db.tripRouteDao().insert(f.route(day, VehicleKind.TRAIN))
+        f.settings.setRouteLookupEnabled(false)
+        open()
+        assertNull(trip { true }.vehicleKind)
+        delay(500)
+        f.settings.setRouteLookupEnabled(true)
+        trip { it.vehicleEstimate?.settled == true }
+        delay(500)
+        assertFalse(asked())
+    }
+
+    @Test
+    fun `通勤の途中（電車を降りて歩いている間）に開いても、根拠がそろった区間は問い合わせない`() = runBlocking<Unit> {
+        for (day in 9..11) f.db.tripRouteDao().insert(f.route(day, VehicleKind.TRAIN))
+        saveLiveCommute(walkMinutes = 6)
+        model.selectDay(f.date(14))
+        open()
+        ride()
+        delay(1_000)
+        assertFalse(askedToday())
+    }
+
+    @Test
+    fun `通勤の途中でも、根拠のない区間は、到着を待たずに問い合わせる`() = runBlocking<Unit> {
+        f.db.tripRouteDao().insert(f.route(11, VehicleKind.TRAIN))
+        saveLiveCommute(walkMinutes = 6)
+        model.selectDay(f.date(14))
+        open()
+        ride()
+        withTimeout(20_000) { while (!askedToday()) delay(20) }
+    }
+
+    /**
+     * 今日（14日）の通勤の途中の記録: 自宅 〜8:00 → 乗り物 8:20 まで（10km）→ 会社へ歩いている
+     *
+     * 乗り物の点は4分おきにする（照合に要る数に足りず、問い合わせようとしても通信せずに「決めきれない」と残る）。
+     */
+    private suspend fun saveLiveCommute(walkMinutes: Int) {
+        val start = f.morning(14)
+        suspend fun point(time: Long, latitude: Double) = f.db.locationDao().insert(
+            LocationEntity(fixTime = time, receivedAt = time, savedAt = time, latitude = latitude, longitude = 139.0, accuracy = 10f, provider = "fused", isAdopted = true)
+        )
+        for (minute in 0..60 step 2) point(start - (60 - minute) * 60_000L, 35.1)
+        for (minute in 4..20 step 4) point(start + minute * 60_000L, 35.1 + minute * 0.0045)
+        for (minute in 1..walkMinutes) point(start + (20 + minute) * 60_000L, 35.19 + minute * 0.0007)
+        f.clock.now = start + (20 + walkMinutes) * 60_000L + 5_000
+    }
+
+    /** 今日の、終わった乗り物の移動が画面に出るまで待つ */
+    private suspend fun ride() = withTimeout(20_000) {
+        model.timelineItems.first { items -> items.any { it.mode == MovementMode.VEHICLE && !it.isOngoing && it.startTime > f.morning(14) - 600_000 } }
+            .also { items -> assertTrue("歩いている途中のはず: $items", items.first().let { it.mode == MovementMode.WALKING && it.isOngoing }) }
+    }
+
+    /** 今日の移動を、地図へ問い合わせようとしたか */
+    private suspend fun askedToday(): Boolean = f.db.tripRouteDao().getAllNames().any { it.startTime > f.morning(14) - 600_000 }
+
+    @Test
+    fun `推定を直すと、その移動は手直しになり、同じ区間の別の日の推定も変わる`() = runBlocking<Unit> {
+        f.db.tripRouteDao().insert(f.route(11, VehicleKind.TRAIN))
+        open()
+        model.correctTripMode(trip { it.vehicleEstimate != null }, TripModeChoice(MovementMode.VEHICLE, VehicleKind.ROAD_VEHICLE))
+        val fixed = trip { it.isVehicleKindCorrected }
+        assertEquals(VehicleKind.ROAD_VEHICLE, fixed.vehicleKind)
+        assertNull(fixed.vehicleEstimate)
+
+        model.selectDay(f.date(8))
+        // 根拠の読み直しは裏で進むので、直した結果が届くまで待つ
+        val other = trip { it.startTime == f.morning(8) && it.vehicleEstimate?.corrected == 1 }
+        assertEquals(VehicleKind.ROAD_VEHICLE, other.vehicleKind)
+    }
+}

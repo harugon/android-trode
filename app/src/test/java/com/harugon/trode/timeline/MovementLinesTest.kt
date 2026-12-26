@@ -1,0 +1,85 @@
+package com.harugon.trode.timeline
+
+import com.harugon.trode.data.local.LocationEntity
+import org.junit.Assert.*
+import org.junit.Test
+
+class MovementLinesTest {
+    private fun point(time: Long, lon: Double, lat: Double = 35.0) = LocationEntity(
+        fixTime = time, receivedAt = time, savedAt = time, provider = "GPS", latitude = lat, longitude = lon
+    )
+    private val a = point(0, 139.0)
+    private val b = point(60_000, 139.003)
+    private val trip = TripSegment(0, 60_000, MovementMode.WALKING, listOf(a, b), 270.0, 4.5, 5.0)
+
+    private fun day(vararg trips: TripSegment) = MovementLines.day(trips.map { TimelineEntry(it) })
+    private fun MovementLineSet.longitudes() = paths.flatMap { p -> List(p.size) { p.longitude(it) } }
+
+    @Test
+    fun 手段で選び線があった日だけを数える() {
+        val bike = trip.copy(mode = MovementMode.BICYCLE, points = listOf(b.copy(fixTime = 0), a.copy(fixTime = 60_000)))
+        val days = listOf(day(trip, bike, trip), day(trip.copy(mode = MovementMode.RUNNING)))
+        val all = MovementLines.lines(days, HeatFilter.ALL)
+        assertEquals(4, all.paths.size)
+        assertEquals(2, all.days)
+        assertEquals(3, MovementLines.lines(days, HeatFilter.FOOT).paths.size)
+        MovementLines.lines(days, HeatFilter.BIKE).let {
+            assertEquals(1, it.paths.size)
+            assertEquals(1, it.days)
+            assertEquals(MovementMode.BICYCLE, it.paths.single().mode)
+        }
+        assertTrue(MovementLines.lines(days, HeatFilter.VEHICLE).isEmpty)
+    }
+
+    @Test
+    fun 推定の移動と測位の空白は線でつながない() {
+        val distant = point(b.fixTime + TimelineConfig.INFER_MIN_GAP_MS, 140.0)
+        val isolated = day(trip.copy(points = listOf(b, distant)), trip.copy(inference = TripInference.UNDERGROUND))
+        assertEquals(0, isolated.size)
+        val split = day(trip.copy(endTime = distant.fixTime + 5_000, inference = TripInference.UNDERGROUND,
+            points = listOf(a, b, distant, point(distant.fixTime + 5_000, 140.001))))
+        val lines = MovementLines.lines(listOf(split), HeatFilter.ALL)
+        assertEquals(2, lines.paths.size)
+        // 1本の線が空白をまたがない（どの線も片側だけにある）
+        assertTrue(lines.paths.all { p -> List(p.size) { p.longitude(it) }.let { it.all { x -> x < 139.01 } || it.all { x -> x > 139.99 } } })
+    }
+
+    @Test
+    fun 日付で切った移動は日をまたいだ部分を含めない() {
+        val lines = MovementLines.lines(listOf(day(trip.copy(startTime = 30_000))), HeatFilter.ALL)
+        assertFalse(lines.isEmpty)
+        assertTrue(lines.longitudes().all { it >= 139.0015 - 1e-9 })
+    }
+
+    @Test
+    fun 真っすぐな経路は端だけ残し曲がり角は残す() {
+        val straight = (0..20).map { point(it * 10_000L, 139.0 + it * 0.0001) }
+        val corner = (0..10).map { point(it * 10_000L, 139.0 + it * 0.0001) } +
+            (1..10).map { point((10 + it) * 10_000L, 139.001, 35.0 + it * 0.0001) }
+        val lines = MovementLines.lines(listOf(
+            day(trip.copy(endTime = 200_000, points = straight)),
+            day(trip.copy(endTime = 200_000, points = corner))
+        ), HeatFilter.ALL)
+        assertEquals(listOf(2, 3), lines.paths.map { it.size })
+    }
+
+    @Test
+    fun 点が多すぎるときは間引き直して上限に収める() {
+        val zigzag = (0..400).map { point(it * 1_000L, 139.0 + it * 0.0005, 35.0 + if (it % 2 == 0) 0.0 else 0.0002) }
+        val days = List(5) { day(trip.copy(endTime = 400_000, points = zigzag)) }
+        val full = MovementLines.lines(days, HeatFilter.ALL)
+        assertTrue(full.paths.sumOf { it.size } > 1_000)
+        val limited = MovementLines.lines(days, HeatFilter.ALL, limit = 1_000)
+        assertTrue(limited.paths.sumOf { it.size } <= 1_000)
+        assertEquals(5, limited.paths.size)
+        assertEquals(5, limited.days)
+    }
+
+    @Test
+    fun 日付変更線の近くの経路を地球一周にしない() {
+        val lines = MovementLines.lines(listOf(day(trip.copy(
+            points = listOf(point(0, 179.999), point(30_000, -179.999))
+        ))), HeatFilter.ALL)
+        assertTrue(lines.isEmpty)
+    }
+}

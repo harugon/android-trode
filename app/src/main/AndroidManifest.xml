@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- ネットワーク -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- 広告に関わる権限は、計測のライブラリが足しても外す -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
+    <uses-permission android:name="com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE" tools:node="remove" />
+
+    <!-- 位置情報 -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
+    <!-- 行動認識 -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!-- フォアグラウンドサービス -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+
+    <!-- 写真（撮影時刻でタイムラインに付ける。設定でオンにしたときだけ求める。
+         Android 14 以降は「選んだ写真だけ許可」もできる。写真の位置情報は読まない） -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+
+    <!-- 通知 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- 端末起動後の自動復旧（BootReceiver用） -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Dozeモード除外リクエスト（MainActivity から使用） -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- usesCleartextTraffic: Webhook の送信先に家庭内・VPN 内の http:// を使えるようにするため。
+         ほかの通信先（地図・Overpass）はすべて https。http を使える送信先は
+         WebhookSettingsStore.urlProblem で家庭内・VPN 内に限っている -->
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:name=".MainApplication"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@style/Theme.Trode">
+
+        <!-- Sentry（外部へのクラッシュ送信。入れたビルドだけ）の自動の初期化を止める。
+             ユーザーが設定で同意したときだけ RemoteCrashReporter が始める -->
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
+
+        <!-- Google アナリティクスも自動で始めない。最初の画面で同意したときだけ analytics/AnalyticsSinks が初期化する。
+             万一初期化されても集めないよう、収集・広告 ID・広告向けの利用の初期値も無効にしておく -->
+        <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" tools:ignore="MissingClass" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_automatic_screen_reporting_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_analytics_storage" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_storage" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_user_data" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
+
+        <!-- ML Kit（「履歴に聞く」の Gemini Nano）の自動の初期化を止める。
+             画面の説明を読んで同意したときだけ GeminiNanoModel が始める -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+
+        <!-- Dropbox での許可から戻ってくる URL（db-<App key>://）を受ける（Dropbox の SDK の画面）。
+             App key を入れずにビルドしたときは使われない（項目が出ない） -->
+        <activity
+            android:name="com.dropbox.core.android.AuthActivity"
+            android:configChanges="orientation|keyboard"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <data android:scheme="${dropboxScheme}" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".service.ActivityRecognitionService"
+            android:foregroundServiceType="location"
+            android:exported="false" />
+
+        <receiver
+            android:name=".service.ActivityRecognitionReceiver"
+            android:exported="false" />
+
+        <!-- 端末再起動・アプリ更新後にトラッキングサービスを自動復旧するレシーバー
+             exported="true": システムからのブロードキャストを受け取るために必須
+             (Android 12以降、システムブロードキャスト受信には exported=true が必要)
+             LOCKED_BOOT_COMPLETED は CE storage (SharedPreferences) が
+             まだ利用不可のため登録しない。BOOT_COMPLETED のみで十分。 -->
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <!-- HTC 固有のクイックブート通知（コード側の when 分岐と一致させる） -->
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 時刻・タイムゾーンの変更で、ホーム画面のウィジェットの「今日」を新しくする
+             （どちらも他のアプリからは送れないシステムの通知） -->
+        <receiver
+            android:name=".service.TimeChangeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.Trode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- ホーム画面のウィジェット（記録の状態・今いる場所・今日の要約） -->
+        <receiver
+            android:name=".widget.StatusWidgetReceiver"
+            android:exported="true"
+            android:label="記録の状態">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/status_widget_info" />
+        </receiver>
+
+        <!-- ホーム画面のウィジェット（今日の経路の図） -->
+        <receiver
+            android:name=".widget.RouteWidgetReceiver"
+            android:exported="true"
+            android:label="今日の経路">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/route_widget_info" />
+        </receiver>
+
+        <!-- バックアップからの復元を当てるために、アプリを再起動する（別のプロセスで動かす） -->
+        <activity
+            android:name=".backup.RestartActivity"
+            android:exported="false"
+            android:process=":restart"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" />
+
+        <!-- WorkManager の自動初期化を無効化する
+             理由:
+             - ContentProvider (WorkManagerInitializer) は Application.onCreate() より前に動く
+             - @HiltAndroidApp の注入も Application.attachBaseContext() 以降のため、
+               自動初期化のタイミングでは HiltWorkerFactory がまだ注入されていない可能性がある
+             - Configuration.Provider を使うオンデマンド初期化と競合し、
+               デフォルトファクトリで初期化される恐れがある（@HiltWorker が機能しなくなる）
+             - 無効化することで WorkManager.getInstance() 初回呼び出し時（MainApplication.onCreate 内）に
+               Configuration.Provider.workManagerConfiguration が使われることが保証される -->
+        <!-- 不具合の報告の zip をメールなどに渡す（res/xml/file_paths.xml の場所だけ） -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
+    </application>
+
+</manifest>

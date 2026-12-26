@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 150" width="400" height="150" role="img" aria-labelledby="t d">
+<title id="t">部品は丸く、斜めの切り口はロゴと跡だけに使う</title><desc id="d">左は角の丸いボタン、右は14度の切り口のロゴの一部</desc>
+<rect width="400" height="150" rx="22" fill="#EFEAEB"/>
+<rect x="36" y="50" width="124" height="50" rx="16" fill="#241C20"/><path d="M90 64l20 11-20 11z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><g transform="translate(212 -28) scale(1.9)" fill="#241C20"><path d="M28.00 48.90Q28.00 47.20 29.65 46.79L50.55 41.56Q52.20 41.15 52.20 42.85L52.20 53.45Q52.20 55.15 50.55 55.56L29.65 60.79Q28.00 61.20 28.00 59.50Z"/><path d="M55.80 41.95Q55.80 40.25 57.45 39.84L78.35 34.61Q80.00 34.20 80.00 35.90L80.00 46.50Q80.00 48.20 78.35 48.61L57.45 53.84Q55.80 54.25 55.80 52.55Z"/></g>
+</svg>

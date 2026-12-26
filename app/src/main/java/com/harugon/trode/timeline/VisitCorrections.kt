@@ -1,0 +1,307 @@
+package com.harugon.trode.timeline
+
+import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.data.local.VisitCorrectionEntity
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * ユーザーによる滞在の修正をタイムラインに重ねる
+ *
+ * 修正は「[startTime]〜[endTime] は1つの滞在」という時刻の範囲で持つ（VisitCorrectionEntity）。
+ * 分ける・つなげる・時刻を直す・別の場所にする、はすべてこの形になる。
+ * 判定（TimelineEngine）の出力から修正の範囲をくり抜き、そこに1つの滞在を置く:
+ * - 範囲に入る移動・記録なしは消え、はみ出した部分だけ残る（移動の経路と距離は残った部分で測り直す）
+ * - 直した滞在（範囲が丸ごと覆う滞在がなければ、範囲と最も重なる滞在）は「修正した滞在になった」とみなし、
+ *   はみ出した部分は隣の移動・記録なしに含める（到着を 9:00 → 9:10 に直したら、9:00〜9:10 は前の移動になる）
+ * - 範囲が丸ごと覆う滞在があるとき、一部だけ覆われた隣の滞在は、はみ出した部分を滞在として残す
+ *   （前の滞在の終わりを延ばしたら、次の滞在の始まりが遅れる。延ばした分が次の滞在の大半でも、次の滞在は消えない）
+ * - 今いる滞在の切れ端は、どこにも含められなくても記録なしにしない（今いる場所が分からなくなるため）
+ * - 修正した滞在の中心は、範囲に入る滞在の点から求める（なければ範囲内のすべての点から）
+ * - 置き換わった滞在の切れ端は、すべての修正を当て終えてから隣の移動・記録なしに含める
+ *   （分けたときの後半のように、切れ端が次の修正の範囲に入ることがある。先に記録なしにすると点が失われる）
+ *
+ * android.* に依存しないため、JVMユニットテストで検証できる。
+ */
+object VisitCorrections {
+
+    /** これより短い切れ端は残さない */
+    const val MIN_FRAGMENT_MS = 60 * 1000L
+
+    /** 保存した日を読むとき、滞在が修正の範囲とこれ以上重なれば、直した滞在の印を付ける（flag） */
+    const val REPLACE_RATIO = 0.5
+
+    /** 中心を求めるのに使う点の精度の上限（メートル） */
+    private const val CENTER_MAX_ACCURACY_M = 100f
+
+    /**
+     * @param segments エンジンの出力（時刻順）
+     * @param rangeStart / rangeEnd 表示する日の範囲（修正はこの範囲に切り詰める）
+     */
+    fun apply(
+        segments: List<TimelineSegment>,
+        corrections: List<VisitCorrectionEntity>,
+        rangeStart: Long,
+        rangeEnd: Long
+    ): List<TimelineSegment> {
+        if (corrections.isEmpty()) return segments
+        var parts: List<Part> = segments.sortedBy { it.startTime }.map { Part.Seg(it) }
+        for (range in resolve(segments, corrections, rangeStart, rangeEnd)) {
+            parts = carve(parts, range)
+        }
+        return absorbFillers(parts)
+    }
+
+    /**
+     * 保存した日を読むとき、修正した滞在に印を付ける（保存した判定には修正が反映済み。印だけは保存しない）
+     */
+    fun flag(entries: List<TimelineEntry>, corrections: List<VisitCorrectionEntity>): List<TimelineEntry> {
+        if (corrections.isEmpty()) return entries
+        return entries.map { entry ->
+            val visit = entry.segment as? VisitSegment ?: return@map entry
+            val corrected = corrections.any { c ->
+                val overlap = min(visit.endTime, c.endTime) - max(visit.startTime, c.startTime)
+                overlap > 0 && overlap >= min(visit.durationMs, c.endTime - c.startTime) * REPLACE_RATIO ||
+                        (c.openEnd && visit.startTime == c.startTime)
+            }
+            if (corrected) entry.copy(segment = visit.copy(isCorrected = true)) else entry
+        }
+    }
+
+    /** 修正の範囲（進行中の滞在の修正は、滞在が続いている分だけ伸ばす。重なりは先の修正を優先） */
+    private data class Range(val start: Long, val end: Long, val placeId: Long?)
+
+    private fun resolve(
+        segments: List<TimelineSegment>,
+        corrections: List<VisitCorrectionEntity>,
+        rangeStart: Long,
+        rangeEnd: Long
+    ): List<Range> {
+        val ranges = mutableListOf<Range>()
+        var lastEnd = Long.MIN_VALUE
+        for (c in corrections.sortedBy { it.startTime }) {
+            var end = c.endTime
+            if (c.openEnd) {
+                // 修正したときに続いていた滞在が、まだ続いていれば終わりを伸ばす
+                segments.filterIsInstance<VisitSegment>()
+                    .firstOrNull { it.startTime <= end && it.endTime >= end }
+                    ?.let { end = max(end, it.endTime) }
+            }
+            val start = max(max(c.startTime, rangeStart), lastEnd)
+            end = min(end, rangeEnd)
+            if (end - start < MIN_FRAGMENT_MS) continue
+            ranges += Range(start, end, c.placeId)
+            lastEnd = end
+        }
+        return ranges
+    }
+
+    /**
+     * くり抜いている途中の区間: 判定の区間か、置き換わった滞在の切れ端
+     * （切れ端はすべての修正を当て終えてから、隣の移動・記録なしに含める。含められなければ記録なしにする）
+     *
+     * @property ongoing 切れ端が進行中の滞在の終わりの部分か（次の修正で滞在に戻ったとき、進行中の印を引き継ぐ）
+     */
+    private sealed interface Part {
+        val startTime: Long
+        val endTime: Long
+
+        data class Seg(val segment: TimelineSegment) : Part {
+            override val startTime get() = segment.startTime
+            override val endTime get() = segment.endTime
+        }
+
+        data class Filler(
+            override val startTime: Long,
+            override val endTime: Long,
+            val points: List<LocationEntity>,
+            val ongoing: Boolean = false
+        ) : Part
+    }
+
+    private fun carve(parts: List<Part>, range: Range): List<Part> {
+        val before = mutableListOf<Part>()
+        val after = mutableListOf<Part>()
+        val covered = mutableListOf<Part>()
+        for (p in parts) {
+            when {
+                p.endTime <= range.start -> before += p
+                p.startTime >= range.end -> after += p
+                else -> covered += p
+            }
+        }
+
+        val replaced = replacedVisit(covered, range)
+
+        // くり抜いた残り（範囲の前と後）
+        val leftPieces = mutableListOf<Part>()
+        val rightPieces = mutableListOf<Part>()
+        for (p in covered) {
+            val isReplaced = p is Part.Seg && p.segment === replaced
+            if (p.startTime < range.start) pieceOf(p, p.startTime, range.start, isReplaced)?.let { leftPieces += it }
+            if (p.endTime > range.end) pieceOf(p, range.end, p.endTime, isReplaced)?.let { rightPieces += it }
+        }
+        return before + leftPieces + Part.Seg(correctedVisit(range, covered)) + rightPieces + after
+    }
+
+    /**
+     * 修正した滞在に置き換わる滞在（はみ出した部分を滞在として残さない滞在）
+     *
+     * 範囲が丸ごと覆う滞在があれば、それが直した滞在（つなげた・延ばした）で、一部だけ覆われた滞在は隣の滞在にすぎない。
+     * 丸ごと覆う滞在がなければ（到着を遅らせた・分けた）、範囲と最も重なる滞在を直した。
+     */
+    private fun replacedVisit(covered: List<Part>, range: Range): VisitSegment? {
+        val visits = covered.filterIsInstance<Part.Seg>().map { it.segment }.filterIsInstance<VisitSegment>()
+        if (visits.any { it.startTime >= range.start && it.endTime <= range.end }) return null
+        return visits.maxByOrNull { overlap(it, range) }
+    }
+
+    /** [p] の [start]〜[end] の部分（置き換わった滞在は切れ端にする。短すぎれば null） */
+    private fun pieceOf(p: Part, start: Long, end: Long, replaced: Boolean): Part? {
+        if (end - start < MIN_FRAGMENT_MS) return null
+        return when (p) {
+            is Part.Filler -> p.copy(
+                startTime = start,
+                endTime = end,
+                points = p.points.filter { it.fixTime in start..end },
+                ongoing = p.ongoing && end == p.endTime
+            )
+            is Part.Seg -> {
+                val piece = piece(p.segment, start, end) ?: return null
+                if (replaced && piece is VisitSegment) Part.Filler(piece.startTime, piece.endTime, piece.points, piece.isOngoing)
+                else Part.Seg(piece)
+            }
+        }
+    }
+
+    /**
+     * 残った切れ端を隣の移動・記録なしに含め、含められなければ記録なしにする
+     *
+     * ただし今いる滞在の切れ端は、点があれば進行中の滞在に戻す（今いる場所を記録なしにしない）。
+     */
+    private fun absorbFillers(parts: List<Part>): List<TimelineSegment> {
+        val result = mutableListOf<Part>()
+        parts.forEach { appendAbsorbing(result, it) }
+        return result.map {
+            when (it) {
+                is Part.Seg -> it.segment
+                is Part.Filler -> {
+                    val c = if (it.ongoing) center(it.points) else null
+                    if (c != null) {
+                        VisitSegment(it.startTime, it.endTime, c.first, c.second, radius(c, it.points), it.points, isOngoing = true)
+                    } else {
+                        GapSegment(it.startTime, it.endTime)
+                    }
+                }
+            }
+        }
+    }
+
+    /** 末尾に足す。切れ端は隣の移動・記録なしに含める */
+    private fun appendAbsorbing(result: MutableList<Part>, p: Part) {
+        val last = result.lastOrNull()
+        val lastSeg = (last as? Part.Seg)?.segment
+        when {
+            p is Part.Filler && lastSeg is TripSegment -> {
+                val lastTime = lastSeg.points.lastOrNull()?.fixTime ?: Long.MIN_VALUE
+                result[result.lastIndex] = Part.Seg(
+                    lastSeg.copy(endTime = p.endTime, points = lastSeg.points + p.points.filter { it.fixTime > lastTime }, isOngoing = false)
+                )
+            }
+            p is Part.Filler && lastSeg is GapSegment ->
+                result[result.lastIndex] = Part.Seg(lastSeg.copy(endTime = p.endTime))
+            p is Part.Filler && last is Part.Filler ->
+                result[result.lastIndex] = last.copy(endTime = p.endTime, points = last.points + p.points)
+            p is Part.Seg && last is Part.Filler && p.segment is TripSegment -> {
+                val trip = p.segment
+                val firstTime = trip.points.firstOrNull()?.fixTime ?: Long.MAX_VALUE
+                result[result.lastIndex] = Part.Seg(
+                    trip.copy(startTime = last.startTime, points = last.points.filter { it.fixTime < firstTime } + trip.points)
+                )
+            }
+            p is Part.Seg && last is Part.Filler && p.segment is GapSegment ->
+                result[result.lastIndex] = Part.Seg(p.segment.copy(startTime = last.startTime))
+            else -> result += p
+        }
+    }
+
+    /** [s] の [start]〜[end] の部分（短すぎれば null） */
+    private fun piece(s: TimelineSegment, start: Long, end: Long): TimelineSegment? {
+        if (end - start < MIN_FRAGMENT_MS) return null
+        return when (s) {
+            is VisitSegment -> {
+                val points = s.points.filter { it.fixTime in start..end }
+                s.copy(startTime = start, endTime = end, points = points, isOngoing = s.isOngoing && end == s.endTime)
+            }
+            is TripSegment -> {
+                val points = s.points.filter { it.fixTime in start..end }
+                val distance = if (points.size >= 2) pathLength(points) else s.distanceMeters * (end - start) / max(1L, s.durationMs)
+                s.copy(
+                    startTime = start,
+                    endTime = end,
+                    points = points,
+                    distanceMeters = distance,
+                    maxSpeedMps = s.maxSpeedMps,
+                    isOngoing = s.isOngoing && end == s.endTime
+                )
+            }
+            is GapSegment -> s.copy(startTime = start, endTime = end)
+        }
+    }
+
+    /** 修正の範囲を1つの滞在にする（置き換わった滞在の切れ端の点も、滞在の点として使う） */
+    private fun correctedVisit(range: Range, coveredParts: List<Part>): VisitSegment {
+        val covered = coveredParts.filterIsInstance<Part.Seg>().map { it.segment }
+        val fillers = coveredParts.filterIsInstance<Part.Filler>()
+        val inRange = { p: LocationEntity -> p.fixTime in range.start..range.end }
+        val visitPoints = (covered.filterIsInstance<VisitSegment>().flatMap { it.points } + fillers.flatMap { it.points })
+            .filter(inRange)
+        val allPoints = (visitPoints + covered.filterIsInstance<TripSegment>().flatMap { it.points.filter(inRange) })
+            .distinctBy { it.fixTime }
+            .sortedBy { it.fixTime }
+        val centerSource = visitPoints.ifEmpty { allPoints }
+        val center = center(centerSource)
+            // 点がない（記録なしの範囲だけを直した）ときは、重なる滞在の中心を使う
+            ?: covered.filterIsInstance<VisitSegment>().maxByOrNull { overlap(it, range) }?.let { it.latitude to it.longitude }
+            ?: allPoints.lastOrNull()?.let { it.latitude to it.longitude }
+            ?: (Double.NaN to Double.NaN)
+        val radius = if (center.first.isNaN()) 0.0 else radius(center, centerSource)
+        val ongoing = covered.any { it.isOngoingAt(range.end) } || fillers.any { it.ongoing && it.endTime == range.end }
+        return VisitSegment(
+            startTime = range.start,
+            endTime = range.end,
+            latitude = center.first,
+            longitude = center.second,
+            radiusMeters = radius,
+            points = allPoints,
+            isOngoing = ongoing,
+            placeId = range.placeId,
+            isCorrected = true
+        )
+    }
+
+    private fun TimelineSegment.isOngoingAt(end: Long): Boolean = when (this) {
+        is VisitSegment -> isOngoing && endTime == end
+        is TripSegment -> isOngoing && endTime == end
+        else -> false
+    }
+
+    /** 精度の良い点の平均（なければ null） */
+    private fun center(points: List<LocationEntity>): Pair<Double, Double>? {
+        val good = points.filter { (it.accuracy ?: 0f) <= CENTER_MAX_ACCURACY_M }.ifEmpty { points }
+        if (good.isEmpty()) return null
+        return good.sumOf { it.latitude } / good.size to good.sumOf { it.longitude } / good.size
+    }
+
+    /** 中心から点までの距離の80パーセンタイル（点の広がり） */
+    private fun radius(center: Pair<Double, Double>, points: List<LocationEntity>): Double {
+        val distances = points.map { GeoMath.distance(center.first, center.second, it.latitude, it.longitude) }.sorted()
+        return if (distances.isEmpty()) 0.0 else GeoMath.percentile(distances, 0.8)
+    }
+
+    private fun pathLength(points: List<LocationEntity>): Double =
+        points.zipWithNext { a, b -> GeoMath.distance(a.latitude, a.longitude, b.latitude, b.longitude) }.sum()
+
+    private fun overlap(s: TimelineSegment, range: Range): Long =
+        max(0L, min(s.endTime, range.end) - max(s.startTime, range.start))
+}

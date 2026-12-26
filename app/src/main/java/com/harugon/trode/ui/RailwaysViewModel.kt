@@ -1,0 +1,191 @@
+package com.harugon.trode.ui
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.harugon.trode.data.local.RailDecisionEntity
+import com.harugon.trode.timeline.HeatmapRepository
+import com.harugon.trode.timeline.PlacesPeriod
+import com.harugon.trode.timeline.RailLineRecord
+import com.harugon.trode.timeline.RailNetwork
+import com.harugon.trode.timeline.RailOption
+import com.harugon.trode.timeline.RailQuestion
+import com.harugon.trode.timeline.RailRecords
+import com.harugon.trode.timeline.RailRejection
+import com.harugon.trode.timeline.RailRepository
+import com.harugon.trode.timeline.RailRide
+import com.harugon.trode.timeline.RailRides
+import com.harugon.trode.timeline.RailSection
+import com.harugon.trode.timeline.RailTripMatch
+import com.harugon.trode.timeline.TimelineRepository
+import com.harugon.trode.ui.components.RailOverlay
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * 選んだ路線の詳細
+ *
+ * @property ridden 乗った区間（長い順）
+ * @property rest まだ乗っていない区間（長い順）
+ */
+data class RailLineDetail(val record: RailLineRecord, val ridden: List<RailSection>, val rest: List<RailSection>)
+
+/**
+ * 鉄道の乗りつぶしの表示
+ *
+ * @property network 線路（読み込むまで null）
+ * @property overlay 地図に描く線
+ * @property detail 路線を選んでいるとき、その詳細
+ * @property progress 乗った移動を調べている途中なら、その進み具合
+ * @property failed 線路か経路を読めなかった
+ */
+data class RailwaysUiState(
+    val network: RailNetwork? = null,
+    val records: RailRecords = RailRecords(),
+    val overlay: RailOverlay? = null,
+    val detail: RailLineDetail? = null,
+    val progress: String? = null,
+    val failed: Boolean = false
+)
+
+/** 決めたことの知らせ（[undoIds] の決定を消すと元に戻る） */
+data class RailMessage(val text: String, val undoIds: List<Long>)
+
+/**
+ * 場所タブの「鉄道」（乗った路線の塗り分け）
+ *
+ * すべての日の移動を、同梱した線路と端末の中で照らし合わせる。はっきりしない移動だけをユーザーに確かめる。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class RailwaysViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
+    private val timelineRequests: TimelineRequests,
+    private val timeline: TimelineRepository,
+    private val rails: RailRepository,
+    private val heatmaps: HeatmapRepository
+) : ViewModel() {
+
+    private data class Matches(val found: List<RailTripMatch> = emptyList(), val progress: String? = null, val failed: Boolean = false)
+
+    private val selected = savedStateHandle.getStateFlow(KEY_LINE, NO_LINE)
+    private val retry = MutableStateFlow(0)
+
+    private val _messages = MutableSharedFlow<RailMessage>(extraBufferCapacity = 1)
+    val messages: SharedFlow<RailMessage> = _messages.asSharedFlow()
+
+    private val matches: Flow<Matches> = channelFlow {
+        send(Matches(progress = CHECKING))
+        val days = heatmaps.load(PlacesPeriod.ALL) { done, total -> trySend(Matches(progress = "$CHECKING　${done}日 / ${total}日")) }
+        send(Matches(rails.match(days) { done, total -> trySend(Matches(progress = "$CHECKING　${done}日 / ${total}日")) }))
+    }.catch { e ->
+        if (e is CancellationException) throw e
+        android.util.Log.w("RailwaysViewModel", "乗った鉄道を調べられませんでした", e)
+        emit(Matches(failed = true))
+    }
+
+    val uiState: StateFlow<RailwaysUiState> = retry.flatMapLatest {
+        flow {
+            val network = rails.network()
+            // 進み具合や選んだ路線が変わるだけなら、まとめ直さない
+            var last: Triple<List<RailTripMatch>, List<RailDecisionEntity>, RailRecords>? = null
+            var shown: Triple<RailRecords, Int, RailwaysUiState>? = null
+            combine(matches, rails.observeDecisions(), selected) { matches, decisions, line ->
+                val records = last?.takeIf { it.first === matches.found && it.second === decisions }?.third
+                    ?: RailRides.records(network, matches.found, decisions)
+                last = Triple(matches.found, decisions, records)
+                val base = shown?.takeIf { it.first === records && it.second == line }?.third ?: state(network, records, line)
+                shown = Triple(records, line, base)
+                base.copy(progress = matches.progress, failed = matches.failed)
+            }.collect { emit(it) }
+        }.catch { e ->
+            if (e is CancellationException) throw e
+            android.util.Log.w("RailwaysViewModel", "線路を読めませんでした", e)
+            emit(RailwaysUiState(failed = true))
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RailwaysUiState())
+
+    private fun state(network: RailNetwork, records: RailRecords, selected: Int): RailwaysUiState {
+        val ridden = records.lines.flatMapTo(HashSet()) { it.edges }
+        val record = records.lines.firstOrNull { it.line.id == selected }
+        return RailwaysUiState(
+            network = network,
+            records = records,
+            overlay = RailOverlay(network, ridden, record),
+            detail = record?.let {
+                RailLineDetail(
+                    it, RailRides.sections(network, it.line.id, it.edges),
+                    RailRides.rest(network, it.line.id, it.edges)
+                )
+            }
+        )
+    }
+
+    /** 路線を選ぶ（null なら一覧に戻る） */
+    fun select(line: Int?) { savedStateHandle[KEY_LINE] = line ?: NO_LINE }
+
+    fun retry() { retry.value++ }
+
+    /** この道のりに乗った、と決める（同じ区間のほかの移動にも当てはめる） */
+    fun confirm(question: RailQuestion, option: RailOption) {
+        val network = uiState.value.network ?: return
+        val name = RailRides.labels(network, listOf(option)).first()
+        decide(question.rides.first(), accepted = true, route = RailRides.key(network, option), text = "${name}を塗りました")
+    }
+
+    /** 鉄道ではない（残りの区間には乗っていない）、と決める（同じ区間のほかの移動にも当てはめる） */
+    fun reject(question: RailQuestion) {
+        decide(question.rides.first(), accepted = false, route = question.key, text = if (question.partial) "残りの区間は塗りません" else "鉄道ではない移動にしました")
+    }
+
+    /** この移動だけを外す */
+    fun remove(ride: RailRide) = decide(ride, accepted = false, route = "", text = "この移動を外しました")
+
+    private fun decide(ride: RailRide, accepted: Boolean, route: String, text: String) {
+        viewModelScope.launch {
+            val id = timeline.decideRail(ride.start, ride.end, accepted, route)
+            _messages.emit(RailMessage(text, listOf(id)))
+        }
+    }
+
+    /** 確かめた路線を、もう一度確かめ直せるようにする */
+    fun askAgain(ride: RailRide) = clear(ride.decisionIds)
+
+    fun restore(rejection: RailRejection) = clear(rejection.decisionIds)
+
+    fun undo(message: RailMessage) = clear(message.undoIds)
+
+    private fun clear(ids: List<Long>) {
+        viewModelScope.launch { timeline.clearRailDecisions(ids) }
+    }
+
+    /** その日のタイムラインを開く（もとになった移動の詳細を出す） */
+    fun openRide(ride: RailRide, onOpened: () -> Unit) {
+        timelineRequests.open(TimelineTarget(ride.date, TimelineFocus(TimelineItem.Kind.TRIP, ride.start, ride.end, null)))
+        onOpened()
+    }
+
+    private companion object {
+        const val KEY_LINE = "railway_line"
+        const val NO_LINE = -1
+        const val CHECKING = "乗った鉄道を調べています"
+    }
+}

@@ -1,0 +1,100 @@
+# テストとビルドを確かめる。秘密の値は使わない（フォークからのプルリクエストでも同じように動く）
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # テスト名が日本語なので、ファイル名に使える UTF-8 のロケールで動かす
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      # 版の番号（versionCode）を固定する。既定ではビルドした時刻から決まり、途中で正時をまたぐとコンパイルをやり直すため
+      ORG_GRADLE_PROJECT_trode.versionCode: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 秘密や送信先が入っていないか
+        run: python3 .github/ci/check_public.py
+
+      - name: 道具とサーバーのサンプルのテスト
+        run: |
+          node --test tools/gps-debugger/debugger.test.cjs
+          python3 -m unittest discover -s server/tests -v
+
+      - name: 単体テスト
+        run: ./gradlew :app:testDebugUnitTest :updater:testDebugUnitTest --console=plain
+
+      - name: 画面の画像を作る
+        env:
+          TRODE_SCREENS: "1"
+        run: ./gradlew :app:testDebugUnitTest --tests '*ScreenImagesTest' --rerun --console=plain
+
+      - name: 画面の画像を残す
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: app/build/reports/screens/
+          retention-days: 7
+
+      # Room が書き出したスキーマと、コミットしたものが同じか確かめる
+      - name: DB のスキーマがコミットと一致するか
+        run: |
+          git status --porcelain -- app/schemas
+          git diff -- app/schemas
+          test -z "$(git status --porcelain -- app/schemas)"
+
+      # 何も渡さないビルドに、送信用のライブラリが入っていないことを確かめる
+      - name: 送信用のライブラリが入っていないか
+        run: |
+          ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath --console=plain > deps.txt
+          grep -c 'androidx' deps.txt
+          if grep -E 'io\.sentry|firebase-analytics|play-services-measurement' deps.txt; then exit 1; fi
+
+      - name: Release ビルド（署名なし）
+        run: ./gradlew :app:assembleRelease --console=plain
+
+      # 送信の仕組みを入れたビルドもコンパイルできることを確かめる（送信先は渡さない）
+      - name: Sentry と計測を入れたビルド
+        run: ./gradlew :app:compileDebugKotlin -Ptrode.sentry=true -Ptrode.analytics=true --console=plain
+
+      - name: Lint
+        run: ./gradlew :app:lintDebug :updater:lintDebug --console=plain
+
+      - name: 失敗したときの記録
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/
+            updater/build/reports/
+          retention-days: 1

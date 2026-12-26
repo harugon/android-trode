@@ -1,0 +1,18 @@
+{
+  "event": "places.snapshot", "formatVersion": 1, "app": "Trode",
+  "installationId": "0b9f6c1e-2d3a-4b5c-8d7e-9f0a1b2c3d4e", "deliveryId": "d-places-1",
+  "sentAt": "2026-10-05T12:00:03+09:00",
+  "data": {
+    "detail": "full",
+    "places": [
+      {"id": 1, "name": "自宅", "nameSource": "category", "category": "HOME", "categorySource": "auto",
+       "userName": null, "poiName": null, "poiType": null,
+       "address": "東京都千代田区丸の内1丁目9", "addressShort": "千代田区丸の内1丁目",
+       "latitude": 35.681236, "longitude": 139.767125, "radiusMeters": 60},
+      {"id": 2, "name": "いつものカフェ", "nameSource": "user", "category": "NONE", "categorySource": null,
+       "userName": "いつものカフェ", "poiName": "スターバックス 丸の内店", "poiType": "amenity=cafe",
+       "address": null, "addressShort": null,
+       "latitude": 35.682001, "longitude": 139.766012, "radiusMeters": 40}
+    ]
+  }
+}

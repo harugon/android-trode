@@ -1,0 +1,93 @@
+# 署名した APK を作り、GitHub Releases に下書きで置く（手動で動かしたときだけ）
+#
+# 使う Secrets（Settings → Secrets and variables → Actions）:
+#   TRODE_KEYSTORE_BASE64   署名鍵（.jks）を base64 にしたもの
+#   TRODE_KEYSTORE_PASSWORD / TRODE_KEY_ALIAS / TRODE_KEY_PASSWORD
+# 任意（登録しなければ、その機能がアプリに入らないだけ）:
+#   Secrets の SENTRY_DSN・OPEN_PLACES_API_KEY・GOOGLE_SERVICES_JSON（google-services.json の中身をそのまま。利用状況の計測）、
+#   Variables の DROPBOX_APP_KEY・TRODE_SUPPORT_EMAIL・TRODE_UPDATE_BASE_URL・FSQ_JP_SHA256
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 版の名前（例 1.0.0）
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 版の名前を確かめる
+        run: '[[ "$VERSION" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]]'
+
+      # 大きなデータは Git に置かず、ダイジェストを固定したファイルを同梱する（データは fsq.yml で用意する）
+      - name: FSQ OS Places の日本版を用意する
+        if: vars.FSQ_JP_SHA256 != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ vars.FSQ_JP_SHA256 }}
+        run: |
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          dir=app/src/release/assets/fsq
+          gh release download "fsq-jp-$DIGEST" --pattern jp.fsqp --dir "$dir"
+          echo "$DIGEST  $dir/jp.fsqp" | sha256sum --check -
+
+      - name: APK を作る
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TRODE_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          TRODE_KEYSTORE_PASSWORD: ${{ secrets.TRODE_KEYSTORE_PASSWORD }}
+          TRODE_KEY_ALIAS: ${{ secrets.TRODE_KEY_ALIAS }}
+          TRODE_KEY_PASSWORD: ${{ secrets.TRODE_KEY_PASSWORD }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          OPEN_PLACES_API_KEY: ${{ secrets.OPEN_PLACES_API_KEY }}
+          DROPBOX_APP_KEY: ${{ vars.DROPBOX_APP_KEY }}
+          TRODE_SUPPORT_EMAIL: ${{ vars.TRODE_SUPPORT_EMAIL }}
+          TRODE_UPDATE_BASE_URL: ${{ vars.TRODE_UPDATE_BASE_URL }}
+        run: |
+          : "${KEYSTORE_BASE64:?Secrets に TRODE_KEYSTORE_BASE64 を登録してください}"
+          export TRODE_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$TRODE_KEYSTORE_FILE" app/google-services.json' EXIT
+          base64 -d <<<"$KEYSTORE_BASE64" > "$TRODE_KEYSTORE_FILE"
+          if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
+          # 秘密の値を設定のキャッシュに残さない
+          ./gradlew :app:assembleRelease --no-configuration-cache --console=plain -Ptrode.versionName="$VERSION"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Trode-$VERSION.apk"
+
+      - name: update.json を作る
+        run: |
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          python3 .github/ci/release_metadata.py generate \
+            --apk "dist/Trode-$VERSION.apk" --app-id trode --package-name com.harugon.trode --tag "v$VERSION" \
+            --out dist/update.json --commit "$GITHUB_SHA" --build-tools "$bt"
+          (cd dist && sha256sum "Trode-$VERSION.apk" update.json > SHA256SUMS.txt)
+
+      - name: 下書きのリリースに置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --draft --title "Trode $VERSION" --generate-notes

@@ -1,0 +1,862 @@
+package com.harugon.trode.ui.screens
+
+import android.icu.text.SimpleDateFormat
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import com.harugon.trode.ui.components.pressScale
+import com.harugon.trode.ui.components.PRESSED_SCALE_WIDE
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.data.local.NoteEntity
+import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.diagnostics.QualityKind
+import com.harugon.trode.time.LocalAppClock
+import com.harugon.trode.time.inZone
+import com.harugon.trode.timeline.DaySummary
+import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.VehicleKind
+import com.harugon.trode.ui.TimelineItem
+import com.harugon.trode.ui.UiFormats
+import com.harugon.trode.ui.track.TrackBar
+import com.harugon.trode.ui.track.TrackShape
+import com.harugon.trode.ui.track.drawTrack
+import com.harugon.trode.ui.theme.LocalActivityColors
+import com.harugon.trode.ui.theme.NumberFontFamily
+import com.harugon.trode.ui.theme.iconOn
+import com.harugon.trode.ui.theme.rememberAnimationsDisabled
+import java.util.Date
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalLocale
+import java.util.Locale
+
+// タイムラインの一覧とカード（滞在・移動・記録なし）、1日のサマリー
+
+@Composable
+fun TimelineList(
+    items: List<TimelineItem>,
+    // 滞在・移動のカードをタップしたとき（区間の詳細を開く。記録なしはタップできない）
+    onOpenDetail: (TimelineItem) -> Unit = {},
+    onPhotoClick: (com.harugon.trode.photos.LinkedPhoto) -> Unit = {},
+    onNoteClick: (TimelineItem, NoteEntity) -> Unit = { _, _ -> },
+    // 位置が新しく届いているか（記録の状態 RecordingStatus.locationIsCurrent）。届いていなければ、進行中の区間を
+    // 「現在」「滞在中」「移動中」と言い切らない
+    locationIsCurrent: Boolean = true,
+    // 一覧のスクロール位置（詳細を開いて戻ったときに、元の位置に戻すため画面が持つ）
+    state: LazyListState = rememberLazyListState(),
+    // 詳細から戻ったときに、少しの間目立たせる区間（timelineKey）
+    highlightedKey: String? = null,
+    // 日を移って一覧ごと入れ替えている途中か（その間に届いた区間は、項目ごとには薄く出さない）
+    switchingDay: Boolean = false,
+    modifier: Modifier = Modifier,
+    // 一覧の先頭に置く項目（警告・権限の案内・1日のサマリー）。固定せず、スクロールすると一覧と一緒に隠れる
+    header: LazyListScope.() -> Unit = {}
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        state = state,
+        contentPadding = PaddingValues(bottom = 32.dp)
+    ) {
+        header()
+        // 区間は時刻順に重ならずに並び、長さのない区間は最後（進行中）にしか残らないので、種類と開始時刻で一意になる。
+        // 終了時刻は含めない（進行中の滞在が伸びても同じ項目のままにするため）
+        items(items, key = { timelineKey(it) }) { item ->
+            ModernTimelineCard(
+                item = item,
+                onOpenDetail = onOpenDetail,
+                onPhotoClick = onPhotoClick,
+                onNoteClick = onNoteClick,
+                locationIsCurrent = locationIsCurrent,
+                highlighted = highlightedKey == timelineKey(item),
+                // 同じ日の中で区間が増減したときは、その区間だけふわっと出し入れする。
+                // 日を移ったときは一覧ごと入れ替える（DaySwitchMotion）ので、項目ごとには薄く出し入れしない
+                // （前の日の区間が薄く残ったまま、新しい日の区間に重なって見えるため）
+                modifier = if (switchingDay) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+                else Modifier.animateItem()
+            )
+        }
+    }
+}
+
+@Composable
+fun ModernTimelineCard(
+    item: TimelineItem,
+    modifier: Modifier = Modifier,
+    onOpenDetail: (TimelineItem) -> Unit = {},
+    onPhotoClick: (com.harugon.trode.photos.LinkedPhoto) -> Unit = {},
+    onNoteClick: (TimelineItem, NoteEntity) -> Unit = { _, _ -> },
+    locationIsCurrent: Boolean = true,
+    // 詳細から戻ったときなどに、少しの間目立たせる
+    highlighted: Boolean = false
+) {
+    // 進行中で、位置も新しく届いている（「現在」「滞在中」「移動中」と言い切ってよい）
+    val live = item.isOngoing && locationIsCurrent
+    // 進行中の扱いだが、位置が届いていない（記録を止めた・測位が遅れている）。終わりは分からない
+    val unknownEnd = item.isOngoing && !locationIsCurrent
+    // 目立たせるときは、行の後ろに角丸の薄い色を敷き、滞在はアイコンを輪で囲む
+    // （UI の基準の「選択中などの小さな印」の色）。消すときはゆっくり戻す
+    val highlightColor by animateColorAsState(
+        targetValue = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (highlighted) HIGHLIGHT_ALPHA else 0f),
+        animationSpec = tween(durationMillis = if (highlighted) 250 else 900),
+        label = "highlight"
+    )
+    // 言語の設定を変えたら作り直す（Locale.getDefault() は Compose が変化を追えない）
+    val locale = LocalLocale.current.platformLocale
+    val zone = LocalAppClock.current.zone()
+    val timeFormat = remember(locale, zone) { SimpleDateFormat("HH:mm", locale).inZone(zone) }
+    val style = activityStyle(item)
+
+    // 1分に満たない区間は時間を出さない
+    val durationText = UiFormats.duration(item.dayDurationMs, underMinute = "")
+        // 前後の日へ続く滞在の長さは、通しの長さと取り違えないようにする（通しの長さは詳細に出す）
+        .let { if (item.continued != null && it.isNotEmpty()) "この日 $it" else it }
+
+    val start = timeFormat.format(Date(item.startTime))
+    val end = timeFormat.format(Date(item.endTime))
+    // 日付の変わり目で切っただけの端は、来た・出た時刻のように「00:00」「23:59」とは出さない
+    val openEnd = item.isOngoing || item.continuesToNextDay
+    val timeText = when {
+        item.continuesFromPreviousDay && item.continuesToNextDay -> "終日"
+        item.continuesFromPreviousDay && openEnd -> "前日から"
+        item.continuesFromPreviousDay -> "$end まで"
+        openEnd -> "$start から"
+        else -> "$start–$end"
+    }
+
+    // 読み上げでは、種類と時刻を先に伝えてから中身（場所名・移動手段・時間）を読む。
+    // 行全体を1つの項目にし、タップの対象も行全体にする（左のアイコンと跡の列も含む）
+    val spokenStart = if (item.continuesFromPreviousDay) "前日から" else "${start}から"
+    val spokenTime = spokenStart + when {
+        live -> "現在まで"
+        unknownEnd -> "、終わりは不明"
+        item.continuesToNextDay -> "翌日へ続く"
+        else -> "${end}まで"
+    }
+    val spokenKind = when (item.kind) {
+        TimelineItem.Kind.VISIT -> "滞在"
+        TimelineItem.Kind.TRIP -> "移動"
+        TimelineItem.Kind.GAP -> "記録なし"
+    }
+    // タップで区間の詳細を開く（編集は詳細の編集ボタンから）。
+    // 押している間は右側の中身を少し縮める（左の跡は縮めない。縮めると上下の行との続きが途切れて見える）
+    val interactionSource = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+    val clickModifier = when (item.kind) {
+        TimelineItem.Kind.VISIT -> Modifier.clickable(interactionSource, indication, onClickLabel = "滞在の詳細を開く", role = Role.Button) { onOpenDetail(item) }
+        TimelineItem.Kind.TRIP -> Modifier.clickable(interactionSource, indication, onClickLabel = "移動の詳細を開く", role = Role.Button) { onOpenDetail(item) }
+        TimelineItem.Kind.GAP -> Modifier.semantics(mergeDescendants = true) { }
+    }
+
+    // 移動は、左の列の上から下まで跡の形を描く。滞在は土の色の丸だけを置く（上下の跡が、滞在から滞在へつながって見える）
+    val railWidth = railColumnWidth()
+    val track = if (item.isVisit) null else trackShape(item)
+    val time = @Composable { EntryTime(durationText, timeText, emphasized = !item.isGap) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(clickModifier)
+            .drawBehind {
+                if (highlightColor.alpha > 0f) {
+                    val inset = 8.dp.toPx()
+                    drawRoundRect(
+                        color = highlightColor,
+                        topLeft = Offset(inset, 0f),
+                        size = Size(size.width - inset * 2, size.height),
+                        cornerRadius = CornerRadius(16.dp.toPx())
+                    )
+                }
+            }
+            .padding(horizontal = 16.dp)
+            .drawBehind {
+                if (track != null) {
+                    val x = railWidth.toPx() / 2
+                    val gap = TRACK_END_GAP.toPx()
+                    // 一覧は新しいものが上なので、跡も下から上へ進む
+                    drawTrack(track, Offset(x, size.height - gap), Offset(x, gap), style.color, TRACK_UNIT)
+                }
+            }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = if (item.isVisit) VISIT_MIN_HEIGHT else TRIP_MIN_HEIGHT),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 左の列は、TalkBack では「種類、何時から何時まで」の1文として読む
+            Box(
+                modifier = Modifier
+                    .width(railWidth)
+                    .clearAndSetSemantics { text = AnnotatedString("$spokenKind、$spokenTime") },
+                contentAlignment = Alignment.Center
+            ) {
+                // 移動の途中なら、跡の上に今の手段のアイコンを置く（ふだんの移動のアイコンは、名前の横に出す）
+                if (item.isVisit || live) {
+                    TimelineIcon(icon = style.icon, color = style.color, ongoing = live, highlighted = highlighted)
+                } else {
+                    Spacer(modifier = Modifier.size(1.dp))
+                }
+            }
+            Spacer(modifier = Modifier.width(RAIL_CONTENT_GAP))
+            // 文字のまとまりと時間は、アイコンと縦の中心をそろえる
+            Box(modifier = Modifier.weight(1f).padding(vertical = 8.dp).pressScale(interactionSource, PRESSED_SCALE_WIDE)) {
+                when (item.kind) {
+                    TimelineItem.Kind.VISIT -> VisitContent(item, live, time)
+                    TimelineItem.Kind.TRIP -> TripContent(item, style, live, time)
+                    TimelineItem.Kind.GAP -> GapContent(item.gapReason, time)
+                }
+            }
+        }
+
+        // この区間に付けたメモと、撮った・追加した写真
+        if (item.notes.isNotEmpty() || item.photos.isNotEmpty()) {
+            Column(modifier = Modifier.padding(start = railWidth + RAIL_CONTENT_GAP, bottom = 12.dp)) {
+                item.notes.forEachIndexed { i, note ->
+                    if (i > 0) Spacer(modifier = Modifier.height(8.dp))
+                    NoteBubble(note, onClick = { onNoteClick(item, note) }, maxLines = NOTE_LINES_IN_LIST)
+                }
+                PhotoStrip(item.photos, onClick = onPhotoClick)
+            }
+        }
+    }
+}
+
+/** 目立たせるときの色の濃さ（中身の文字や移動時間の札が読める薄さにする） */
+private const val HIGHLIGHT_ALPHA = 0.45f
+
+/** 滞在・移動の行の最低の高さ（移動は、跡の形が手段ごとに見分けられる長さを取る） */
+private val VISIT_MIN_HEIGHT = 64.dp
+private val TRIP_MIN_HEIGHT = 72.dp
+
+/** 滞在のアイコンの大きさ */
+private val ICON_SIZE = 36.dp
+
+/** 左の列と中身の間 */
+private val RAIL_CONTENT_GAP = 12.dp
+
+/** 跡の形の大きさ（[TrackShape] の単位1つ分）と、行の上下の端との間 */
+private val TRACK_UNIT = 1.25.dp
+private val TRACK_END_GAP = 2.dp
+
+/** 左の列の幅。文字を大きくした端末では少し広げる（右の内容を狭めすぎない範囲で） */
+@Composable
+private fun railColumnWidth(): Dp = 44.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.2f)
+
+/** 平均速度の最小の大きさ（文字を大きくした端末で、幅に収めるとき） */
+private val SPEED_MIN_SIZE = 10.sp
+
+/** アニメーションを止めているときの、進行中の印の輪（広がる輪の途中の姿で止める） */
+private const val STILL_RING_ALPHA = 0.5f
+private const val STILL_RING_SCALE = 1.3f
+
+/**
+ * 滞在と、進行中の移動のアイコン（進行中は輪が広がって消える動きを繰り返し、記録中であることを伝える）
+ */
+@Composable
+private fun TimelineIcon(icon: ImageVector, color: Color, ongoing: Boolean, highlighted: Boolean) {
+    // 端末でアニメーションを止めているときは、広がる輪は止まって見えなくなるので、止まった輪で進行中を示す
+    // （設定を見張るのは進行中の区間だけ。進行中は一覧に1つしかない）
+    val still = ongoing && rememberAnimationsDisabled()
+    val pulse = if (ongoing && !still) {
+        rememberInfiniteTransition(label = "ongoing").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 1600, easing = LinearOutSlowInEasing)),
+            label = "pulse"
+        )
+    } else null
+    // 広がる輪は、道しるべのテープのピンク
+    val pulseColor = MaterialTheme.colorScheme.primaryContainer
+    val ringColor = MaterialTheme.colorScheme.tertiary
+    Box(
+        modifier = Modifier
+            .size(ICON_SIZE)
+            .drawBehind {
+                // 目立たせるときは、アイコンの外側を輪で囲む（色だけでなく形でも分かるように）
+                if (highlighted) {
+                    drawCircle(
+                        color = ringColor,
+                        radius = size.minDimension / 2 + 3.dp.toPx(),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                }
+                pulse?.let { p ->
+                    drawCircle(
+                        color = pulseColor.copy(alpha = 0.7f * (1f - p.value)),
+                        radius = size.minDimension / 2 * (1f + 0.6f * p.value)
+                    )
+                }
+                if (still) {
+                    drawCircle(
+                        color = pulseColor.copy(alpha = STILL_RING_ALPHA),
+                        radius = size.minDimension / 2 * STILL_RING_SCALE
+                    )
+                }
+            }
+            .clip(CircleShape)
+            .background(color),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = iconOn(color), modifier = Modifier.size(20.dp))
+    }
+}
+
+/** 時間を、名前の右に置く文字の倍率の上限（これより大きいと名前を押しのけるので、下に置く） */
+private const val DURATION_BESIDE_MAX_FONT_SCALE = 1.3f
+
+/**
+ * 行の中身の枠: 左に文字のまとまり、右に時間と時刻（縦の中心をそろえる）
+ *
+ * 文字を大きくしていて、横に並べると名前や住所を押しのける端末では、時間を下に置く。
+ */
+@Composable
+private fun EntryContent(time: @Composable () -> Unit, text: @Composable ColumnScope.() -> Unit) {
+    val below = isLargeText()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            text()
+            if (below) {
+                Spacer(modifier = Modifier.height(4.dp))
+                time()
+            }
+        }
+        if (!below) time()
+    }
+}
+
+/** 文字を大きくしていて、横に並べると名前や住所を押しのける端末か */
+@Composable
+@ReadOnlyComposable
+private fun isLargeText(): Boolean = LocalDensity.current.fontScale > DURATION_BESIDE_MAX_FONT_SCALE
+
+/** 区間の長さと時刻のまとまり（テストで位置を確かめる） */
+internal const val ENTRY_TIME_TAG = "entry-time"
+
+/** 区間の長さと、時刻の範囲 */
+@Composable
+private fun EntryTime(duration: String, time: String, emphasized: Boolean) {
+    Column(modifier = Modifier.testTag(ENTRY_TIME_TAG), horizontalAlignment = if (isLargeText()) Alignment.Start else Alignment.End) {
+        if (duration.isNotEmpty()) {
+            Text(
+                text = duration,
+                style = if (emphasized) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                color = if (emphasized) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+        Text(
+            text = time,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            // 時刻は左の列の1文で読むので、二重に読まない
+            modifier = Modifier.clearAndSetSemantics { }
+        )
+    }
+}
+
+/** 場所の種類のラベル（色は移動手段のために空けておき、地の色にする） */
+@Composable
+private fun PlaceLabel(text: String) = Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.small) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+    )
+}
+
+/** 名前の下に添える1〜2行（住所・経由・滞在中など） */
+@Composable
+private fun SupportingText(text: String) = Text(
+    text = text,
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 2,
+    overflow = TextOverflow.Ellipsis
+)
+
+/** 小さなアイコンを付けた注記（手で直した・名前が付いていない） */
+@Composable
+private fun EntryNote(icon: ImageVector, text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Spacer(modifier = Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
+    }
+}
+
+/**
+ * 滞在の行の中身: 場所名・種類のラベル・滞在中かどうか・住所
+ */
+@Composable
+private fun VisitContent(item: TimelineItem, live: Boolean, time: @Composable () -> Unit) = EntryContent(time) {
+    val title = item.placeName ?: item.addressShort ?: PlaceEntity.UNKNOWN_PLACE_NAME
+    val name = @Composable { modifier: Modifier ->
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier
+        )
+    }
+    // 種類のラベルは名前の右に添える。文字を大きくした端末では、縦に並べる
+    if (isLargeText()) {
+        name(Modifier)
+        item.placeLabel?.let { PlaceLabel(it) }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            name(Modifier.weight(1f, fill = false))
+            item.placeLabel?.let { PlaceLabel(it) }
+        }
+    }
+    if (live) SupportingText("滞在中")
+    // 住所はタイトルと重複しない場合のみ
+    (item.address ?: item.addressShort)?.takeIf { it != title }?.let { SupportingText(it) }
+
+    if (item.isVisitCorrected) EntryNote(Icons.Default.EditCalendar, "手で直した滞在")
+    // 未命名の場所には命名を促す
+    if (item.placeId != null && !item.isPlaceNamed) EntryNote(Icons.Default.Edit, "名前が付いていません", MaterialTheme.colorScheme.tertiary)
+}
+
+/**
+ * 移動の行の中身: 移動手段・経由・距離・平均速度
+ */
+@Composable
+private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean, time: @Composable () -> Unit) = EntryContent(time) {
+    val title = item.tripTitle
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        // 進行中のアイコンは左の列に出しているので、二重に出さない
+        if (!live) {
+            Icon(imageVector = style.icon, contentDescription = null, tint = style.color, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        // 移動は滞在（場所名）より一段小さくし、場所を軸に1日をたどれるようにする
+        Text(
+            text = if (live) "${title}（移動中）" else title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+
+    // 経由した道路・路線（地図と照らし合わせて分かったとき）か、乗り物を推定したこと
+    (item.routeVia ?: item.vehicleEstimate?.let { "同じ区間の移動から推定" })?.let { SupportingText(it) }
+
+    val distance = item.distanceMeters
+    if (distance > 0) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SupportingText(UiFormats.distance(distance))
+            val speed = item.averageSpeedKmh
+            if (speed != null && speed >= 1.0 && item.getDurationMinutes() >= 1) {
+                // 幅が足りないとき（文字を大きくした端末）は、「88km/」「h」と単位の途中で折り返さず、少し小さくして1行に収める
+                Text(
+                    text = "平均 ${speed.toInt()}km/h",
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = SPEED_MIN_SIZE, maxFontSize = MaterialTheme.typography.bodySmall.fontSize),
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    if (item.isModeCorrected) EntryNote(Icons.Default.Edit, "手で直した移動手段")
+
+    // 推定した移動の説明（推定の区間の距離は直線距離である旨も伝える。途中で測れた部分は実際の経路で測っている）。
+    // 測った移動の一部だけ推定したとき（トンネルなど）はその長さを伝える
+    val inferredMinutes = item.inferredMs / 60_000
+    val inferenceNote = item.inferenceDescription?.let { "$it（位置が取れなかった区間の距離は直線距離）" }
+        ?: if (inferredMinutes >= 1) "うち約${inferredMinutes}分は位置が取れず、前後の位置を直線で結んでいます" else null
+    inferenceNote?.let {
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = it,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * 記録なし区間の中身
+ */
+@Composable
+private fun GapContent(reason: String?, time: @Composable () -> Unit) = EntryContent(time) {
+    Text(
+        text = "記録なし",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    listOfNotNull("端末の省電力などで位置情報が取得できなかった時間です", reason).forEach {
+        Text(
+            text = it,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** タイムラインで並べる確認候補の種類の数（これより多ければ「ほか○件」にまとめる） */
+private const val QUALITY_KINDS_SHOWN = 2
+
+/** 確認候補の種類ごとの件数（例: 記録の途切れ 1件、確認したい移動 1件） */
+internal fun qualitySummaryParts(counts: Map<QualityKind, Int>): List<String> {
+    val kinds = QualityKind.entries.filter { (counts[it] ?: 0) > 0 }
+    val shown = kinds.take(QUALITY_KINDS_SHOWN).map { "${it.summary} ${counts[it]}件" }
+    val rest = kinds.drop(QUALITY_KINDS_SHOWN).sumOf { counts.getValue(it) }
+    return shown + listOfNotNull("ほか ${rest}件".takeIf { rest > 0 })
+}
+
+/**
+ * 記録の確認候補（サマリーの下に、候補がある日だけ出す。タップで記録の品質を開く）
+ *
+ * 何が何件あるかを書き、急ぐ操作ではないので、色とアイコンは一覧より控えめにする。
+ */
+@Composable
+internal fun QualitySummaryRow(counts: Map<QualityKind, Int>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClickLabel = "記録の品質を確認", role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        // 幅が足りなければ、「1件」の途中ではなく種類の間で折り返す
+        FlowRow(modifier = Modifier.weight(1f)) {
+            val parts = qualitySummaryParts(counts)
+            parts.forEachIndexed { i, part ->
+                Text(if (i < parts.lastIndex) "$part・" else part, style = MaterialTheme.typography.bodySmall, color = color)
+            }
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * 1日のサマリー（移動距離・移動時間・訪問場所数）
+ *
+ * タイムラインの一覧の先頭に置き、スクロールすると一覧と一緒に隠れる。
+ * 縦向きでは、移動距離の下に移動手段ごとの距離の内訳（帯と凡例。地図の経路と同じ色）を添える。
+ * 記録の途切れはこのカードには出さず、確認候補の件数（[QualitySummaryRow]）に含める
+ * （途切れた区間そのものは、タイムラインの一覧に理由つきで出る）。
+ *
+ * @param summary null なら何も出さない
+ * @param items その日の区間（車/電車の距離を、分かっていれば電車と車に分けるために使う）
+ * @param compact 横向きなど高さが足りないとき、大きな数字をやめて1行にする
+ */
+@Composable
+fun DaySummaryCard(
+    summary: DaySummary?,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+    items: List<TimelineItem> = emptyList()
+) {
+    if (summary == null) return
+    val movingText = UiFormats.duration(summary.movingMs, underMinute = "0分")
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.largeIncreased
+    ) {
+        Column {
+            if (compact) {
+                // 1行（入りきらなければ折り返す）: 距離・移動時間・訪問
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
+                    CompactStat(Icons.Default.Route, "移動距離", UiFormats.distance(summary.distanceMeters), emphasized = true)
+                    CompactStat(Icons.Default.Schedule, "移動時間", movingText)
+                    CompactStat(Icons.Default.Place, "訪問", "${summary.placeCount}か所")
+                }
+            } else {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SummaryLabel("移動距離")
+                        // 1日の距離をカードでいちばん大きく見せる（display の段階）。
+                        // 文字を大きくした端末や狭い幅では、1行に収まるまで小さくする（見出しの段階まで）
+                        Text(
+                            text = heroNumber(UiFormats.distance(summary.distanceMeters)),
+                            style = MaterialTheme.typography.displayMediumEmphasized,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                            autoSize = TextAutoSize.StepBased(
+                                minFontSize = MaterialTheme.typography.headlineMedium.fontSize,
+                                maxFontSize = MaterialTheme.typography.displayMedium.fontSize
+                            )
+                        )
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SummaryStat(label = "移動時間", value = movingText)
+                        SummaryStat(label = "訪問", value = "${summary.placeCount}か所")
+                    }
+                }
+                ModeDistanceBreakdown(
+                    summary = summary,
+                    items = items,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+/** 帯の区切りの間と、短い移動でも跡の形が見える最低の幅（幅の割合） */
+private val TRACK_BAR_GAP = 8.dp
+private const val TRACK_BAR_MIN_SHARE = 0.08f
+
+/**
+ * 移動手段ごとの距離の内訳（跡の形の帯と凡例）。移動の距離がない日は出さない
+ *
+ * 帯は地図の経路・タイムラインと同じ色と形の跡にする。凡例には手段の名前と距離を書く（読み上げは凡例の文字で伝え、帯は読まない）。
+ */
+@Composable
+private fun ModeDistanceBreakdown(summary: DaySummary, items: List<TimelineItem>, modifier: Modifier = Modifier) {
+    val colors = LocalActivityColors.current
+    val shares = remember(summary, items) { trackShares(summary, items) }
+    if (shares.isEmpty()) return
+    val total = shares.sumOf { it.meters }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+            horizontalArrangement = Arrangement.spacedBy(TRACK_BAR_GAP)
+        ) {
+            shares.forEach { share ->
+                TrackBar(
+                    shape = share.shape,
+                    color = modeStyle(share.mode, colors).color,
+                    modifier = Modifier.weight((share.meters / total).toFloat().coerceAtLeast(TRACK_BAR_MIN_SHARE))
+                )
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            shares.forEach { share ->
+                Text(
+                    text = "${share.label} ${UiFormats.distance(share.meters)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** 1日の距離の帯の1区切り */
+internal data class TrackShare(val mode: MovementMode, val shape: TrackShape, val label: String, val meters: Double)
+
+/**
+ * 移動手段ごとの距離に、跡の形を付けたもの（距離の長い順）
+ *
+ * 「車/電車」は、地図で見分けた・手で直した分を電車と車に分け、残りは「車/電車」のままにする。
+ */
+internal fun trackShares(summary: DaySummary, items: List<TimelineItem>): List<TrackShare> =
+    modeDistanceShares(summary).flatMap { (mode, meters) ->
+        if (mode != MovementMode.VEHICLE) return@flatMap listOf(TrackShare(mode, TrackShape.of(mode), mode.label, meters))
+        val known = VehicleKind.entries.mapNotNull { kind ->
+            val of = items.filter { it.mode == mode && it.vehicleKind == kind && it.inferenceLabel == null && it.importedDetail == null }
+                .sumOf { it.distanceMeters }
+            if (of < 1.0) null else TrackShare(mode, TrackShape.of(mode, kind), kind.label, of)
+        }
+        val rest = meters - known.sumOf { it.meters }
+        if (rest < 1.0) known else known + TrackShare(mode, TrackShape.of(mode), mode.label, rest)
+    }.sortedByDescending { it.meters }
+
+/** 移動手段ごとの距離（距離の長い順。距離のない手段は除く） */
+internal fun modeDistanceShares(summary: DaySummary): List<Pair<MovementMode, Double>> =
+    summary.byMode
+        .filter { (_, total) -> total.distanceMeters >= 1.0 }
+        .map { (mode, total) -> mode to total.distanceMeters }
+        .sortedByDescending { it.second }
+
+/** 1行のサマリーの値（アイコンと値。読み上げでは名前も添える） */
+@Composable
+private fun CompactStat(icon: ImageVector, label: String, value: String, emphasized: Boolean = false) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "$label $value" }
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = value,
+            style = if (emphasized) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * 大きな数字の単位（km・m）を小さくする（単位の色は [unitColor]。カードの色に合わせて渡す）
+ *
+ * 数字と単位は大きな数字の書体（[NumberFontFamily]）で描く。日本語の単位なら、その文字は端末の書体になる。
+ */
+@Composable
+internal fun heroNumber(text: String, unitColor: Color = MaterialTheme.colorScheme.onSurfaceVariant): AnnotatedString {
+    val unitStart = text.indexOfFirst { !it.isDigit() && it != '.' && it != ',' }.takeIf { it > 0 } ?: text.length
+    return buildAnnotatedString {
+        pushStyle(SpanStyle(fontFamily = NumberFontFamily))
+        append(text.substring(0, unitStart))
+        withStyle(
+            SpanStyle(
+                fontSize = MaterialTheme.typography.titleMedium.fontSize,
+                color = unitColor
+            )
+        ) { append(text.substring(unitStart)) }
+    }
+}
+
+@Composable
+private fun SummaryLabel(label: String) = Text(
+    text = label,
+    style = MaterialTheme.typography.labelMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant
+)
+
+@Composable
+private fun SummaryStat(label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SummaryLabel(label)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+fun LocationDetailItem(
+    index: Int,
+    location: LocationEntity,
+    timeFormat: SimpleDateFormat
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp, horizontal = 8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = "$index.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(20.dp)
+        )
+
+        Column(modifier = Modifier.weight(1f)) {
+            // 座標を表示（住所はEventGeocodeEntityで管理されるためここでは座標のみ）
+            // 端末の言語によって小数点がカンマにならないよう Locale.US で書く
+            val coordinateText = String.format(Locale.US, "(%.4f, %.4f)", location.latitude, location.longitude)
+
+            Text(
+                text = coordinateText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // 精度情報があれば表示
+            if (location.accuracy != null) {
+                Text(
+                    text = "精度: ${location.accuracy.toInt()}m",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Text(
+            text = timeFormat.format(Date(location.fixTime)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+

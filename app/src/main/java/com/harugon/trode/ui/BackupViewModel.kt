@@ -1,0 +1,171 @@
+package com.harugon.trode.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import com.harugon.trode.backup.createBackupFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.harugon.trode.backup.AutoBackupConfig
+import com.harugon.trode.backup.BackupFormat
+import com.harugon.trode.backup.BackupManager
+import com.harugon.trode.backup.BackupManifest
+import com.harugon.trode.backup.BackupSettingsStore
+import com.harugon.trode.backup.BackupWorker
+import com.harugon.trode.backup.PendingRestore
+import com.harugon.trode.backup.RestartActivity
+import com.harugon.trode.time.AppClock
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * バックアップの画面の状態
+ */
+sealed interface BackupState {
+    data object Idle : BackupState
+    data object Working : BackupState
+
+    /** 作れた */
+    data class Created(val manifest: BackupManifest) : BackupState
+
+    /** 復元の準備ができた（確認画面で確定して再起動すると当たる。確定しないまま終わったら当てない） */
+    data class ReadyToRestore(val manifest: BackupManifest) : BackupState
+
+    data class Failed(
+        val message: String, val restore: Boolean = false,
+        val manifest: BackupManifest? = null, val missing: Set<String> = emptySet()
+    ) : BackupState
+}
+
+/**
+ * バックアップと復元の ViewModel
+ */
+@HiltViewModel
+class BackupViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val backupManager: BackupManager,
+    private val settings: BackupSettingsStore,
+    private val clock: AppClock
+) : ViewModel() {
+
+    private val _state = MutableStateFlow<BackupState>(BackupState.Idle)
+    val state: StateFlow<BackupState> = _state.asStateFlow()
+
+    val autoBackup: StateFlow<AutoBackupConfig> = settings.config
+
+    /** 最後に復元した時刻と、そのバックアップを作った時刻 */
+    val lastRestore: Pair<Long, Long>? = PendingRestore.lastRestore(context)
+
+    /** 最後の復元に失敗して元のデータに戻した時刻と理由 */
+    val lastRestoreFailure: Pair<Long, String>? = PendingRestore.lastFailure(context)
+
+    fun suggestedFileName(): String = BackupFormat.fileName(clock.millis(), clock.zone())
+
+    fun create(uri: Uri) {
+        _state.value = BackupState.Working
+        viewModelScope.launch {
+            _state.value = try {
+                BackupState.Created(backupManager.create(uri))
+            } catch (e: Exception) {
+                BackupState.Failed("バックアップを作れませんでした（${e.message ?: e.javaClass.simpleName}）")
+            }
+        }
+    }
+
+    fun stageRestore(uri: Uri) {
+        _state.value = BackupState.Working
+        viewModelScope.launch {
+            _state.value = when (val checked = backupManager.stage(uri)) {
+                is BackupManager.Checked.Ok -> BackupState.ReadyToRestore(checked.manifest)
+                is BackupManager.Checked.Invalid -> BackupState.Failed(checked.reason, true, checked.manifest, checked.missing)
+            }
+        }
+    }
+
+    fun cancelRestore() {
+        _state.value = BackupState.Idle
+        viewModelScope.launch { backupManager.cancelStaged() }
+    }
+
+    /** 復元を確定し、アプリを再起動して当てる（確定の印を書けなければ再起動しない） */
+    fun restartToRestore() {
+        _state.value = BackupState.Working
+        viewModelScope.launch {
+            try {
+                backupManager.confirmStaged()
+                RestartActivity.restart(context)
+            } catch (e: Exception) {
+                backupManager.cancelStaged()
+                _state.value = BackupState.Failed("復元を始められませんでした（${e.message ?: e.javaClass.simpleName}）")
+            }
+        }
+    }
+
+    fun dismiss() {
+        _state.value = BackupState.Idle
+    }
+
+    /** 今すぐ作る分も手動保存。自動整理の台帳には入れない。 */
+    fun backupNow() {
+        val folder = autoBackup.value.folder ?: return
+        _state.value = BackupState.Working
+        viewModelScope.launch {
+            _state.value = try {
+                val uri = withContext(Dispatchers.IO) {
+                    createBackupFile(context.contentResolver, folder, suggestedFileName())
+                }
+                BackupState.Created(backupManager.create(uri))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                BackupState.Failed("保存できませんでした。保存先と空き容量を確認してください")
+            }
+        }
+    }
+
+    fun setAutoBackupFolder(folder: Uri?) {
+        val previous = settings.config.value.folder
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val resolver = context.contentResolver
+        _state.value = BackupState.Working
+        viewModelScope.launch {
+            _state.value = try {
+                withContext(Dispatchers.IO) {
+                    if (folder != null) {
+                        resolver.takePersistableUriPermission(folder, flags)
+                        try {
+                            val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
+                            val column = DocumentsContract.Document.COLUMN_FLAGS
+                            val writable = resolver.query(parent, arrayOf(column), null, null, null)?.use {
+                                it.moveToFirst() && (it.getInt(0) and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE) != 0
+                            }
+                            check(writable == true)
+                        } catch (e: Exception) {
+                            if (folder != previous) runCatching { resolver.releasePersistableUriPermission(folder, flags) }
+                            throw e
+                        }
+                    }
+                    settings.setFolder(folder)
+                    if (folder == null) BackupWorker.cancel(context) else BackupWorker.schedule(context)
+                    if (previous != null && previous != folder) {
+                        runCatching { resolver.releasePersistableUriPermission(previous, flags) }
+                    }
+                }
+                BackupState.Idle
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                BackupState.Failed("保存先の設定に失敗しました。書き込み可能なフォルダを選んでください")
+            }
+        }
+    }
+}

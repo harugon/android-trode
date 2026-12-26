@@ -1,0 +1,31 @@
+package com.harugon.trode.onboarding
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class SetupStateTest {
+
+    @Test
+    fun `済んだ手順は飛ばして次の手順へ進む`() {
+        val state = SetupState(locationGranted = true, activityGranted = true, notificationsGranted = true)
+        assertEquals(SetupStep.BACKGROUND, state.next(SetupStep.WELCOME))
+    }
+
+    @Test
+    fun `Galaxy 以外では端末ごとの設定を案内しない`() {
+        assertFalse(SetupStep.MAKER in SetupState(isSamsung = false).steps)
+        assertEquals(SetupStep.MAKER, SetupState(isSamsung = true, ignoringBatteryOptimizations = true).next(SetupStep.BATTERY))
+    }
+
+    @Test
+    fun `バッテリーは最適化の対象外で、制限もないときに済み`() {
+        assertFalse(SetupState(ignoringBatteryOptimizations = true, backgroundRestricted = true).isDone(SetupStep.BATTERY))
+    }
+
+    @Test
+    fun `記録を始めたら最後の手順の後はない`() {
+        assertNull(SetupState(recording = true).next(SetupStep.START))
+    }
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 二歩。左右の靴底が、一歩ずつ前へ進む形（docs/trode-icon.svg と同じ） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:rotation="14">
+        <group android:scaleX="0.965" android:scaleY="0.965" android:translateX="1.89" android:translateY="1.89">
+            <group android:translateX="41.5" android:translateY="62">
+                <path android:fillColor="#241C20" android:pathData="M-10 -12.4C-10 -17.923 -5.523 -22.4 0 -22.4S10 -17.923 10 -12.4L9.4 -0.9Q9.2 1.1 7.4 1.6L-7.4 5.6Q-9.4 6.5 -9.6 4.1Z" />
+                <path android:fillColor="#241C20" android:pathData="M-8.8 11.25Q-8.8 9.65 -7 9.15L7 5.65Q9 5.15 9 7.15L9 13.4C9 18.3707 4.9707 22.4 0 22.4S-9 18.3707 -9 13.4Z" />
+            </group>
+            <group android:translateX="66.5" android:translateY="46">
+                <path android:fillColor="#241C20" android:pathData="M-10 -12.4C-10 -17.923 -5.523 -22.4 0 -22.4S10 -17.923 10 -12.4L9.4 4.1Q9.2 6.1 7.4 5.6L-7.4 1.6Q-9.4 1.5 -9.6 -0.9Z" />
+                <path android:fillColor="#241C20" android:pathData="M-8.8 6.75Q-8.8 5.15 -7 5.65L7 9.15Q9 9.65 9 11.65L9 13.4C9 18.3707 4.9707 22.4 0 22.4S-9 18.3707 -9 13.4Z" />
+            </group>
+        </group>
+    </group>
+</vector>

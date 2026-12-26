@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Trode GPS Debugger</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.9.0/dist/maplibre-gl.css">
+  <style>
+    :root { color-scheme: light; --bg:#f5f7fb; --panel:#fff; --text:#202c3d; --muted:#536477; --border:#dce3ed; --blue:#2563eb; --orange:#d97706; --red:#dc2626; --purple:#7c3aed; }
+    * { box-sizing:border-box; } body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--text); background:var(--bg); }
+    header { background:#11253b; color:#fff; padding:14px 22px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    header h1 { font-size:19px; margin:0; } header small { color:#bbcad9; }
+    main { padding:15px; max-width:1800px; margin:auto; } .toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:12px; padding:15px; background:var(--panel); border:1px solid var(--border); border-radius:10px; }
+    label { display:flex; flex-direction:column; gap:5px; font-weight:600; font-size:12px; }
+    input[type="file"], input[type="date"], input[type="number"] { padding:7px; background:#fff; border:1px solid #bbc7d5; border-radius:6px; max-width:270px; }
+    button { padding:8px 12px; border:1px solid #b4c1d1; border-radius:6px; background:#fff; color:var(--text); cursor:pointer; font:inherit; }
+    button:disabled { opacity:.45; cursor:not-allowed; } button:hover:not(:disabled) { background:#eaf0f9; }
+    .hint { color:var(--muted); font-size:12px; margin:7px 2px; }
+    .status { color:var(--muted); white-space:pre-wrap; margin:9px 3px; } .status.error { color:#b91c1c; }
+    .date-controls { display:flex; align-items:end; gap:6px; } .grid { display:grid; grid-template-columns:minmax(400px, 1.6fr) minmax(320px, 1fr); gap:12px; margin-top:12px; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+    .card h2 { margin:0; padding:10px 14px; font-size:14px; border-bottom:1px solid var(--border); }
+    #map { height:min(64vh,740px); min-height:420px; background:#eaf0f5; }
+    .layers { display:flex; flex-wrap:wrap; gap:13px; padding:9px 12px; border-bottom:1px solid var(--border); }
+    .layers label { display:inline-flex; flex-direction:row; align-items:center; font-weight:500; font-size:13px; cursor:pointer; gap:5px; }
+    .key { width:11px; height:11px; display:inline-block; border-radius:100%; margin-right:3px; vertical-align:middle; }
+    .key.raw { background:var(--orange); } .key.adopted { background:var(--blue); } .key.timeline { background:var(--purple); }
+    .side { display:grid; grid-template-rows:auto auto 1fr; gap:12px; min-width:0; }
+    .metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:12px; }
+    .metric { border-radius:7px; padding:9px; background:#f3f6fa; } .metric strong { display:block; font-size:22px; } .metric span { font-size:11px; color:var(--muted); }
+    #pointInfo { padding:10px 14px; font-size:13px; max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+    #candidateList { padding:0; margin:0; list-style:none; max-height:230px; overflow:auto; }
+    #candidateList li { border-bottom:1px solid var(--border); }
+    #candidateList button { display:block; border:0; width:100%; text-align:left; border-radius:0; padding:8px 13px; }
+    #candidateList small { display:block; color:var(--muted); }
+    .lower { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin-top:12px; }
+    #chart { width:100%; height:230px; display:block; } .table-scroll { max-height:300px; overflow:auto; }
+    table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; font-size:12px; }
+    th,td { text-align:right; border-bottom:1px solid #e6ebf1; padding:6px 8px; white-space:nowrap; }
+    th { position:sticky; top:0; background:#f0f4f8; z-index:2; } th:first-child,td:first-child { text-align:left; }
+    tbody tr { cursor:pointer; } tbody tr:hover, tbody tr.active { background:#ddecff; }
+    .red { color:#b91c1c; } .muted { color:var(--muted); } .empty { padding:10px 14px; color:var(--muted); }
+    #mapStatus { padding:6px 12px; color:var(--muted); font-size:11px; }
+    @media(max-width:940px) { .grid,.lower { grid-template-columns:1fr; } #map { height:50vh; min-height:350px; } .side { grid-template-rows:auto; } }
+  </style>
+</head>
+<body>
+<header><h1>Trode GPS Debugger</h1><small>読み取り専用 / SQLiteはブラウザ内で解析</small></header>
+<main>
+  <div class="toolbar">
+    <label>SQLite (.db / .sqlite)<input type="file" id="dbFile" accept=".db,.sqlite,.sqlite3,.db3,application/x-sqlite3"></label>
+    <label>タイムラインJSON（任意）<input type="file" id="jsonFile" accept=".json,application/json"></label>
+    <div class="date-controls">
+      <button id="prevDay" aria-label="前日" disabled>◀</button>
+      <label>調査日<input id="day" type="date" disabled></label>
+      <button id="nextDay" aria-label="翌日" disabled>▶</button>
+    </div>
+    <button id="fitMap" disabled>軌跡全体を表示</button>
+  </div>
+  <p class="hint">DBはサーバーへアップロードしません。地図の背景タイルとJavaScriptライブラリだけ外部サイトから取得します。日付の区切りはPCのローカルタイムゾーンです。</p>
+  <p class="status" id="status" role="status">SQLiteファイルを選択してください。</p>
+  <div class="grid">
+    <section class="card">
+      <h2>位置と経路</h2>
+      <div class="layers">
+        <label><input type="checkbox" id="showRaw" checked><span class="key raw"></span>生GPS</label>
+        <label><input type="checkbox" id="showAdopted" checked><span class="key adopted"></span>保存時採用点</label>
+        <label><input type="checkbox" id="showTimeline" checked><span class="key timeline"></span>補正後経路（JSON）</label>
+      </div>
+      <div id="map" aria-label="GPS軌跡の地図"></div>
+      <div id="mapStatus">背景地図はインターネット接続が必要です。</div>
+    </section>
+    <div class="side">
+      <section class="card"><h2>表示中のGPS統計</h2>
+        <div class="metrics">
+          <div class="metric"><strong id="countAll">—</strong><span>全GPS点</span></div>
+          <div class="metric"><strong id="countAdopted">—</strong><span>保存時採用</span></div>
+          <div class="metric"><strong id="countRejected">—</strong><span>不採用</span></div>
+          <div class="metric"><strong id="countSuspect">—</strong><span>異常候補</span></div>
+          <div class="metric"><strong id="countGap">—</strong><span>2分超の間隔</span></div>
+          <div class="metric"><strong id="countTimeline">—</strong><span>JSONの移動区間</span></div>
+        </div>
+      </section>
+      <section class="card"><h2>選択したGPS点</h2><div id="pointInfo" class="muted">地図の点、または下の表の行を選択してください。</div></section>
+      <section class="card"><h2>異常候補（参考診断・自動除外なし）</h2><ul id="candidateList"><li class="empty">まだデータがありません。</li></ul></section>
+    </div>
+  </div>
+  <div class="lower">
+    <section class="card"><h2>速度比較（GPS速度 / 座標差からの計算速度）</h2><svg id="chart" role="img" aria-label="速度の時系列グラフ"></svg></section>
+    <section class="card"><h2>GPS点一覧（時系列）</h2><div class="table-scroll"><table>
+      <thead><tr><th>時刻</th><th>精度m</th><th>GPS km/h</th><th>計算 km/h</th><th>採用</th><th>検出</th></tr></thead>
+      <tbody id="pointRows"><tr><td colspan="6">未読み込み</td></tr></tbody>
+    </table></div></section>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.9.0/dist/maplibre-gl.js"></script>
+<script src="./debugger.js" defer></script>
+</body>
+</html>
