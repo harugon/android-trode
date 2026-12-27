@@ -14,12 +14,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.harugon.trode.BuildConfig
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.components.LocalMapSettings
-import com.harugon.updater.Updater
 
 /**
- * 設定 → アプリについて（バージョン・アップデート・地図と施設データの出典）
- *
- * アップデートの欄は、配信コントローラーの URL を渡してビルドしたとき（自動アップデートを入れたとき）だけ出す。
+ * 設定 → アプリについて（バージョン・地図と施設データの出典）
  *
  * 地図の出典は、実際に表示しているスタイル（ダークの切り替えを含む）に合わせる。
  */
@@ -30,10 +27,8 @@ internal fun AboutSettingsScreen(
 ) {
     val uriHandler = LocalUriHandler.current
     val appliedMap = LocalMapSettings.current.effective
-    val updater = Updater.getOrNull()
     val start = when (section) {
-        SettingsSection.UPDATE -> if (updater != null) 1 else 0
-        SettingsSection.CREDITS -> if (updater != null) 3 else 1
+        SettingsSection.CREDITS -> 1
         else -> 0
     }
 
@@ -57,10 +52,6 @@ internal fun AboutSettingsScreen(
                     showChevron = false
                 )
             }
-        }
-        if (updater != null) {
-            item { SettingsSectionHeader("アップデート") }
-            item { UpdateSettingsCard(updater) }
         }
         item { SettingsSectionHeader("地図・施設データの出典") }
         item {

@@ -49,7 +49,6 @@ class SettingsCategoryTest {
         assertEquals(Routes.DIAGNOSTICS, searchSettings("衛星").single().destination)
         assertEquals(Routes.DIAGNOSTICS, searchSettings("気圧").single().destination)
         assertTrue(searchSettings("アップデート").isEmpty())
-        assertEquals(SettingsSection.UPDATE.route, searchSettings("アップデート", updatesAvailable = true).single().destination)
         assertTrue(searchSettings("　 ").isEmpty())
         assertTrue(searchSettings("存在しない設定").isEmpty())
     }

@@ -33,8 +33,6 @@ sentry = "8.58.0"
 firebaseAnalytics = "24.0.0"
 # ホーム画面のウィジェット
 glance = "1.2.0"
-# 自動アップデート（:updater）の設定の保存
-datastore = "1.1.7"
 # Dropbox への自動バックアップ（アプリフォルダの権限。app/build.gradle.kts の dropbox.appKey）
 # 7.1 以降は kotlin-stdlib 2.4 を引き込む（このプロジェクトは Kotlin 2.3）ため 7.0 にとどめる
 dropbox = "7.0.0"
@@ -91,11 +89,6 @@ androidx-work-runtime = { group = "androidx.work", name = "work-runtime-ktx", ve
 androidx-hilt-work = { group = "androidx.hilt", name = "hilt-work", version.ref = "androidxHilt" }
 # @HiltWorker のコード生成に必要（com.google.dagger:hilt-android-compiler とは別物）
 androidx-hilt-compiler = { group = "androidx.hilt", name = "hilt-compiler", version.ref = "androidxHilt" }
-# 自動アップデート（:updater）が使う名前。androidx-work-runtime と同じもの
-androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workManager" }
-androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
-kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinx-coroutines-play-services" }
-kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinx-coroutines-play-services" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -49,9 +49,10 @@ jobs:
         run: |
           node --test tools/gps-debugger/debugger.test.cjs
           python3 -m unittest discover -s server/tests -v
+          python3 -m unittest discover -s .github/ci -v
 
       - name: 単体テスト
-        run: ./gradlew :app:testDebugUnitTest :updater:testDebugUnitTest --console=plain
+        run: ./gradlew :app:testDebugUnitTest --console=plain
 
       - name: 画面の画像を作る
         env:
@@ -87,14 +88,12 @@ jobs:
         run: ./gradlew :app:compileDebugKotlin -Ptrode.sentry=true -Ptrode.analytics=true --console=plain
 
       - name: Lint
-        run: ./gradlew :app:lintDebug :updater:lintDebug --console=plain
+        run: ./gradlew :app:lintDebug --console=plain
 
       - name: 失敗したときの記録
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
-          path: |
-            app/build/reports/
-            updater/build/reports/
+          path: app/build/reports/
           retention-days: 1

@@ -33,11 +33,6 @@ val analyticsEnabled = (findProperty("trode.analytics") as String?)?.toBoolean()
 // local.properties の openplaces.api.key か環境変数 OPEN_PLACES_API_KEY から読む。空なら検索の項目は出ない
 val openPlacesApiKey: String = localProperties.getProperty("openplaces.api.key") ?: System.getenv("OPEN_PLACES_API_KEY") ?: ""
 
-// 自動アップデートの配信サーバーの URL（例: https://updates.example.com。末尾に / は付けない）。
-// local.properties の update.baseUrl か環境変数 TRODE_UPDATE_BASE_URL から読む。空なら自動アップデートは入らない
-val updateBaseUrl: String = (localProperties.getProperty("update.baseUrl") ?: System.getenv("TRODE_UPDATE_BASE_URL") ?: "").trim()
-require(updateBaseUrl.isEmpty() || updateBaseUrl.startsWith("https://")) { "update base URL must use https" }
-
 // Dropbox のアプリのキー（App key。Dropbox への自動バックアップに使う。アプリフォルダの権限で作ったアプリのもの）。
 // local.properties の dropbox.appKey か環境変数 DROPBOX_APP_KEY から読む。空なら Dropbox の項目は出ない。
 // 認可は PKCE なので App secret は使わない（どこにも書かない）
@@ -111,13 +106,10 @@ android {
 
         buildConfigField("String", "SENTRY_DSN", "\"${sentryDsn.replace("\"", "")}\"")
         buildConfigField("String", "OPEN_PLACES_API_KEY", "\"${openPlacesApiKey.replace("\"", "")}\"")
-        buildConfigField("String", "UPDATE_BASE_URL", "\"${updateBaseUrl.replace("\"", "")}\"")
         buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
         buildConfigField("String", "SUPPORT_EMAIL", "\"${supportEmail.replace("\"", "")}\"")
         // Dropbox の認可から戻ってくる URL（db-<App key>://）を受ける画面（AndroidManifest の AuthActivity）
         manifestPlaceholders["dropboxScheme"] = "db-" + dropboxAppKey.ifEmpty { "disabled" }
-        // 配信サーバー に登録したアプリの名前（/trode.json・/trode.apk になる）
-        buildConfigField("String", "UPDATE_APP_ID", "\"trode\"")
         // 利用状況の計測。配布版（Release）で、送り先の設定があるときだけ true にする
         buildConfigField("boolean", "ANALYTICS_AVAILABLE", "false")
     }
@@ -250,9 +242,6 @@ dependencies {
     // --- ホーム画面のウィジェット ---
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
-
-    // --- 自動アップデート（:updater。配信サーバー の URL を渡したときだけ動く） ---
-    implementation(project(":updater"))
 
     // --- Dropbox への自動バックアップ（dropbox.appKey を渡したときだけ項目が出る） ---
     implementation(libs.dropbox.android.sdk)
