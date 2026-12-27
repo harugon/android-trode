@@ -8,7 +8,7 @@ import java.text.Normalizer
 /** 検索から開くときだけ、目的の見出しまで移動する。入力内容はルートに含めない。 */
 internal enum class SettingsSection(val category: SettingsCategory) {
     THEME(DISPLAY), MAP_LANGUAGE(DISPLAY), PHOTOS(DISPLAY), POI(PLACES), TRIP(PLACES), WEBHOOK_OPTIONS(WEBHOOK),
-    CRASHES(QUALITY), EVENTS(QUALITY), ACCURACY(ADVANCED), STAY(ADVANCED), CREDITS(ABOUT);
+    CRASHES(QUALITY), EVENTS(QUALITY), ACCURACY(ADVANCED), STAY(ADVANCED), UPDATE(ABOUT), CREDITS(ABOUT);
 
     val route = "${category.route}/$name"
 }
@@ -60,6 +60,7 @@ private val settingsIndex = listOf(
     SettingsResult("過去の日にも適用", ADVANCED, "再計算 再判定 タイムライン"),
     SettingsResult("技術診断", ADVANCED, "歩数 速度 精度 比較 記録制御 ログ 衛星 GNSS 電波 高さ 標高 気圧", Routes.DIAGNOSTICS),
     SettingsResult("バージョン", ABOUT, "version"),
+    SettingsResult("更新を確認", SettingsSection.UPDATE, "アップデート アプリ更新 インストール"),
     SettingsResult("ソースコード", ABOUT, "GitHub リポジトリ"),
     SettingsResult("地図・施設データの出典", SettingsSection.CREDITS, "ライセンス 著作権 Wikipedia 国土数値情報 鉄道 市区町村")
 )
@@ -74,13 +75,15 @@ internal fun matchesRecordingToggle(query: String): Boolean {
 internal fun searchSettings(
     query: String,
     dropboxAvailable: Boolean = BuildConfig.DROPBOX_APP_KEY.isNotEmpty(),
-    analyticsAvailable: Boolean = BuildConfig.ANALYTICS_AVAILABLE
+    analyticsAvailable: Boolean = BuildConfig.ANALYTICS_AVAILABLE,
+    updatesAvailable: Boolean = BuildConfig.IN_APP_UPDATE
 ): List<SettingsResult> {
     val text = normalized(query).trim()
     if (text.isEmpty()) return emptyList()
     val words = text.split(Regex("\\s+"))
     val categories = SettingsCategory.entries.filter { text in it.title }.map { SettingsResult(it.title, it) }
     return (settingsIndex + categories).filter { result ->
+        if (result.destination == SettingsSection.UPDATE.route && !updatesAvailable) return@filter false
         if (result.title == ANALYTICS_TITLE && !analyticsAvailable) return@filter false
         val extra = if (dropboxAvailable && result.destination == Routes.BACKUP) " Dropbox ドロップボックス" else ""
         val terms = normalized(result.title + " " + result.aliases + extra)

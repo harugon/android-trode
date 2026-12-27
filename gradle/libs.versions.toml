@@ -31,6 +31,8 @@ kotlinxSerialization = "1.10.0"
 sentry = "8.58.0"
 # 利用状況の計測（Google アナリティクス。最初の画面で同意したときだけ）
 firebaseAnalytics = "24.0.0"
+# Firebase App Distribution のアプリ内更新（google-services.json を置いた配布版だけ）
+firebaseAppDistribution = "16.0.0-beta21"
 # ホーム画面のウィジェット
 glance = "1.2.0"
 # Dropbox への自動バックアップ（アプリフォルダの権限。app/build.gradle.kts の dropbox.appKey）
@@ -43,6 +45,7 @@ mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", versio
 dropbox-android-sdk = { group = "com.dropbox.core", name = "dropbox-android-sdk", version.ref = "dropbox" }
 dropbox-core-sdk = { group = "com.dropbox.core", name = "dropbox-core-sdk", version.ref = "dropbox" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics", version.ref = "firebaseAnalytics" }
+firebase-appdistribution = { group = "com.google.firebase", name = "firebase-appdistribution", version.ref = "firebaseAppDistribution" }
 sentry-android-core = { group = "io.sentry", name = "sentry-android-core", version.ref = "sentry" }
 sentry-android-ndk = { group = "io.sentry", name = "sentry-android-ndk", version.ref = "sentry" }
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }

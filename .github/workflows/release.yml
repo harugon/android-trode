@@ -1,5 +1,5 @@
 # main に入るたびに、署名した APK を Firebase App Distribution と GitHub Releases へ送る。
-# 必要な Secrets は docs/release.md にある。アプリの中からの更新はしない。
+# 必要な Secrets は docs/release.md にある。google-services.json を入れた配布版は、アプリの中からも更新できる。
 #
 # 使う Secrets（Settings → Secrets and variables → Actions）:
 #   TRODE_KEYSTORE_BASE64   署名鍵（.jks）を base64 にしたもの

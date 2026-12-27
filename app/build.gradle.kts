@@ -24,10 +24,17 @@ val sentryDsn: String = localProperties.getProperty("sentry.dsn") ?: System.gete
 // 入れなくても端末内のクラッシュログ（設定 → 診断情報）は残る。入れても、送るのはユーザーが設定で同意したときだけ
 val sentryEnabled = (findProperty("trode.sentry") as String?)?.toBoolean() ?: sentryDsn.isNotBlank()
 
+val googleServicesPresent = layout.projectDirectory.file("google-services.json").asFile.exists()
+
 // 利用状況の計測（Google アナリティクス）をアプリに入れるか。app/google-services.json を置いたときだけ入れる
 // （-Ptrode.analytics=true / false でも選べる）
 val analyticsEnabled = (findProperty("trode.analytics") as String?)?.toBoolean()
-    ?: layout.projectDirectory.file("google-services.json").asFile.exists()
+    ?: googleServicesPresent
+
+// Firebase App Distribution のアプリ内更新を入れるか。google-services.json を置いたときだけ入れる
+// （-Ptrode.appdistribution=true / false でも選べる）。配布版（Release）だけで確認する
+val appDistributionEnabled = (findProperty("trode.appdistribution") as String?)?.toBoolean()
+    ?: googleServicesPresent
 
 // Open Places API のキー（場所の編集画面での施設名の手動検索に使う）。ソースには書かず、
 // local.properties の openplaces.api.key か環境変数 OPEN_PLACES_API_KEY から読む。空なら検索の項目は出ない
@@ -112,6 +119,8 @@ android {
         manifestPlaceholders["dropboxScheme"] = "db-" + dropboxAppKey.ifEmpty { "disabled" }
         // 利用状況の計測。配布版（Release）で、送り先の設定があるときだけ true にする
         buildConfigField("boolean", "ANALYTICS_AVAILABLE", "false")
+        // アプリ内更新。配布版（Release）で、google-services.json があるときだけ true にする
+        buildConfigField("boolean", "IN_APP_UPDATE", "false")
     }
 
     // 地域ごとに圧縮済み。AssetManager.openFd から直接読む。
@@ -123,6 +132,8 @@ android {
         getByName("main").kotlin.directories.add(if (sentryEnabled) "src/sentry/java" else "src/nosentry/java")
         // 利用状況の送り先の実装を選ぶ（analytics/AnalyticsSinks）
         getByName("main").kotlin.directories.add(if (analyticsEnabled) "src/analytics/java" else "src/noanalytics/java")
+        // アプリ内更新の実装を選ぶ（update/AppUpdateSinks）
+        getByName("main").kotlin.directories.add(if (appDistributionEnabled) "src/appdistribution/java" else "src/noappdistribution/java")
     }
 
     // 配布版（Release）の署名鍵。鍵もパスワードもリポジトリには置かず、local.properties か環境変数で渡す。
@@ -141,12 +152,19 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 計測は配布版だけ。Firebase の値は、アプリ内更新を入れたデバッグでも初期化に要る
+            if (analyticsEnabled || appDistributionEnabled) firebaseValues("com.harugon.trode")?.forEach { (name, value) ->
+                resValue("string", name, value)
+            }
+        }
         release {
             // 手元のデバッグ版の操作が数字に混ざらないよう、配布版だけで計測する
-            if (analyticsEnabled) firebaseValues("com.harugon.trode")?.let { values ->
-                buildConfigField("boolean", "ANALYTICS_AVAILABLE", "true")
+            if (analyticsEnabled || appDistributionEnabled) firebaseValues("com.harugon.trode")?.let { values ->
+                if (analyticsEnabled) buildConfigField("boolean", "ANALYTICS_AVAILABLE", "true")
                 values.forEach { (name, value) -> resValue("string", name, value) }
             }
+            if (appDistributionEnabled) buildConfigField("boolean", "IN_APP_UPDATE", "true")
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
@@ -238,6 +256,9 @@ dependencies {
 
     // --- 利用状況の計測（任意。google-services.json を置いたときだけ入れる。送るのは最初の画面で同意したときだけ） ---
     if (analyticsEnabled) implementation(libs.firebase.analytics)
+
+    // --- アプリ内更新（任意。google-services.json を置いたときだけ入れる。配布版で起動時と設定から確かめる） ---
+    if (appDistributionEnabled) implementation(libs.firebase.appdistribution)
 
     // --- ホーム画面のウィジェット ---
     implementation(libs.androidx.glance.appwidget)
