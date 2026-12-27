@@ -31,10 +31,10 @@ kotlinxSerialization = "1.10.0"
 sentry = "8.58.0"
 # 利用状況の計測（Google アナリティクス。最初の画面で同意したときだけ）
 firebaseAnalytics = "24.0.0"
+# Firebase App Distribution のアプリ内更新（google-services.json を置いた配布版だけ）
+firebaseAppDistribution = "16.0.0-beta21"
 # ホーム画面のウィジェット
 glance = "1.2.0"
-# 自動アップデート（:updater）の設定の保存
-datastore = "1.1.7"
 # Dropbox への自動バックアップ（アプリフォルダの権限。app/build.gradle.kts の dropbox.appKey）
 # 7.1 以降は kotlin-stdlib 2.4 を引き込む（このプロジェクトは Kotlin 2.3）ため 7.0 にとどめる
 dropbox = "7.0.0"
@@ -45,6 +45,7 @@ mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", versio
 dropbox-android-sdk = { group = "com.dropbox.core", name = "dropbox-android-sdk", version.ref = "dropbox" }
 dropbox-core-sdk = { group = "com.dropbox.core", name = "dropbox-core-sdk", version.ref = "dropbox" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics", version.ref = "firebaseAnalytics" }
+firebase-appdistribution = { group = "com.google.firebase", name = "firebase-appdistribution", version.ref = "firebaseAppDistribution" }
 sentry-android-core = { group = "io.sentry", name = "sentry-android-core", version.ref = "sentry" }
 sentry-android-ndk = { group = "io.sentry", name = "sentry-android-ndk", version.ref = "sentry" }
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
@@ -91,11 +92,6 @@ androidx-work-runtime = { group = "androidx.work", name = "work-runtime-ktx", ve
 androidx-hilt-work = { group = "androidx.hilt", name = "hilt-work", version.ref = "androidxHilt" }
 # @HiltWorker のコード生成に必要（com.google.dagger:hilt-android-compiler とは別物）
 androidx-hilt-compiler = { group = "androidx.hilt", name = "hilt-compiler", version.ref = "androidxHilt" }
-# 自動アップデート（:updater）が使う名前。androidx-work-runtime と同じもの
-androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workManager" }
-androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
-kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinx-coroutines-play-services" }
-kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinx-coroutines-play-services" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -49,9 +49,10 @@ jobs:
         run: |
           node --test tools/gps-debugger/debugger.test.cjs
           python3 -m unittest discover -s server/tests -v
+          python3 -m unittest discover -s .github/ci -v
 
       - name: 単体テスト
-        run: ./gradlew :app:testDebugUnitTest :updater:testDebugUnitTest --console=plain
+        run: ./gradlew :app:testDebugUnitTest --console=plain
 
       - name: 画面の画像を作る
         env:
@@ -77,7 +78,7 @@ jobs:
         run: |
           ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath --console=plain > deps.txt
           grep -c 'androidx' deps.txt
-          if grep -E 'io\.sentry|firebase-analytics|play-services-measurement' deps.txt; then exit 1; fi
+          if grep -E 'io\.sentry|firebase-analytics|firebase-appdistribution|play-services-measurement' deps.txt; then exit 1; fi
 
       - name: Release ビルド（署名なし）
         run: ./gradlew :app:assembleRelease --console=plain
@@ -86,15 +87,16 @@ jobs:
       - name: Sentry と計測を入れたビルド
         run: ./gradlew :app:compileDebugKotlin -Ptrode.sentry=true -Ptrode.analytics=true --console=plain
 
+      - name: アプリ内更新を入れたビルド
+        run: ./gradlew :app:compileDebugKotlin -Ptrode.appdistribution=true --console=plain
+
       - name: Lint
-        run: ./gradlew :app:lintDebug :updater:lintDebug --console=plain
+        run: ./gradlew :app:lintDebug --console=plain
 
       - name: 失敗したときの記録
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
-          path: |
-            app/build/reports/
-            updater/build/reports/
+          path: app/build/reports/
           retention-days: 1

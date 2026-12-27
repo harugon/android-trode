@@ -1,38 +1,43 @@
-# 署名した APK を作り、GitHub Releases に下書きで置く（手動で動かしたときだけ）
+# main に入るたびに、署名した APK を Firebase App Distribution と GitHub Releases へ送る。
+# 必要な Secrets は docs/release.md にある。google-services.json を入れた配布版は、アプリの中からも更新できる。
 #
 # 使う Secrets（Settings → Secrets and variables → Actions）:
 #   TRODE_KEYSTORE_BASE64   署名鍵（.jks）を base64 にしたもの
 #   TRODE_KEYSTORE_PASSWORD / TRODE_KEY_ALIAS / TRODE_KEY_PASSWORD
+#   GOOGLE_SERVICES_JSON    google-services.json の中身（Firebase のアプリ ID を読む）
+#   FIREBASE_SERVICE_ACCOUNT  App Distribution に送るサービスアカウントの JSON
 # 任意（登録しなければ、その機能がアプリに入らないだけ）:
-#   Secrets の SENTRY_DSN・OPEN_PLACES_API_KEY・GOOGLE_SERVICES_JSON（google-services.json の中身をそのまま。利用状況の計測）、
-#   Variables の DROPBOX_APP_KEY・TRODE_SUPPORT_EMAIL・TRODE_UPDATE_BASE_URL・FSQ_JP_SHA256
+#   Secrets の SENTRY_DSN・OPEN_PLACES_API_KEY、
+#   Variables の DROPBOX_APP_KEY・TRODE_SUPPORT_EMAIL・FSQ_JP_SHA256
 name: Release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      version:
-        description: 版の名前（例 1.0.0）
-        required: true
 
 permissions:
   contents: write
 
+# 途中で止めると配信の順番が入れ替わるため、1件ずつ最後まで進める。
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
+  distribute:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
-      VERSION: ${{ inputs.version }}
+      FIREBASE_TOOLS_VERSION: 16.0.1
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-java@v4
         with:
@@ -41,8 +46,43 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: 版の名前を確かめる
-        run: '[[ "$VERSION" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]]'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 版の名前を決める
+        id: version
+        run: |
+          mapfile -t lines < <(python3 .github/ci/distribute_meta.py version --run "$GITHUB_RUN_NUMBER")
+          echo "name=${lines[0]}" >> "$GITHUB_OUTPUT"
+          echo "tag=${lines[1]}" >> "$GITHUB_OUTPUT"
+          echo "asset=${lines[2]}" >> "$GITHUB_OUTPUT"
+
+      - name: 単体テスト
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+
+      - name: 秘密の値を用意する
+        env:
+          TRODE_KEYSTORE_BASE64: ${{ secrets.TRODE_KEYSTORE_BASE64 }}
+          TRODE_KEYSTORE_PASSWORD: ${{ secrets.TRODE_KEYSTORE_PASSWORD }}
+          TRODE_KEY_ALIAS: ${{ secrets.TRODE_KEY_ALIAS }}
+          TRODE_KEY_PASSWORD: ${{ secrets.TRODE_KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          missing=0
+          for name in TRODE_KEYSTORE_BASE64 TRODE_KEYSTORE_PASSWORD TRODE_KEY_ALIAS TRODE_KEY_PASSWORD GOOGLE_SERVICES_JSON FIREBASE_SERVICE_ACCOUNT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is not set. See docs/release.md."
+              missing=1
+            fi
+          done
+          [ "$missing" = 0 ] || exit 1
+          umask 077
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase.json"
+          printf '%s' "$TRODE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          python3 .github/ci/distribute_meta.py app-id --google-services app/google-services.json >/dev/null
 
       # 大きなデータは Git に置かず、ダイジェストを固定したファイルを同梱する（データは fsq.yml で用意する）
       - name: FSQ OS Places の日本版を用意する
@@ -58,8 +98,7 @@ jobs:
 
       - name: APK を作る
         env:
-          KEYSTORE_BASE64: ${{ secrets.TRODE_KEYSTORE_BASE64 }}
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          TRODE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           TRODE_KEYSTORE_PASSWORD: ${{ secrets.TRODE_KEYSTORE_PASSWORD }}
           TRODE_KEY_ALIAS: ${{ secrets.TRODE_KEY_ALIAS }}
           TRODE_KEY_PASSWORD: ${{ secrets.TRODE_KEY_PASSWORD }}
@@ -67,27 +106,66 @@ jobs:
           OPEN_PLACES_API_KEY: ${{ secrets.OPEN_PLACES_API_KEY }}
           DROPBOX_APP_KEY: ${{ vars.DROPBOX_APP_KEY }}
           TRODE_SUPPORT_EMAIL: ${{ vars.TRODE_SUPPORT_EMAIL }}
-          TRODE_UPDATE_BASE_URL: ${{ vars.TRODE_UPDATE_BASE_URL }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
-          : "${KEYSTORE_BASE64:?Secrets に TRODE_KEYSTORE_BASE64 を登録してください}"
-          export TRODE_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
-          trap 'rm -f "$TRODE_KEYSTORE_FILE" app/google-services.json' EXIT
-          base64 -d <<<"$KEYSTORE_BASE64" > "$TRODE_KEYSTORE_FILE"
-          if [[ -n "$GOOGLE_SERVICES_JSON" ]]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
           # 秘密の値を設定のキャッシュに残さない
-          ./gradlew :app:assembleRelease --no-configuration-cache --console=plain -Ptrode.versionName="$VERSION"
+          ./gradlew :app:assembleRelease --no-configuration-cache --console=plain -Ptrode.versionName="$VERSION_NAME"
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/Trode-$VERSION.apk"
-
-      - name: update.json を作る
-        run: |
+          cp app/build/outputs/apk/release/app-release.apk "dist/${{ steps.version.outputs.asset }}"
+          python3 .github/ci/distribute_meta.py check-apk --apk "dist/${{ steps.version.outputs.asset }}"
           bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          python3 .github/ci/release_metadata.py generate \
-            --apk "dist/Trode-$VERSION.apk" --app-id trode --package-name com.harugon.trode --tag "v$VERSION" \
-            --out dist/update.json --commit "$GITHUB_SHA" --build-tools "$bt"
-          (cd dist && sha256sum "Trode-$VERSION.apk" update.json > SHA256SUMS.txt)
+          "$bt/apksigner" verify --print-certs "dist/${{ steps.version.outputs.asset }}" >/dev/null
 
-      - name: 下書きのリリースに置く
+      - name: リリースノート
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          range="$BEFORE..$GITHUB_SHA"
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || range="-1"
+          git log --no-merges --format='- %s' $range | head -c 4000 > "$RUNNER_TEMP/notes.txt"
+
+      - name: Firebase App Distribution に送る
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase.json
+        run: |
+          app_id=$(python3 .github/ci/distribute_meta.py app-id --google-services app/google-services.json)
+          npx --yes "firebase-tools@$FIREBASE_TOOLS_VERSION" appdistribution:distribute \
+            "dist/${{ steps.version.outputs.asset }}" \
+            --app "$app_id" --groups testers --release-notes-file "$RUNNER_TEMP/notes.txt"
+
+      # 同じ実行番号の再実行では、同じタグの資産を差し替える。署名鍵や Secrets は上げない。
+      - name: GitHub Releases に置く
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --draft --title "Trode $VERSION" --generate-notes
+          TAG: ${{ steps.version.outputs.tag }}
+          ASSET: ${{ steps.version.outputs.asset }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          staged="$RUNNER_TEMP/$ASSET"
+          cp "dist/$ASSET" "$staged"
+          case "$staged" in
+            "$RUNNER_TEMP"/Trode-0.1.*.apk) ;;
+            *)
+              echo "::error::Refusing to upload unexpected path: $staged"
+              exit 1
+              ;;
+          esac
+          python3 .github/ci/distribute_meta.py check-apk --apk "$staged"
+          title="Trode $VERSION_NAME"
+          notes="$RUNNER_TEMP/notes.txt"
+          [ -f "$notes" ] || : > "$notes"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$staged" --clobber
+            gh release edit "$TAG" --title "$title" --notes-file "$notes" --target "$GITHUB_SHA" --draft=false --latest
+          else
+            gh release create "$TAG" "$staged" \
+              --title "$title" \
+              --notes-file "$notes" \
+              --target "$GITHUB_SHA" \
+              --latest
+          fi
+
+      - name: 秘密のファイルを消す
+        if: always()
+        run: rm -f app/google-services.json "$RUNNER_TEMP/firebase.json" "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP"/Trode-0.1.*.apk

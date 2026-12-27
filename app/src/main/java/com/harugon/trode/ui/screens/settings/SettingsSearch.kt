@@ -60,7 +60,7 @@ private val settingsIndex = listOf(
     SettingsResult("過去の日にも適用", ADVANCED, "再計算 再判定 タイムライン"),
     SettingsResult("技術診断", ADVANCED, "歩数 速度 精度 比較 記録制御 ログ 衛星 GNSS 電波 高さ 標高 気圧", Routes.DIAGNOSTICS),
     SettingsResult("バージョン", ABOUT, "version"),
-    SettingsResult("アップデート", SettingsSection.UPDATE, "自動更新 アプリ更新 インストール"),
+    SettingsResult("更新を確認", SettingsSection.UPDATE, "アップデート アプリ更新 インストール"),
     SettingsResult("ソースコード", ABOUT, "GitHub リポジトリ"),
     SettingsResult("地図・施設データの出典", SettingsSection.CREDITS, "ライセンス 著作権 Wikipedia 国土数値情報 鉄道 市区町村")
 )
@@ -74,9 +74,9 @@ internal fun matchesRecordingToggle(query: String): Boolean {
 
 internal fun searchSettings(
     query: String,
-    updatesAvailable: Boolean = false,
     dropboxAvailable: Boolean = BuildConfig.DROPBOX_APP_KEY.isNotEmpty(),
-    analyticsAvailable: Boolean = BuildConfig.ANALYTICS_AVAILABLE
+    analyticsAvailable: Boolean = BuildConfig.ANALYTICS_AVAILABLE,
+    updatesAvailable: Boolean = BuildConfig.IN_APP_UPDATE
 ): List<SettingsResult> {
     val text = normalized(query).trim()
     if (text.isEmpty()) return emptyList()

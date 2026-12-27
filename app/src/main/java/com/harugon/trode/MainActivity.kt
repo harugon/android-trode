@@ -47,6 +47,7 @@ import com.harugon.trode.ui.screens.RestoreRecoveryScreen
 import com.harugon.trode.ui.theme.AppearanceStore
 import com.harugon.trode.ui.theme.TrodeTheme
 import com.harugon.trode.ui.theme.ThemeMode
+import com.harugon.trode.update.AppUpdates
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -93,6 +94,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var analytics: Analytics
+
+    @Inject
+    lateinit var appUpdates: AppUpdates
 
     @Inject
     lateinit var healthReporter: HealthReporter
@@ -164,6 +168,8 @@ class MainActivity : ComponentActivity() {
 
         // アプリ起動時にサービス状態を確認・復旧
         serviceStateManager.onAppStart()
+        // 配布版で、google-services.json を入れて作ったときだけ、新しい配布版があるか確かめる
+        appUpdates.checkOnLaunch()
 
         // すでに記録している（この案内より前から使っている）なら、初回の案内は出さない（設定から開ける）
         if (!onboardingStore.done.value && serviceStateManager.isServiceEnabled.value) onboardingStore.setDone(true)
