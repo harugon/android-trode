@@ -52,7 +52,16 @@ jobs:
           python3 -m unittest discover -s .github/ci -v
 
       - name: 単体テスト
-        run: ./gradlew :app:testDebugUnitTest :updater:testDebugUnitTest --console=plain
+        run: |
+          # Robolectric が Maven から実行環境を取るとき、429 で落ちることがあるのでやり直す
+          for attempt in 1 2 3; do
+            if ./gradlew :app:testDebugUnitTest :updater:testDebugUnitTest --console=plain; then
+              exit 0
+            fi
+            echo "単体テストが失敗したのでやり直します（${attempt}/3）"
+            sleep $((attempt * 20))
+          done
+          exit 1
 
       - name: 画面の画像を作る
         env:
