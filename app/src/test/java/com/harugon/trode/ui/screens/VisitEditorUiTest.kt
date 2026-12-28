@@ -528,10 +528,10 @@ class VisitEditorUiTest {
         var item by mutableStateOf(day[1])
         var restored = 0
         show { TripModeDialog(item, onDismiss = {}, onSelect = {}, onRestoreStay = if (item.hasFormerStay) ({ restored++ }) else null) }
-        compose.onNodeWithText("移動の一部にした滞在を元に戻す").assertDoesNotExist()
+        compose.onNodeWithText("滞在に戻す（自動判定）").assertDoesNotExist()
         item = day[1].copy(hasFormerStay = true)
         compose.waitForIdle()
-        compose.onNodeWithText("移動の一部にした滞在を元に戻す").performScrollTo().performClick()
+        compose.onNodeWithText("滞在に戻す（自動判定）").performScrollTo().performClick()
         assertEquals(1, restored)
     }
 }

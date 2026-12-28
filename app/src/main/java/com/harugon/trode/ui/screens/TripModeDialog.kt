@@ -93,7 +93,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
  *
  * @param onSelect 選んだ手段（null なら修正を消して自動判定に戻す）
  * @param onCorrect 自動判定の手段で合っている（まだ確かめていない移動だけ。それ以外は null）
- * @param onRestoreStay 移動の一部にした滞在を、滞在に戻す（そういう滞在を含む移動だけ。それ以外は null）
+ * @param onRestoreStay 移動の一部にした滞在を、自動判定の滞在に戻す（そういう滞在を含む移動だけ。それ以外は null）
  * @param onRelookup 電車か車かと経由を地図で調べ直す（調べられない移動・設定がオフなら null）
  */
 @Composable
@@ -156,7 +156,7 @@ fun TripModeDialog(
                     TextButton(onClick = onRestoreStay, contentPadding = PaddingValues(0.dp)) {
                         Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("移動の一部にした滞在を元に戻す")
+                        Text("滞在に戻す（自動判定）")
                     }
                 }
                 if (onMakeStay != null) {
