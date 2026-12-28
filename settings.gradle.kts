@@ -21,3 +21,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Trode"
 include(":app")
+// 自動アップデート（配信サーバーの URL を渡したビルドだけで動く）
+include(":updater")

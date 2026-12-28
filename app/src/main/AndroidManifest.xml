@@ -56,7 +56,7 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.Trode">
 
-        <!-- Firebase は自動で始めない。利用状況かクラッシュの送信に同意したとき・アプリ内の更新を確かめるときだけ、FirebaseStarter が初期化する。
+        <!-- Firebase は自動で始めない。利用状況かクラッシュの送信に同意したときだけ、FirebaseStarter が初期化する。
              どの機能も、同意した側がオンにするまで集めないよう、収集・広告 ID・広告向けの利用の初期値も無効にしておく -->
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" tools:ignore="MissingClass" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />

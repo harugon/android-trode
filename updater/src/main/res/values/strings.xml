@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="updater_channel_name">アプリのアップデート</string>
+    <string name="updater_channel_description">新しいバージョンの案内と、インストールの確認</string>
+    <string name="updater_notification_available_title">新しいバージョンがあります</string>
+    <string name="updater_notification_available_text">バージョン %1$s をインストールできます</string>
+    <string name="updater_notification_action_title">アップデートの確認が必要です</string>
+    <string name="updater_notification_action_text">タップしてバージョン %1$s をインストールします</string>
+    <string name="updater_notification_updated_title">アップデートしました</string>
+    <string name="updater_notification_updated_text">バージョン %1$s になりました</string>
+    <string name="updater_notification_failed_title">アップデートできませんでした</string>
+    <string name="updater_notification_failed_text">バージョン %1$s のインストールに失敗しました。アプリの設定から再試行できます</string>
+</resources>

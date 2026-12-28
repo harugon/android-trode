@@ -7,30 +7,19 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Train
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import com.harugon.trode.BuildConfig
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.components.LocalMapSettings
-import com.harugon.trode.update.AppUpdates
-import com.harugon.trode.update.UpdateCheckResult
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.launch
+import com.harugon.updater.Updater
 
 /**
- * 設定 → アプリについて（バージョン・更新の確認・地図と施設データの出典）
+ * 設定 → アプリについて（バージョン・アップデート・地図と施設データの出典）
  *
- * 更新の確認は、google-services.json を入れて作った配布版だけ出す。
+ * アップデートの欄は、配信サーバーの URL を渡してビルドしたとき（自動アップデートを入れたとき）だけ出す。
  *
  * 地図の出典は、実際に表示しているスタイル（ダークの切り替えを含む）に合わせる。
  */
@@ -41,20 +30,15 @@ internal fun AboutSettingsScreen(
 ) {
     val uriHandler = LocalUriHandler.current
     val appliedMap = LocalMapSettings.current.effective
-    val context = LocalContext.current
-    val updates = remember {
-        EntryPointAccessors.fromApplication(context.applicationContext, AppUpdatesEntryPoint::class.java).appUpdates()
-    }
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val updater = Updater.getOrNull()
     val start = when (section) {
-        SettingsSection.UPDATE -> 0
-        SettingsSection.CREDITS -> if (updates.available) 2 else 1
+        SettingsSection.UPDATE -> if (updater != null) 1 else 0
+        SettingsSection.CREDITS -> if (updater != null) 3 else 1
         else -> 0
     }
 
     SettingsScaffold(
-        SettingsCategory.ABOUT.title, onBack, snackbar,
+        SettingsCategory.ABOUT.title, onBack,
         listState = rememberLazyListState(start)
     ) {
         item {
@@ -72,28 +56,11 @@ internal fun AboutSettingsScreen(
                     onClick = { uriHandler.openUri("https://github.com/harugon/android-trode") },
                     showChevron = false
                 )
-                if (updates.available) {
-                    SettingsDivider()
-                    SettingsClickableItem(
-                        icon = Icons.Default.SystemUpdate,
-                        title = "更新を確認",
-                        subtitle = "Firebase App Distribution の新しい版があるか確かめる",
-                        onClick = {
-                            updates.checkNow { result ->
-                                val message = when (result) {
-                                    UpdateCheckResult.UP_TO_DATE -> "新しい版はありません"
-                                    UpdateCheckResult.STARTED -> "更新を始めます"
-                                    UpdateCheckResult.CANCELED -> "更新をやめました"
-                                    UpdateCheckResult.FAILED -> "更新を確認できませんでした"
-                                    UpdateCheckResult.UNAVAILABLE -> "このビルドでは更新を確認できません"
-                                }
-                                scope.launch { snackbar.showSnackbar(message) }
-                            }
-                        },
-                        showChevron = false
-                    )
-                }
             }
+        }
+        if (updater != null) {
+            item { SettingsSectionHeader("アップデート") }
+            item { UpdateSettingsCard(updater) }
         }
         item { SettingsSectionHeader("地図・施設データの出典") }
         item {
@@ -172,10 +139,4 @@ internal fun AboutSettingsScreen(
             }
         }
     }
-}
-
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-internal interface AppUpdatesEntryPoint {
-    fun appUpdates(): AppUpdates
 }
