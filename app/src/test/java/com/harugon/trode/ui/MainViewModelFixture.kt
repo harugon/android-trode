@@ -9,13 +9,19 @@ import com.harugon.trode.photos.DevicePhotos
 import com.harugon.trode.photos.PhotoSettingsStore
 import com.harugon.trode.photos.PlaceImageFetcher
 import com.harugon.trode.service.ServiceStateManager
+import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.CommuteFixture
 import com.harugon.trode.timeline.NoteRepository
 import com.harugon.trode.timeline.OverpassClient
+import com.harugon.trode.timeline.OverpassResponse
 import com.harugon.trode.timeline.RailRepository
 import com.harugon.trode.timeline.TripRouteNamer
 import com.harugon.trode.tracker.TrackerStateStore
 import com.harugon.trode.tracker.WifiTrialSettings
+
+/** 本物のサーバーへは送らない地図の窓口（送ろうとすると、受け付けられなかったことになる） */
+private fun offlineOverpass(clock: AppClock) =
+    OverpassClient(clock, OverpassClient.ENDPOINTS) { _, _ -> OverpassResponse.Rejected("テストからは送らない") }
 
 /** [day] 日のタイムラインを開いた ViewModel */
 fun CommuteFixture.mainViewModel(day: Int): MainViewModel = mainViewModel(SavedStateHandle(mapOf("timeline_epoch_day" to date(day).toEpochDay())))
@@ -28,7 +34,7 @@ fun CommuteFixture.mainViewModel(saved: SavedStateHandle, requests: TimelineRequ
         service, timeline, settings, requests, saved,
         RecordingGapRepository(db.locationDao(), db.diagnosticsDao(), service, clock), quality, StepIntervalRepository(db.diagnosticsDao()),
         DevicePhotos(context, db.photoOverrideDao(), photos), photos,
-        TripRouteNamer(context, db.tripRouteDao(), settings, scope, clock, OverpassClient(clock), db.vehicleKindCorrectionDao()),
+        TripRouteNamer(context, db.tripRouteDao(), settings, scope, clock, offlineOverpass(clock), db.vehicleKindCorrectionDao()),
         sections, clock, ReplayPreferencesStore(context), NoteRepository(db.noteDao(), materializer), PlaceImageFetcher(db.placeDao(), clock),
         RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), WifiTrialSettings(context)
     )

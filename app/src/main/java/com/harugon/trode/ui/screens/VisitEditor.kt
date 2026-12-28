@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,6 +23,10 @@ import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.VisitSave
 import com.harugon.trode.ui.theme.AppMotion
 import com.harugon.trode.ui.visitKey
+import kotlinx.coroutines.delay
+
+/** 滞在の確認で、質問を調べ終えるのを待つ長さの上限（その日を読めなくなったときも、直し方は選べるように） */
+private const val REVIEW_WAIT_MS = 10_000L
 
 /** 滞在の編集画面の種類 */
 internal enum class VisitScreen {
@@ -133,12 +138,17 @@ internal fun VisitEditor(
                 )
 
                 VisitScreen.REVIEW -> {
-                    // 記録の確認から来た直後は、まだ調べ終えていないことがある。答えて閉じるまでに質問が消えないよう、調べ終えたときのものを持っておく
+                    // 記録の確認から来た直後は、まだ調べ終えていないことがある。選ぶ項目が途中で動くと押し間違えるので、調べ終えたとき
+                    // （長くかかれば、質問なしで直し方だけ）にまとめて出し、答えて閉じるまで変えない
                     val found by viewModel.openIssues.collectAsStateWithLifecycle()
-                    val loading = found == null
-                    val issue = remember(item, loading) { viewModel.openPlaceIssue(item) }
+                    var settled by remember(item) { mutableStateOf(found != null) }
+                    LaunchedEffect(item, found != null) {
+                        if (found == null) delay(REVIEW_WAIT_MS)
+                        settled = true
+                    }
+                    val issue = remember(item, settled) { viewModel.openPlaceIssue(item) }
                     VisitReviewScreen(
-                        item = item, neighbors = remember(item, timelineItems) { viewModel.neighborsOf(item) }, issue = issue, loading = loading,
+                        item = item, neighbors = remember(item, timelineItems) { viewModel.neighborsOf(item) }, issue = issue, loading = !settled,
                         actions = VisitReviewActions(
                             correct = { viewModel.confirmPlace(item) },
                             assignPlace = { open(VisitScreen.PLACE) },

@@ -256,6 +256,8 @@ class VisitEditViewModelTest {
         val shown = model.visitPreview()(tripEdit(queue, seen))
         repeat(2) { model.visitToTrip(queue, seen) }
         assertEquals(VisitSave.Saved(), saved())
+        model.visitToTrip(queue, seen)
+        assertEquals("保存した後、画面が閉じるまでに押しても受け付けない", VisitSave.Saved(), model.visitSave.value)
         val after = items { it.size == 3 }
         assertEquals("見通しと同じ", shown?.map { listOf(it.kind, it.startTime, it.endTime) }, after.map { listOf(it.kind, it.startTime, it.endTime) })
         val trip = after.single { it.kind == TimelineItem.Kind.TRIP }

@@ -43,7 +43,7 @@ internal class VisitReviewActions(
  * 場所が違うことと、滞在の時刻や区切りが違うことは別なので、違うところを先に選んでから、それに合う編集画面を開く。
  *
  * @param issue まだ答えていない確認（確かめたあとで直すときは null。「合っている」「今回は保留する」は出さない）
- * @param loading [issue] があるかを、まだ調べているか
+ * @param loading [issue] があるかを、まだ調べているか（質問が出ると下の項目が動いて押し間違えるので、調べ終えるまで何も選ばせない）
  */
 @Composable
 internal fun VisitReviewScreen(
@@ -60,7 +60,10 @@ internal fun VisitReviewScreen(
     val sides = listOfNotNull(neighbors.previous, neighbors.next)
     EditorScaffold(title = "滞在の確認", subtitle = visitCaption(item, zone), onClose = onClose, save = save, onReload = onReload) {
         item(key = "visit") { VisitHeader(item, zone) }
-        if (loading) item(key = "loading") { LoadingRow("確かめることを調べています…") }
+        if (loading) {
+            item(key = "loading") { LoadingRow("確かめることを調べています…") }
+            return@EditorScaffold
+        }
         if (issue != null) {
             editorSection(questionText(QualityKind.VISIT))
             if (issue.reason.isNotEmpty() || issue.reasons.isNotEmpty()) item(key = "reason") {

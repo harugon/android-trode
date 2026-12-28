@@ -69,13 +69,29 @@ class VisitEditorFlowTest {
             }
         }
         until("一覧") { items.size == 3 }
-        compose.runOnIdle { dialog = TimelineDialog.EditVisit(VisitScreen.MENU, visits().last()) }
+        show(VisitScreen.MENU, visits().last())
     }
 
     @After
     fun tearDown() {
         model.viewModelScope.cancel()
         f.close()
+    }
+
+    /**
+     * 編集画面 [screen] を出す
+     *
+     * 出るまで待つ。[until] は書いた値の反映を待たないので、ほかの画面のテストの後では、画面が変わらないまま待ち続けることがある。
+     */
+    private fun show(screen: VisitScreen, item: TimelineItem) {
+        compose.runOnIdle { dialog = TimelineDialog.EditVisit(screen, item) }
+        compose.waitForIdle()
+    }
+
+    /** 滞在の確認を開き、確かめることを調べ終えて選べるようになるまで待つ */
+    private fun review(item: TimelineItem) {
+        show(VisitScreen.REVIEW, item)
+        until("選べる") { compose.onAllNodes(hasText("別の場所にいた")).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun visits() = items.filter { it.isVisit }.sortedBy { it.startTime }
@@ -88,7 +104,12 @@ class VisitEditorFlowTest {
     } catch (e: ComposeTimeoutException) {
         throw AssertionError("${what}まで進まない: ${model.visitSave.value} / $dialog / ${visits().map { it.startTime }}", e)
     }
-    private fun press(text: String) { compose.onNodeWithText(text).performClick() }
+
+    /** 押して、次の画面が出るまで待つ（待たないと、続けて起きる裏の変更のほうが、画面が開くより先になることがある） */
+    private fun press(text: String) {
+        compose.onNodeWithText(text).performClick()
+        compose.waitForIdle()
+    }
     private fun menu(label: String) {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(label))
         press(label)
@@ -120,7 +141,7 @@ class VisitEditorFlowTest {
     @Test
     fun `滞在の確認から時刻を直す画面へ進み、戻ると確認に、保存すると終わる`() {
         val before = visits().last()
-        compose.runOnIdle { dialog = TimelineDialog.EditVisit(VisitScreen.REVIEW, before) }
+        review(before)
         for ((answer, title) in listOf("別の場所にいた" to "滞在先を変更", "途中で別の場所へ移った" to "滞在を分割", "前後の滞在の続きだった" to "滞在を結合", "移動の途中だった" to "移動の一部にする", "滞在時間が違う" to "時刻を変更")) {
             menu(answer)
             compose.onNodeWithText(title).assertExists()
@@ -137,7 +158,7 @@ class VisitEditorFlowTest {
 
         // 途中で別の場所へ移った、と答えたら、分けた後にそのまま後半の滞在先を選ぶ
         val split = visits().last()
-        compose.runOnIdle { dialog = TimelineDialog.EditVisit(VisitScreen.REVIEW, split) }
+        review(split)
         menu("途中で別の場所へ移った")
         compose.onNode(hasText("で2件に分割", substring = true)).performClick()
         until("後半の画面") { (dialog as? TimelineDialog.EditVisit)?.screen == VisitScreen.PLACE }
@@ -196,8 +217,7 @@ class VisitEditorFlowTest {
         }
         assertNull(model.openIssues.value)
         val visit = visits().last()
-        compose.runOnIdle { dialog = TimelineDialog.EditVisit(VisitScreen.REVIEW, visit) }
-        until("候補") { model.openIssues.value != null }
+        review(visit)
         menu("合っている")
         until("閉じる") { dialog == null }
         assertEquals(listOf(visit.placeId), runBlocking { f.db.confirmationDao().getBetween(visit.startTime, visit.endTime).map { it.placeId } })

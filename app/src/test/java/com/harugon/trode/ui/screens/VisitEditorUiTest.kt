@@ -199,6 +199,7 @@ class VisitEditorUiTest {
         var neighbors by mutableStateOf(VisitNeighbors(home, office))
         var issue by mutableStateOf<QualityIssue?>(QualityIssue(QualityKind.VISIT, cafe.startTime, cafe.endTime, "滞在中に毎分90歩を記録しました", placeId = 2))
         var save by mutableStateOf<VisitSave>(VisitSave.Idle)
+        var loading by mutableStateOf(true)
         show {
             VisitReviewScreen(
                 item, neighbors, issue,
@@ -206,9 +207,15 @@ class VisitEditorUiTest {
                     correct = { log += "合っている" }, assignPlace = { log += "滞在先" }, retime = { log += "時刻" },
                     split = { log += "分割" }, join = { log += "結合" }, makeTrip = { log += "移動" }, hold = { log += "保留" }
                 ),
-                onClose = {}, save = save
+                onClose = {}, save = save, loading = loading
             )
         }
+        // 調べている間に押すと、質問が出て項目が動いたときに別の項目を押してしまうので、まだ選ばせない
+        compose.onNodeWithText("確かめることを調べています…").assertExists()
+        for (label in listOf("合っている", "別の場所にいた", "滞在時間が違う")) compose.onNodeWithText(label).assertDoesNotExist()
+        loading = false
+        compose.waitForIdle()
+        compose.onNodeWithText("確かめることを調べています…").assertDoesNotExist()
         scrollTo("ここに滞在していましたか？")
         scrollTo("滞在中に毎分90歩を記録しました")
         for (label in listOf("合っている", "別の場所にいた", "滞在時間が違う", "途中で別の場所へ移った", "前後の滞在の続きだった", "移動の途中だった", "今回は保留する")) {

@@ -1135,7 +1135,7 @@ class MainViewModel @Inject constructor(
         check: (List<TimelineItem>) -> VisitSave? = { null },
         save: suspend (List<TimelineItem>) -> EditNotice?
     ) {
-        if (_visitSave.value == VisitSave.Saving) return
+        if (_visitSave.value.isBusy) return
         _visitSave.value = VisitSave.Saving
         viewModelScope.launch {
             _visitSave.value = try {
