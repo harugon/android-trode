@@ -56,7 +56,7 @@ class EditNoticeTest {
     @Test
     fun `編集の記録に残さない答えも、元に戻すボタンで戻せる`() {
         var reverted = 0
-        val notice = EditNotice("正しい場所として覚えました", revert = { reverted++ })
+        val notice = EditNotice("「架空の店」で合っていると記録しました", revert = { reverted++ })
 
         notice.perform { fail("編集の取り消しではない") }
 

@@ -46,7 +46,7 @@ object Confirmations {
         else -> Target(issue.kind.name, issue.start, issue.end)
     }
 
-    /** 「今は設定しない」の印の付け先（場所や移動手段が変わったら、また候補に出る） */
+    /** 「今回は保留する」の印の付け先（場所や移動手段が変わったら、また候補に出る） */
     fun skipOf(issue: QualityIssue): Target = of(issue).let {
         it.copy(target = if (it.target == ConfirmationEntity.VISIT) ConfirmationEntity.SKIP_VISIT else ConfirmationEntity.SKIP_TRIP)
     }
@@ -60,7 +60,7 @@ object Confirmations {
         }
     }
 
-    /** 1日まとめて確かめた滞在・移動の印の付け先（1つずつの「正しい」と分け、ほかの日の場所の選び方には使わない） */
+    /** 1日まとめて確かめた滞在・移動の印の付け先（1つずつの「合っている」と分け、ほかの日の場所の選び方には使わない） */
     fun ofDayMark(target: Target): Target = when (target.target) {
         ConfirmationEntity.VISIT -> target.copy(target = ConfirmationEntity.DAY_VISIT)
         ConfirmationEntity.TRIP -> target.copy(target = ConfirmationEntity.DAY_TRIP)
@@ -92,7 +92,7 @@ object Confirmations {
     /**
      * 確かめた候補か
      *
-     * 電車か車か・路線は、移動を「正しい」としても（1日まとめてでも）答えたことにならない。選んで決めれば候補でなくなる。
+     * 電車か車か・路線は、移動を「合っている」としても（1日まとめてでも）答えたことにならない。選んで決めれば候補でなくなる。
      * 途切れなどは表示するだけなので、前の版で付けた印があっても隠さない。
      */
     fun isConfirmed(issue: QualityIssue, marks: List<ConfirmationEntity>): Boolean {
@@ -101,7 +101,25 @@ object Confirmations {
         return marks.any { matches(it, target) }
     }
 
-    /** 「今は設定しない」とした候補か */
+    /** 前に確かめたのに、判定が変わって聞き直すことになった候補なら、変わったところ（前に確かめていなければ null） */
+    fun changedSince(issue: QualityIssue, marks: List<ConfirmationEntity>): String? {
+        if (!issue.kind.hasAnswer) return null
+        val target = of(issue)
+        val mark = marks.filter { answered(it) == target.target && !matches(it, target) && overlaps(it, target) }.maxByOrNull { it.createdAt } ?: return null
+        return when {
+            mark.placeId != null && mark.placeId != target.placeId -> "滞在先"
+            mark.mode != target.mode -> "移動手段"
+            else -> "時間帯"
+        }
+    }
+
+    /** 印と対象の、短いほうの半分以上が重なるか */
+    private fun overlaps(mark: ConfirmationEntity, target: Target): Boolean {
+        val overlap = min(mark.endTime, target.end) - max(mark.startTime, target.start)
+        return overlap > 0 && overlap * 2 >= min(mark.endTime - mark.startTime, target.end - target.start)
+    }
+
+    /** 「今回は保留する」とした候補か */
     fun isSkipped(issue: QualityIssue, marks: List<ConfirmationEntity>): Boolean {
         if (!issue.kind.isJudgement) return false
         val target = skipOf(issue)
@@ -117,7 +135,7 @@ object Confirmations {
         return issues.filterNot { it.kind.isJudgement && !it.kind.hasAnswer && it.start in first }
     }
 
-    /** 候補 [issue] を「確認する」に戻すときに外す印の付け先（電車か車か・路線には「正しい」がないので、移動に付けた「正しい」は残す） */
+    /** 候補 [issue] を「未確認」に戻すときに外す印の付け先（電車か車か・路線には「合っている」がないので、移動に付けた「合っている」は残す） */
     fun answersTo(issue: QualityIssue): List<Target> = listOfNotNull(of(issue).takeIf { issue.kind.hasAnswer }, skipOf(issue))
 
     /** [date] をまとめて確かめたあとに、今の滞在・移動 [segments] が変わっていないか */

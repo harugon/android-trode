@@ -102,9 +102,9 @@ internal fun TimelineItemDetail(
     // 滞在した場所のメモ（同じ場所のすべての訪問に共通）
     placeNote: NoteEntity? = null,
     onEditPlaceNote: (NoteEntity) -> Unit = {},
-    // 自動で決めた場所・路線の「正しい」「正しくない」（場所は、付けた印を読み終えるまで null）
+    // 自動で決めた場所・路線の「合っている」「修正する」（場所は、付けた印を読み終えるまで null）
     placeCheck: PlaceCheck? = null,
-    // 「記録の品質」でも聞いていること（あれば、いちばん上で聞く）
+    // 「記録の確認」でも聞いていること（あれば、いちばん上で聞く）
     question: DetailQuestion? = null,
     verdicts: VerdictActions? = null,
     onShowDay: (() -> Unit)? = null,
@@ -426,7 +426,8 @@ private fun LazyListScope.tripItems(
             item.averageSpeedKmh?.takeIf { it > 0 }?.let { "平均速度" to formatSpeed(it) },
             profile.maxSpeedKmh?.let { "最高速度" to formatSpeed(it) },
             profile.modalSpeedKmh?.let { "最頻速度" to formatSpeed(it) },
-            if (item.isModeCorrected) "移動手段" to "${item.mode?.label.orEmpty()}（手で直した）" else null
+            if (item.isModeCorrected) "移動手段" to "${item.mode?.label.orEmpty()}（手で直した）" else null,
+            if (item.hasFormerStay) "修正" to "移動の一部にした滞在を含む" else null
         )
     )
     if (!askingRail) rail(null)

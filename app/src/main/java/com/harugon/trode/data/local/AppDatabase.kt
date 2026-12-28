@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *   - mode_corrections: ユーザーによる移動手段の修正
  *   - trip_routes: 「車/電車」の移動を地図と照らし合わせた結果（電車か車か・経由した道の名前）
  * - ユーザーの修正と編集の記録
- *   - visit_corrections: 滞在の修正（分ける・つなげる・時刻・場所）
+ *   - visit_corrections: 滞在の修正（分ける・つなげる・時刻・場所・移動の一部にする）
  *   - photo_overrides: 写真の紐付けの修正（外した写真・追加した写真）
  *   - notes: 訪問・移動・日・場所に付けたメモとタグ
  *   - confirmations: 滞在・移動・記録の候補・1日を「正しい」「正しくない」とした印
@@ -127,7 +127,7 @@ abstract class AppDatabase : RoomDatabase() {
          * 端末の DB がこれより新しい（新しい版のアプリで上げたあとに、古い版を上書きで入れた）ときは、
          * Room で開かない（[DatabaseGate]）。Room は下げるマイグレーションがないと例外を投げて落ちる。
          */
-        const val VERSION = 2
+        const val VERSION = 3
 
         /**
          * v1 → v2: みちびきの数と衛星の高さの列・車につながっていた時間の表を追加し、1日まとめて付けた印を分ける
@@ -155,7 +155,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 → v3: 滞在の修正に、「滞在ではなく移動の一部」の列を追加する（これまでの修正は、どれも滞在のまま） */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `visit_corrections` ADD COLUMN `asTrip` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         /** すべてのマイグレーション（既存の記録を残す。位置の記録は取り戻せないので、消して作り直すことはしない） */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }

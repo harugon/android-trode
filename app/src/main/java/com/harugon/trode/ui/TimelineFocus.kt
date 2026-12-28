@@ -76,20 +76,21 @@ data class TimelineFocus(
  * @property date 開く日
  * @property focus その日に詳細を開く区間（null なら日だけ開く）
  * @property scrollTime 一覧を合わせる時刻（詳細のない途切れなど）
+ * @property review 詳細に続けて、滞在の確認（違うところを選んで直す画面）も開くか
  */
-data class TimelineTarget(val date: LocalDate, val focus: TimelineFocus? = null, val scrollTime: Long? = null) {
+data class TimelineTarget(val date: LocalDate, val focus: TimelineFocus? = null, val scrollTime: Long? = null, val review: Boolean = false) {
 
     /** 画面のルートに入れる文字列 */
-    fun encode(): String = listOf(date.toEpochDay(), focus?.encode() ?: "", scrollTime ?: "").joinToString(SEPARATOR)
+    fun encode(): String = listOf(date.toEpochDay(), focus?.encode() ?: "", scrollTime ?: "", review).joinToString(SEPARATOR)
 
     companion object {
         private const val SEPARATOR = "~"
 
         /** [encode] の文字列から戻す（読めなければ null） */
         fun decode(text: String?): TimelineTarget? {
-            val parts = text?.split(SEPARATOR)?.takeIf { it.size == 3 } ?: return null
+            val parts = text?.split(SEPARATOR)?.takeIf { it.size == 4 } ?: return null
             val date = parts[0].toLongOrNull()?.let(LocalDate::ofEpochDay) ?: return null
-            return TimelineTarget(date, TimelineFocus.decode(parts[1]), parts[2].toLongOrNull())
+            return TimelineTarget(date, TimelineFocus.decode(parts[1]), parts[2].toLongOrNull(), parts[3].toBoolean())
         }
     }
 }

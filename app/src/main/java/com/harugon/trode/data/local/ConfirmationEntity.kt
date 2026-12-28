@@ -9,7 +9,7 @@ import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
 /**
- * ユーザーが「正しい」「正しくない」とした印（記録の品質の候補・1日まとめての確認・滞在の詳細）
+ * ユーザーが「正しい」「正しくない」とした印（記録の確認の候補・1日まとめての確認・滞在の詳細。画面では「合っている」「現在の候補ではない」と書く）
  *
  * 記録・判定・修正は変えず、確かめたことだけを残す。始まりの時刻だけで付け先を決めると、作り直しや境目の修正のあとに
  * 違う区間へ付いてしまうので、種類・時刻の範囲・場所や移動手段で持ち、表示のたびに同じ区間かを確かめる（Confirmations）。
@@ -46,7 +46,7 @@ data class ConfirmationEntity(
         const val DAY_VISIT = "DAY_VISIT"
         const val DAY_TRIP = "DAY_TRIP"
 
-        /** 「今は設定しない」とした滞在・移動（正しいとも正しくないともしていないので、判定にも場所の選び方にも使わない） */
+        /** 「今回は保留する」とした滞在・移動（正しいとも正しくないともしていないので、判定にも場所の選び方にも使わない） */
         const val SKIP_VISIT = "SKIP_VISIT"
         const val SKIP_TRIP = "SKIP_TRIP"
     }
@@ -68,7 +68,7 @@ interface ConfirmationDao {
     @Query("DELETE FROM confirmations WHERE confirmationId IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
-    /** 1日まとめて確かめた印を消す（1つずつ付けた「正しい」「正しくない」「今は設定しない」は残す） */
+    /** 1日まとめて確かめた印を消す（1つずつ付けた「正しい」「正しくない」「今回は保留する」は残す） */
     @Query("DELETE FROM confirmations WHERE localDate = :localDate AND target IN ('${ConfirmationEntity.DAY}', '${ConfirmationEntity.DAY_VISIT}', '${ConfirmationEntity.DAY_TRIP}')")
     suspend fun deleteForDate(localDate: Long)
 

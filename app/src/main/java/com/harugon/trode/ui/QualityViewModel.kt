@@ -19,6 +19,7 @@ import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.TimeRange
 import com.harugon.trode.timeline.TimelineRepository
 import com.harugon.trode.timeline.UndoResult
+import com.harugon.trode.ui.screens.PlaceAnswer
 import com.harugon.trode.ui.screens.TripModeChoice
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -32,26 +33,33 @@ import javax.inject.Inject
 /**
  * 1日まとめての確認（終わった日だけ）
  *
- * @property candidates まだ「正しい」としていない候補の数（「今は設定しない」としたものも含む。まとめて確かめると一緒に印が付く）
+ * @property candidates まだ「合っている」としていない候補の数（保留にした [held] 件も含む。まとめて確かめると一緒に印が付く）
  * @property undecided 電車か車か・路線を選んで決めるもの（まとめて確かめても残る。移動手段を確かめたあとに聞くものも数える）
  */
-data class DayReview(val state: Confirmations.DayState, val visits: Int, val trips: Int, val candidates: Int, val undecided: Int = 0)
+data class DayReview(val state: Confirmations.DayState, val visits: Int, val trips: Int, val candidates: Int, val undecided: Int = 0, val held: Int = 0)
 
 /** 一覧で選んだ1件 */
 data class Picked(val date: LocalDate, val issue: QualityIssue) {
     val key: String get() = "$date ${issue.kind} ${issue.start}"
 }
 
-/** 一覧の絞り込み */
+/** 答えの状態（一覧の絞り込み） */
 enum class QualityFilter(val label: String, val empty: String) {
-    OPEN("確認する", "この期間に確認するものはありません"),
-    DONE("済んだもの", "この期間に答えたものはありません")
+    /** まだ答えていない（判定が変わって、もう一度確かめるものも入る） */
+    OPEN("未確認", "この期間に未確認の記録はありません"),
+
+    /** 自動の判定で合っている、と答えた */
+    CONFIRMED("確認済み", "この期間に確認済みの記録はありません"),
+
+    /** 合っているとも違うとも決めずに、「未確認」から外した */
+    HELD("保留", "この期間に保留にした記録はありません")
 }
 
 /**
  * @property issues まだ答えていない候補（表示するだけの [problems] も入る。読み込み中は null）
- * @property confirmed 「正しい」と確かめた候補
- * @property skipped 「今は設定しない」とした候補
+ * @property confirmed 「合っている」と確かめた候補
+ * @property held 「今回は保留する」とした候補
+ * @property changed 前に確かめたあとで判定が変わった候補と、変わったところ
  * @property reviews 1日まとめて確かめられる日
  * @property filter 選んだ絞り込み
  */
@@ -62,16 +70,16 @@ data class QualityState(
     val issues: Map<LocalDate, List<QualityIssue>>? = null,
     val failed: Boolean = false,
     val confirmed: Map<LocalDate, List<QualityIssue>> = emptyMap(),
-    val skipped: Map<LocalDate, List<QualityIssue>> = emptyMap(),
+    val held: Map<LocalDate, List<QualityIssue>> = emptyMap(),
+    val changed: Map<Picked, String> = emptyMap(),
     val reviews: Map<LocalDate, DayReview> = emptyMap(),
     val filter: QualityFilter = QualityFilter.OPEN
 ) {
     /** [filter] で出すもの（日ごと） */
     fun list(filter: QualityFilter): Map<LocalDate, List<QualityIssue>> = when (filter) {
         QualityFilter.OPEN -> unanswered { it.kind.isJudgement }
-        QualityFilter.DONE -> (confirmed.keys + skipped.keys).associateWith { date ->
-            (confirmed[date].orEmpty() + skipped[date].orEmpty()).sortedByDescending { it.start }
-        }
+        QualityFilter.CONFIRMED -> confirmed
+        QualityFilter.HELD -> held
     }
 
     /** 記録の途切れ・測位の問題（起きたことの知らせなので、答えは求めない） */
@@ -93,12 +101,14 @@ internal fun QualityState.reviewed(
     val open = LinkedHashMap<LocalDate, List<QualityIssue>>()
     val confirmed = LinkedHashMap<LocalDate, List<QualityIssue>>()
     val reviews = LinkedHashMap<LocalDate, DayReview>()
-    val skipped = LinkedHashMap<LocalDate, List<QualityIssue>>()
+    val held = LinkedHashMap<LocalDate, List<QualityIssue>>()
+    val changed = HashMap<Picked, String>()
     for (quality in found) {
         val date = quality.day.date
         val (done, left) = Confirmations.inOrder(quality.issues, marks).partition { Confirmations.isConfirmed(it, marks) }
         val (hidden, visible) = left.partition { Confirmations.isSkipped(it, marks) }
-        if (hidden.isNotEmpty()) skipped[date] = hidden
+        if (hidden.isNotEmpty()) held[date] = hidden
+        visible.forEach { issue -> Confirmations.changedSince(issue, marks)?.let { changed[Picked(date, issue)] = it } }
         if (visible.isNotEmpty()) open[date] = visible
         if (done.isNotEmpty()) confirmed[date] = done
         if (date < today && quality.segments.isNotEmpty()) {
@@ -107,11 +117,12 @@ internal fun QualityState.reviewed(
                 visits = quality.segments.count { it.target == ConfirmationEntity.VISIT },
                 trips = quality.segments.count { it.target == ConfirmationEntity.TRIP },
                 candidates = left.count { it.kind.hasAnswer },
-                undecided = quality.issues.count { it.kind.isJudgement && !it.kind.hasAnswer && !Confirmations.isSkipped(it, marks) }
+                undecided = quality.issues.count { it.kind.isJudgement && !it.kind.hasAnswer && !Confirmations.isSkipped(it, marks) },
+                held = hidden.count { it.kind.hasAnswer }
             )
         }
     }
-    return copy(issues = open, confirmed = confirmed, skipped = skipped, reviews = reviews, filter = filter)
+    return copy(issues = open, confirmed = confirmed, held = held, changed = changed, reviews = reviews, filter = filter)
 }
 
 /** 直すダイアログに渡す滞在・移動 */
@@ -145,7 +156,7 @@ class QualityViewModel @Inject constructor(
 
     /** 今の一覧を出したまま読み直すか（判定を直したあと。読み込み中の表示に替えると、一覧の位置が先頭に戻る） */
     @Volatile private var quiet = false
-    private val days = saved.getStateFlow("qualityDays", if (anchor == null) 7 else 1)
+    private val days = saved.getStateFlow("qualityDays", saved.get<String>("qualityPeriod")?.toIntOrNull() ?: if (anchor == null) 7 else 1)
 
     private val filter = saved.getStateFlow("qualityFilter", QualityFilter.OPEN.name)
 
@@ -154,6 +165,16 @@ class QualityViewModel @Inject constructor(
 
     private val _messages = MutableSharedFlow<QualityMessage>(extraBufferCapacity = 1)
     val messages: SharedFlow<QualityMessage> = _messages.asSharedFlow()
+
+    private val _placeSave = MutableStateFlow<VisitSave>(VisitSave.Idle)
+
+    /** 「滞在先を変更」の画面の保存の状態 */
+    val placeSave: StateFlow<VisitSave> = _placeSave.asStateFlow()
+
+    /** 「滞在先を変更」の画面を閉じた（前の保存の結果を残さない） */
+    fun leavePlaceEdit() {
+        if (_placeSave.value != VisitSave.Saving) _placeSave.value = VisitSave.Idle
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state = combine(days, refresh) { period, _ -> period }.flatMapLatest { period ->
@@ -210,23 +231,24 @@ class QualityViewModel @Inject constructor(
         reloadQuietly()
     }
 
-    /** 候補をまとめて「正しい」と確かめる（記録も判定も変えない）。電車か車か・路線のように答えを選んでもらうものは、そのまま残す */
-    fun confirm(picked: List<Picked>) {
+    /** 候補をまとめて「合っている」と確かめる（記録も判定も変えない）。電車か車か・路線のように答えを選んでもらうものは、そのまま残す */
+    fun confirm(picked: List<Picked>) = edit { confirmed(picked) }
+
+    /** 合っているとも違うとも決めずに、「未確認」から外す（次に開いたときも出さない。判定が変わればまた出る） */
+    fun hold(picked: List<Picked>) = edit { held(picked) }
+
+    private suspend fun confirmed(picked: List<Picked>): QualityMessage {
         val (answered, left) = picked.partition { it.issue.kind.hasAnswer }
-        mark(answered, Confirmations::of) { count ->
-            (if (count == 1) "「正しい」にしました" else "${count}件を「正しい」にしました") +
-                    if (left.isEmpty()) "" else "（選んで決める${left.size}件は残しました）"
+        return mark(answered, Confirmations::of) { count ->
+            (if (count == 1) "合っていると記録しました" else "${count}件を確認済みにしました") + if (left.isEmpty()) "" else "（選んで決める${left.size}件は残しました）"
         }
     }
 
-    /** 正しいとも正しくないとも決めずに、「確認する」から外す（次に開いたときも出さない。判定が変わればまた出る） */
-    fun skip(picked: List<Picked>) = mark(picked, Confirmations::skipOf) { count ->
-        if (count == 1) "「済んだもの」に移しました" else "${count}件を「済んだもの」に移しました"
-    }
+    private suspend fun held(picked: List<Picked>) = mark(picked, Confirmations::skipOf) { count -> if (count == 1) "保留にしました" else "${count}件を保留にしました" }
 
-    private fun mark(picked: List<Picked>, target: (QualityIssue) -> Confirmations.Target, message: (Int) -> String) = edit {
+    private suspend fun mark(picked: List<Picked>, target: (QualityIssue) -> Confirmations.Target, message: (Int) -> String): QualityMessage {
         val ids = picked.mapNotNull { timeline.confirm(it.date, target(it.issue)) }
-        when {
+        return when {
             picked.isEmpty() -> QualityMessage("電車か車か・路線は、1件ずつ選んでください")
             ids.isEmpty() -> DELETED
             else -> QualityMessage(message(ids.size), undoMarks(ids))
@@ -241,7 +263,7 @@ class QualityViewModel @Inject constructor(
     /** 滞在先に選べる、近くの施設（端末内のデータから） */
     suspend fun facilityChoices(issue: QualityIssue): List<PoiCandidate> = choices { stayFixes.facilities(issue.toItem()) }
 
-    /** 候補を読めなければ、空の一覧にする（新しい場所か「分からない」は選べる） */
+    /** 候補を読めなければ、空の一覧にする（新しい場所か「現在の候補ではない」は選べる） */
     private suspend fun <T> choices(load: suspend () -> List<T>): List<T> = try {
         load()
     } catch (cancelled: CancellationException) {
@@ -250,28 +272,55 @@ class QualityViewModel @Inject constructor(
         emptyList()
     }
 
-    /** 滞在先を、近くの施設 [facility] にする（元に戻すと、付けた名前も外す） */
-    fun assignFacility(issue: QualityIssue, facility: PoiCandidate) = edit {
-        val edits = stayFixes.assignFacility(issue.toItem(), facility)
-        if (edits.isEmpty()) null else changed("滞在先を変えました") { edits.forEach { undo(it) } }
+    /** 「滞在先を変更」の画面で選んだことを保存する（続けて押しても1回だけ。結果は [placeSave] で知らせる） */
+    internal fun answerPlace(one: Picked, answer: PlaceAnswer) {
+        if (_placeSave.value.isBusy) return
+        _placeSave.value = VisitSave.Saving
+        viewModelScope.launch {
+            _placeSave.value = try {
+                val message = when (answer) {
+                    is PlaceAnswer.Known -> assignPlace(one.issue, answer.placeId)
+                    is PlaceAnswer.Facility -> assignFacility(one.issue, answer.poi)
+                    PlaceAnswer.New -> assignPlace(one.issue, null)
+                    PlaceAnswer.NotHere -> rejectPlace(one)
+                    PlaceAnswer.Correct -> confirmed(listOf(one))
+                    PlaceAnswer.Hold -> held(listOf(one))
+                }
+                if (message == null || message === DELETED) VisitSave.Failed("場所が見つかりません。選び直してください")
+                else {
+                    _messages.emit(message)
+                    VisitSave.Saved()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                VisitSave.Failed("保存できませんでした。選んだ内容は残っています")
+            }
+        }
     }
 
-    /** 自動で決めた場所は正しくない（どこかは分からない）、と決めて選び直す */
-    fun rejectPlace(date: LocalDate, issue: QualityIssue) = edit {
-        val rejection = issue.placeId?.let { timeline.rejectPlace(date, TimeRange(issue.start, issue.end), it) }
-        if (rejection == null) DELETED else changed("「${issue.title}」ではないと覚えました") { timeline.undoRejection(rejection) }
+    /** 滞在先を、近くの施設 [facility] にする（元に戻すと、付けた名前も外す） */
+    private suspend fun assignFacility(issue: QualityIssue, facility: PoiCandidate): QualityMessage? {
+        val edits = stayFixes.assignFacility(issue.toItem(), facility)
+        return if (edits.isEmpty()) null else changed("滞在先を変更しました") { edits.forEach { undo(it) } }
+    }
+
+    /** 現在の候補ではない（どこかは分からない）、と決めて選び直す */
+    private suspend fun rejectPlace(one: Picked): QualityMessage? {
+        val issue = one.issue
+        val rejection = issue.placeId?.let { timeline.rejectPlace(one.date, TimeRange(issue.start, issue.end), it) } ?: return null
+        return changed("「${issue.title}」ではないと記録しました") { timeline.undoRejection(rejection) }
     }
 
     /** 滞在先を選び直す（[placeId] が null なら、滞在の位置に新しい場所を作る） */
-    fun assignPlace(issue: QualityIssue, placeId: Long?) = edit {
-        stayFixes.assignPlace(issue.toItem(), placeId)?.let { changed("滞在先を変えました", it) } ?: DELETED
-    }
+    private suspend fun assignPlace(issue: QualityIssue, placeId: Long?): QualityMessage? =
+        stayFixes.assignPlace(issue.toItem(), placeId)?.let { changed("滞在先を変更しました", it) }
 
     /** 移動手段（電車・車）を直す */
     fun correctTrip(issue: QualityIssue, choice: TripModeChoice) = edit {
         val item = issue.toItem()
         val correction = TripModeChoice.correctionFor(item, choice) ?: return@edit null
-        changed("「${choice.label}」に直しました", timeline.correctTrip(issue.start, issue.end, correction, item.tripTitle))
+        changed("「${choice.label}」に変更しました", timeline.correctTrip(issue.start, issue.end, correction, item.tripTitle))
     }
 
     /** 乗った路線を決める（[choice] は [RailCheck.choices] の番号。null なら鉄道ではない） */
@@ -297,14 +346,14 @@ class QualityViewModel @Inject constructor(
 
     fun setFilter(value: QualityFilter) { saved["qualityFilter"] = value.name }
 
-    /** 「済んだもの」を、「確認する」に戻す */
+    /** 確認済み・保留を、「未確認」に戻す */
     fun restore(picked: List<Picked>) = edit {
         val targets = picked.flatMap { Confirmations.answersTo(it.issue) }
         timeline.clearConfirmations(marks.filter { mark -> targets.any { Confirmations.matches(mark, it) } }.map { it.confirmationId })
-        QualityMessage(if (picked.size == 1) "「確認する」に戻しました" else "${picked.size}件を「確認する」に戻しました")
+        QualityMessage(if (picked.size == 1) "未確認に戻しました" else "${picked.size}件を未確認に戻しました")
     }
 
-    /** [date] の、この画面で見た滞在・移動と候補をまとめて「正しい」と確かめる */
+    /** [date] の、この画面で見た滞在・移動と候補をまとめて確認済みにする（記録も、ほかの日の場所の選び方も変えない） */
     fun confirmDay(date: LocalDate) = edit {
         loaded.firstOrNull { it.day.date == date }?.let { timeline.confirmDay(it.day, Confirmations.ofDay(it)) }
         null

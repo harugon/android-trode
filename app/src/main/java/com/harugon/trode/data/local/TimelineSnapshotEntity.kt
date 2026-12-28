@@ -127,10 +127,14 @@ data class ModeCorrectionEntity(
  * - つなげる: 2つの滞在（と間の移動）を覆う1つの範囲
  * - 時刻を直す: 直した後の範囲
  *
+ * [asTrip] だけは反対に、「この範囲は滞在ではなく移動」とする（行列や待ち時間など、滞在と呼ばない時間）。
+ * わけは残さず、ほかの日の判定や場所の選び方にも使わない。
+ *
  * 判定（TimelineEngine）の出力に VisitCorrections で重ねる。
  *
  * @property placeId 滞在先をこの場所にする（null なら位置から場所を当てはめる）
  * @property openEnd 進行中の滞在の修正。滞在が続いている間は [endTime] を滞在の終わりまで伸ばす
+ * @property asTrip この範囲の滞在を、前後の移動の一部にする（[placeId] と [openEnd] は使わない）
  */
 @Entity(
     tableName = "visit_corrections",
@@ -143,5 +147,7 @@ data class VisitCorrectionEntity(
     val endTime: Long,
     val placeId: Long? = null,
     val openEnd: Boolean = false,
+    @ColumnInfo(defaultValue = "0")
+    val asTrip: Boolean = false,
     val createdAt: Long
 )

@@ -5,21 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.QualityKind
-import com.harugon.trode.diagnostics.RecordingGapRepository
-import com.harugon.trode.diagnostics.StepIntervalRepository
-import com.harugon.trode.map.ReplayPreferencesStore
-import com.harugon.trode.photos.DevicePhotos
-import com.harugon.trode.photos.PhotoSettingsStore
-import com.harugon.trode.photos.PlaceImageFetcher
-import com.harugon.trode.service.ServiceStateManager
 import com.harugon.trode.timeline.CommuteFixture
 import com.harugon.trode.timeline.MovementMode
-import com.harugon.trode.timeline.NoteRepository
-import com.harugon.trode.timeline.OverpassClient
-import com.harugon.trode.timeline.RailRepository
-import com.harugon.trode.timeline.TripRouteNamer
 import com.harugon.trode.timeline.VehicleKind
-import com.harugon.trode.tracker.TrackerStateStore
 import com.harugon.trode.ui.screens.TripModeChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,24 +54,8 @@ class MainViewModelSectionTest {
                 LocationEntity(fixTime = time, receivedAt = time, savedAt = time, latitude = latitude, longitude = 139.0, accuracy = 10f, provider = "fused", isAdopted = true)
             )
         }
-        model = create(SavedStateHandle(mapOf("timeline_epoch_day" to f.date(10).toEpochDay())))
-    }
-
-    private fun create(saved: SavedStateHandle, requests: TimelineRequests = TimelineRequests()): MainViewModel {
-        val service = ServiceStateManager(f.context, TrackerStateStore(f.context), f.clock)
-        val gaps = RecordingGapRepository(f.db.locationDao(), f.db.diagnosticsDao(), service, f.clock)
-        val steps = StepIntervalRepository(f.db.diagnosticsDao())
-        val photos = PhotoSettingsStore(f.context)
-        return MainViewModel(
-            service, f.timeline, f.settings, requests, saved, gaps,
-            f.quality, steps,
-            DevicePhotos(f.context, f.db.photoOverrideDao(), photos), photos,
-            TripRouteNamer(f.context, f.db.tripRouteDao(), f.settings, f.scope, f.clock, OverpassClient(f.clock), f.db.vehicleKindCorrectionDao()),
-            f.sections, f.clock, ReplayPreferencesStore(f.context), NoteRepository(f.db.noteDao(), f.materializer),
-            PlaceImageFetcher(f.db.placeDao(), f.clock),
-            RailRepository(f.db.tripRouteDao(), f.db.vehicleKindCorrectionDao(), f.db.importedSegmentDao(), f.db.railDecisionDao(), f.clock),
-            com.harugon.trode.tracker.WifiTrialSettings(f.context)
-        )
+        model = f.mainViewModel(day = 10)
+        Unit
     }
 
     @After
@@ -107,21 +79,21 @@ class MainViewModelSectionTest {
     private suspend fun asked(): Boolean = f.db.tripRouteDao().getAllNames().any { it.startTime == f.morning(10) }
 
     @Test
-    fun `ほかの画面から開いた移動は、その詳細で「記録の品質」と同じことを聞き、答えられる`() = runBlocking<Unit> {
+    fun `ほかの画面から開いた移動は、その詳細で「記録の確認」と同じことを聞き、答えられる`() = runBlocking<Unit> {
         f.db.tripRouteDao().insert(f.route(10, null).copy(evidence = "samples=30;rail=0.5;railOnly=0.1;road=0.9;stops=2;stationStops=1;offStationStops=1;stations=2"))
         val requests = TimelineRequests()
         val date = f.date(10)
         val issue = f.quality.load(date, 1, f.zone).single().issues.single { it.kind == QualityKind.VEHICLE }
         val saved = SavedStateHandle(mapOf(MainViewModel.ARG_TARGET to issue.target(date).encode()))
-        val opened = create(saved, requests)
+        val opened = f.mainViewModel(saved, requests)
         try {
             assertEquals(date, opened.shownDate.value)
             assertTrue(opened.isEntryDetail.value)
             f.scope.launch { opened.detailQuestion.collect {} }
             val question = withTimeout(20_000) { opened.detailQuestion.first { it != null } }!!
             assertEquals(QualityKind.VEHICLE to true, question.issue.kind to question.isOpen)
-            opened.skipQuestion(question)
-            withTimeout(20_000) { opened.detailQuestion.first { it?.skipped == true } }
+            opened.holdQuestion(question)
+            withTimeout(20_000) { opened.detailQuestion.first { it?.held == true } }
 
             // 通知から日を開く依頼は、下にあるタイムラインが受け取る
             requests.open(TimelineTarget(f.date(11)))
@@ -132,7 +104,7 @@ class MainViewModelSectionTest {
             opened.closeDetail()
             assertFalse(opened.isEntryDetail.value)
             assertNull(saved.get<String>("timeline_focus"))
-            val again = create(SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) }))
+            val again = f.mainViewModel(SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) }))
             assertFalse(again.isEntryDetail.value)
             again.viewModelScope.coroutineContext.job.cancelAndJoin()
         } finally {

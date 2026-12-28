@@ -179,4 +179,128 @@ class VisitCorrectionsTest {
         assertEquals(listOf(1L, 2L), removed.map { it.correctionId })
         assertEquals(listOf(0L to 60L, 160L to 200L), kept.map { it.startTime / minute to it.endTime / minute })
     }
+
+    // ---- 移動の一部にする ----
+
+    private fun asTrip(startMin: Long, endMin: Long) = correction(startMin, endMin).copy(asTrip = true)
+
+    /** 修正を重ねて、画面に出す形（同じ手段の移動をまとめる）にする */
+    private fun shown(segments: List<TimelineSegment>, vararg c: VisitCorrectionEntity) =
+        VisitCorrections.finishTrips(apply(segments, *c).map { TimelineEntry(it) }, c.toList()).map { it.segment }
+
+    private fun List<TimelineSegment>.modes() = filterIsInstance<TripSegment>().map { it.mode }
+
+    @Test
+    fun `徒歩の途中で並んだ滞在をやめると、前後の徒歩と1つの移動になる`() {
+        val segments = listOf(visit(0, 60, home), trip(60, 80, home, cafe), visit(80, 100, cafe), trip(100, 120, cafe, shop), visit(120, 180, shop))
+        val c = asTrip(80, 100)
+
+        assertEquals("保存する判定では、手段の修正を別々に当てられるように分けておく", "V0-60 T60-100 T100-120 V120-180", apply(segments, c).shape())
+        val result = shown(segments, c)
+        assertEquals("V0-60 T60-120 V120-180", result.shape())
+        val trip = result[1] as TripSegment
+        assertTrue(trip.hasFormerStay)
+        assertEquals("止まっていた間の揺れは距離に足さない", 2000.0, trip.distanceMeters, 1.0)
+        assertEquals("経路の点は時刻順で重ならない", (60L..120L).toList(), trip.points.map { it.fixTime / minute })
+        assertTrue("ほかの滞在には印を付けない", result.filterIsInstance<VisitSegment>().none { it.isCorrected })
+    }
+
+    @Test
+    fun `電車を待った滞在は、乗り物でない方の移動に含める`() {
+        val ride = trip(100, 120, cafe, shop).copy(mode = MovementMode.VEHICLE)
+        val before = shown(listOf(visit(0, 60, home), trip(60, 80, home, cafe), visit(80, 100, cafe), ride, visit(120, 180, shop)), asTrip(80, 100))
+        assertEquals("V0-60 T60-100 T100-120 V120-180", before.shape())
+        assertEquals(listOf(MovementMode.WALKING, MovementMode.VEHICLE), before.modes())
+
+        val arrive = trip(60, 80, home, cafe).copy(mode = MovementMode.VEHICLE)
+        val after = shown(listOf(visit(0, 60, home), arrive, visit(80, 100, cafe), trip(100, 120, cafe, shop), visit(120, 180, shop)), asTrip(80, 100))
+        assertEquals("V0-60 T60-80 T80-120 V120-180", after.shape())
+        assertEquals(listOf(MovementMode.VEHICLE, MovementMode.WALKING), after.modes())
+        assertEquals("移動が混ざらない側には印を付けない", listOf(false, true), after.filterIsInstance<TripSegment>().map { it.hasFormerStay })
+    }
+
+    @Test
+    fun `隣が推定した移動や滞在や記録なしだけなら、1つの徒歩の移動にする`() {
+        val guessed = trip(60, 80, home, cafe).copy(mode = MovementMode.VEHICLE, inference = TripInference.UNDERGROUND)
+        val underground = shown(listOf(visit(0, 60, home), guessed, visit(80, 100, cafe), visit(100, 180, shop)), asTrip(80, 100))
+        assertEquals("V0-60 T60-80 T80-100 V100-180", underground.shape())
+        assertEquals(TripInference.UNDERGROUND to null, underground.filterIsInstance<TripSegment>().let { it[0].inference to it[1].inference })
+
+        val alone = shown(listOf(GapSegment(0, 80 * minute), visit(80, 100, cafe), visit(100, 180, shop)), asTrip(80, 100))
+        assertEquals("G0-80 T80-100 V100-180", alone.shape())
+        assertEquals(listOf(MovementMode.WALKING), alone.modes())
+
+        // 位置が1つもない滞在（取り込んだ記録など）でも落ちない
+        val empty = shown(listOf(visit(80, 100, cafe).copy(points = emptyList())), asTrip(80, 100)).single() as TripSegment
+        assertEquals(0.0, empty.distanceMeters, 0.0)
+    }
+
+    @Test
+    fun `判定し直して境目がずれても滞在の切れ端を残さず、長い滞在に含まれたら範囲だけを移動にする`() {
+        val shifted = listOf(visit(0, 60, home), trip(60, 78, home, cafe), visit(78, 104, cafe), trip(104, 120, cafe, shop), visit(120, 180, shop))
+        assertEquals("V0-60 T60-120 V120-180", shown(shifted, asTrip(80, 100)).shape())
+        assertEquals("V0-80 T80-100 V100-180", shown(listOf(visit(0, 180, home)), asTrip(80, 100)).shape())
+    }
+
+    @Test
+    fun `続いている滞在は、今いる場所が分からなくならないように残す`() {
+        val live = listOf(visit(0, 60, home), trip(60, 80, home, cafe), visit(80, 130, cafe, ongoing = true))
+        assertEquals("範囲の終わりまで続いていれば、滞在のまま", live, apply(live, asTrip(80, 130)))
+        // 出発したと思ったあとで、判定が変わって滞在が続いていた
+        val result = shown(live, asTrip(80, 100))
+        assertEquals("V0-60 T60-100 V100-130", result.shape())
+        assertTrue((result.last() as VisitSegment).isOngoing)
+    }
+
+    @Test
+    fun `分けた滞在の片方だけを移動にし、もう片方の修正はそのまま残す`() {
+        val segments = listOf(visit(0, 60, home), trip(60, 80, home, cafe), visit(80, 140, cafe), visit(140, 180, shop))
+        assertEquals("V0-60 T60-100 V100-140 V140-180", shown(segments, asTrip(80, 100), correction(100, 140, placeId = 7)).shape())
+        val second = shown(segments, correction(80, 100, placeId = 7), asTrip(100, 140))
+        assertEquals("V0-60 T60-80 V80-100 T100-140 V140-180", second.shape())
+        assertEquals(7L, (second[2] as VisitSegment).placeId)
+    }
+
+    @Test
+    fun `手段を片方だけ直した移動は、直した手段が違えばまとめず、同じになればまとめる`() {
+        val segments = listOf(trip(60, 80, home, cafe), visit(80, 100, cafe), trip(100, 120, cafe, shop))
+        val c = asTrip(80, 100)
+        fun with(vararg modes: Pair<LongRange, MovementMode>): List<TimelineSegment> {
+            val fixes = modes.mapIndexed { i, (range, mode) ->
+                com.harugon.trode.data.local.ModeCorrectionEntity(
+                    correctionId = i + 1L, startTime = range.first * minute, endTime = range.last * minute, mode = mode.name, createdAt = 0
+                )
+            }
+            return VisitCorrections.finishTrips(ModeCorrections.apply(apply(segments, c).map { TimelineEntry(it) }, fixes), listOf(c)).map { it.segment }
+        }
+        assertEquals("T60-100 T100-120", with(100L..120L to MovementMode.RUNNING).shape())
+        assertEquals("T60-120", with(100L..120L to MovementMode.RUNNING, 60L..100L to MovementMode.RUNNING).shape())
+    }
+
+    @Test
+    fun `離れた場所の、同じ手段の移動はまとめない`() {
+        // 60〜80 と 80〜100 の境目には、やめた滞在がない（手段の判定が分かれたわけがある）
+        val segments = listOf(trip(60, 80, home, cafe), trip(80, 100, cafe, shop), visit(100, 110, shop), trip(110, 130, shop, home))
+        assertEquals("T60-80 T80-130", shown(segments, asTrip(100, 110)).shape())
+    }
+
+    @Test
+    fun `保存した日では、移動の一部にする修正で滞在に印を付けない`() {
+        val entries = listOf(TimelineEntry(visit(80, 100, cafe)))
+        assertEquals(entries, VisitCorrections.flag(entries, listOf(asTrip(80, 100))))
+    }
+
+    @Test
+    fun `止まっていた間に GPS が揺れても距離には足さず、進んだ分だけを足す`() {
+        // 毎分100mほど行ったり来たりして見えるが、列は50mほどしか進んでいない
+        val queue = (80L..100L).map { m ->
+            val t = m * minute
+            val lat = cafe + 0.00045 * (m - 80) / 20 + if (m % 2 == 1L) 0.0009 else 0.0
+            LocationEntity(fixTime = t, receivedAt = t, savedAt = t, latitude = lat, longitude = 139.0, accuracy = 10f, provider = "GPS")
+        }
+        val segments = listOf(trip(60, 80, home, cafe), visit(80, 100, cafe).copy(points = queue), trip(100, 120, cafe, shop))
+        val trip = shown(segments, asTrip(80, 100)).single() as TripSegment
+        assertEquals(2050.0, trip.distanceMeters, 2.0)
+        assertEquals("経路には記録した点をそのまま残す", 61, trip.points.size)
+    }
 }

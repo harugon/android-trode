@@ -93,7 +93,7 @@ sealed interface EditPayload {
     ) : EditPayload
 
     /**
-     * 滞在を直した（分ける・つなげる・時刻・場所・自動判定に戻す）
+     * 滞在を直した（分ける・つなげる・時刻・場所・移動の一部にする・自動判定に戻す）
      *
      * @property range 直した範囲（取り消しで作り直す日の範囲。重なる後の編集があれば先に取り消してもらう）
      * @property removed 消した（または切り詰めた）修正の元の状態
@@ -215,15 +215,16 @@ data class VisitCorrectionData(
     val placeId: Long? = null,
     val openEnd: Boolean = false,
     val createdAt: Long,
-    val id: Long = 0
+    val id: Long = 0,
+    val asTrip: Boolean = false
 ) {
     fun toEntity() = VisitCorrectionEntity(
-        correctionId = id, startTime = startTime, endTime = endTime, placeId = placeId, openEnd = openEnd, createdAt = createdAt
+        correctionId = id, startTime = startTime, endTime = endTime, placeId = placeId, openEnd = openEnd, asTrip = asTrip, createdAt = createdAt
     )
 
     companion object {
         fun of(e: VisitCorrectionEntity) =
-            VisitCorrectionData(e.startTime, e.endTime, e.placeId, e.openEnd, e.createdAt, id = e.correctionId)
+            VisitCorrectionData(e.startTime, e.endTime, e.placeId, e.openEnd, e.createdAt, id = e.correctionId, asTrip = e.asTrip)
     }
 }
 

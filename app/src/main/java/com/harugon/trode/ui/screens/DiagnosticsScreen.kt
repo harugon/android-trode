@@ -332,7 +332,7 @@ internal fun DiagnosticsScreen(
             item {
                 SettingsCard {
                     SettingsClickableItem(
-                        icon = Icons.AutoMirrored.Filled.FactCheck, title = "記録の品質",
+                        icon = Icons.AutoMirrored.Filled.FactCheck, title = "記録の確認",
                         subtitle = "自動で決めた場所・路線・移動手段が合っているかを確認", onClick = onOpenQuality
                     )
                     SettingsDivider()

@@ -1,5 +1,7 @@
 package com.harugon.trode.ui.screens
 
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.ui.platform.LocalWindowInfo
 import android.icu.text.SimpleDateFormat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -84,6 +86,11 @@ fun TimelineList(
     onOpenDetail: (TimelineItem) -> Unit = {},
     onPhotoClick: (com.harugon.trode.photos.LinkedPhoto) -> Unit = {},
     onNoteClick: (TimelineItem, NoteEntity) -> Unit = { _, _ -> },
+    // 編集アイコンを押したとき（滞在は「滞在を編集」、移動は移動手段。null なら出さない）
+    onEdit: ((TimelineItem) -> Unit)? = null,
+    // まだ確かめていない区間と、確かめることを直接開く操作
+    checks: Map<Pair<TimelineItem.Kind, Long>, QualityKind> = emptyMap(),
+    onCheck: (TimelineItem, QualityKind) -> Unit = { _, _ -> },
     // 位置が新しく届いているか（記録の状態 RecordingStatus.locationIsCurrent）。届いていなければ、進行中の区間を
     // 「現在」「滞在中」「移動中」と言い切らない
     locationIsCurrent: Boolean = true,
@@ -113,6 +120,9 @@ fun TimelineList(
                 onNoteClick = onNoteClick,
                 locationIsCurrent = locationIsCurrent,
                 highlighted = highlightedKey == timelineKey(item),
+                onEdit = onEdit,
+                check = checks[item.kind to item.startTime],
+                onCheck = onCheck,
                 // 同じ日の中で区間が増減したときは、その区間だけふわっと出し入れする。
                 // 日を移ったときは一覧ごと入れ替える（DaySwitchMotion）ので、項目ごとには薄く出し入れしない
                 // （前の日の区間が薄く残ったまま、新しい日の区間に重なって見えるため）
@@ -132,7 +142,12 @@ fun ModernTimelineCard(
     onNoteClick: (TimelineItem, NoteEntity) -> Unit = { _, _ -> },
     locationIsCurrent: Boolean = true,
     // 詳細から戻ったときなどに、少しの間目立たせる
-    highlighted: Boolean = false
+    highlighted: Boolean = false,
+    // 編集アイコンを押したとき（null なら出さない。記録なしには出さない）
+    onEdit: ((TimelineItem) -> Unit)? = null,
+    // まだ確かめていないこと（なければ null）
+    check: QualityKind? = null,
+    onCheck: (TimelineItem, QualityKind) -> Unit = { _, _ -> }
 ) {
     // 進行中で、位置も新しく届いている（「現在」「滞在中」「移動中」と言い切ってよい）
     val live = item.isOngoing && locationIsCurrent
@@ -196,6 +211,7 @@ fun ModernTimelineCard(
     val railWidth = railColumnWidth()
     val track = if (item.isVisit) null else trackShape(item)
     val time = @Composable { EntryTime(durationText, timeText, emphasized = !item.isGap) }
+    val editable = onEdit != null && !item.isGap
 
     Column(
         modifier = modifier
@@ -212,7 +228,8 @@ fun ModernTimelineCard(
                     )
                 }
             }
-            .padding(horizontal = 16.dp)
+            // 編集アイコンは押せる範囲（48dp）の中に余白を持つので、右の余白を詰めて名前の幅に回す
+            .padding(start = 16.dp, end = if (editable) 4.dp else 16.dp)
             .drawBehind {
                 if (track != null) {
                     val x = railWidth.toPx() / 2
@@ -249,6 +266,23 @@ fun ModernTimelineCard(
                     TimelineItem.Kind.GAP -> GapContent(item.gapReason, time)
                 }
             }
+            if (onEdit != null && editable) {
+                IconButton(onClick = { onEdit(item) }) {
+                    Icon(
+                        Icons.Outlined.Edit, contentDescription = "${detailTitle(item)}（$spokenTime）を編集",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+        // まだ確かめていないことは、確かめる画面を直接開けるようにする
+        if (check != null) {
+            AssistChip(
+                onClick = { onCheck(item, check) },
+                label = { Text(checkLabel(check)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                modifier = Modifier.padding(start = railWidth + RAIL_CONTENT_GAP, bottom = 4.dp).semantics { contentDescription = "${checkLabel(check)}（$spokenKind、$spokenTime）" }
+            )
         }
 
         // この区間に付けたメモと、撮った・追加した写真
@@ -262,6 +296,15 @@ fun ModernTimelineCard(
             }
         }
     }
+}
+
+/** まだ確かめていない区間に出す、確かめることの名前 */
+internal fun checkLabel(kind: QualityKind): String = when (kind) {
+    QualityKind.VISIT -> "滞在を確認"
+    QualityKind.PLACE -> "滞在先を確認"
+    QualityKind.VEHICLE -> "電車か車かを確認"
+    QualityKind.RAIL -> "路線を確認"
+    else -> "移動手段を確認"
 }
 
 /** 目立たせるときの色の濃さ（中身の文字や移動時間の札が読める薄さにする） */
@@ -371,10 +414,14 @@ private fun EntryContent(time: @Composable () -> Unit, text: @Composable ColumnS
     }
 }
 
-/** 文字を大きくしていて、横に並べると名前や住所を押しのける端末か */
+/** 時間を名前の右に置く、ウィンドウの幅の下限（これより狭いと、編集アイコンと時間で名前が読めなくなる） */
+private val DURATION_BESIDE_MIN_WIDTH = 340.dp
+
+/** 文字を大きくしている・画面が狭くて、横に並べると名前や住所を押しのける端末か */
 @Composable
 @ReadOnlyComposable
-private fun isLargeText(): Boolean = LocalDensity.current.fontScale > DURATION_BESIDE_MAX_FONT_SCALE
+private fun isLargeText(): Boolean = LocalDensity.current.fontScale > DURATION_BESIDE_MAX_FONT_SCALE ||
+        LocalWindowInfo.current.containerDpSize.width < DURATION_BESIDE_MIN_WIDTH
 
 /** 区間の長さと時刻のまとまり（テストで位置を確かめる） */
 internal const val ENTRY_TIME_TAG = "entry-time"
@@ -519,6 +566,7 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
     }
 
     if (item.isModeCorrected) EntryNote(Icons.Default.Edit, "手で直した移動手段")
+    if (item.hasFormerStay) EntryNote(Icons.Default.EditCalendar, "移動の一部にした滞在を含みます")
 
     // 推定した移動の説明（推定の区間の距離は直線距離である旨も伝える。途中で測れた部分は実際の経路で測っている）。
     // 測った移動の一部だけ推定したとき（トンネルなど）はその長さを伝える
@@ -586,7 +634,7 @@ internal fun qualitySummaryParts(counts: Map<QualityKind, Int>): List<String> {
 }
 
 /**
- * 記録の確認候補（サマリーの下に、候補がある日だけ出す。タップで記録の品質を開く）
+ * 記録の確認候補（サマリーの下に、候補がある日だけ出す。タップで、同じ日の「記録の確認」を開く）
  *
  * 何が何件あるかを書き、急ぐ操作ではないので、色とアイコンは一覧より控えめにする。
  */
@@ -597,7 +645,7 @@ internal fun QualitySummaryRow(counts: Map<QualityKind, Int>, onClick: () -> Uni
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = "記録の品質を確認", role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = "記録の確認を開く", role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

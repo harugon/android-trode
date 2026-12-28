@@ -85,7 +85,7 @@ object ModeCorrections {
         max(0L, min(aEnd, bEnd) - max(aStart, bStart))
 
     /** 隣り合う移動を1つにする（経路は境目の重なる点を除いてつなぎ、距離は足し、速さは全体の長さで求め直す） */
-    private fun merge(a: TripSegment, b: TripSegment): TripSegment {
+    internal fun merge(a: TripSegment, b: TripSegment): TripSegment {
         val lastTime = a.points.lastOrNull()?.fixTime ?: Long.MIN_VALUE
         val distance = a.distanceMeters + b.distanceMeters
         val durationSec = (b.endTime - a.startTime) / 1000.0

@@ -370,7 +370,7 @@ class TimelineRepository @Inject constructor(
                 // 確定した日がまだ保存されていない（作り直し待ちを含む）なら、すぐ保存してもらう
                 val awaitingSnapshot = TimelineDay.isFinal(dayEnd + 1, now)
                 materializer.request(day.date, zone, urgent = hasUnknownPlace || awaitingSnapshot)
-                ModeCorrections.apply(entries, corrections.modes)
+                overlay(entries, corrections)
             }
     }
 
@@ -395,8 +395,29 @@ class TimelineRepository @Inject constructor(
         val priors = PlacePriors.load(placeDao, clock.millis(), zone, dayStart, dayEnd)
         val segments = computeSegments(resolved, corrections)
         return withContext(Dispatchers.Default) {
-            ModeCorrections.apply(matchPlaces(segments, places, priors), corrections.modes)
+            overlay(matchPlaces(segments, places, priors), corrections)
         }
+    }
+
+    /** 判定した区間に、保存しない修正（移動手段）と、滞在をやめた前後の移動のまとめを重ねる */
+    private fun overlay(entries: List<TimelineEntry>, corrections: Corrections): List<TimelineEntry> =
+        VisitCorrections.finishTrips(ModeCorrections.apply(entries, corrections.modes), corrections.visits)
+
+    /**
+     * [date] の滞在の編集を、保存せずに当ててみるもの（編集画面の見通し用。[VisitPreviewer]）
+     *
+     * 確定して保存した日も、記録から判定し直した区間に重ねる。編集を保存すると、その日は作ったときの設定で作り直すので、
+     * 見通しと保存した結果が同じになる。記録を読むのは初めの1回だけで、時刻を動かしている間は計算だけをする。
+     */
+    suspend fun visitPreviewer(date: LocalDate, zone: ZoneId): VisitPreviewer {
+        val resolved = snapshotDao.resolveDay(date, zone)
+        val day = TimeRange(resolved.day.start, resolved.day.end)
+        val modes = snapshotDao.getCorrections(day.start, day.end)
+        val visits = snapshotDao.getVisitCorrections(day.start, day.end)
+        val places = placeDao.getPlaces()
+        val priors = PlacePriors.load(placeDao, clock.millis(), zone, day.start, day.end)
+        val base = computeSegments(resolved, Corrections(modes, emptyList()))
+        return VisitPreviewer(base, visits, day) { segments, corrections -> overlay(matchPlaces(segments, places, priors), Corrections(modes, corrections)) }
     }
 
     /**
@@ -466,7 +487,7 @@ class TimelineRepository @Inject constructor(
             val entries = TimelineSnapshot.render(
                 items, locations, TimelineSnapshot.paramsOf(day), places.associateBy { it.placeId }
             )
-            ModeCorrections.apply(VisitCorrections.flag(entries, corrections.visits), corrections.modes)
+            overlay(VisitCorrections.flag(entries, corrections.visits), corrections)
         }
     }
 
@@ -543,7 +564,7 @@ class TimelineRepository @Inject constructor(
         val rangeStart = resolved.values.minOf { it.day.start }
         val rangeEnd = resolved.values.maxOf { it.day.end }
         val items = snapshotDao.getItemsForDaysStartingBetween(rangeStart, rangeEnd).groupBy { it.dayStart }
-        val corrections = snapshotDao.getCorrections(rangeStart, rangeEnd)
+        val corrections = Corrections(snapshotDao.getCorrections(rangeStart, rangeEnd), snapshotDao.getVisitCorrections(rangeStart, rangeEnd))
         val now = clock.millis()
         val earliest = locationDao.getEarliestAdoptedLocation()?.fixTime ?: now
         return dates.map { date ->
@@ -552,7 +573,7 @@ class TimelineRepository @Inject constructor(
             val savedDay = r.saved?.takeIf { r.usable }
             val entries = when {
                 savedDay != null -> withContext(Dispatchers.Default) {
-                    ModeCorrections.apply(
+                    overlay(
                         TimelineSnapshot.render(items[savedDay.dayStart].orEmpty(), emptyList(), TimelineSnapshot.paramsOf(savedDay), byId),
                         corrections
                     )
@@ -616,12 +637,27 @@ class TimelineRepository @Inject constructor(
         materializer.correctTrip(startTime, endTime, correction, beforeLabel)
 
     /**
-     * 滞在を直す（分ける・つなげる・時刻を直す・別の場所にする・自動判定に戻す）
+     * 滞在を直す（分ける・つなげる・時刻を直す・別の場所にする・移動の一部にする・自動判定に戻す）
      *
      * @return 編集の記録の ID（取り消しに使う）
      */
     suspend fun correctVisits(range: TimeRange, corrections: List<VisitCorrectionEntity>, summary: String): Long =
         materializer.correctVisits(range, corrections, summary)
+
+    /** [VisitEdits] で作った編集を保存する */
+    suspend fun correctVisits(edit: VisitEdit, summary: String): Long = correctVisits(edit.range, edit.corrections, summary)
+
+    /**
+     * [range] の移動の一部にした滞在を、滞在に戻す（自動判定に戻す）
+     *
+     * 修正の範囲は移動より広いことがある（前後の区間までまとめて移動とした）ので、重なる修正の範囲の全体を消す。
+     *
+     * @return 編集の記録の ID（戻す滞在がなければ null）
+     */
+    suspend fun restoreStays(range: TimeRange, summary: String): Long? {
+        val made = snapshotDao.getVisitCorrections(range.start, range.end).filter { it.asTrip }.ifEmpty { return null }
+        return correctVisits(TimeRange(made.minOf { it.startTime }, made.maxOf { it.endTime }), emptyList(), summary)
+    }
 
     /**
      * 写真の紐付けを直す（外す・戻す・追加する）

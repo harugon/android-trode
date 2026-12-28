@@ -181,7 +181,7 @@ class RailwaysScreenTest {
     }
 
     @Test
-    fun 乗った日に正しいと正しくないを付け正しいとしたあとでも変えられる() {
+    fun 乗った日に合っているか答え合っているとしたあとでも修正できる() {
         val log = mutableListOf<String>()
         val key = RailRides.records(network, found, emptyList()).lines.first { it.line.name == "横須賀線" }.rides.single().let { RailRides.key(network, it) }
         val decisions = mutableStateOf(emptyList<RailDecisionEntity>())
@@ -193,10 +193,10 @@ class RailwaysScreenTest {
             compose.onNodeWithContentDescription("この移動の操作").performClick()
             compose.onNodeWithText(item).performClick()
         }
-        menu("この路線で正しい")
+        menu("この路線で合っている")
         decisions.value = listOf(RailDecisionEntity(3, at(2025, 10, 3), found[1].end, accepted = true, route = key, createdAt = 1))
-        scrollTo("正しいと確かめた路線")
-        menu("正しくないに変える")
+        scrollTo("合っていると確かめた路線")
+        menu("修正する")
         compose.onNodeWithText("分からない").performClick()
         compose.onNodeWithText("決定").performClick()
         menu("自動の判定に戻す")

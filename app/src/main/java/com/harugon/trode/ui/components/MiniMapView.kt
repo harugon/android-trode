@@ -101,7 +101,7 @@ data class MapMarker(
 )
 
 /**
- * 地図に重ねる円（「ここにいつ来た」で調べる範囲）。中心に丸い印を付け、地図は経路ではなくこの円に寄せる
+ * 地図に重ねる円（「ここにいつ来た」で調べる範囲・直している滞在の位置）。中心に丸い印を付け、地図は経路ではなくこの円（とマーカー）に寄せる
  */
 data class MapArea(val center: LatLng, val radiusMeters: Double, val colorHex: String)
 
@@ -365,7 +365,7 @@ private fun ActualMapView(
 
     // LatLngリストを作成（locationsが空ならデフォルト位置を使用）
     val latLngPoints = remember(locations, defaultLatitude, defaultLongitude, routes, markers, overlay, area) {
-        if (overlay != null) overlay.bounds else if (area != null) area.outline() else if (segmentMode) {
+        if (overlay != null) overlay.bounds else if (area != null) area.outline() + markers.map { it.position } else if (segmentMode) {
             routes.flatMap { it.points } + markers.map { it.position }
         } else if (locations.isNotEmpty()) {
             locations.map { LatLng(it.latitude, it.longitude) }
