@@ -99,6 +99,7 @@ import com.harugon.trode.ui.AskUiState
 import com.harugon.trode.ui.AskViewModel
 import com.harugon.trode.ui.AskedQuestion
 import com.harugon.trode.ui.PlaceLook
+import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import com.harugon.trode.ui.components.ReadableLazyColumn
 import com.harugon.trode.ui.components.SingleLinePlaceholder
@@ -112,12 +113,12 @@ import java.time.LocalDate
  * 上に質問と答えのカード（調べた条件の札つき。札から直せる）、その下に数えた記録、いちばん下に入力欄。
  * 初めて開いたときだけ、Gemini Nano を使うこと（利用状況の統計が Google に送られること）を先に伝える。
  *
- * @param onOpenDay 行をタップした日を開いた（タイムラインへ移る）
+ * @param onOpenDay 行をタップした日を開いた（この画面の上に、その日を重ねる）
  */
 @Composable
 fun AskScreen(
     onBack: () -> Unit,
-    onOpenDay: () -> Unit,
+    onOpenDay: (TimelineTarget) -> Unit,
     onOpenPlace: (placeId: Long) -> Unit,
     viewModel: AskViewModel = hiltViewModel()
 ) {

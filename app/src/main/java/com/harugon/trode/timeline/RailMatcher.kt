@@ -28,12 +28,14 @@ data class RailOption(val legs: List<RailLeg>, val score: Double = 0.0)
  * @property options 乗ったかもしれないが、決めきれない道のり（ユーザーに確かめる。いちばんありそうな順）
  * @property rivals 並んで走る、ほかの路線の道のり（[legs] や [options] よりありそうにないもの。ありそうな順）。
  *                  自動で選んだ路線が違ったときの選び直しと、ユーザーが前に答えた路線を選ぶのに使う
+ * @property elsewhere 通った道からは離れているが、両端の駅を1本で結ぶほかの路線の道のり（近い順）。選び直しにだけ使う
  * @property isRail 鉄道に乗ったことは確かで、迷っているのは路線だけか
  */
 class RailMatch(
     val legs: List<RailLeg>,
     val options: List<RailOption> = emptyList(),
     val rivals: List<RailOption> = emptyList(),
+    val elsewhere: List<RailOption> = emptyList(),
     val isRail: Boolean = legs.isNotEmpty()
 ) {
     companion object {
@@ -97,19 +99,20 @@ class RailMatcher(private val network: RailNetwork) {
         val legs = best.legs
         val others = found.drop(1).map { RailOption(it.legs, it.score - best.score) }
         val certain = if (legs.isEmpty()) emptyList() else best.passed.flatMap { legs(confirmed(it.filter(::isRidden), points, trip)) }
+        val elsewhere by lazy { elsewhere(trip, found.flatMapTo(HashSet()) { it.lines }) }
         return when (judge(trip, points, best.runs, best.passed.flatten(), known)) {
             Verdict.YES -> {
                 val (close, rivals) = others.partition { it.score > -SURE_MARGIN }
                 when {
                     // 並んで走る路線のどちらとも言えない。間違って塗らずに確かめる
-                    close.isNotEmpty() -> RailMatch(emptyList(), (listOf(RailOption(legs)) + close).take(MAX_OPTIONS), rivals, isRail = true)
-                    certain.sumOf { it.edges.size } < legs.sumOf { it.edges.size } -> RailMatch(certain, listOf(RailOption(legs)), rivals)
-                    else -> RailMatch(certain, rivals = rivals)
+                    close.isNotEmpty() -> RailMatch(emptyList(), (listOf(RailOption(legs)) + close).take(MAX_OPTIONS), rivals, elsewhere, isRail = true)
+                    certain.sumOf { it.edges.size } < legs.sumOf { it.edges.size } -> RailMatch(certain, listOf(RailOption(legs)), rivals, elsewhere)
+                    else -> RailMatch(certain, rivals = rivals, elsewhere = elsewhere)
                 }
             }
             Verdict.MAYBE -> {
                 val (close, rivals) = others.partition { it.score > -SURE_MARGIN }
-                RailMatch(emptyList(), if (legs.isEmpty()) emptyList() else (listOf(RailOption(legs)) + close).take(MAX_OPTIONS), rivals)
+                RailMatch(emptyList(), if (legs.isEmpty()) emptyList() else (listOf(RailOption(legs)) + close).take(MAX_OPTIONS), rivals, elsewhere)
             }
             Verdict.NO -> RailMatch.NONE
         }
@@ -468,24 +471,40 @@ class RailMatcher(private val network: RailNetwork) {
         val starts = network.stationsNear(trip.startLatitude, trip.startLongitude, STATION_METERS)
         val ends = network.stationsNear(trip.endLatitude, trip.endLongitude, STATION_METERS)
         if (starts.isEmpty() || ends.isEmpty()) return emptyList()
-        val limit = straight * HIDDEN_DETOUR + GAP_EXTRA
-
-        class Found(val score: Double, val option: RailOption)
-        val direct = network.lines.map { it.id }.filter { line -> starts.any { touches(it.first, line) } && ends.any { touches(it.first, line) } }
-            .mapNotNull { line ->
-                val start = starts.first { touches(it.first, line) }
-                val end = ends.first { touches(it.first, line) }
-                val route = network.route(start.first, end.first, limit, line)?.takeIf { it.edges.any { e -> e >= 0 } } ?: return@mapNotNull null
-                Found(route.meters + (start.second + end.second) * WALK_COST, RailOption(listOf(leg(line, route))))
-            }
-        val options = direct.ifEmpty {
-            val route = network.route(starts.first().first, ends.first().first, limit) ?: return emptyList()
+        val options = direct(starts, ends, straight).ifEmpty {
+            val route = network.route(starts.first().first, ends.first().first, straight * HIDDEN_DETOUR + GAP_EXTRA) ?: return emptyList()
             val passed = route.edges.mapIndexedNotNull { i, edge -> if (edge < 0) null else Passed(edge, route.nodes[i], 0.0, network.lengthOfEdge(edge).toDouble(), true).also { it.exit = route.nodes[i + 1] } }
             findStations(passed)
-            listOf(Found(route.meters, RailOption(legs(passed))))
+            listOf(RailOption(legs(passed)))
         }
-        return options.filter { it.option.legs.isNotEmpty() }.sortedBy { it.score }.map { it.option }.distinct().take(MAX_OPTIONS)
+        return options.filter { it.legs.isNotEmpty() }.take(MAX_OPTIONS)
     }
+
+    /**
+     * [known] のほかに、移動の両端の駅を1本で結ぶ路線の道のり（近い順）
+     *
+     * 通った道からは離れているので、自動では選ばない（[ELSEWHERE_SCORE]）。間違えて選んだときに、本当に乗った路線を選べるようにする。
+     */
+    private fun elsewhere(trip: RailTrip, known: Set<Int>): List<RailOption> {
+        val straight = GeoMath.distance(trip.startLatitude, trip.startLongitude, trip.endLatitude, trip.endLongitude)
+        if (straight < MIN_METERS) return emptyList()
+        val fast = trip.averageKmh >= SHINKANSEN_KMH
+        return direct(
+            network.stationsNear(trip.startLatitude, trip.startLongitude, STATION_METERS),
+            network.stationsNear(trip.endLatitude, trip.endLongitude, STATION_METERS), straight
+        ) { it.id !in known && it.shinkansen == fast }.take(MAX_OPTIONS).map { it.copy(score = ELSEWHERE_SCORE) }
+    }
+
+    /** 駅 [starts] のどれかから [ends] のどれかまで、乗り換えずに行ける道のり（駅までの歩きも含めて近い順） */
+    private fun direct(
+        starts: List<Pair<Int, Double>>, ends: List<Pair<Int, Double>>, straight: Double, isWanted: (RailLine) -> Boolean = { true }
+    ): List<RailOption> = network.lines.filter(isWanted).mapNotNull { line ->
+        val start = starts.firstOrNull { touches(it.first, line.id) } ?: return@mapNotNull null
+        val end = ends.firstOrNull { touches(it.first, line.id) } ?: return@mapNotNull null
+        val route = network.route(start.first, end.first, straight * HIDDEN_DETOUR + GAP_EXTRA, line.id)?.takeIf { it.edges.any { e -> e >= 0 } }
+            ?: return@mapNotNull null
+        route.meters + (start.second + end.second) * WALK_COST to RailOption(listOf(leg(line.id, route)))
+    }.sortedBy { it.first }.map { it.second }.distinct()
 
     private fun touches(node: Int, line: Int): Boolean = network.edgesAt(node).any { line in network.linesOf(it) }
 
@@ -555,6 +574,9 @@ class RailMatcher(private val network: RailNetwork) {
         const val RIVAL_MARGIN = 12.0
         const val MAX_RIVALS = 4
         const val MAX_TRIES = 6
+
+        /** 通った道から離れた路線の、もっともらしさ（学んだ重みを足しても、通った道に沿う路線を超えない） */
+        const val ELSEWHERE_SCORE = -RIVAL_MARGIN
 
         const val HIDDEN_DETOUR = 1.8
         const val WALK_COST = 3.0

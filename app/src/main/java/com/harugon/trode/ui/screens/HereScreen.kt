@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.today
@@ -59,6 +61,7 @@ import com.harugon.trode.ui.HereUiState
 import com.harugon.trode.ui.HereViewModel
 import com.harugon.trode.ui.LocalWindowLayout
 import com.harugon.trode.ui.PlaceLook
+import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.UiFormats
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import com.harugon.trode.ui.components.MAP_CONTROL_HEIGHT
@@ -84,11 +87,12 @@ import java.util.Locale
  * 上に円を描いた地図、下に引き上げられるシート（来た回数・円の大きさ・日ごとの行）。横に広い画面では左右に並べる。
  * この画面の地図を長押しすると、円の中心を移せる。
  *
- * @param onOpenDay 行をタップした日を開いた（タイムラインへ移る）
+ * @param onOpenDay 行をタップした日を開いた（この画面の上に、その日を重ねる）
  */
 @Composable
-fun HereScreen(onBack: () -> Unit, onOpenDay: () -> Unit, viewModel: HereViewModel = hiltViewModel()) {
+fun HereScreen(onBack: () -> Unit, onOpenDay: (TimelineTarget) -> Unit, viewModel: HereViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.returned() }
     HereContent(
         state = state,
         onBack = onBack,

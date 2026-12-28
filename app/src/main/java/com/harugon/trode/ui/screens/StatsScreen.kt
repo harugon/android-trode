@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,7 +53,7 @@ fun StatsScreen(
     viewModel: StatsViewModel = hiltViewModel(),
     onOpenPlace: (Long) -> Unit = {},
     onOpenYearRecap: (year: Int) -> Unit = {},
-    onOpenTrip: () -> Unit = {}
+    onOpenTrip: (TimelineTarget) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val frequentPlaces by viewModel.frequentPlaces.collectAsStateWithLifecycle()
@@ -74,8 +75,7 @@ fun StatsScreen(
                         }
                         Column(Modifier.fillMaxWidth().clickable(onClickLabel = "移動を開く") {
                             showTrips = false
-                            viewModel.openTrip(day.date, trip)
-                            onOpenTrip()
+                            viewModel.openTrip(day.date, trip, onOpenTrip)
                         }.padding(vertical = 12.dp)) {
                             Text(EditHistory.timeRangeLabel(trip.startTime, trip.endTime, zone) + "　" + trip.mode.label)
                             val distance = UiFormats.distance(trip.distanceMeters)

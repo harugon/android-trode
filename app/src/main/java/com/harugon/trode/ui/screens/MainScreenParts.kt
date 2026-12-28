@@ -29,6 +29,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
@@ -133,6 +134,8 @@ fun ModernDateSelector(
     showMoreMenu: Boolean,
     onMoreMenuToggle: () -> Unit,
     onSearch: () -> Unit = {},
+    // ほかの画面から開いた日のときの、その画面へ戻る操作（検索はメニューに移す）
+    onBack: (() -> Unit)? = null,
     // この日を再生する（再生するものがなければ null）
     onReplay: (() -> Unit)? = null,
     // この日のメモを書く
@@ -158,20 +161,25 @@ fun ModernDateSelector(
         val scale = LocalDensity.current.fontScale
         // 前日・翌日・検索の3つに、過去日なら今日、メモ・再生があればその他が加わる。
         val hasMenu = onReplay != null || onDayNote != null || onReview != null
-        val buttons = 3 + (if (isToday) 0 else 1) + (if (hasMenu) 1 else 0)
+        val buttons = 3 + (if (isToday) 0 else 1) + (if (hasMenu) 1 else 0) + (if (onBack != null) 1 else 0)
         val available = maxWidth - DATE_BAR_START - DATE_BAR_END - 48.dp * buttons
         // 曜日つきの短い日付（12/22(火)）も読みやすい大きさで入らないときだけ移す
-        val searchInMenu = hasMenu && available < (72 * scale).dp
+        val searchInMenu = hasMenu && (onBack != null || available < (72 * scale).dp)
         val room = with(LocalDensity.current) { (if (searchInMenu) available + 48.dp else available).toPx() }
         val textMeasurer = rememberTextMeasurer()
         val typography = MaterialTheme.typography
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(
                 // 下はボタンの触れる範囲（48dp）が余白を兼ねるので、上だけに余白を取って文字を上下の中ほどに置く
-                modifier = Modifier.fillMaxWidth().padding(start = DATE_BAR_START, end = DATE_BAR_END, top = 6.dp)
+                modifier = Modifier.fillMaxWidth().padding(start = if (onBack == null) DATE_BAR_START else DATE_BAR_END, end = DATE_BAR_END, top = 6.dp)
             ) {
                 // ボタンの中心を、上の小さな言葉を含めた全体ではなく、日付の行の中心にそろえる
                 val onDateLine = Modifier.alignBy { it.measuredHeight / 2 }
+                if (onBack != null) {
+                    IconButton(onClick = onBack, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
+                    }
+                }
                 // スワイプ中の日付を隣のボタンに重ねない。
                 Box(Modifier.weight(1f).clipToBounds().alignBy(DateLineCenter)) {
                     AnimatedContent(

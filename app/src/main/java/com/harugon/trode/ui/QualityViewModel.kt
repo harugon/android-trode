@@ -38,7 +38,9 @@ import javax.inject.Inject
 data class DayReview(val state: Confirmations.DayState, val visits: Int, val trips: Int, val candidates: Int, val undecided: Int = 0)
 
 /** 一覧で選んだ1件 */
-data class Picked(val date: LocalDate, val issue: QualityIssue)
+data class Picked(val date: LocalDate, val issue: QualityIssue) {
+    val key: String get() = "$date ${issue.kind} ${issue.start}"
+}
 
 /** 一覧の絞り込み */
 enum class QualityFilter(val label: String, val empty: String) {
@@ -135,7 +137,6 @@ class QualityViewModel @Inject constructor(
     private val quality: QualityRepository,
     private val timeline: TimelineRepository,
     private val rails: RailRepository,
-    private val requests: TimelineRequests,
     clock: AppClock
 ) : ViewModel() {
     private val stayFixes = StayFixes(timeline, clock)
@@ -193,7 +194,21 @@ class QualityViewModel @Inject constructor(
         refresh.value++
     }
 
-    fun open(date: LocalDate, issue: QualityIssue) = requests.open(issue.target(date))
+    /** 候補を開いて、地図で見ている間か */
+    private var away = false
+
+    /** 候補を開く */
+    fun open() {
+        away = true
+        quiet = true
+    }
+
+    /** 開いた候補から戻った（そこで答えた・直したことを、一覧の位置を保ったまま反映する） */
+    fun returned() {
+        if (!away) return
+        away = false
+        reloadQuietly()
+    }
 
     /** 候補をまとめて「正しい」と確かめる（記録も判定も変えない）。電車か車か・路線のように答えを選んでもらうものは、そのまま残す */
     fun confirm(picked: List<Picked>) {

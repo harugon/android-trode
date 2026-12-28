@@ -11,9 +11,10 @@ import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.VisitEntity
 import com.harugon.trode.time.FakeClock
+import com.harugon.trode.ui.HereViewModel
+import com.harugon.trode.ui.MunicipalitiesViewModel
 import com.harugon.trode.ui.RailwaysViewModel
 import com.harugon.trode.ui.StatsViewModel
-import com.harugon.trode.ui.TimelineRequests
 import com.harugon.trode.data.local.PressureSampleEntity
 import com.harugon.trode.data.local.StepSampleEntity
 import com.harugon.trode.diagnostics.Confirmations
@@ -239,10 +240,9 @@ class TimelineMaterializerTest {
         recordTrainDay(date)
         materializer.catchUp(maxDays = 31)
         val rails = RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock)
-        val requests = TimelineRequests()
         kotlinx.coroutines.Dispatchers.setMain(kotlinx.coroutines.Dispatchers.Unconfined)
         try {
-            val vm = RailwaysViewModel(androidx.lifecycle.SavedStateHandle(), requests, repository, rails, HeatmapRepository(repository, db.timelineSnapshotDao(), clock))
+            val vm = RailwaysViewModel(androidx.lifecycle.SavedStateHandle(), repository, rails, HeatmapRepository(repository, db.timelineSnapshotDao(), clock))
             val collecting = scope.launch { vm.uiState.collect {} }
             suspend fun state(ready: (com.harugon.trode.ui.RailwaysUiState) -> Boolean) = withTimeout(30_000) { vm.uiState.first { it.progress == null && ready(it) } }
 
@@ -260,13 +260,68 @@ class TimelineMaterializerTest {
             vm.undo(withTimeout(10_000) { message.await() })
             assertEquals(1, state { it.records.lines.isNotEmpty() }.records.completed)
 
-            var opened = false
-            vm.openRide(line.rides.single()) { opened = true }
-            assertTrue(opened)
-            assertEquals(date, requests.requested.value!!.target.date)
+            var opened: LocalDate? = null
+            vm.openRide(line.rides.single()) { opened = it.date }
+            assertEquals(date, opened)
             waiting.cancel()
             collecting.cancel()
         } finally {
+            kotlinx.coroutines.Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `開いた日から戻ると、鉄道・市区町村・ここにいつ来たの一覧を空にせずに、直したことを反映する`() = runBlocking {
+        val date = LocalDate.now(zone).minusDays(3)
+        recordTrainDay(date)
+        materializer.catchUp(maxDays = 31)
+        val rails = RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock)
+        val heatmaps = HeatmapRepository(repository, db.timelineSnapshotDao(), clock)
+        val sections = SectionKindRepository(repository, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock)
+        kotlinx.coroutines.Dispatchers.setMain(kotlinx.coroutines.Dispatchers.Unconfined)
+        val collecting = mutableListOf<kotlinx.coroutines.Job>()
+        fun <T> watch(states: kotlinx.coroutines.flow.Flow<T>): List<T> = java.util.concurrent.CopyOnWriteArrayList<T>().also { seen ->
+            collecting += scope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { states.collect { seen += it } }
+        }
+        try {
+            val railways = RailwaysViewModel(androidx.lifecycle.SavedStateHandle(), repository, rails, heatmaps)
+            val towns = MunicipalitiesViewModel(androidx.lifecycle.SavedStateHandle(), MunicipalityRepository(clock), heatmaps, db.placeDao(), clock)
+            collecting += scope.launch { railways.uiState.collect {} }
+            collecting += scope.launch { towns.uiState.collect {} }
+            val line = withTimeout(30_000) { railways.uiState.first { it.progress == null && it.records.lines.isNotEmpty() } }.records.lines.single()
+            railways.select(line.line.id)
+            withTimeout(30_000) { railways.uiState.first { it.detail != null } }
+            withTimeout(30_000) { towns.uiState.first { it.map != null && it.progress == null } }
+
+            val ride = line.rides.single()
+            val middle = repository.buildDay(date, repository.getPlaces(), zone).first { it.segment.startTime == ride.start }
+                .let { it.segment as TripSegment }.points.let { it[it.size / 2] }
+            val here = HereViewModel(
+                androidx.lifecycle.SavedStateHandle(mapOf(HereViewModel.ARG_LATITUDE to "${middle.latitude}", HereViewModel.ARG_LONGITUDE to "${middle.longitude}")),
+                repository, heatmaps, db.placeDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), sections, clock
+            )
+            collecting += scope.launch { here.uiState.collect {} }
+            val pass = withTimeout(30_000) { here.uiState.first { it.progress == null && it.passCount == 1 } }.rows!!.single { !it.day.isStay }
+            var opened: LocalDate? = null
+            here.openDay(pass.day) { opened = it.date }
+            withTimeout(10_000) { while (opened == null) kotlinx.coroutines.delay(10) }
+
+            // 開いた日で徒歩に直してから戻る（鉄道・市区町村は、しばらく離れていると戻ったときに調べ直す）
+            repository.correctTrip(ride.start, ride.end, TripCorrection(MovementMode.WALKING, changeMode = true, null, changeKind = false))
+            val seenRailways = watch(railways.uiState)
+            val seenTowns = watch(towns.uiState)
+            val seenHere = watch(here.uiState)
+            railways.retry()
+            towns.retry()
+            here.returned()
+            withTimeout(30_000) { railways.uiState.first { it.progress == null && it.records.lines.isEmpty() } }
+            withTimeout(30_000) { here.uiState.first { state -> state.rows.orEmpty().any { it.passNames != pass.passNames && !it.day.isStay } } }
+            kotlinx.coroutines.delay(500)
+            assertTrue("調べ直す間も、鉄道の一覧を出したままにする", seenRailways.none { it.progress != null })
+            assertTrue("調べ直す間も、市区町村の一覧を出したままにする", seenTowns.none { it.progress != null })
+            assertTrue("調べ直す間も、来た日の一覧を出したままにする", seenHere.none { it.progress != null || it.passCount == 0 })
+        } finally {
+            collecting.forEach { it.cancel() }
             kotlinx.coroutines.Dispatchers.resetMain()
         }
     }
@@ -1461,13 +1516,12 @@ class TimelineMaterializerTest {
         val b = a.copy(startTime = next.start, endTime = next.start + 600_000, distanceMeters = 1000.0)
         dao.insertItems(TimelineSnapshot.toItems(day.start, listOf(TimelineEntry(a))))
         dao.insertItems(TimelineSnapshot.toItems(next.start, listOf(TimelineEntry(b))))
-        val requests = TimelineRequests()
-        val vm = StatsViewModel(built.repository, requests, time)
+        val vm = StatsViewModel(built.repository, time)
         assertEquals(1500.0, vm.wholeDistance(day, a)!!, 0.01)
         assertEquals(1500.0, vm.wholeDistance(next, b)!!, 0.01)
         assertNull(vm.wholeDistance(next, b.copy(mode = MovementMode.WALKING)))
-        vm.openTrip(date, a)
-        val target = requests.requested.value!!.target
+        lateinit var target: com.harugon.trode.ui.TimelineTarget
+        vm.openTrip(date, a) { target = it }
         assertEquals(date, target.date)
         assertEquals(a.startTime, target.focus!!.start)
         val stats = built.repository.periodSummary(StatsPeriod.WEEK, day.date, next.date)

@@ -24,12 +24,15 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.diagnostics.QualityIssue
+import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.photos.PlaceImage
 import com.harugon.trode.timeline.ContinuedStay
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.RailCheck
 import com.harugon.trode.timeline.RailRide
+import com.harugon.trode.ui.DetailQuestion
 import com.harugon.trode.ui.PlaceCheck
 import com.harugon.trode.ui.TimelineDetail
 import com.harugon.trode.ui.TimelineFocus
@@ -321,6 +324,71 @@ class TimelineItemDetailUiTest {
                 placeCheck = check(), verdicts = actions
             )
         }
+    }
+
+    @Test
+    fun `記録の品質から開いた移動は、いちばん上で同じことを聞き、戻る先と一覧を選べる`() {
+        val log = mutableListOf<String>()
+        fun issue(kind: QualityKind) =
+            QualityIssue(kind, trip.startTime, trip.endTime, "確かめてほしいわけ", mode = MovementMode.VEHICLE.name, title = "車/電車", reasons = listOf("平均時速61km"))
+        var question by mutableStateOf(DetailQuestion(issue(QualityKind.MODE)))
+        compose.setContent {
+            TrodeTheme(darkTheme = false) {
+                TimelineItemDetail(
+                    detail = shown(trip), onBack = { log += "戻る" }, onEdit = {}, onNamePlace = {}, onOpenPlace = {}, onPhotoClick = {},
+                    question = question, onShowDay = { log += "一覧" },
+                    verdicts = VerdictActions(
+                        onQuestionCorrect = { log += "正しい" }, onTripWrong = { log += "正しくない" },
+                        onVehicle = { _, kind -> log += kind.label }, onSkip = { log += "設定しない" }
+                    )
+                )
+            }
+        }
+        // 送らなくても見える
+        compose.onNodeWithText("「車/電車」と自動で決めました。合っていますか？").assertIsDisplayed()
+        compose.onNodeWithText("確かめてほしいわけ").assertIsDisplayed()
+        for (label in listOf("正しい", "正しくない", "今は設定しない")) compose.onNodeWithText(label).performClick()
+        question = DetailQuestion(issue(QualityKind.MODE), confirmed = true)
+        compose.onNodeWithText("正しくないに変える").performClick()
+        question = DetailQuestion(issue(QualityKind.VEHICLE), skipped = true)
+        compose.onNodeWithText("今は設定しない").assertDoesNotExist()
+        compose.onNodeWithText("電車").performClick()
+        compose.onNodeWithContentDescription("この日のタイムラインを見る").performClick()
+        compose.onNodeWithContentDescription("戻る").performClick()
+        assertEquals(listOf("正しい", "正しくない", "設定しない", "正しくない", "電車", "一覧", "戻る"), log)
+    }
+
+    @Test
+    fun `場所を決めていない滞在や、自分で名前を付けた場所の滞在でも、記録の品質と同じことを聞く`() {
+        val log = mutableListOf<String>()
+        val issue = QualityIssue(QualityKind.VISIT, visit.startTime, visit.endTime, "滞在中に毎分90歩を記録しました")
+        var item by mutableStateOf(visit.copy(placeId = null))
+        var check by mutableStateOf(PlaceCheck())
+        var question by mutableStateOf(DetailQuestion(issue))
+        compose.setContent {
+            TrodeTheme(darkTheme = false) {
+                TimelineItemDetail(
+                    detail = shown(item), onBack = {}, onEdit = {}, onNamePlace = {}, onOpenPlace = {}, onPhotoClick = {},
+                    placeCheck = check, question = question,
+                    verdicts = VerdictActions(
+                        onQuestionCorrect = { log += "正しい" }, onPlaceWrong = { log += "正しくない" }, onSkip = { log += "設定しない" }
+                    )
+                )
+            }
+        }
+        fun answerAll() {
+            compose.onNodeWithText("滞在中に毎分90歩を記録しました").assertIsDisplayed()
+            for (label in listOf("正しい", "正しくない", "今は設定しない")) compose.onNodeWithText(label).performClick()
+        }
+        answerAll()
+        question = DetailQuestion(issue, confirmed = true)
+        compose.onNodeWithText("正しいと確かめた滞在です").assertIsDisplayed()
+
+        item = visit
+        check = PlaceCheck(named = true)
+        question = DetailQuestion(issue.copy(placeId = visit.placeId, title = "駅前の店"))
+        answerAll()
+        assertEquals(List(2) { listOf("正しい", "正しくない", "設定しない") }.flatten(), log)
     }
 
     @Test

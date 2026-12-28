@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.harugon.trode.diagnostics.Confirmations
 import com.harugon.trode.diagnostics.QualityIssue
@@ -169,11 +170,15 @@ class HeatAndQualityUiTest {
             confirm = { done += "正しい ${titles(it)}" }, skip = { done += "設定しない ${titles(it)}" },
             restore = { done += "戻す ${titles(it)}" }, filter = { state = state.copy(filter = it) }
         )
-        compose.setContent {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
             TrodeTheme(darkTheme = false) { QualityContent(state, {}, {}, actions = actions) { _, _ -> } }
         }
         compose.onNodeWithText("まとめて正しい").assertDoesNotExist()
         compose.onNodeWithContentDescription("11月20日", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("2件を選択中").assertExists()
+        // 候補を地図で見て戻っても、選んだものは残る
+        restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("2件を選択中").assertExists()
         compose.onNodeWithText("まとめて正しい").performClick()
         compose.onNodeWithText("件を選択中", substring = true).assertDoesNotExist()

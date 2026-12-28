@@ -67,6 +67,7 @@ import com.harugon.trode.timeline.MunicipalityRecords
 import com.harugon.trode.ui.LocalWindowLayout
 import com.harugon.trode.ui.MunicipalitiesUiState
 import com.harugon.trode.ui.MunicipalitiesViewModel
+import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import com.harugon.trode.ui.components.MapPaneScaffold
 import com.harugon.trode.ui.components.MunicipalityColors
@@ -83,12 +84,12 @@ import java.util.Locale
  *
  * 初めは、いちばん多く訪れた都道府県を出す。「全国を見る」で全国の地図と都道府県ごとの達成率に変わる。
  *
- * @param onOpenDay 塗った日を開いた（タイムラインへ移る）
+ * @param onOpenDay 塗った日を開いた（この画面の上に、その日を重ねる）
  * @param header 左右に並べるとき、右のパネルの上に置くもの
  */
 @Composable
 internal fun MunicipalitiesScreen(
-    onOpenDay: () -> Unit,
+    onOpenDay: (TimelineTarget) -> Unit,
     header: @Composable () -> Unit,
     viewModel: MunicipalitiesViewModel = hiltViewModel()
 ) {

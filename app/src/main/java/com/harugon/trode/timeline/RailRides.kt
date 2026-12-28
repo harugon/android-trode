@@ -321,7 +321,7 @@ object RailRides {
         // 自動で一部だけ塗れて、残りを確かめるとき（legs と options の両方がある）は、残りを含めた道のりを選択肢にする
         val partial = match.legs.isNotEmpty() && match.options.isNotEmpty()
         val auto = if (match.legs.isEmpty() || partial) emptyList() else listOf(RailOption(match.legs))
-        val all = (auto + match.options + match.rivals).map { Candidate(it, key(network, it), it.score + learning.prior(it)) }.distinctBy { it.key }
+        val all = (auto + match.options + match.rivals + match.elsewhere).map { Candidate(it, key(network, it), it.score + learning.prior(it)) }.distinctBy { it.key }
         val left = all.filter { it.key !in wrong }.sortedByDescending { it.score }
         fun others(key: String) = left.filter { it.key != key }.map { it.option }
 
@@ -356,6 +356,8 @@ object RailRides {
             rejectedBy = ride(match.options.firstOrNull()?.legs ?: best) to learning.notRailIds(questionKey)
         )
         val asked = left.filter { !partial || paint == null || it.key == questionKey }
+            // 通った道から離れた路線は、選び直すときだけ出す
+            .filter { wrong.isNotEmpty() || learning.isWrongLine(top.key) || it.option !in match.elsewhere }
             // 前に間違いとした路線は出さない。ただし、それでもいちばんもっともらしいときは、初めに出す
             .let { found -> found.filter { it === found.first() || !learning.isWrongLine(it.key) } }
         return RailAnswer(paint, asked.take(RailMatcher.MAX_OPTIONS).map { it.option }, questionKey, if (wrong.isEmpty()) questionKey else "$questionKey-${m.start}")

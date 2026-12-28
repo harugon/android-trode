@@ -22,11 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.timeline.RailCheck
+import com.harugon.trode.timeline.VehicleKind
+import com.harugon.trode.ui.DetailQuestion
 import com.harugon.trode.ui.PlaceCheck
 import com.harugon.trode.ui.TimelineItem
 
-/** 自動で決めた場所・路線に「正しい」「正しくない」を付ける操作 */
+/** 自動で決めた場所・移動手段・路線に「正しい」「正しくない」を付ける操作 */
 internal class VerdictActions(
     val onPlaceCorrect: (TimelineItem) -> Unit = {},
     /** 正しくない（本当の場所を選ぶ） */
@@ -35,19 +38,41 @@ internal class VerdictActions(
     val onRailCorrect: (RailCheck) -> Unit = {},
     /** 正しくない・決めきれない（本当に乗った路線を選ぶ） */
     val onRailFix: (RailCheck) -> Unit = {},
-    val onRailReset: (RailCheck) -> Unit = {}
+    val onRailReset: (RailCheck) -> Unit = {},
+    /** 「記録の品質」でも聞いている判定（移動手段・場所を決めていない滞在など）は正しい */
+    val onQuestionCorrect: (DetailQuestion) -> Unit = {},
+    /** 正しくない（本当の移動手段を選ぶ） */
+    val onTripWrong: (TimelineItem) -> Unit = {},
+    val onVehicle: (TimelineItem, VehicleKind) -> Unit = { _, _ -> },
+    /** 今は設定しない */
+    val onSkip: (DetailQuestion) -> Unit = {}
 )
 
-/** 滞在の場所の「正しい」「正しくない」（ユーザーが選んだ場所には出さない） */
+/**
+ * 滞在の場所の「正しい」「正しくない」（ユーザーが選んだ場所には出さない）
+ *
+ * @param question 「記録の品質」でも聞いているもの（場所を決めていない滞在・自分で決めた場所の滞在でも、動きがおかしければ聞く）
+ */
 @Composable
-internal fun PlaceVerdict(item: TimelineItem, check: PlaceCheck, actions: VerdictActions) {
+internal fun PlaceVerdict(item: TimelineItem, check: PlaceCheck, actions: VerdictActions, question: DetailQuestion? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (item.placeId != null && !item.isPlaceChosen) {
-            if (check.confirmed || check.named) VerdictCard(if (check.named) "手動で決めた場所です" else "正しいと確かめた場所です") {
-                TextButton(onClick = { actions.onPlaceWrong(item) }) { Text("正しくないに変える") }
-            } else VerdictCard("自動で決めた場所です。合っていますか？", check.reasons) {
-                AnswerButtons(onCorrect = { actions.onPlaceCorrect(item) }, onWrong = { actions.onPlaceWrong(item) })
+        val placed = item.placeId != null && !item.isPlaceChosen
+        @Composable
+        fun Settled(text: String) = VerdictCard(text) {
+            TextButton(onClick = { actions.onPlaceWrong(item) }) { Text("正しくないに変える") }
+        }
+        when {
+            placed && !check.named && !check.confirmed ->
+                VerdictCard("自動で決めた場所です。合っていますか？", check.reasons, question?.issue?.reason) {
+                    AnswerButtons(onCorrect = { actions.onPlaceCorrect(item) }, onWrong = { actions.onPlaceWrong(item) })
+                    SkipButton(question, actions)
+                }
+            question?.confirmed == false && !check.confirmed -> VerdictCard("この滞在は合っていますか？", question.issue.reasons, question.issue.reason) {
+                AnswerButtons(onCorrect = { actions.onQuestionCorrect(question) }, onWrong = { actions.onPlaceWrong(item) })
+                SkipButton(question, actions)
             }
+            placed -> Settled(if (check.named) "手動で決めた場所です" else "正しいと確かめた場所です")
+            question != null -> Settled("正しいと確かめた滞在です")
         }
         if (!item.isPlaceChosen) check.denied.forEach { denied ->
             VerdictCard("「${denied.name}」は正しくないとしました") {
@@ -57,9 +82,29 @@ internal fun PlaceVerdict(item: TimelineItem, check: PlaceCheck, actions: Verdic
     }
 }
 
-/** 移動の路線の「正しい」「正しくない」 */
+/** 移動手段と、電車か車か（「記録の品質」でも聞いているときだけ出す。路線は [RailVerdictCard]） */
 @Composable
-internal fun RailVerdictCard(check: RailCheck, actions: VerdictActions) {
+internal fun TripVerdict(item: TimelineItem, question: DetailQuestion, actions: VerdictActions) {
+    val issue = question.issue
+    when (issue.kind) {
+        QualityKind.MODE ->
+            if (question.confirmed) VerdictCard("「${issue.title}」で正しいと確かめました") {
+                TextButton(onClick = { actions.onTripWrong(item) }) { Text("正しくないに変える") }
+            } else VerdictCard("「${issue.title}」と自動で決めました。合っていますか？", issue.reasons, issue.reason) {
+                AnswerButtons(onCorrect = { actions.onQuestionCorrect(question) }, onWrong = { actions.onTripWrong(item) })
+                SkipButton(question, actions)
+            }
+        QualityKind.VEHICLE -> VerdictCard("電車か車か決めきれませんでした", issue.reasons, issue.reason) {
+            VehicleKind.entries.forEach { kind -> OutlinedButton(onClick = { actions.onVehicle(item, kind) }) { Text(kind.label) } }
+            SkipButton(question, actions)
+        }
+        else -> Unit
+    }
+}
+
+/** 移動の路線の「正しい」「正しくない」（[question] は「記録の品質」でも聞いているもの） */
+@Composable
+internal fun RailVerdictCard(check: RailCheck, actions: VerdictActions, question: DetailQuestion? = null) {
     val current = check.current
     when {
         current != null && check.confirmed -> VerdictCard("「$current」に乗ったと確かめました") {
@@ -72,8 +117,12 @@ internal fun RailVerdictCard(check: RailCheck, actions: VerdictActions) {
         check.removed -> VerdictCard("この移動には、鉄道の路線を付けていません") {
             TextButton(onClick = { actions.onRailReset(check) }) { Text("取り消す") }
         }
-        else -> VerdictCard(if (check.wrong) "どの路線に乗ったか分かれば選べます" else "どの路線に乗ったか決めきれませんでした") {
+        else -> VerdictCard(
+            if (check.wrong) "どの路線に乗ったか分かれば選べます" else "どの路線に乗ったか決めきれませんでした",
+            note = question?.issue?.reason
+        ) {
             OutlinedButton(onClick = { actions.onRailFix(check) }) { Text("路線を選ぶ") }
+            SkipButton(question, actions)
             if (check.wrong) TextButton(onClick = { actions.onRailReset(check) }) { Text("取り消す") }
         }
     }
@@ -85,6 +134,12 @@ internal fun AnswerButtons(spoken: String? = null, onCorrect: () -> Unit, onWron
     listOf("正しい" to onCorrect, "正しくない" to onWrong).forEach { (label, onClick) ->
         OutlinedButton(onClick = onClick, modifier = if (spoken == null) Modifier else Modifier.semantics { contentDescription = "$spoken、$label" }) { Text(label) }
     }
+}
+
+/** 今は答えずに、「記録の品質」の「確認する」から外す */
+@Composable
+private fun SkipButton(question: DetailQuestion?, actions: VerdictActions) {
+    if (question?.isOpen == true) TextButton(onClick = { actions.onSkip(question) }) { Text("今は設定しない") }
 }
 
 /** 自動で決めた理由（1行に1つ） */
@@ -100,9 +155,10 @@ internal fun ReasonLines(reasons: List<String>, modifier: Modifier = Modifier) {
     }
 }
 
+/** @param note 確かめてほしいわけ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VerdictCard(text: String, reasons: List<String> = emptyList(), buttons: @Composable () -> Unit) {
+private fun VerdictCard(text: String, reasons: List<String> = emptyList(), note: String? = null, buttons: @Composable () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -111,6 +167,7 @@ private fun VerdictCard(text: String, reasons: List<String> = emptyList(), butto
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(text, style = MaterialTheme.typography.bodyMedium)
             if (reasons.isNotEmpty()) ReasonLines(reasons, Modifier.padding(top = 6.dp, bottom = 2.dp))
+            if (!note.isNullOrEmpty()) Text(note, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
         }
     }

@@ -23,6 +23,7 @@ import com.harugon.trode.timeline.VisitsHere
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -77,7 +78,6 @@ data class HereUiState(
 class HereViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val timelineRepository: TimelineRepository,
-    private val timelineRequests: TimelineRequests,
     private val heatmaps: HeatmapRepository,
     private val placeDao: PlaceDao,
     private val tripRouteDao: TripRouteDao,
@@ -126,14 +126,22 @@ class HereViewModel @Inject constructor(
 
     init { loadPaths() }
 
-    /** すべての日の移動の経路を読む（移動の線の地図で読んだ日は、メモリに残っていればすぐ終わる） */
+    private var loadingPaths: Job? = null
+
+    /**
+     * すべての日の移動の経路を読む（移動の線の地図で読んだ日は、メモリに残っていればすぐ終わる）
+     *
+     * 前に読んだ経路があれば、読み直す間も出したままにする（一覧の位置を保つ）。
+     */
     fun loadPaths() {
-        paths.value = Loading.Running("通過した日を調べています")
-        viewModelScope.launch {
+        val before = paths.value as? Loading.Ready
+        if (before == null) paths.value = Loading.Running("通過した日を調べています")
+        loadingPaths?.cancel()
+        loadingPaths = viewModelScope.launch {
             paths.value = try {
                 withContext(Dispatchers.Default) {
                     val days = heatmaps.load(PlacesPeriod.ALL) { done, total ->
-                        paths.value = Loading.Running("通過した日を調べています　${done}日 / ${total}日")
+                        if (before == null) paths.value = Loading.Running("通過した日を調べています　${done}日 / ${total}日")
                     }
                     val names = PassNames(
                         tripRouteDao.getAllNames(),
@@ -174,8 +182,18 @@ class HereViewModel @Inject constructor(
 
     private var opening = false
 
+    /** 日を開いて見ている間か */
+    private var away = false
+
+    /** 開いた日から戻った（そこで直したことを、一覧の位置を保ったまま反映する） */
+    fun returned() {
+        if (!away) return
+        away = false
+        loadPaths()
+    }
+
     /** その日のタイムラインを開く（長くいた滞在か、通過した移動の詳細を出す） */
-    fun openDay(day: HereDay, onOpened: () -> Unit) {
+    fun openDay(day: HereDay, onOpened: (TimelineTarget) -> Unit) {
         if (opening) return
         opening = true
         viewModelScope.launch {
@@ -188,8 +206,8 @@ class HereViewModel @Inject constructor(
                     else -> null
                 }
                 val date = focus?.let { timelineRepository.dateContaining(it.start, clock.zone()) } ?: day.date
-                timelineRequests.open(TimelineTarget(date, focus))
-                onOpened()
+                away = true
+                onOpened(TimelineTarget(date, focus))
             } finally {
                 opening = false
             }

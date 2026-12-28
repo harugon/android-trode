@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Insights
@@ -57,6 +58,8 @@ import com.harugon.trode.diagnostics.TripStepCount
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.inZone
+import com.harugon.trode.diagnostics.QualityKind
+import com.harugon.trode.ui.DetailQuestion
 import com.harugon.trode.ui.PlaceCheck
 import com.harugon.trode.ui.TimelineDetail
 import com.harugon.trode.ui.TimelineFocus
@@ -74,7 +77,8 @@ import java.util.Locale
 /**
  * 区間の詳細（見出しと中身）
  *
- * @param onBack 一覧に戻る
+ * @param onBack 一覧（ほかの画面から開いたときは、その画面）に戻る
+ * @param onShowDay この日の一覧を見る（ほかの画面から開いて、戻る先が一覧ではないときだけ）
  * @param onEdit 編集（滞在の操作・移動手段の修正）。直せない区間なら null
  * @param onNamePlace 名前の付いていない場所に名前を付ける
  * @param onOpenPlace 場所の詳細（訪問履歴）を開く
@@ -100,7 +104,10 @@ internal fun TimelineItemDetail(
     onEditPlaceNote: (NoteEntity) -> Unit = {},
     // 自動で決めた場所・路線の「正しい」「正しくない」（場所は、付けた印を読み終えるまで null）
     placeCheck: PlaceCheck? = null,
+    // 「記録の品質」でも聞いていること（あれば、いちばん上で聞く）
+    question: DetailQuestion? = null,
     verdicts: VerdictActions? = null,
+    onShowDay: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val focus = detail.focus
@@ -116,6 +123,7 @@ internal fun TimelineItemDetail(
             locationIsCurrent = locationIsCurrent,
             showPoints = showPoints,
             onBack = onBack,
+            onShowDay = onShowDay,
             onTogglePoints = if (item != null && item.locations.isNotEmpty()) { { showPoints = !showPoints } } else null,
             onEdit = item?.let { current -> onEdit?.let { edit -> { edit(current) } } }
         )
@@ -128,16 +136,16 @@ internal fun TimelineItemDetail(
                 if (showPoints) {
                     pointItems(detail.item, zone)
                 } else if (detail.item.isVisit) {
-                    visitItems(detail.item, onNamePlace, onOpenPlace, onPhotoClick, zone, { placeCheck?.let { check -> verdicts?.let { PlaceVerdict(detail.item, check, it) } } }) {
+                    visitItems(detail.item, onNamePlace, onOpenPlace, onPhotoClick, zone, question != null, { placeCheck?.let { check -> verdicts?.let { PlaceVerdict(detail.item, check, it, question) } } }) {
                         noteItems(detail.item, onEditNote, placeNote, onEditPlaceNote)
                     }
                 } else {
-                    tripItems(detail.item, zone, onPhotoClick, tripCursor, verdicts) { noteItems(detail.item, onEditNote, null, onEditPlaceNote) }
+                    tripItems(detail.item, zone, onPhotoClick, tripCursor, question, verdicts) { noteItems(detail.item, onEditNote, null, onEditPlaceNote) }
                 }
                 if (!showPoints && detail.item.isImported) importedNote()
             }
-            is TimelineDetail.Missing -> MissingDetail(detail.focus, onBack)
-            is TimelineDetail.Failed -> FailedDetail(onRetry, onBack)
+            is TimelineDetail.Missing -> MissingDetail(detail.focus, onShowDay ?: onBack)
+            is TimelineDetail.Failed -> FailedDetail(onRetry, onShowDay ?: onBack)
             is TimelineDetail.Loading, TimelineDetail.Hidden -> Box(
                 modifier = Modifier.fillMaxWidth().padding(32.dp),
                 contentAlignment = Alignment.Center
@@ -156,6 +164,7 @@ private fun DetailHeader(
     locationIsCurrent: Boolean,
     showPoints: Boolean,
     onBack: () -> Unit,
+    onShowDay: (() -> Unit)?,
     onTogglePoints: (() -> Unit)?,
     onEdit: (() -> Unit)?
 ) {
@@ -168,7 +177,7 @@ private fun DetailHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "タイムラインに戻る")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (onShowDay == null) "タイムラインに戻る" else "戻る")
         }
         Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
             Text(
@@ -190,6 +199,9 @@ private fun DetailHeader(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+        if (onShowDay != null) {
+            IconButton(onClick = onShowDay) { Icon(Icons.Default.CalendarMonth, contentDescription = "この日のタイムラインを見る") }
         }
         if (onTogglePoints != null) {
             IconButton(onClick = onTogglePoints) {
@@ -288,9 +300,11 @@ private fun LazyListScope.visitItems(
     onOpenPlace: (Long) -> Unit,
     onPhotoClick: (LinkedPhoto) -> Unit,
     zone: ZoneId,
+    asking: Boolean,
     verdict: @Composable () -> Unit,
     notes: LazyListScope.() -> Unit
 ) {
+    if (asking) item(key = "visit:verdict") { verdict() }
     // 場所の画像（出典つき）。自分の写真があれば下に出すので、重ねて出さない
     item.placeImage?.takeIf { item.photos.isEmpty() }?.let { image ->
         item(key = "visit:image") { PlaceImageBanner(image, Modifier.padding(top = 8.dp)) }
@@ -316,7 +330,7 @@ private fun LazyListScope.visitItems(
             if (item.isVisitCorrected) "修正" to "手で直した滞在" else null
         )
     )
-    item(key = "visit:verdict") { verdict() }
+    if (!asking) item(key = "visit:verdict") { verdict() }
     val placeId = item.placeId
     if (placeId != null) {
         item(key = "visit:actions") {
@@ -390,9 +404,13 @@ private fun LazyListScope.tripItems(
     zone: ZoneId,
     onPhotoClick: (LinkedPhoto) -> Unit,
     cursor: TripCursor,
+    question: DetailQuestion?,
     verdicts: VerdictActions?,
     notes: LazyListScope.() -> Unit
 ) {
+    fun rail(asked: DetailQuestion?) = item.rail?.let { check -> verdicts?.let { item(key = "trip:rail") { RailVerdictCard(check, it, asked) } } }
+    val askingRail = question?.issue?.kind == QualityKind.RAIL
+    if (askingRail) rail(question) else if (question != null && verdicts != null) item(key = "trip:verdict") { TripVerdict(item, question, verdicts) }
     val profile = TripProfiles.of(item.measuredLocations)
     section("移動の詳細")
     rows(
@@ -411,7 +429,7 @@ private fun LazyListScope.tripItems(
             if (item.isModeCorrected) "移動手段" to "${item.mode?.label.orEmpty()}（手で直した）" else null
         )
     )
-    item.rail?.let { check -> verdicts?.let { item(key = "trip:verdict") { RailVerdictCard(check, it) } } }
+    if (!askingRail) rail(null)
     val inferredMinutes = item.inferredMs / 60_000
     val note = item.inferenceDescription?.let { "$it（位置が取れなかった区間の距離は直線距離）" }
         ?: if (inferredMinutes >= 1) "うち約${inferredMinutes}分は位置が取れず、前後の位置を直線で結んでいます" else null

@@ -43,7 +43,6 @@ import javax.inject.Inject
 class PlaceDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val timelineRepository: TimelineRepository,
-    private val timelineRequests: TimelineRequests,
     private val devicePhotos: DevicePhotos,
     private val placeImageFetcher: PlaceImageFetcher,
     private val placeGeocoder: PlaceGeocoder,
@@ -165,18 +164,15 @@ class PlaceDetailViewModel @Inject constructor(
      * タイムラインは記録が直されると区間の境目がずれるので、時間帯と場所で探し直す（TimelineFocus）。
      * 開く日は、訪問の始まりを含む日（別のタイムゾーンで保存した日は、今のタイムゾーンでの日付と違うことがある）。
      *
-     * 依頼を出してから [onOpened] でタイムラインへ戻る。先に戻ると、この画面を閉じたときに ViewModel が片付けられ、
-     * 日付を調べている途中の依頼が出ないまま、前に開いていた日のタイムラインに戻ってしまう。
-     * 続けて押しても、依頼と戻るのは1回だけ。
+     * 続けて押しても、開くのは1回だけ。
      */
-    fun openVisit(start: Long, end: Long, onOpened: () -> Unit) {
+    fun openVisit(start: Long, end: Long, onOpened: (TimelineTarget) -> Unit) {
         if (opening) return
         opening = true
         viewModelScope.launch {
             try {
                 val date = timelineRepository.dateContaining(start, clock.zone())
-                timelineRequests.open(TimelineTarget(date, TimelineFocus(TimelineItem.Kind.VISIT, start, end, placeId)))
-                onOpened()
+                onOpened(TimelineTarget(date, TimelineFocus(TimelineItem.Kind.VISIT, start, end, placeId)))
             } finally {
                 opening = false
             }

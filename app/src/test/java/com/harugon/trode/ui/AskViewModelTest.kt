@@ -33,7 +33,6 @@ import org.robolectric.RobolectricTestRunner
 class AskViewModelTest {
     private lateinit var fixture: AskFixture
     private lateinit var consent: AskConsent
-    private val requests = TimelineRequests()
     private val workReply = """{"subject":"visit","answer":"duration","place":"","kind":"none","base":"work","period":""}"""
 
     @Before
@@ -51,7 +50,7 @@ class AskViewModelTest {
     }
 
     private fun viewModel(model: FakeQuestionModel, saved: SavedStateHandle = SavedStateHandle()) =
-        AskViewModel(saved, HistoryQuestionReader(fixture.records, model), fixture.records, model, consent, requests)
+        AskViewModel(saved, HistoryQuestionReader(fixture.records, model), fixture.records, model, consent)
 
     /**
      * [ready] になるまで待つ
@@ -107,6 +106,25 @@ class AskViewModelTest {
         assertEquals(2, (state.result as AskResult.Done).answer.hits.size)
         assertEquals("会社にいた時間は？", state.asked?.text)
         assertEquals(1, model.prompts.size)
+    }
+
+    @Test
+    fun `開いた日から戻って調べ直す間も、前の答えを出したままにする`() {
+        consent.accept()
+        val vm = viewModel(FakeQuestionModel(workReply))
+        vm.ask("会社にいた時間は？")
+        vm.answer()
+        val seen = java.util.concurrent.CopyOnWriteArrayList<AskUiState>()
+        runBlocking {
+            val watching = launch(Dispatchers.Unconfined) { vm.uiState.collect { seen += it } }
+            // 離れていて止まっていた流れを、始めから流し直すのと同じ
+            vm.retry()
+            delay(500)
+            fixture.timeline.deleteAllRecords()
+            withTimeout(20_000) { while ((vm.uiState.value.result as? AskResult.Done)?.answer?.hits?.isEmpty() != true) delay(10) }
+            watching.cancel()
+        }
+        assertTrue(seen.none { it.result == AskResult.Searching })
     }
 
     @Test
@@ -205,13 +223,11 @@ class AskViewModelTest {
         val vm = viewModel(FakeQuestionModel(workReply))
         vm.ask("会社にいた時間は？")
         val hit = vm.answer().second.hits.single()
-        var opened = false
-        vm.openHit(hit) { opened = true }
-        runBlocking { withTimeout(10_000) { requests.requested.first { it != null } } }
-        val target = requests.requested.value!!.target
+        var opened: TimelineTarget? = null
+        vm.openHit(hit) { opened = it }
+        val target = opened!!
         assertEquals(fixture.day, target.date)
         assertEquals(TimelineItem.Kind.VISIT, target.focus?.kind)
         assertEquals(hit.start, target.focus?.start)
-        runBlocking { withTimeout(5_000) { while (!opened) kotlinx.coroutines.delay(10) } }
     }
 }

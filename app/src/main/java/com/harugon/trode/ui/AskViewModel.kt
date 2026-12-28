@@ -92,21 +92,23 @@ class AskViewModel @Inject constructor(
     private val reader: HistoryQuestionReader,
     private val records: HistoryRecordsRepository,
     private val model: QuestionModel,
-    private val consent: AskConsent,
-    private val timelineRequests: TimelineRequests
+    private val consent: AskConsent
 ) : ViewModel() {
 
     private val asked: Flow<AskedQuestion?> = saved.getStateFlow<String?>(KEY_ASKED, null).map(::decode)
     private val attempts = MutableStateFlow(0)
     private val suggesting = MutableStateFlow(false)
 
+    /** 前の答え。開いた日から戻って調べ直す間も出しておく（一覧の位置を保つ） */
+    @Volatile private var answered: AskResult.Done? = null
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val result: Flow<AskResult> = combine(asked.map { it?.query }.distinctUntilChanged(), attempts) { query, _ -> query }
         .flatMapLatest { query ->
             if (query == null) flowOf(AskResult.Searching)
             else flow {
-                emit(AskResult.Searching)
-                emitAll(records.observeAnswer(query).map { AskResult.Done(it) })
+                emit(answered?.takeIf { it.answer.query == query } ?: AskResult.Searching)
+                emitAll(records.observeAnswer(query).map { answer -> AskResult.Done(answer).also { answered = it } })
             }.catch { e ->
                 Log.w(TAG, "記録を調べられませんでした", e)
                 emit(AskResult.Failed)
@@ -202,21 +204,19 @@ class AskViewModel @Inject constructor(
     fun retry() { attempts.value++ }
 
     /** その記録のある日のタイムラインを開く */
-    fun openHit(hit: HistoryHit, onOpened: () -> Unit) {
+    fun openHit(hit: HistoryHit, onOpened: (TimelineTarget) -> Unit) {
         val kind = when {
             hit.trip != null || hit.note?.target == NoteEntity.TRIP -> TimelineItem.Kind.TRIP
             hit.note?.target == NoteEntity.DAY -> null
             else -> TimelineItem.Kind.VISIT
         }
         val focus = kind?.let { TimelineFocus(it, hit.start, hit.end, hit.place?.placeId?.takeIf { _ -> it == TimelineItem.Kind.VISIT }) }
-        timelineRequests.open(TimelineTarget(hit.date, focus))
-        onOpened()
+        onOpened(TimelineTarget(hit.date, focus))
     }
 
     /** 日ごとの順位の行から、その日のタイムラインを開く */
-    fun openDay(rank: HistoryRank, onOpened: () -> Unit) {
-        timelineRequests.open(TimelineTarget(rank.date ?: return, null))
-        onOpened()
+    fun openDay(rank: HistoryRank, onOpened: (TimelineTarget) -> Unit) {
+        onOpened(TimelineTarget(rank.date ?: return, null))
     }
 
     override fun onCleared() = model.release()

@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -26,6 +27,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.trode.diagnostics.Confirmations.DayState
 import com.harugon.trode.diagnostics.QualityIssue
@@ -34,6 +37,8 @@ import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.VehicleKind
+import com.harugon.trode.ui.TimelineTarget
+import com.harugon.trode.ui.target
 import com.harugon.trode.ui.toItem
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.ui.DayReview
@@ -80,8 +85,9 @@ internal class QualityActions(
 /** @param problems 記録の問題（途切れ・測位）だけを出すか（自動の判定の確認とは別に、診断から開く） */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QualityScreen(onBack: () -> Unit, onOpenDay: () -> Unit, problems: Boolean = false, viewModel: QualityViewModel = hiltViewModel()) {
+fun QualityScreen(onBack: () -> Unit, onOpenDay: (TimelineTarget) -> Unit, problems: Boolean = false, viewModel: QualityViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.returned() }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) {
         viewModel.messages.collectLatest { message ->
@@ -116,8 +122,8 @@ fun QualityScreen(onBack: () -> Unit, onOpenDay: () -> Unit, problems: Boolean =
         )
     }) { padding ->
         QualityContent(state, viewModel::setDays, viewModel::reload, Modifier.padding(padding), actions, problems) { date, issue ->
-            viewModel.open(date, issue)
-            onOpenDay()
+            viewModel.open()
+            onOpenDay(issue.target(date))
         }
     }
     fixing?.let { (date, issue) -> FixDialog(date, issue, viewModel) { fixing = null } }
@@ -164,10 +170,15 @@ internal fun QualityContent(
     val filter = state.filter
     val shown = remember(state, problems) { if (problems) state.problems else state.list(state.filter) }
     // 絞り込みと期間を変えたら、見えないものを選んだままにしない
-    var checked by remember(filter, state.days) { mutableStateOf(emptySet<Picked>()) }
+    // （候補を地図で見て戻っても、選んだものは残す）
+    var checkedKeys by rememberSaveable(filter, state.days) { mutableStateOf(emptyList<String>()) }
     val listed = remember(shown) { shown.mapValues { (date, found) -> found.map { Picked(date, it) } } }
-    val picked = listed.values.flatten().filter { it in checked }
-    fun check(items: List<Picked>, on: Boolean) { checked = if (on) checked + items else checked - items.toSet() }
+    val picked = remember(listed, checkedKeys) { checkedKeys.toSet().let { keys -> listed.values.flatten().filter { it.key in keys } } }
+    val checked = remember(picked) { picked.toSet() }
+    fun check(items: List<Picked>, on: Boolean) {
+        val keys = items.map { it.key }.toSet()
+        checkedKeys = checkedKeys.filterNot { it in keys }.let { if (on) it + keys else it }
+    }
 
     Column(modifier.fillMaxSize()) {
         ReadableLazyColumn(
@@ -234,7 +245,7 @@ internal fun QualityContent(
             }
         }
         if (picked.isNotEmpty()) {
-            SelectionBar(picked, filter, actions) { checked = emptySet() }
+            SelectionBar(picked, filter, actions) { checkedKeys = emptyList() }
         }
     }
 }

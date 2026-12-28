@@ -60,7 +60,11 @@ class JudgementsTest {
             Judgements.placeReasons(decision.copy(timesChosen = 3, sameWifi = true)))
         assertEquals("初めての場所", listOf("場所の中心から約0m"), Judgements.placeReasons(decide(stay(60), near.take(1), emptyList())))
         // 確定した日の場所より、今の記録ではほかの場所のほうがありそう
-        assertTrue(doubt(stay(60), listOf(place(1, "カフェ", 35.0006), place(2, "書店")), emptyList())!!.contains("「書店」のほうが"))
+        val replaced = listOf(place(1, "カフェ", 35.0006), place(2, "書店"))
+        assertTrue(doubt(stay(60), replaced, emptyList())!!.contains("「書店」のほうが"))
+        val lower = decide(stay(60), replaced, emptyList()).let { it.copy(chosen = it.chosen.copy(visits = 2)) }
+        assertEquals("「書店」のほうがありそうと聞くときは、「書店」よりよいわけを並べない",
+            listOf("ほかの日に2回訪れている", "場所の中心から約67m"), Judgements.placeReasons(lower))
     }
 
     @Test

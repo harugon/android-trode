@@ -44,7 +44,7 @@ class QualityViewModelTest {
         f.db.placeDao().insertPlace(PlaceEntity(placeId = 3, latitude = 35.2001, longitude = 139.0, radiusMeters = 50.0, name = "隣の店", createdAt = 0, updatedAt = 0))
         f.db.tripRouteDao().insert(f.route(10, null).copy(evidence = "samples=30;rail=0.5;railOnly=0.1;road=0.9;stops=2;stationStops=1;offStationStops=1;stations=2"))
         model = QualityViewModel(
-            SavedStateHandle(mapOf("qualityDate" to f.date(10).toEpochDay().toString())), f.quality, f.timeline, f.rails, TimelineRequests(), f.clock
+            SavedStateHandle(mapOf("qualityDate" to f.date(10).toEpochDay().toString())), f.quality, f.timeline, f.rails, f.clock
         )
         f.scope.launch { model.state.collect {} }
         Unit
@@ -102,6 +102,18 @@ class QualityViewModelTest {
         model.restore(skipped.picked(QualityFilter.DONE).filter { it.issue.kind == QualityKind.VEHICLE })
         val restored = state { QualityKind.VEHICLE in it.kinds(QualityFilter.OPEN) }
         assertEquals(DayState.CONFIRMED, restored.reviews.getValue(date).state)
+    }
+
+    @Test
+    fun `候補を開いた先で答えて戻ると、一覧を出したまま反映する`() = runBlocking<Unit> {
+        val vehicle = state { QualityKind.VEHICLE in it.kinds(QualityFilter.OPEN) }.picked(QualityFilter.OPEN).single { it.issue.kind == QualityKind.VEHICLE }.issue
+        val seen = mutableListOf<QualityState>()
+        f.scope.launch(Dispatchers.Unconfined) { model.state.collect { seen += it } }
+        model.open()
+        f.timeline.correctTrip(vehicle.start, vehicle.end, TripModeChoice.correctionFor(vehicle.toItem(), TripModeChoice(MovementMode.VEHICLE, VehicleKind.TRAIN))!!, "車/電車")
+        model.returned()
+        state { QualityKind.VEHICLE !in it.kinds(QualityFilter.OPEN) }
+        assertTrue("読み込み中に替えない", seen.toList().none { it.issues == null })
     }
 
     @Test

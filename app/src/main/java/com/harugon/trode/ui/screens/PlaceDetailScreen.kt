@@ -1,6 +1,7 @@
 package com.harugon.trode.ui.screens
 
 import com.harugon.trode.photos.image
+import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -123,7 +124,7 @@ fun relativeDay(time: Long, clock: AppClock): String {
 @Composable
 fun PlaceDetailScreen(
     onBack: () -> Unit,
-    onOpenDay: () -> Unit,
+    onOpenDay: (TimelineTarget) -> Unit,
     onOpenHere: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
     viewModel: PlaceDetailViewModel = hiltViewModel(),
     header: (@Composable (PlaceEntity) -> Unit)? = null,
@@ -339,7 +340,6 @@ fun PlaceDetailScreen(
                     VisitMonthCard(
                         group = group,
                         zone = zone,
-                        // 依頼を出し終えてから戻る（先に戻ると依頼が出ないことがある）
                         onOpenVisit = { visit -> viewModel.openVisit(visit.startTime, visit.endTime, onOpenDay) },
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )

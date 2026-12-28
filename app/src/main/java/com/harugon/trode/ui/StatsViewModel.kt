@@ -83,7 +83,6 @@ data class PeriodUiState(
 @HiltViewModel
 class StatsViewModel @Inject constructor(
     private val timelineRepository: TimelineRepository,
-    private val requests: TimelineRequests,
     private val clock: AppClock
 ) : ViewModel() {
 
@@ -189,8 +188,8 @@ class StatsViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StatsUiState(date = clock.today()))
 
-    fun openTrip(date: LocalDate, trip: TripSegment) {
-        requests.open(TimelineTarget(date, TimelineFocus(TimelineItem.Kind.TRIP, trip.startTime, trip.endTime)))
+    fun openTrip(date: LocalDate, trip: TripSegment, onOpened: (TimelineTarget) -> Unit) {
+        onOpened(TimelineTarget(date, TimelineFocus(TimelineItem.Kind.TRIP, trip.startTime, trip.endTime)))
     }
 
     /** 内訳を開いたときだけ、日付境界で時刻と移動手段が一致する隣の区間をたどる。 */
