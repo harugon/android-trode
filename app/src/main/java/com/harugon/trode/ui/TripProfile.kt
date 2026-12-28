@@ -1,6 +1,7 @@
 package com.harugon.trode.ui
 
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.data.local.PressureSampleEntity
 import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.timeline.TrackAltitudes
 
@@ -15,6 +16,7 @@ data class TripPosition(val latitude: Double, val longitude: Double)
  *
  * @property speed 速度（km/h）。位置が長く途切れたところで線を分ける（途切れた間を線でつながない）
  * @property altitude 高度（m。海面からの高さ。記録の古い移動では楕円体からの高さ。TrackAltitudes）。高度の分かる点だけ
+ * @property climb 累積の上り・下りと、最高・最低地点（気圧で高さをならせた移動で、はっきりした上り下りがあるときだけ）
  * @property maxSpeedKmh 最高速度（速度の分かる点がなければ null）
  * @property modalSpeedKmh 最も長く出ていた速度（止まっていた時間は除く。[TripProfiles.MODAL_BIN_KMH] 刻みの中央の値）
  */
@@ -22,11 +24,20 @@ data class TripProfile(
     val speed: List<List<ProfilePoint>>,
     val altitude: List<List<ProfilePoint>>,
     val maxSpeedKmh: Double?,
-    val modalSpeedKmh: Double?
+    val modalSpeedKmh: Double?,
+    val climb: TripClimb? = null
 ) {
     val hasSpeed: Boolean get() = speed.sumOf { it.size } >= 2
     val hasAltitude: Boolean get() = altitude.sumOf { it.size } >= 2
 }
+
+/**
+ * 移動の上り下り
+ *
+ * @property up / down 累積の上り・下り（m。TrackAltitudes.MIN_CLIMB_M 以上の上下だけを数える）
+ * @property highest / lowest 最高・最低地点の時刻と高さ
+ */
+data class TripClimb(val up: Double, val down: Double, val highest: ProfilePoint, val lowest: ProfilePoint)
 
 /**
  * 移動の点から、速度・高度の推移を作る（純粋な計算。JVM のテストで確かめる）
@@ -45,18 +56,31 @@ object TripProfiles {
     /** これより遅いときは止まっていたとみなし、最頻速度に数えない */
     const val STOPPED_KMH = 2.0
 
-    fun of(points: List<LocationEntity>): TripProfile {
+    /**
+     * @param pressure 移動の間の気圧（あれば、高さの揺れをならし、累積の上り・下りも求める。前後に少し広げて渡す）
+     */
+    fun of(points: List<LocationEntity>, pressure: List<PressureSampleEntity> = emptyList()): TripProfile {
         val sorted = points.sortedBy { it.fixTime }
         val speed = splitAtGaps(speeds(sorted))
         // 海面からの高さ（ない点は同じ移動の点から求める。TrackAltitudes）
-        val heights = TrackAltitudes.of(sorted)
-        val altitude = splitAtGaps(sorted.mapIndexedNotNull { i, p -> heights[i]?.let { ProfilePoint(p.fixTime, it) } })
+        val fused = TrackAltitudes.withPressure(sorted, pressure)
+        val heights = fused ?: TrackAltitudes.of(sorted)
+        val profile = sorted.mapIndexedNotNull { i, p -> heights[i]?.let { ProfilePoint(p.fixTime, it) } }
+        val altitude = splitAtGaps(profile)
         return TripProfile(
             speed = speed,
             altitude = altitude,
             maxSpeedKmh = speed.flatten().maxOfOrNull { it.value },
-            modalSpeedKmh = modalSpeed(speed)
+            modalSpeedKmh = modalSpeed(speed),
+            // GPS だけの高さは揺れが大きく、足すと水増しされるので、上り下りは出さない
+            climb = if (fused == null) null else climbOf(profile)
         )
+    }
+
+    private fun climbOf(profile: List<ProfilePoint>): TripClimb? {
+        val climb = TrackAltitudes.climb(profile.map { it.value })
+        if (climb.up == 0.0 && climb.down == 0.0) return null
+        return TripClimb(climb.up, climb.down, profile.maxBy { it.value }, profile.minBy { it.value })
     }
 
     /**

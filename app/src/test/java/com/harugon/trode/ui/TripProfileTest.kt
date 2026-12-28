@@ -1,6 +1,7 @@
 package com.harugon.trode.ui
 
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.data.local.PressureSampleEntity
 import com.harugon.trode.ui.screens.ChartScale
 import com.harugon.trode.ui.screens.ProfileCursor
 import org.junit.Assert.assertEquals
@@ -195,5 +196,40 @@ class TripProfileTest {
         assertEquals(0, ProfileCursor.scrubTick(-10 * second, start, end))
         // 長さのない移動でも落ちない
         assertEquals(0, ProfileCursor.scrubTick(5, 5, 5))
+    }
+
+    // ── 上り下り ──
+
+    /** 30分で 100m 上って 60m 下る道（5秒ごと。GPS は ±3m 揺れる） */
+    private fun height(t: Long) = if (t <= 900) 200 + 100.0 * t / 900 else 300 - 60.0 * (t - 900) / 900
+
+    private val hill = (0L..1800L step 5).map { point(it, altitude = height(it) + 3 * Math.sin(it * 0.7), speedMs = 10f) }
+
+    private fun pressure(height: (Long) -> Double) = (-60L..1860L step 10).map {
+        PressureSampleEntity(
+            time = it * second, elapsedMs = 0, receivedAt = 0, sampleCount = 10, sessionId = 1,
+            pressure = (1013.25 * Math.pow(1 - height(it) / 44_330, 5.255)).toFloat()
+        )
+    }
+
+    @Test
+    fun `気圧があれば高さをならし、累積の上り・下りと最高・最低地点を求める`() {
+        val profile = TripProfiles.of(hill, pressure { height(it.coerceIn(0, 1800)) })
+        val climb = profile.climb!!
+        assertEquals(100.0, climb.up, 4.0)
+        assertEquals(60.0, climb.down, 4.0)
+        assertEquals(900.0, climb.highest.time / 1000.0, 60.0)
+        assertEquals(300.0, climb.highest.value, 3.0)
+        assertEquals(0.0, climb.lowest.time / 1000.0, 60.0)
+        profile.altitude.flatten().forEach { assertEquals(height(it.time / second), it.value, 2.5) }
+    }
+
+    @Test
+    fun `気圧がない移動・平らな移動では、上り下りを出さない`() {
+        val gpsOnly = TripProfiles.of(hill)
+        assertNull(gpsOnly.climb)
+        assertTrue(gpsOnly.hasAltitude)
+        val flat = (0L..1800L step 5).map { point(it, altitude = 20 + 3 * Math.sin(it * 0.7)) }
+        assertNull(TripProfiles.of(flat, pressure { 20.0 }).climb)
     }
 }

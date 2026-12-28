@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.data.local.PressureSampleEntity
 import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.photos.LinkedPhoto
@@ -480,5 +481,31 @@ class TimelineItemDetailUiTest {
             compose.onNodeWithText("決定").performClick()
         }
         assertEquals(listOf("路線0", "路線不明", "鉄道ではない"), log)
+    }
+
+    @Test
+    fun `気圧のある移動の詳細は、累積の上り下りと最高・最低地点を出す（気圧がなければ出さない）`() {
+        // 10分で 80m 上り、最後の1分で 20m 下る
+        fun height(m: Int) = if (m <= 10) 100.0 + 8 * m else 160.0
+        val climbing = trip.copy(locations = (0..11).map { point(at(17, 34 + it), speedMs = 10f, altitude = height(it)) })
+        val samples = (-2..13).map {
+            PressureSampleEntity(
+                time = at(17, 34 + it), elapsedMs = 0, receivedAt = 0, sampleCount = 10, sessionId = 1,
+                pressure = (1013.25 * Math.pow(1 - height(it.coerceIn(0, 11)) / 44_330, 5.255)).toFloat()
+            )
+        }
+        var pressure by mutableStateOf(emptyList<PressureSampleEntity>())
+        compose.setContent {
+            TrodeTheme(darkTheme = false) {
+                TimelineItemDetail(detail = shown(climbing), pressure = pressure, onBack = {}, onEdit = {}, onNamePlace = {}, onOpenPlace = {}, onPhotoClick = {})
+            }
+        }
+        compose.onNode(hasText("累積の上り下り")).assertDoesNotExist()
+        pressure = samples
+        compose.waitForIdle()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("最低地点"))
+        compose.onNode(hasText("累積の上り下り") and hasText("上り 80 m・下り 20 m")).assertExists()
+        compose.onNode(hasText("最高地点") and hasText("180 m（17:44）")).assertExists()
+        compose.onNode(hasText("最低地点") and hasText("100 m（17:34）")).assertExists()
     }
 }

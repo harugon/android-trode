@@ -112,6 +112,7 @@ fun MainScreen(
     val looseNotes by viewModel.looseNotes.collectAsStateWithLifecycle()
     val detailPlaceNote by viewModel.detailPlaceNote.collectAsStateWithLifecycle()
     val detailPlaceCheck by viewModel.detailPlaceCheck.collectAsStateWithLifecycle()
+    val detailPressure by viewModel.detailPressure.collectAsStateWithLifecycle()
     // 区間の詳細（開いていなければ Hidden。一覧の代わりに出し、地図はその区間に寄せる）
     val detailQuestion by viewModel.detailQuestion.collectAsStateWithLifecycle()
     val detail by viewModel.detail.collectAsStateWithLifecycle()
@@ -604,6 +605,7 @@ fun MainScreen(
                             onPhotoClick = { dialog = TimelineDialog.ViewPhoto(it) },
                             locationIsCurrent = recordingStatus.status.locationIsCurrent,
                             tripCursor = tripCursor,
+                            pressure = detailPressure,
                             onEditNote = viewModel::editItemNote,
                             placeNote = detailPlaceNote,
                             onEditPlaceNote = viewModel::editPlaceNote,
