@@ -1,0 +1,154 @@
+package com.harugon.trode.backup
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+
+/** 選んだフォルダ [tree] の中の、文書 [id] のフォルダを読み書きする */
+internal class DocumentFolder(private val resolver: ContentResolver, private val tree: Uri, private val id: String) {
+
+    data class Child(val id: String, val name: String, val size: Long?, val isFolder: Boolean)
+
+    fun children(): List<Child> {
+        val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_SIZE, Document.COLUMN_MIME_TYPE)
+        val cursor = resolver.query(uri, columns, null as Bundle?, null) ?: throw IOException("保存先のフォルダを読めませんでした")
+        return cursor.use { c ->
+            // 一部しか返っていない一覧で「ない」と決めない
+            if ((c.extras ?: Bundle.EMPTY).getBoolean(DocumentsContract.EXTRA_LOADING)) throw IOException("保存先のフォルダを読み込んでいる途中です。しばらくしてから試してください")
+            buildList {
+                while (c.moveToNext()) {
+                    add(Child(c.getString(0), c.getString(1).orEmpty(), if (c.isNull(2)) null else c.getLong(2), c.getString(3) == Document.MIME_TYPE_DIR))
+                }
+            }
+        }
+    }
+
+    fun create(mimeType: String, name: String): String {
+        val uri = DocumentsContract.createDocument(resolver, uri(id), mimeType, name) ?: throw IOException("保存先にファイルを作れませんでした")
+        return DocumentsContract.getDocumentId(uri)
+    }
+
+    /** 実際に付いた名前（保存先のアプリが変えることがある） */
+    fun nameOf(documentId: String): String? =
+        resolver.query(uri(documentId), arrayOf(Document.COLUMN_DISPLAY_NAME), null as Bundle?, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+
+    fun write(documentId: String, file: File) {
+        val out = resolver.openOutputStream(uri(documentId), "wt") ?: throw IOException("保存先を開けませんでした")
+        out.use { o -> file.inputStream().use { it.copyTo(o, 64 * 1024) } }
+    }
+
+    fun read(documentId: String): InputStream = resolver.openInputStream(uri(documentId)) ?: throw IOException("ファイルを開けませんでした")
+
+    fun delete(documentId: String): Boolean = DocumentsContract.deleteDocument(resolver, uri(documentId))
+
+    fun folder(documentId: String) = DocumentFolder(resolver, tree, documentId)
+
+    private fun uri(documentId: String) = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+
+    companion object {
+        fun root(resolver: ContentResolver, tree: Uri) = DocumentFolder(resolver, tree, DocumentsContract.getTreeDocumentId(tree))
+    }
+}
+
+/** 選んだフォルダの中の、この端末のフォルダ [name] に置く（同じフォルダを何台で使っても混ざらない） */
+internal class FolderMonthlyTarget(private val root: DocumentFolder, private val name: String) : MonthlyTarget {
+
+    private var opened: DocumentFolder? = null
+    private var ids: MutableMap<String, String> = mutableMapOf()
+
+    private fun folder(): DocumentFolder = opened ?: root.run {
+        val existing = children().firstOrNull { it.isFolder && it.name == name }
+        folder(existing?.id ?: create(Document.MIME_TYPE_DIR, name))
+    }.also { opened = it }
+
+    override suspend fun list(): Map<String, Long?> {
+        val files = folder().children().filter { !it.isFolder }
+        ids = files.associateTo(mutableMapOf()) { it.name to it.id }
+        return files.associate { it.name to it.size }
+    }
+
+    override suspend fun put(name: String, file: File): String {
+        val folder = folder()
+        val sha = MonthlyFormat.sha256(file)
+        // 同じ名前のものがあれば、同じ中身ならそのまま使い、途中で終わった書きかけなら書き直す
+        ids[name]?.let { if (hashOf(it) == sha) return name }
+        val id = ids[name] ?: folder.create("application/zip", name)
+        try {
+            folder.write(id, file)
+            if (hashOf(id) != sha) throw IOException("保存したファイルを読み直したら、中身が違いました")
+        } catch (e: Exception) {
+            runCatching { folder.delete(id) }
+            ids.remove(name)
+            throw e
+        }
+        val actual = folder.nameOf(id) ?: name
+        ids[actual] = id
+        return actual
+    }
+
+    override suspend fun intact(file: MonthFile): Boolean {
+        val id = ids[file.name] ?: return false
+        return hashOf(id) == file.sha256
+    }
+
+    /** 読めなければ null（置き直す） */
+    private fun hashOf(id: String): String? =
+        try { folder().read(id).use(MonthlyFormat::sha256) } catch (e: Exception) { null }
+
+    override suspend fun delete(name: String) {
+        val id = ids[name] ?: return
+        if (folder().delete(id)) ids.remove(name)
+    }
+}
+
+/** 復元のために選んだフォルダから読む */
+internal class FolderMonthlySource private constructor(private val folder: DocumentFolder, private val ids: Map<String, String>) : MonthlySource {
+    override fun names(): Set<String> = ids.keys
+    override fun open(name: String): InputStream = folder.read(ids.getValue(name))
+
+    companion object {
+        /** 選んだフォルダそのものか、その中の端末のフォルダを開く */
+        fun open(resolver: ContentResolver, tree: Uri): FolderMonthlySource {
+            val root = DocumentFolder.root(resolver, tree)
+            fun source(folder: DocumentFolder, children: List<DocumentFolder.Child>) =
+                FolderMonthlySource(folder, children.filter { !it.isFolder }.associate { it.name to it.id })
+                    .takeIf { it.names().any(MonthlyFormat::isBaseFile) }
+
+            val children = root.children()
+            source(root, children)?.let { return it }
+            val devices = children.filter { it.isFolder && it.name.startsWith(MonthlyFormat.DIR_PREFIX) }
+                .mapNotNull { child -> root.folder(child.id).let { source(it, it.children()) } }
+            // どの端末のものかを勝手に決めない
+            if (devices.size > 1) throw MonthlyRestore.Problem("複数の端末のバックアップがあります。戻したい端末のフォルダ（${MonthlyFormat.DIR_PREFIX}…）を選んでください")
+            return devices.firstOrNull() ?: throw MonthlyRestore.Problem("月ごとのバックアップが見つかりません。「${MonthlyFormat.DIR_PREFIX}…」のフォルダか、その1つ上を選んでください")
+        }
+    }
+}
+
+/** 選んだフォルダへ、月ごとのバックアップを置く（自動バックアップと「今すぐバックアップ」） */
+class MonthlyFolderBackup @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val manager: MonthlyBackupManager,
+    private val settings: BackupSettingsStore
+) {
+    suspend fun run(config: AutoBackupConfig): BackupManifest {
+        val tree = config.folder ?: error("保存先のフォルダが選ばれていません")
+        val target = FolderMonthlyTarget(DocumentFolder.root(context.contentResolver, tree), settings.monthlyFolderName())
+        val outcome = manager.run(
+            target,
+            readLedger = { settings.monthlyLedger(tree) },
+            writeLedger = { settings.saveMonthlyLedger(tree, it) },
+            check = { check(settings.config.value.generation == config.generation) { "保存先のフォルダが変わりました" } }
+        )
+        return (outcome as MonthlyBackupManager.Outcome.Done).manifest
+    }
+}

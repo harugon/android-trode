@@ -12,10 +12,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harugon.trode.backup.AutoBackupConfig
 import com.harugon.trode.backup.BackupFormat
+import com.harugon.trode.backup.BackupLayout
 import com.harugon.trode.backup.BackupManager
 import com.harugon.trode.backup.BackupManifest
 import com.harugon.trode.backup.BackupSettingsStore
 import com.harugon.trode.backup.BackupWorker
+import com.harugon.trode.backup.MonthlyFolderBackup
 import com.harugon.trode.backup.PendingRestore
 import com.harugon.trode.backup.RestartActivity
 import com.harugon.trode.time.AppClock
@@ -38,7 +40,9 @@ sealed interface BackupState {
     data class Created(val manifest: BackupManifest) : BackupState
 
     /** 復元の準備ができた（確認画面で確定して再起動すると当たる。確定しないまま終わったら当てない） */
-    data class ReadyToRestore(val manifest: BackupManifest) : BackupState
+    data class ReadyToRestore(
+        val manifest: BackupManifest, val missingMonths: List<String> = emptyList(), val olderSet: Boolean = false
+    ) : BackupState
 
     data class Failed(
         val message: String, val restore: Boolean = false,
@@ -54,6 +58,7 @@ class BackupViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val backupManager: BackupManager,
     private val settings: BackupSettingsStore,
+    private val folderBackup: MonthlyFolderBackup,
     private val clock: AppClock
 ) : ViewModel() {
 
@@ -81,11 +86,16 @@ class BackupViewModel @Inject constructor(
         }
     }
 
-    fun stageRestore(uri: Uri) {
+    fun stageRestore(uri: Uri) = stageRestore { backupManager.stage(uri) }
+
+    /** 月ごとのバックアップのフォルダを選んだ */
+    fun stageMonthlyRestore(folder: Uri) = stageRestore { backupManager.stageFolder(folder) }
+
+    private fun stageRestore(stage: suspend () -> BackupManager.Checked) {
         _state.value = BackupState.Working
         viewModelScope.launch {
-            _state.value = when (val checked = backupManager.stage(uri)) {
-                is BackupManager.Checked.Ok -> BackupState.ReadyToRestore(checked.manifest)
+            _state.value = when (val checked = stage()) {
+                is BackupManager.Checked.Ok -> BackupState.ReadyToRestore(checked.manifest, checked.missingMonths, checked.olderSet)
                 is BackupManager.Checked.Invalid -> BackupState.Failed(checked.reason, true, checked.manifest, checked.missing)
             }
         }
@@ -114,12 +124,27 @@ class BackupViewModel @Inject constructor(
         _state.value = BackupState.Idle
     }
 
-    /** 今すぐ作る分も手動保存。自動整理の台帳には入れない。 */
+    fun setLayout(layout: BackupLayout) = settings.setLayout(layout)
+
+    fun setKeep(keep: Int) = settings.setKeep(keep)
+
+    /**
+     * 今すぐ、選んだフォルダに置く
+     *
+     * 月ごとなら自動と同じものを1回分進める。1つの zip なら手動保存として作り、自動整理の台帳には入れない。
+     */
     fun backupNow() {
-        val folder = autoBackup.value.folder ?: return
+        val config = autoBackup.value
+        val folder = config.folder ?: return
         _state.value = BackupState.Working
         viewModelScope.launch {
             _state.value = try {
+                if (config.layout == BackupLayout.MONTHLY) {
+                    val manifest = folderBackup.run(config)
+                    settings.recordResult(config, clock.millis(), null)
+                    _state.value = BackupState.Created(manifest)
+                    return@launch
+                }
                 val uri = withContext(Dispatchers.IO) {
                     createBackupFile(context.contentResolver, folder, suggestedFileName())
                 }

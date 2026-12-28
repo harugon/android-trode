@@ -13,8 +13,10 @@ import com.dropbox.core.v2.files.ListFolderErrorException
 import com.dropbox.core.v2.files.UploadSessionCursor
 import com.dropbox.core.v2.files.WriteMode
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.backup.MonthlyFormat.toHex
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 
 /**
  * Dropbox のアプリ専用のフォルダ（アプリ/Trode）への読み書き
@@ -24,13 +26,29 @@ import java.io.IOException
  * テストでは偽物に差し替える。
  */
 interface DropboxStorage {
-    /** [file] を [path] に置く（同じ名前があれば上書き。Dropbox に前の版が残る） */
+    /** [file] を [path] に置き、届いた中身が同じか確かめる（同じ名前があれば上書き。Dropbox に前の版が残る） */
     fun upload(path: String, file: File)
 
     /** [folder] の中のファイルの名前（フォルダがなければ空） */
     fun listFileNames(folder: String): List<String>
 
+    /** [folder] の中のファイルの名前と大きさ（フォルダがなければ空） */
+    fun listFiles(folder: String): Map<String, Long>
+
     fun delete(path: String)
+}
+
+/** Dropbox の content_hash（4MB ごとの SHA-256 をつなげたものの SHA-256） */
+internal fun dropboxContentHash(file: File): String {
+    val whole = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        while (true) {
+            val block = input.readNBytes(4 * 1024 * 1024)
+            if (block.isEmpty()) break
+            whole.update(MessageDigest.getInstance("SHA-256").digest(block))
+        }
+    }
+    return whole.digest().toHex()
 }
 
 /**
@@ -83,12 +101,14 @@ class SdkDropboxStorage(credential: DbxCredential) : DropboxStorage {
 
     override fun upload(path: String, file: File) = wrap {
         val size = file.length()
-        if (size <= SINGLE_UPLOAD_LIMIT) {
+        val sent = if (size <= SINGLE_UPLOAD_LIMIT) {
             file.inputStream().use { client.files().uploadBuilder(path).withMode(WriteMode.OVERWRITE).uploadAndFinish(it) }
         } else {
             uploadInChunks(path, file, size)
         }
-        Unit
+        if (sent.contentHash != null && sent.contentHash != dropboxContentHash(file)) {
+            throw DropboxFailure("送ったファイルが途中で変わりました。あとで送り直します", transient = true)
+        }
     }
 
     private fun uploadInChunks(path: String, file: File, size: Long): FileMetadata = file.inputStream().use { input ->
@@ -102,20 +122,22 @@ class SdkDropboxStorage(credential: DbxCredential) : DropboxStorage {
         client.files().uploadSessionFinish(UploadSessionCursor(sessionId, offset), commit).uploadAndFinish(input, size - offset)
     }
 
-    override fun listFileNames(folder: String): List<String> = wrap {
-        val names = mutableListOf<String>()
+    override fun listFileNames(folder: String): List<String> = listFiles(folder).keys.toList()
+
+    override fun listFiles(folder: String): Map<String, Long> = wrap {
+        val files = mutableMapOf<String, Long>()
         var result = try {
             client.files().listFolder(folder)
         } catch (e: ListFolderErrorException) {
-            if (e.errorValue.isPath && e.errorValue.pathValue.isNotFound) return@wrap emptyList()
+            if (e.errorValue.isPath && e.errorValue.pathValue.isNotFound) return@wrap emptyMap()
             throw e
         }
         while (true) {
-            result.entries.filterIsInstance<FileMetadata>().mapTo(names) { it.name }
+            result.entries.filterIsInstance<FileMetadata>().associateTo(files) { it.name to it.size }
             if (!result.hasMore) break
             result = client.files().listFolderContinue(result.cursor)
         }
-        names
+        files
     }
 
     override fun delete(path: String) = wrap { client.files().deleteV2(path); Unit }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Schedule
@@ -48,7 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.backup.BackupLayout
 import com.harugon.trode.backup.BackupManifest
+import com.harugon.trode.backup.MonthlyFormat
 import com.harugon.trode.ui.BackupState
 import com.harugon.trode.ui.BackupViewModel
 import java.time.Instant
@@ -85,6 +88,9 @@ fun BackupScreen(
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::stageRestore)
     }
+    val monthlyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(viewModel::stageMonthlyRestore)
+    }
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(viewModel::setAutoBackupFolder)
     }
@@ -109,7 +115,7 @@ fun BackupScreen(
             title = { Text("このバックアップで置き換えますか？") },
             text = {
                 Text(
-                    summary(s.manifest, zone) + settingsSummary(s.manifest, emptySet()) +
+                    restoreWarning(s) + summary(s.manifest, zone) + settingsSummary(s.manifest, emptySet()) +
                         "\n\n今の記録・場所・修正は置き換わり、バックアップより後の記録は消えます。再起動して復元します。",
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 )
@@ -178,6 +184,14 @@ fun BackupScreen(
                         subtitle = "中身を確かめてから、今のデータと置き換えます",
                         onClick = { openLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }
                     )
+                    SettingsDivider()
+                    SettingsClickableItem(
+                        showChevron = false,
+                        icon = Icons.Default.CalendarMonth,
+                        title = "月ごとのバックアップから復元",
+                        subtitle = "保存先のフォルダ（trode-monthly-…）を選びます",
+                        onClick = { monthlyLauncher.launch(null) }
+                    )
                 }
             }
             item { SettingsSectionHeader("自動（1日1回）") }
@@ -187,10 +201,12 @@ fun BackupScreen(
                         showChevron = false,
                         icon = Icons.Default.FolderOpen,
                         title = if (auto.enabled) "保存先のフォルダを変える" else "保存先のフォルダを選んで始める",
-                        subtitle = auto.folder?.lastPathSegment?.let { "保存先: $it\n自動保存は最新${auto.keep}件を保持。手動保存は対象外" }
+                        subtitle = auto.folder?.lastPathSegment?.let { "保存先: $it" }
                             ?: "フォルダを他のアプリでクラウドに同期していれば、クラウドにも残ります",
                         onClick = { folderLauncher.launch(null) }
                     )
+                    SettingsDivider()
+                    BackupLayoutItems(auto.layout, auto.keep, viewModel::setLayout, viewModel::setKeep)
                     if (auto.enabled) {
                         SettingsDivider()
                         SettingsInfoItem(
@@ -211,7 +227,7 @@ fun BackupScreen(
                             showChevron = false,
                             icon = Icons.Default.Backup,
                             title = "今すぐバックアップ",
-                            subtitle = "このフォルダに手動保存します",
+                            subtitle = if (auto.layout == BackupLayout.MONTHLY) "変わった月をこのフォルダに置きます" else "このフォルダに手動保存します（残す数には入れません）",
                             onClick = viewModel::backupNow
                         )
                         SettingsDivider()
@@ -253,6 +269,15 @@ fun BackupScreen(
                 }
             }
         }
+    }
+}
+
+/** 復元の確認で、先に伝えること（すべては戻せない・いちばん新しいものではない） */
+internal fun restoreWarning(s: BackupState.ReadyToRestore): String = buildString {
+    if (s.olderSet) append("いちばん新しいバックアップは月のファイルが揃っていないため、その前のものを使います。\n\n")
+    if (s.missingMonths.isNotEmpty()) {
+        val months = s.missingMonths.joinToString("、") { if (it == MonthlyFormat.OTHER) "日付の不明な記録" else "${it.take(4)}年${it.drop(5).toInt()}月" }
+        append("⚠ 次の月は、ファイルがないか壊れているため、位置などの記録を戻せません: $months\n\n")
     }
 }
 

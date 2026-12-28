@@ -15,7 +15,7 @@ import java.time.format.DateTimeFormatter
  * prefs/<名前>.xml          … 設定（BACKUP_PREFS のものだけ。秘密を含む設定は入れない）
  * ```
  *
- * 後でクラウドストレージに送るときも、この zip をそのまま送る。
+ * クラウドストレージに送るときも、この zip をそのまま送る。月ごとに分ける形は [MonthlyFormat]。
  * android.* に依存しないため、JVMユニットテストで検証できる。
  */
 object BackupFormat {
@@ -70,9 +70,17 @@ object BackupFormat {
      */
     fun problem(manifest: BackupManifest?, currentDbVersion: Int): String? = when {
         manifest == null -> "Trode のバックアップではないか、壊れています"
-        manifest.format > FORMAT_VERSION -> "新しい版のアプリで作ったバックアップです。アプリを更新してから復元してください"
+        manifest.format > MonthlyFormat.BASE_FORMAT -> "新しい版のアプリで作ったバックアップです。アプリを更新してから復元してください"
         manifest.dbVersion > currentDbVersion -> "新しい版のアプリで作ったバックアップです。アプリを更新してから復元してください"
         manifest.dbVersion < MIN_DB_VERSION -> "古すぎる版のバックアップは復元できません"
+        else -> null
+    }
+
+    /** zip の中の名前 → 復元の準備の場所での名前（受け取らないものは null。「../」で外に書かれないよう、決まった名前だけ） */
+    fun stagedName(entry: String): String? = when {
+        entry == DATABASE_ENTRY -> PendingRestore.DB_FILE
+        entry.startsWith(PREFS_DIR) && entry.endsWith(".xml") ->
+            entry.removePrefix(PREFS_DIR).takeIf { it.removeSuffix(".xml") in BACKUP_PREFS }
         else -> null
     }
 
@@ -92,6 +100,7 @@ data class ManagedBackup(val id: String, val name: String, val createdAt: Long)
  *
  * @property locationCount / placeCount 中身の数（復元の確認に出す）
  * @property firstRecordAt / lastRecordAt 記録の期間
+ * @property months 月ごとに分けたときの本体だけが持つ、月のファイルの一覧（[MonthlyFormat]）
  */
 @Serializable
 data class BackupManifest(
@@ -104,5 +113,6 @@ data class BackupManifest(
     val placeCount: Long = 0,
     val firstRecordAt: Long? = null,
     val lastRecordAt: Long? = null,
-    val prefs: List<String> = emptyList()
+    val prefs: List<String> = emptyList(),
+    val months: List<MonthFile>? = null
 )

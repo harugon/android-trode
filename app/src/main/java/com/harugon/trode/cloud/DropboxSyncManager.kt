@@ -3,6 +3,11 @@ package com.harugon.trode.cloud
 import android.content.Context
 import android.util.Log
 import com.harugon.trode.backup.BackupFormat
+import com.harugon.trode.backup.BackupLayout
+import com.harugon.trode.backup.MonthFile
+import com.harugon.trode.backup.MonthlyBackupManager
+import com.harugon.trode.backup.MonthlyFormat
+import com.harugon.trode.backup.MonthlyTarget
 import com.harugon.trode.backup.PendingRestore
 import com.harugon.trode.time.AppClock
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -33,9 +38,12 @@ sealed interface DropboxSyncResult {
      * @property days 新しく送った日ごとの JSON の数
      * @property revisedDays 送った後に直したので送り直した日の数
      * @property fullBackup フルバックアップを送った
-     * @property hasMore 1回の上限で送りきれず、次に回した日がある
+     * @property hasMore 1回の上限で送りきれず、次に回した日か月がある
+     * @property fullPending 月ごとのバックアップを送りきれていない（続きでもフルバックアップを送る）
      */
-    data class Done(val days: Int, val revisedDays: Int, val fullBackup: Boolean, val hasMore: Boolean) : DropboxSyncResult
+    data class Done(
+        val days: Int, val revisedDays: Int, val fullBackup: Boolean, val hasMore: Boolean, val fullPending: Boolean = false
+    ) : DropboxSyncResult
 
     data class Failed(val failure: DropboxFailure) : DropboxSyncResult
 
@@ -54,6 +62,7 @@ fun interface DropboxAvailability {
  * ```
  * /devices/<端末>/days/<年>/<日付>.json             … 日ごとの JSON（エクスポートの JSON と同じ形。確定した日を1日1ファイル）
  * /devices/<端末>/backups/trode-backup-<日時>.zip … フルバックアップ（「バックアップから復元」で戻せる。新しい [DropboxConfig.keep] 個を残す）
+ * /devices/<端末>/monthly/                           … 月ごとに分けたフルバックアップ（[BackupLayout.MONTHLY]。形は [MonthlyFormat]）
  * ```
  *
  * 端末ごとに分けるので、同じ Dropbox に何台からつないでも、互いのファイルを上書き・削除しない
@@ -64,7 +73,8 @@ fun interface DropboxAvailability {
  *   送り直す（上書き。Dropbox に前の版が残る）。直した日・新しい日を合わせて、1回に [MAX_DAYS_PER_RUN] 日まで
  *   （残りは続けて送る: [DropboxSyncResult.Done.hasMore]）。直した日は直した順に送り、送れたところまでを覚える
  * - フルバックアップ: 前に送ってから [FULL_INTERVAL_MS] 経っていれば（「今すぐ送る」なら必ず）作って送る。
- *   アプリの中で作って確かめてから送るので、壊れたものは送らない。日ごとの JSON で失敗しても送る
+ *   アプリの中で作って確かめてから送るので、壊れたものは送らない。日ごとの JSON で失敗しても送る。
+ *   月ごとに分けるときは、変わった月と本体だけを送る（はじめは [MAX_MONTHS_PER_RUN] か月ずつ続けて送る）
  *
  * 失敗したら、次は続きから送る。送っている途中で接続を切った・つなぎ直したら、次の1件の前に止める。
  */
@@ -81,11 +91,15 @@ class DropboxSyncManager @Inject constructor(
         private const val TAG = "DropboxSyncManager"
         const val MAX_DAYS_PER_RUN = 90
 
+        /** 1回に送る月の数（1回の作業は10分までなので、過去の月は分けて送る） */
+        const val MAX_MONTHS_PER_RUN = 6
+
         /** フルバックアップの間隔（1日1回の定期実行が少し早く動いても飛ばさないよう、24時間より短くする） */
         const val FULL_INTERVAL_MS = 20L * 60 * 60 * 1000
 
         fun deviceRoot(device: String): String = "/devices/$device"
         fun backupsFolder(device: String): String = "${deviceRoot(device)}/backups"
+        fun monthlyFolder(device: String): String = "${deviceRoot(device)}/monthly"
         fun dayPath(device: String, date: LocalDate): String = "${deviceRoot(device)}/days/${date.year}/$date.json"
 
         /**
@@ -106,6 +120,9 @@ class DropboxSyncManager @Inject constructor(
     }
 
     private class Stop : Exception()
+
+    /** 送っている途中で、月ごとのフルバックアップをやめた */
+    private class FullTurnedOff : Exception()
 
     private suspend fun syncOnce(forceFull: Boolean): DropboxSyncResult {
         // アプリのキーを入れずにビルドしたものでは、前の認可が残っていても送らない
@@ -193,7 +210,31 @@ class DropboxSyncManager @Inject constructor(
             }
 
             var full = false
-            if (config.fullBackup && (forceFull || clock.millis() - config.lastFullAt >= FULL_INTERVAL_MS)) {
+            var fullPending = false
+            val fullDue = config.fullBackup && (forceFull || clock.millis() - config.lastFullAt >= FULL_INTERVAL_MS)
+            if (fullDue && config.layout == BackupLayout.MONTHLY) {
+                try {
+                    val outcome = content.sendMonthly(
+                        DropboxMonthlyTarget(storage, monthlyFolder(device)),
+                        readLedger = store::monthlyLedger,
+                        writeLedger = { if (!store.saveMonthlyLedger(it, generation)) throw Stop() },
+                        maxMonths = MAX_MONTHS_PER_RUN,
+                        check = {
+                            checkCurrent()
+                            if (store.config.value.let { !it.fullBackup || it.layout != BackupLayout.MONTHLY }) throw FullTurnedOff()
+                        }
+                    )
+                    if (outcome is MonthlyBackupManager.Outcome.Done) {
+                        store.recordFullBackup(clock.millis(), generation)
+                        full = true
+                    } else {
+                        fullPending = true
+                        hasMore = true
+                    }
+                } catch (e: FullTurnedOff) {
+                    // 送っている途中でオフにした・分け方を変えたら、次の1か月から送らない（送った分は残る）
+                }
+            } else if (fullDue) {
                 val file = File(work, "backup.zip")
                 content.writeBackup(file)
                 checkCurrent()
@@ -219,7 +260,7 @@ class DropboxSyncManager @Inject constructor(
             checkCurrent()
             dailyFailure?.let { throw it }
             store.recordResult(clock.millis(), null, message(days, revised, full, hasMore), generation)
-            DropboxSyncResult.Done(days, revised, full, hasMore)
+            DropboxSyncResult.Done(days, revised, full, hasMore, fullPending)
         } catch (e: Stop) {
             DropboxSyncResult.Stopped
         } catch (e: CancellationException) {
@@ -240,7 +281,23 @@ class DropboxSyncManager @Inject constructor(
             if (revised > 0) add("直した日を ${revised}日分")
             if (full) add("フルバックアップを")
         }
-        val sent = if (parts.isEmpty()) "新しく送るものはありませんでした" else parts.joinToString("、") + "送りました"
+        val sent = if (parts.isEmpty() && hasMore) "過去の月のバックアップを送りました" else if (parts.isEmpty()) "新しく送るものはありませんでした" else parts.joinToString("、") + "送りました"
         return if (hasMore) "$sent（続きを送っています）" else sent
     }
+}
+
+/** Dropbox の [folder] に、月ごとのバックアップを置く */
+internal class DropboxMonthlyTarget(private val storage: DropboxStorage, private val folder: String) : MonthlyTarget {
+    override suspend fun list(): Map<String, Long?> = storage.listFiles(folder)
+
+    override suspend fun put(name: String, file: File): String {
+        // 届いた中身は upload が確かめる
+        storage.upload("$folder/$name", file)
+        return name
+    }
+
+    /** 送った中身は届いたときに確かめてある（ダウンロードの権限は求めていないので、読み直さない） */
+    override suspend fun intact(file: MonthFile): Boolean = true
+
+    override suspend fun delete(name: String) = storage.delete("$folder/$name")
 }

@@ -22,7 +22,9 @@ import java.util.concurrent.TimeUnit
  * 自動バックアップ（1日1回、ユーザーが選んだフォルダへ）
  *
  * 選んだフォルダが他のアプリで同期されていれば（Syncthing・各クラウドのアプリなど）、そのままクラウドにも残る。
- * 新しい [AutoBackupConfig.keep] 個だけを残し、古いものは消す（この端末が自動保存したものだけ）。
+ * 月ごとに分ける（[BackupLayout.MONTHLY]）なら、変わった月と本体だけを置く（[MonthlyBackupManager]）。
+ * 1つの zip にする（[BackupLayout.FULL]）なら、新しい [AutoBackupConfig.keep] 個だけを残し、古いものは消す
+ * （この端末が自動保存したものだけ）。分け方を変えても、前の分け方で置いたものは消さない。
  */
 @HiltWorker
 class BackupWorker @AssistedInject constructor(
@@ -30,6 +32,7 @@ class BackupWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val backupManager: BackupManager,
     private val settings: BackupSettingsStore,
+    private val folderBackup: MonthlyFolderBackup,
     private val clock: AppClock
 ) : CoroutineWorker(context, params) {
 
@@ -54,6 +57,11 @@ class BackupWorker @AssistedInject constructor(
         val folder = config.folder ?: return Result.success()
         val now = clock.millis()
         return try {
+            if (config.layout == BackupLayout.MONTHLY) {
+                folderBackup.run(config)
+                settings.recordResult(config, clock.millis(), null)
+                return Result.success()
+            }
             val resolver = applicationContext.contentResolver
             val base = BackupFormat.fileName(now, clock.zone()).removeSuffix(".zip")
             val name = "auto-$base-${java.util.UUID.randomUUID()}.zip"

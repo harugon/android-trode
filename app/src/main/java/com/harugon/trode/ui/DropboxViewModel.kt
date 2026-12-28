@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dropbox.core.android.Auth
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.backup.BackupLayout
 import com.harugon.trode.cloud.DropboxConfig
 import com.harugon.trode.cloud.DropboxSettingsStore
 import com.harugon.trode.cloud.DropboxWorker
@@ -111,6 +112,10 @@ class DropboxViewModel @Inject constructor(
     }
 
     fun setFullBackup(enabled: Boolean) = store.setFullBackup(enabled)
+
+    fun setLayout(layout: BackupLayout) = store.setLayout(layout)
+
+    fun setKeep(keep: Int) = store.setKeep(keep)
 
     fun setDailyJson(enabled: Boolean) = store.setDailyJson(enabled)
 

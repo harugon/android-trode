@@ -3,6 +3,8 @@ package com.harugon.trode.cloud
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.harugon.trode.backup.BackupLayout
+import com.harugon.trode.backup.MonthlyLedger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +24,8 @@ import javax.inject.Singleton
  * @property dailyJson 日ごとの JSON（確定した日を1日1ファイル）を送る
  *   （どちらも初めはオフ。つなぐ前にユーザーが選ぶ。選んだものだけを、つないだ直後から送る）
  * @property wifiOnly 定期の送信を Wi-Fi など従量制でない回線のときだけにする
- * @property keep フルバックアップを残す数
+ * @property layout フルバックアップの分け方（初めて使う人は月ごと。分け方を選べる前から使っている人は、選ぶまで1つの zip のまま）
+ * @property keep フルバックアップを残す数（[BackupLayout.FULL] のとき）
  * @property lastAt / lastError / lastMessage 最後に試した時刻と、失敗したときの理由・うまくいったときの説明
  * @property lastSuccessAt 最後にうまくいった時刻（まだなければ 0）
  * @property lastFullAt 最後にフルバックアップを送れた時刻
@@ -34,6 +37,7 @@ data class DropboxConfig(
     val fullBackup: Boolean = false,
     val dailyJson: Boolean = false,
     val wifiOnly: Boolean = true,
+    val layout: BackupLayout = BackupLayout.MONTHLY,
     val keep: Int = DEFAULT_KEEP,
     val lastAt: Long = 0L,
     val lastError: String? = null,
@@ -70,6 +74,8 @@ class DropboxSettingsStore @Inject constructor(
         private const val KEY_DAILY = "daily_json"
         private const val KEY_WIFI_ONLY = "wifi_only"
         private const val KEY_KEEP = "keep"
+        private const val KEY_LAYOUT = "layout"
+        private const val KEY_MONTHLY = "monthly_ledger"
         private const val KEY_LAST_AT = "last_at"
         private const val KEY_LAST_ERROR = "last_error"
         private const val KEY_LAST_MESSAGE = "last_message"
@@ -99,7 +105,9 @@ class DropboxSettingsStore @Inject constructor(
         fullBackup = prefs.getBoolean(KEY_FULL, false),
         dailyJson = prefs.getBoolean(KEY_DAILY, false),
         wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, true),
-        keep = prefs.getInt(KEY_KEEP, DropboxConfig.DEFAULT_KEEP),
+        layout = BackupLayout.entries.firstOrNull { it.name == prefs.getString(KEY_LAYOUT, null) }
+            ?: if (prefs.contains(KEY_FULL)) BackupLayout.FULL else BackupLayout.MONTHLY,
+        keep = prefs.getInt(KEY_KEEP, DropboxConfig.DEFAULT_KEEP).coerceAtLeast(1),
         lastAt = prefs.getLong(KEY_LAST_AT, 0L),
         lastError = prefs.getString(KEY_LAST_ERROR, null),
         lastMessage = prefs.getString(KEY_LAST_MESSAGE, null),
@@ -182,6 +190,7 @@ class DropboxSettingsStore @Inject constructor(
         remove(KEY_LAST_MESSAGE)
         remove(KEY_LAST_SUCCESS_AT)
         remove(KEY_LAST_FULL_AT)
+        remove(KEY_MONTHLY)
     }
 
     fun setAccountName(name: String?) = update { putString(KEY_ACCOUNT, name) }
@@ -199,9 +208,32 @@ class DropboxSettingsStore @Inject constructor(
         remove(KEY_LAST_MESSAGE)
         remove(KEY_LAST_SUCCESS_AT)
         remove(KEY_LAST_FULL_AT)
+        remove(KEY_MONTHLY)
     }
 
-    fun setFullBackup(enabled: Boolean) = update { putBoolean(KEY_FULL, enabled) }
+    fun setFullBackup(enabled: Boolean) = update {
+        putBoolean(KEY_FULL, enabled)
+        // 使い始めたら、そのときの分け方を残す（次からは「前から使っている人」と区別できなくなる）
+        putString(KEY_LAYOUT, config.value.layout.name)
+    }
+
+    /** 分け方を変える（次の回に、新しい分け方で送る。前の分け方で送ったものは残る） */
+    fun setLayout(layout: BackupLayout) = update {
+        putString(KEY_LAYOUT, layout.name)
+        remove(KEY_LAST_FULL_AT)
+    }
+
+    fun setKeep(keep: Int) = update { putInt(KEY_KEEP, keep.coerceAtLeast(1)) }
+
+    /** 送った月ごとのバックアップの台帳（つなぎ直したら最初から） */
+    fun monthlyLedger(): MonthlyLedger = MonthlyLedger.decode(prefs.getString(KEY_MONTHLY, null))
+
+    @Synchronized
+    fun saveMonthlyLedger(ledger: MonthlyLedger, generation: Long): Boolean {
+        if (!isCurrent(generation)) return false
+        prefs.edit(commit = true) { putString(KEY_MONTHLY, ledger.encode()) }
+        return true
+    }
     fun setDailyJson(enabled: Boolean) = update { putBoolean(KEY_DAILY, enabled) }
     fun setWifiOnly(enabled: Boolean) = update { putBoolean(KEY_WIFI_ONLY, enabled) }
 

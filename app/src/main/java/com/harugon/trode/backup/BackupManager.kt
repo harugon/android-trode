@@ -39,6 +39,8 @@ class BackupManager @Inject constructor(
     companion object {
         private const val TAG = "BackupManager"
         private const val BUFFER = 64 * 1024
+        private const val MONTHLY_PART =
+            "月ごとに分けたバックアップの一部です。「月ごとのバックアップから復元」で、フォルダごと選んでください"
     }
 
     /** バックアップを作る処理を1つずつにする（手動と自動が重なっても、DB の複製や作業の場所を取り合わない） */
@@ -46,7 +48,11 @@ class BackupManager @Inject constructor(
 
     /** 確かめたバックアップ（復元の確認に出す） */
     sealed interface Checked {
-        data class Ok(val manifest: BackupManifest) : Checked
+        /**
+         * @property missingMonths 月ごとのバックアップで、位置などの記録を戻せない月
+         * @property olderSet いちばん新しいものは月のファイルが揃わないので、その前のものを使う
+         */
+        data class Ok(val manifest: BackupManifest, val missingMonths: List<String> = emptyList(), val olderSet: Boolean = false) : Checked
         data class Invalid(val reason: String, val manifest: BackupManifest? = null, val missing: Set<String> = emptySet()) : Checked
     }
 
@@ -100,46 +106,77 @@ class BackupManager @Inject constructor(
      * バックアップを確かめ、復元の準備の場所に置く（まだ差し替えない。[confirmStaged] で確定するまで当てない）
      *
      * 確かめること: Trode のバックアップか、このアプリで読める版か、DB が壊れていないか。
+     * 月ごとのバックアップのフォルダを丸ごと固めた zip（Dropbox からフォルダをダウンロードしたもの）も受け取る。
      */
-    suspend fun stage(input: InputStream): Checked = withContext(Dispatchers.IO) {
-        val dir = PendingRestore.dir(context).apply { deleteRecursively(); mkdirs() }
+    suspend fun stage(input: InputStream): Checked = staging { dir ->
         var manifest: BackupManifest? = null
+        val parts = File(context.cacheDir, "restore_monthly").apply { deleteRecursively() }
         try {
             ZipInputStream(input.buffered(BUFFER)).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    val name = entry.name
+                    val part = entry.name.substringAfterLast('/')
+                    val target = BackupFormat.stagedName(entry.name)?.let { File(dir, it) }
+                        ?: File(parts, part).takeIf { MonthlyFormat.isBaseFile(part) || MonthlyFormat.isMonthFile(part) }
                     when {
-                        // zip の中の「../」で準備の場所の外に書かれないよう、決まった名前だけを受け取る
-                        name == BackupFormat.MANIFEST -> manifest = BackupFormat.decode(zip.readBytes().decodeToString())
-                        name == BackupFormat.DATABASE_ENTRY ->
-                            File(dir, PendingRestore.DB_FILE).outputStream().use { zip.copyTo(it, BUFFER) }
-                        name.startsWith(BackupFormat.PREFS_DIR) && name.endsWith(".xml") -> {
-                            val prefName = name.removePrefix(BackupFormat.PREFS_DIR).removeSuffix(".xml")
-                            if (prefName in BackupFormat.BACKUP_PREFS) {
-                                File(dir, "$prefName.xml").outputStream().use { zip.copyTo(it, BUFFER) }
-                            }
+                        entry.name == BackupFormat.MANIFEST -> manifest = BackupFormat.decode(zip.readBytes().decodeToString())
+                        entry.name == MonthlyFormat.MONTH_ENTRY -> return@staging Checked.Invalid(MONTHLY_PART)
+                        target != null -> {
+                            target.parentFile?.mkdirs()
+                            target.outputStream().use { zip.copyTo(it, BUFFER) }
                         }
                     }
                 }
             }
-            val problem = BackupFormat.problem(manifest, db.openHelper.readableDatabase.version)
-            val dbFile = File(dir, PendingRestore.DB_FILE)
-            val checkedProblem = problem
-                ?: if (!dbFile.exists()) "記録の DB が入っていません" else checkDatabase(dbFile, manifest!!.dbVersion)
-            if (checkedProblem != null) {
-                dir.deleteRecursively()
-                return@withContext Checked.Invalid(checkedProblem)
+            when {
+                // 本体だけでは位置の記録がないので、これだけで置き換えない
+                manifest?.months != null -> Checked.Invalid(MONTHLY_PART)
+                manifest == null && parts.exists() -> stageMonthly(LocalMonthlySource(parts), dir)
+                else -> finishStaging(dir, manifest)
             }
-            val declared = manifest!!.prefs.intersect(BackupFormat.BACKUP_PREFS)
-            val present = BackupFormat.BACKUP_PREFS.filter { File(dir, "$it.xml").isFile }.toSet()
-            val missing = declared - present
-            if (missing.isNotEmpty() || (present - declared).isNotEmpty()) {
-                dir.deleteRecursively()
-                return@withContext Checked.Invalid("設定の一覧と中身が一致しないため、復元できません", manifest, missing)
-            }
-            File(dir, BackupFormat.MANIFEST).writeText(BackupFormat.encode(manifest))
-            Checked.Ok(manifest)
+        } finally {
+            parts.deleteRecursively()
+        }
+    }
+
+    /** 月ごとのバックアップのフォルダ [tree] を確かめ、1つにまとめて復元の準備の場所に置く */
+    suspend fun stageFolder(tree: Uri): Checked = staging { dir ->
+        stageMonthly(FolderMonthlySource.open(context.contentResolver, tree), dir)
+    }
+
+    private fun stageMonthly(source: MonthlySource, dir: File): Checked {
+        val result = MonthlyRestore.assemble(source, dir, db.openHelper.readableDatabase.version)
+        // まとめた後は、1つの zip から準備したものと同じ形になる
+        val manifest = result.manifest.copy(format = BackupFormat.FORMAT_VERSION, months = null)
+        return when (val checked = finishStaging(dir, manifest)) {
+            is Checked.Ok -> checked.copy(missingMonths = result.missing, olderSet = result.skipped)
+            is Checked.Invalid -> checked
+        }
+    }
+
+    private fun finishStaging(dir: File, manifest: BackupManifest?): Checked {
+        val dbFile = File(dir, PendingRestore.DB_FILE)
+        val problem = BackupFormat.problem(manifest, db.openHelper.readableDatabase.version)
+            ?: if (!dbFile.exists()) "記録の DB が入っていません" else checkDatabase(dbFile, manifest!!.dbVersion)
+        if (problem != null) return Checked.Invalid(problem)
+        val declared = manifest!!.prefs.intersect(BackupFormat.BACKUP_PREFS)
+        val present = BackupFormat.BACKUP_PREFS.filter { File(dir, "$it.xml").isFile }.toSet()
+        val missing = declared - present
+        if (missing.isNotEmpty() || (present - declared).isNotEmpty()) {
+            return Checked.Invalid("設定の一覧と中身が一致しないため、復元できません", manifest, missing)
+        }
+        File(dir, BackupFormat.MANIFEST).writeText(BackupFormat.encode(manifest))
+        return Checked.Ok(manifest)
+    }
+
+    /** 準備の場所を空にして [block] で置く。使えないものなら、置いたものを残さない */
+    private suspend fun staging(block: (File) -> Checked): Checked = withContext(Dispatchers.IO) {
+        val dir = PendingRestore.dir(context).apply { deleteRecursively(); mkdirs() }
+        try {
+            block(dir).also { if (it is Checked.Invalid) dir.deleteRecursively() }
+        } catch (e: MonthlyRestore.Problem) {
+            dir.deleteRecursively()
+            Checked.Invalid(e.message!!)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

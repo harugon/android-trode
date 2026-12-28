@@ -2,6 +2,12 @@ package com.harugon.trode.cloud
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.harugon.trode.backup.BackupLayout
+import com.harugon.trode.backup.BackupManifest
+import com.harugon.trode.backup.MonthFile
+import com.harugon.trode.backup.MonthlyBackupManager
+import com.harugon.trode.backup.MonthlyLedger
+import com.harugon.trode.backup.MonthlyTarget
 import com.harugon.trode.time.FakeClock
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -43,6 +49,9 @@ class DropboxSyncManagerTest {
         override fun listFileNames(folder: String): List<String> =
             files.keys.filter { it.substringBeforeLast('/') == folder }.map { it.substringAfterLast('/') }
 
+        override fun listFiles(folder: String): Map<String, Long> =
+            listFileNames(folder).associateWith { files.getValue("$folder/$it").length.toLong() }
+
         override fun delete(path: String) {
             files.remove(path)
         }
@@ -68,6 +77,33 @@ class DropboxSyncManagerTest {
             backups++
             target.writeText("zip")
         }
+        /** 月ごとのバックアップの代わりに、[months] を1つずつ置く */
+        val months = mutableListOf("2026-11", "2026-12")
+        var monthlyRuns = 0
+
+        override suspend fun sendMonthly(
+            target: MonthlyTarget,
+            readLedger: () -> MonthlyLedger,
+            writeLedger: (MonthlyLedger) -> Unit,
+            maxMonths: Int,
+            check: suspend () -> Unit
+        ): MonthlyBackupManager.Outcome {
+            monthlyRuns++
+            val done = readLedger().months.toMutableList()
+            var sent = 0
+            for (month in months.filter { m -> done.none { it.month == m } }) {
+                if (sent >= maxMonths) return MonthlyBackupManager.Outcome.More(sent)
+                check()
+                val file = File.createTempFile("month", ".zip").apply { writeText(month) }
+                done += MonthFile(month, target.put("$month.zip", file), "", file.length(), "")
+                writeLedger(MonthlyLedger(done))
+                sent++
+            }
+            check()
+            target.put("base.zip", File.createTempFile("base", ".zip").apply { writeText("base") })
+            return MonthlyBackupManager.Outcome.Done(BackupManifest(appVersion = "1", appVersionCode = 1, dbVersion = 3, createdAt = 0), sent)
+        }
+
         override fun backupFileName(): String = "trode-backup-%04d.zip".format(backups)
     }
 
@@ -90,6 +126,7 @@ class DropboxSyncManagerTest {
         // 送るものは、つなぐ前に選ぶ（初めはどちらもオフ）
         assertFalse(store.config.value.fullBackup || store.config.value.dailyJson)
         store.setFullBackup(true)
+        store.setLayout(BackupLayout.FULL)
         store.setDailyJson(true)
         store.connect("{}", "テスト", clock.millis())
     }
@@ -402,5 +439,71 @@ class DropboxSyncManagerTest {
         val result = DropboxSyncManager(context, store, content, { counting }, { true }, clock).sync(forceFull = true)
         assertEquals(DropboxSyncResult.Stopped, result)
         assertEquals(1, deleted)
+    }
+
+    private fun monthly(name: String) = "${DropboxSyncManager.monthlyFolder(store.deviceFolder())}/$name"
+
+    @Test
+    fun `月ごとに分けるなら monthly に送り、前に送ったまるごとの zip は消さない`() = runBlocking {
+        store.setDailyJson(false)
+        manager.sync(forceFull = true)
+        store.setLayout(BackupLayout.MONTHLY)
+
+        // 分け方を変えたら、間がなくても次の回に送る
+        assertEquals(DropboxSyncResult.Done(0, 0, true, false), manager.sync())
+        assertEquals(setOf(backup("trode-backup-0001.zip"), monthly("2026-11.zip"), monthly("2026-12.zip"), monthly("base.zip")), storage.files.keys)
+        assertEquals("フルバックアップを送りました", store.config.value.lastMessage)
+        // 間がなければ送らない
+        manager.sync()
+        assertEquals(1, content.monthlyRuns)
+    }
+
+    @Test
+    fun `過去の月が多ければ分けて送り、送りきるまで続ける`() = runBlocking {
+        store.setDailyJson(false)
+        store.setLayout(BackupLayout.MONTHLY)
+        content.months.clear()
+        repeat(DropboxSyncManager.MAX_MONTHS_PER_RUN + 1) { content.months += "2026-0${it + 1}" }
+
+        assertEquals(DropboxSyncResult.Done(0, 0, false, hasMore = true, fullPending = true), manager.sync())
+        assertFalse("本体はまだ置かない", monthly("base.zip") in storage.files)
+        assertEquals(DropboxSyncResult.Done(0, 0, true, false), manager.sync(forceFull = true))
+        assertEquals("同じ月は送り直さない", storage.uploads.distinct(), storage.uploads)
+        assertTrue(monthly("base.zip") in storage.files)
+    }
+
+    @Test
+    fun `月ごとに送っている途中で接続を切る・オフにすると、次の月から送らない`() = runBlocking {
+        store.setDailyJson(false)
+        store.setLayout(BackupLayout.MONTHLY)
+        storage.afterUpload = { store.setFullBackup(false) }
+        assertEquals(DropboxSyncResult.Done(0, 0, false, false), manager.sync())
+        assertEquals(listOf(monthly("2026-11.zip")), storage.uploads)
+
+        store.setFullBackup(true)
+        storage.afterUpload = { store.disconnect() }
+        assertEquals(DropboxSyncResult.Stopped, manager.sync(forceFull = true))
+        assertEquals(2, storage.uploads.size)
+        assertEquals("つなぎ直したら最初から", MonthlyLedger(), store.monthlyLedger())
+    }
+
+    @Test
+    fun `分け方を選べる前から使っていた人はまるごとのまま、初めて使う人は月ごとになる`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences(DropboxSettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().putBoolean("full_backup", true).commit()
+        assertEquals(BackupLayout.FULL, DropboxSettingsStore(context).config.value.layout)
+
+        prefs.edit().clear().commit()
+        DropboxSettingsStore(context).setFullBackup(true)
+        assertEquals(BackupLayout.MONTHLY, DropboxSettingsStore(context).config.value.layout)
+    }
+
+    @Test
+    fun `Dropbox のハッシュは 4MB ごとの SHA-256 をつないだものになる`() {
+        val file = File.createTempFile("hash", ".bin").apply { writeBytes(ByteArray(4 * 1024 * 1024 + 1)) }
+        fun sha(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b)
+        val expected = sha(sha(ByteArray(4 * 1024 * 1024)) + sha(ByteArray(1))).joinToString("") { "%02x".format(it) }
+        assertEquals(expected, dropboxContentHash(file))
     }
 }

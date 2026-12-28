@@ -2,6 +2,9 @@ package com.harugon.trode.cloud
 
 import com.harugon.trode.backup.BackupFormat
 import com.harugon.trode.backup.BackupManager
+import com.harugon.trode.backup.MonthlyBackupManager
+import com.harugon.trode.backup.MonthlyLedger
+import com.harugon.trode.backup.MonthlyTarget
 import com.harugon.trode.export.TimelineExportManager
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.TimelineRepository
@@ -32,6 +35,15 @@ interface DropboxContent {
     /** フルバックアップを [target] に作り、読み直して確かめる（問題があれば例外） */
     suspend fun writeBackup(target: File)
 
+    /** 月ごとのバックアップを、変わった月だけ [target] に送る（[MonthlyBackupManager.run]） */
+    suspend fun sendMonthly(
+        target: MonthlyTarget,
+        readLedger: () -> MonthlyLedger,
+        writeLedger: (MonthlyLedger) -> Unit,
+        maxMonths: Int,
+        check: suspend () -> Unit
+    ): MonthlyBackupManager.Outcome
+
     /** フルバックアップのファイル名 */
     fun backupFileName(): String
 }
@@ -40,6 +52,7 @@ class TimelineDropboxContent @Inject constructor(
     private val timelineRepository: TimelineRepository,
     private val exportManager: TimelineExportManager,
     private val backupManager: BackupManager,
+    private val monthlyBackupManager: MonthlyBackupManager,
     private val clock: AppClock
 ) : DropboxContent {
 
@@ -63,6 +76,14 @@ class TimelineDropboxContent @Inject constructor(
         // 送る前に、復元するときと同じように確かめる（壊れたものを送らない・残す数に数えない）
         backupManager.verify(target)?.let { throw IOException("作ったバックアップに問題がありました（$it）") }
     }
+
+    override suspend fun sendMonthly(
+        target: MonthlyTarget,
+        readLedger: () -> MonthlyLedger,
+        writeLedger: (MonthlyLedger) -> Unit,
+        maxMonths: Int,
+        check: suspend () -> Unit
+    ) = monthlyBackupManager.run(target, readLedger, writeLedger, maxMonths, check)
 
     override fun backupFileName(): String = BackupFormat.fileName(clock.millis(), clock.zone())
 }
