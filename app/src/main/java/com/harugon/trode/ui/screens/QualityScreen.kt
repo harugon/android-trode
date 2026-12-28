@@ -167,11 +167,17 @@ fun QualityScreen(
     }
     // 画面を回転しても、選びかけの画面を閉じない
     var fixing by rememberSaveable { mutableStateOf<String?>(null) }
-    val actions = remember(viewModel, onOpenProblems, onOpenSettings) {
+    val actions = remember(viewModel, onOpenDay, onOpenProblems, onOpenSettings) {
         QualityActions(
             confirm = { viewModel.confirm(it) },
             hold = { viewModel.hold(it) },
-            fix = { date, issue -> fixing = Picked(date, issue).key },
+            fix = { date, issue ->
+                // 滞在していたかの確認は、時刻や区切りも直せるよう、その日のタイムラインで滞在の確認を開く
+                if (issue.kind == QualityKind.VISIT) {
+                    viewModel.open()
+                    onOpenDay(issue.target(date).copy(review = true))
+                } else fixing = Picked(date, issue).key
+            },
             vehicle = { issue, kind -> viewModel.correctTrip(issue, TripModeChoice(MovementMode.VEHICLE, kind)) },
             rail = { issue, choice -> viewModel.chooseRail(issue, choice) },
             filter = { viewModel.setFilter(it) },
@@ -226,12 +232,12 @@ private fun QualityTopBar(problems: Boolean, selection: QualitySelection, onBack
 private fun FixDialog(one: Picked, viewModel: QualityViewModel, save: VisitSave, asking: Boolean, close: () -> Unit) {
     val issue = one.issue
     when (issue.kind) {
-        QualityKind.VISIT, QualityKind.PLACE -> EditorDialog(onDismiss = { if (!save.isBusy) close() }) {
+        QualityKind.PLACE -> EditorDialog(onDismiss = { if (!save.isBusy) close() }) {
             val choices by produceState<List<Pair<PlaceEntity, Double>>?>(null, issue) { value = viewModel.placeChoices(issue) }
             val facilities by produceState(emptyList<PoiCandidate>(), issue) { value = viewModel.facilityChoices(issue) }
             AssignPlaceScreen(
                 issue.toItem(), choices, facilities, onClose = close, onAnswer = { viewModel.answerPlace(one, it) },
-                allowNotHere = issue.placeId != null, asking = asking, save = save
+                allowNotHere = issue.placeId != null, asking = asking, save = save, map = CandidateMap
             )
         }
         QualityKind.MODE -> TripModeDialog(
@@ -423,7 +429,7 @@ private fun IssueButtons(one: Picked, spoken: String, filter: QualityFilter, act
 }
 
 /** 確かめてほしいこと */
-private fun question(kind: QualityKind): String = when (kind) {
+internal fun questionText(kind: QualityKind): String = when (kind) {
     QualityKind.VISIT -> "ここに滞在していましたか？"
     QualityKind.PLACE -> "滞在先は合っていますか？"
     QualityKind.MODE -> "移動手段は合っていますか？"
@@ -464,7 +470,7 @@ private fun IssueCard(
             else Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = onCheck),
             colors = ListItemDefaults.colors(containerColor = color),
             leadingContent = { Icon(style.icon, contentDescription = null, tint = style.contentColor()) },
-            overlineContent = { Text(question(issue.kind)) },
+            overlineContent = { Text(questionText(issue.kind)) },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${times(issue, zone)} ・ ${UiFormats.duration(issue.end - issue.start)}")

@@ -9,7 +9,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.trode.analytics.AnalyticsEvent.Feature
 import com.harugon.trode.analytics.AnalyticsEvent.FeatureUse
@@ -25,6 +27,9 @@ import com.harugon.trode.ui.visitKey
 internal enum class VisitScreen {
     /** 滞在を編集（何を変えるかを選ぶ） */
     MENU,
+
+    /** 滞在の確認（ここに滞在していたか。違うところに合う編集画面へ進む） */
+    REVIEW,
 
     /** 滞在先を変更 */
     PLACE,
@@ -56,6 +61,7 @@ internal class VisitEditorLinks(
  * 編集メニューと、そこから開く画面を1つのウィンドウの中で入れ替える。保存できたら閉じ、「元に戻す」はタイムラインのお知らせで出す。
  *
  * @param timelineItems 表示中の日の区間
+ * @param placeMap 「滞在先を変更」で候補の上に出す地図（null なら出さない）
  */
 @Composable
 internal fun VisitEditor(
@@ -63,7 +69,8 @@ internal fun VisitEditor(
     onDialog: (TimelineDialog?) -> Unit,
     viewModel: MainViewModel,
     timelineItems: List<TimelineItem>,
-    links: VisitEditorLinks
+    links: VisitEditorLinks,
+    placeMap: PlaceMap? = CandidateMap
 ) {
     val save by viewModel.visitSave.collectAsStateWithLifecycle()
     val track = LocalAnalytics.current
@@ -83,7 +90,7 @@ internal fun VisitEditor(
             targetState = dialog,
             contentKey = { it.screen to it.item.visitKey },
             transitionSpec = {
-                val forward = if (targetState.screen == VisitScreen.MENU) -1 else 1
+                val forward = if (initialState.from == targetState.screen) -1 else 1
                 (fadeIn(tween(AppMotion.ENTER_MS, easing = AppMotion.EaseOut)) +
                         slideInHorizontally(tween(AppMotion.ENTER_MS, easing = AppMotion.EaseOut)) { forward * it / AppMotion.SLIDE_FRACTION }) togetherWith
                         fadeOut(tween(AppMotion.EXIT_MS, easing = AppMotion.EaseOut))
@@ -91,11 +98,18 @@ internal fun VisitEditor(
             label = "visitEditor"
         ) { shown ->
             val item = shown.item
-            val items = remember(timelineItems) { timelineItems.sortedBy { it.startTime } }
-            val preview = remember(item) { viewModel.visitPreview() }
-            val open = { screen: VisitScreen -> leave(TimelineDialog.EditVisit(screen, item, nested = true)) }
-            val close = { leave(if (shown.nested) TimelineDialog.EditVisit(VisitScreen.MENU, item) else null) }
-            val reload = { leave(viewModel.reloadVisit(item)?.let { shown.copy(item = it) }) }
+            // 開いたときの一覧（変更前として見せるものと、保存するときに変わっていないか確かめるものを同じにする）
+            // 読み直すと、直す滞在が同じでも前後の区間が変わっていることがあるので、読み直した回数でも作り直す
+            var reloaded by remember(shown) { mutableIntStateOf(0) }
+            val items = remember(shown, reloaded) { timelineItems.sortedBy { it.startTime } }
+            val preview = remember(item, reloaded) { viewModel.visitPreview() }
+            val open = { screen: VisitScreen -> leave(TimelineDialog.EditVisit(screen, item, from = shown.screen)) }
+            val close = { leave(shown.from?.let { TimelineDialog.EditVisit(it, item) }) }
+            val nested = shown.from != null
+            val reload = {
+                reloaded++
+                leave(viewModel.reloadVisit(item)?.let { shown.copy(item = it) })
+            }
             when (shown.screen) {
                 VisitScreen.MENU -> VisitMenuScreen(
                     item = item, neighbors = remember(item, timelineItems) { viewModel.neighborsOf(item) },
@@ -113,6 +127,25 @@ internal fun VisitEditor(
                     ),
                     onClose = close, save = save, onReload = reload
                 )
+
+                VisitScreen.REVIEW -> {
+                    // 記録の確認から来た直後は、まだ調べ終えていないことがある。答えて閉じるまでに質問が消えないよう、調べ終えたときのものを持っておく
+                    val found by viewModel.openIssues.collectAsStateWithLifecycle()
+                    val loading = found == null
+                    val issue = remember(item, loading) { viewModel.openPlaceIssue(item) }
+                    VisitReviewScreen(
+                        item = item, neighbors = remember(item, timelineItems) { viewModel.neighborsOf(item) }, issue = issue, loading = loading,
+                        actions = VisitReviewActions(
+                            correct = { viewModel.confirmPlace(item) },
+                            assignPlace = { open(VisitScreen.PLACE) },
+                            retime = { open(VisitScreen.TIME) },
+                            split = { open(VisitScreen.SPLIT) },
+                            join = { open(VisitScreen.JOIN) },
+                            hold = { viewModel.holdPlace(item) }
+                        ),
+                        onClose = close, save = save, onReload = reload
+                    )
+                }
 
                 VisitScreen.PLACE -> {
                     LaunchedEffect(item.startTime, item.placeId) { viewModel.loadPlaceChoices(item) }
@@ -133,26 +166,27 @@ internal fun VisitEditor(
                         // 自動で決めた場所だけは、「ここではない」とだけ答えられる（自分で選んだ場所は、選び直すか自動判定に戻す）
                         allowNotHere = item.placeId != null && !item.isPlaceChosen,
                         asking = remember(item) { viewModel.isPlaceAsked(item) },
-                        save = save, onReload = reload, nested = shown.nested
+                        save = save, onReload = reload, nested = nested, map = placeMap
                     )
                 }
 
                 VisitScreen.TIME -> RetimeVisitScreen(
-                    item = item, items = items, allowed = remember(item) { viewModel.retimeRange() }, preview = preview, onClose = close,
-                    onSave = { start, end -> viewModel.retimeVisit(item, start, end) }, save = save, onReload = reload, nested = shown.nested
+                    item = item, items = items, allowed = remember(item, reloaded) { viewModel.retimeRange() }, preview = preview, onClose = close,
+                    onSave = { start, end -> viewModel.retimeVisit(item, start, end, items) }, save = save, onReload = reload, nested = nested
                 )
 
                 VisitScreen.JOIN -> {
-                    val (previous, next) = remember(item) { viewModel.joinableParts(item) }
+                    val (previous, next) = remember(item, reloaded) { viewModel.joinableParts(item) }
                     JoinVisitsScreen(
                         item = item, previous = previous, next = next, onClose = close, onJoin = viewModel::joinVisits,
-                        save = save, onReload = reload, nested = shown.nested
+                        save = save, onReload = reload, nested = nested
                     )
                 }
 
                 VisitScreen.SPLIT -> SplitVisitScreen(
                     item = item, items = items, preview = preview, onClose = close,
-                    onSplit = { at, chooseSecond -> viewModel.splitVisit(item, at, chooseSecond) }, save = save, onReload = reload, nested = shown.nested
+                    onSplit = { at, chooseSecond -> viewModel.splitVisit(item, at, chooseSecond) }, save = save, onReload = reload, nested = nested,
+                    movedOn = shown.from == VisitScreen.REVIEW
                 )
 
                 VisitScreen.PLACE_DETAILS -> {
@@ -172,7 +206,7 @@ internal fun VisitEditor(
                         onOpenOpenPlaces = { item.placeId?.let(viewModel::openOpenPlaces) },
                         onSearchOpenPlaces = { category -> item.placeId?.let { viewModel.searchOpenPlaces(it, category) } },
                         defaultNearbyQuery = remember(item.placeId) { viewModel.defaultNearbyPoiQuery() },
-                        save = save, nested = shown.nested
+                        save = save, nested = nested
                     )
                 }
             }

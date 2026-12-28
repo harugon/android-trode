@@ -371,12 +371,13 @@ class TimelineItemDetailUiTest {
                     detail = shown(item), onBack = {}, onEdit = {}, onNamePlace = {}, onOpenPlace = {}, onPhotoClick = {},
                     placeCheck = check, question = question,
                     verdicts = VerdictActions(
-                        onQuestionCorrect = { log += "合っている" }, onPlaceWrong = { log += "修正する" }, onHold = { log += "保留" }
+                        onQuestionCorrect = { log += "合っている" }, onPlaceWrong = { log += "場所だけ" }, onStayWrong = { log += "修正する" }, onHold = { log += "保留" }
                     )
                 )
             }
         }
         fun answerAll() {
+            compose.onNodeWithText("ここに滞在していましたか？").assertIsDisplayed()
             compose.onNodeWithText("滞在中に毎分90歩を記録しました").assertIsDisplayed()
             for (label in listOf("合っている", "修正する", "今回は保留する")) compose.onNodeWithText(label).performClick()
         }
@@ -389,6 +390,15 @@ class TimelineItemDetailUiTest {
         question = DetailQuestion(issue.copy(placeId = visit.placeId, title = "駅前の店"))
         answerAll()
         assertEquals(List(2) { listOf("合っている", "修正する", "保留") }.flatten(), log)
+
+        // 自動で決めた場所でも、滞在していたかを聞いているときは、場所だけの質問にしない。確かめたあとの「修正する」も同じ画面を開く
+        log.clear()
+        check = PlaceCheck(reasons = listOf("前に2回、ここだと答えた場所"))
+        answerAll()
+        check = PlaceCheck(confirmed = true)
+        question = question.copy(confirmed = true)
+        compose.onNodeWithText("修正する").performClick()
+        assertEquals(listOf("合っている", "修正する", "保留", "修正する"), log)
     }
 
     @Test

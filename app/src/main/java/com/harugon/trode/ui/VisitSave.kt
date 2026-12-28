@@ -1,6 +1,9 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.timeline.TimeRange
 import com.harugon.trode.timeline.VisitSpan
+import kotlin.math.max
+import kotlin.math.min
 
 /** 編集画面の保存の状態（閉じる・もう一度保存する・読み直す、を決める） */
 sealed interface VisitSave {
@@ -39,5 +42,22 @@ internal fun unchanged(targets: List<TimelineItem>, now: List<TimelineItem>): Li
                     (old.placeId == null || old.placeId == new.placeId) &&
                     if (old.isOngoing) new.isOngoing else old.endTime == new.endTime
         }
+    }
+}
+
+/**
+ * 編集で変わる範囲 [range] に重なる・接する区間が、編集を始めたときの一覧 [seen] と今の一覧 [now] で同じか
+ *
+ * 滞在の時刻を動かすと隣の移動や滞在も置き換わるので、直す滞在だけでなく範囲の全体を比べる。
+ * 範囲の外の端は結果に関係しないので比べず、進行中の区間が伸びただけのものも同じとみなす。
+ */
+internal fun sameWithin(range: TimeRange, seen: List<TimelineItem>, now: List<TimelineItem>): Boolean {
+    fun within(items: List<TimelineItem>) = items.filter { it.startTime <= range.end && it.endTime >= range.start }.sortedBy { it.startTime }
+    val before = within(seen)
+    val after = within(now)
+    return before.size == after.size && before.zip(after).all { (old, new) ->
+        old.kind == new.kind && (old.placeId == null || old.placeId == new.placeId) &&
+                max(old.startTime, range.start) == max(new.startTime, range.start) &&
+                (old.isOngoing && new.isOngoing || min(old.endTime, range.end) == min(new.endTime, range.end))
     }
 }

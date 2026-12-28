@@ -131,11 +131,20 @@ fun MainScreen(
     // 一覧と詳細の編集アイコン（滞在は編集メニュー、移動は移動手段。手段が決まっていない移動も選んで直せる）
     val edit = { item: TimelineItem -> dialog = if (item.isVisit) TimelineDialog.EditVisit(VisitScreen.MENU, item) else TimelineDialog.EditTrip(item) }
 
+    // 「記録の確認」の「修正する」から来たら、読めた滞在の確認まで続けて開く
+    val opensReview by viewModel.opensReview.collectAsStateWithLifecycle()
+    LaunchedEffect(opensReview, detailItem) {
+        if (!opensReview || detailItem?.isVisit != true) return@LaunchedEffect
+        viewModel.reviewOpened()
+        dialog = TimelineDialog.EditVisit(VisitScreen.REVIEW, detailItem)
+    }
+
     // 自動で決めた場所・路線の「合っている」「修正する」
     val verdicts = remember(viewModel) {
         VerdictActions(
             onPlaceCorrect = viewModel::markPlaceCorrect,
             onPlaceWrong = { dialog = TimelineDialog.EditVisit(VisitScreen.PLACE, it) },
+            onStayWrong = { dialog = TimelineDialog.EditVisit(VisitScreen.REVIEW, it) },
             onPlaceRestore = viewModel::restorePlace,
             onRailCorrect = viewModel::markRailCorrect,
             onRailFix = { dialog = TimelineDialog.RailFix(it) },
@@ -450,7 +459,7 @@ fun MainScreen(
                     checks = itemChecks,
                     onCheck = { item, kind ->
                         dialog = when {
-                            item.isVisit -> TimelineDialog.EditVisit(VisitScreen.PLACE, item)
+                            item.isVisit -> TimelineDialog.EditVisit(if (kind == QualityKind.VISIT) VisitScreen.REVIEW else VisitScreen.PLACE, item)
                             kind == QualityKind.RAIL -> item.rail?.let { TimelineDialog.RailFix(it) } ?: TimelineDialog.EditTrip(item)
                             else -> TimelineDialog.EditTrip(item)
                         }

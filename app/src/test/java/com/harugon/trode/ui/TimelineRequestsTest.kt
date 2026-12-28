@@ -18,7 +18,7 @@ class TimelineRequestsTest {
 
     @Test
     fun `開くものは、文字列にしても元に戻る`() {
-        listOf(target, TimelineTarget(target.date), TimelineTarget(target.date, scrollTime = 1_500L)).forEach {
+        listOf(target, TimelineTarget(target.date), TimelineTarget(target.date, scrollTime = 1_500L), target.copy(review = true)).forEach {
             assertEquals(it, TimelineTarget.decode(it.encode()))
         }
         assertNull(TimelineTarget.decode("読めない"))

@@ -1,15 +1,19 @@
 package com.harugon.trode.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,9 +22,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -56,7 +63,8 @@ internal fun JoinVisitsScreen(
     var side by rememberSaveable(item.startTime) {
         mutableIntStateOf(if (previous.isEmpty() || (next.isNotEmpty() && gapOf(next) < gapOf(previous))) 1 else 0)
     }
-    val parts = if (side == 0) previous else next
+    // 読み直して選んでいた側の相手がいなくなったら、もう一方を出す
+    val parts = if (previous.isEmpty() || (side == 1 && next.isNotEmpty())) next else previous
     val first = parts.firstOrNull()
     val last = parts.lastOrNull()
     val samePlace = first != null && last != null && first.placeId != null && first.placeId == last.placeId
@@ -127,7 +135,7 @@ private fun PartItem(part: TimelineItem, index: Int, count: Int, zone: ZoneId) {
     ) { Text(detailTitle(part)) }
 }
 
-/** 1つを選ぶ、つながった項目 */
+/** 1つを選ぶ、つながった項目（[number] は、地図の印と見比べるための番号） */
 @Composable
 internal fun ChoiceItem(
     index: Int,
@@ -135,6 +143,7 @@ internal fun ChoiceItem(
     selected: Boolean,
     title: String,
     detail: String?,
+    number: Int? = null,
     onClick: () -> Unit
 ) {
     SegmentedListItem(
@@ -142,6 +151,18 @@ internal fun ChoiceItem(
         shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = editorItemColors(),
         leadingContent = { RadioButton(selected, onClick = null) },
-        supportingContent = detail?.let { { Text(it) } }
+        supportingContent = detail?.let { { Text(it) } },
+        trailingContent = number?.let { { MapNumber(it) } }
     ) { Text(title) }
+}
+
+/** 地図の印に添えた番号と同じもの */
+@Composable
+private fun MapNumber(number: Int) = Surface(shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface) {
+    Box(
+        Modifier.defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).clearAndSetSemantics { contentDescription = "地図の番号 $number" },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("$number", style = MaterialTheme.typography.labelMedium)
+    }
 }

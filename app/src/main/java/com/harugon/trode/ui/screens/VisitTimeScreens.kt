@@ -19,11 +19,10 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,18 +62,49 @@ internal data class VisitSurroundings(val before: TimelineItem?, val visit: Time
     }
 }
 
-/** [edit] を当てた見通し（つまみを動かしている間は計算を間引き、終わるまで前の見通しを出しておく） */
+/** いまの編集を当てた見通しの状態（前の編集の結果を、いまの編集の結果として見せない） */
+internal sealed interface Forecast {
+    /** 計算している */
+    data object Calculating : Forecast
+
+    /** 計算できた（[items] は時刻順の1日の区間） */
+    data class Ready(val items: List<TimelineItem>) : Forecast
+
+    /** 計算できなかった（保存した後に決まる） */
+    data object Unavailable : Forecast
+}
+
+/**
+ * 編集の見通し
+ *
+ * @property strip 時間軸に描く区間（計算している間は、前に計算できたものを薄く描いておく）
+ */
+private class Outlook(val forecast: Forecast, val strip: List<TimelineItem>)
+
+/**
+ * [edit] を当てた見通し（null なら、変わらない [now] のまま）
+ *
+ * つまみを動かしている間は計算を間引く。結果はどの編集のものかと一緒に持ち、いまの編集のものでなければ「計算している」とする。
+ */
 @Composable
-private fun rememberPreview(edit: VisitEdit?, now: List<TimelineItem>, preview: VisitPreview): State<List<TimelineItem>?> =
-    produceState<List<TimelineItem>?>(now, edit, now) {
-        if (edit == null) value = now
-        else {
-            delay(PREVIEW_DELAY_MS)
-            value = preview(edit)
-        }
+private fun rememberOutlook(edit: VisitEdit?, now: List<TimelineItem>, preview: VisitPreview): Outlook {
+    var done by remember(preview) { mutableStateOf<Pair<VisitEdit, List<TimelineItem>?>?>(null) }
+    LaunchedEffect(edit, preview) {
+        if (edit == null || done?.first == edit) return@LaunchedEffect
+        delay(PREVIEW_DELAY_MS)
+        done = edit to preview(edit)
     }
+    val items = done?.second
+    return when {
+        edit == null -> Outlook(Forecast.Ready(now), now)
+        done?.first != edit -> Outlook(Forecast.Calculating, items ?: now)
+        items == null -> Outlook(Forecast.Unavailable, now)
+        else -> Outlook(Forecast.Ready(items), items)
+    }
+}
 
 private const val PREVIEW_DELAY_MS = 60L
+private const val CALCULATING = "変更結果を計算しています…"
 
 /** 時刻の欄を横に並べられる幅と文字の大きさ */
 private val SIDE_BY_SIDE_WIDTH = 320.dp
@@ -83,7 +113,7 @@ private const val SIDE_BY_SIDE_FONT_SCALE = 1.3f
 /**
  * 到着・出発の時刻を変更
  *
- * @param items 表示中の日の区間（時刻順）
+ * @param items 画面を開いたときの、その日の区間（時刻順。保存するときも、これと変わっていないことを確かめる）
  * @param allowed 到着・出発を置ける範囲（[VisitEdits.retimeRange]）
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -107,8 +137,8 @@ internal fun RetimeVisitScreen(
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     val problem = VisitEdits.retimeProblem(item.span, start, end, allowed)
     val edit = remember(item, start, end) { VisitEdits.retime(item.span, start, end) }
-    val shown by rememberPreview(edit.takeIf { problem == null }, items, preview)
-    val problemText = problem?.let { retimeProblemText(it, item, allowed, zone) }
+    val outlook = rememberOutlook(edit.takeIf { problem == null }, items, preview)
+    val problemText = problem?.let { retimeProblemText(it, item.isOngoing, allowed, zone) }
     val onEnd = problem == RetimeProblem.AFTER_RANGE || (problem == RetimeProblem.TOO_SHORT && touchedEnd)
     fun moveStart(time: Long) { start = time; touchedEnd = false }
     fun moveEnd(time: Long) { end = time; touchedEnd = true }
@@ -140,7 +170,7 @@ internal fun RetimeVisitScreen(
                 val axis = TimeAxis.around(min(start, item.startTime), max(end, item.endTime), allowed)
                 val ongoing = item.isOngoing
                 TimeAxisSlider(
-                    axis = axis, items = shown ?: items,
+                    axis = axis, items = outlook.strip, settled = outlook.forecast is Forecast.Ready,
                     thumbs = if (ongoing) listOf(start) else listOf(start, end),
                     originals = if (ongoing) listOf(item.startTime) else listOf(item.startTime, item.endTime),
                     names = if (ongoing) listOf("到着") else listOf("到着", "出発"),
@@ -158,7 +188,7 @@ internal fun RetimeVisitScreen(
             item(key = "result") {
                 DurationCard(spanDuration(start, end), timeRangeText(start, end, item.isOngoing, zone), spanDuration(item.startTime, item.endTime), timeRangeText(item, zone))
             }
-            neighborChanges(items, shown, item, start, end, zone)
+            neighborChanges(items, outlook.forecast, item, start, end, zone)
         }
     }
     picking?.let { field ->
@@ -179,8 +209,8 @@ private fun allowedText(allowed: TimeRange, zone: ZoneId) =
             (if (dateText(allowed.start, zone) == dateText(allowed.end, zone)) "" else "${dateText(allowed.end, zone)} ") + clockText(allowed.end, zone)
 
 /** 直せないわけ（どうすれば直せるかが分かる、具体的な時刻で） */
-private fun retimeProblemText(problem: RetimeProblem, item: TimelineItem, allowed: TimeRange, zone: ZoneId) = when (problem) {
-    RetimeProblem.TOO_SHORT -> if (item.isOngoing) "到着は、現在の1分以上前にしてください" else "到着から出発まで、1分以上あけてください"
+internal fun retimeProblemText(problem: RetimeProblem, ongoing: Boolean, allowed: TimeRange, zone: ZoneId) = when (problem) {
+    RetimeProblem.TOO_SHORT -> if (ongoing) "到着は、現在の1分以上前にしてください" else "到着から出発まで、1分以上あけてください"
     RetimeProblem.BEFORE_RANGE -> "${dateText(allowed.start, zone)} ${clockText(allowed.start, zone)} 以降にしてください"
     RetimeProblem.AFTER_RANGE -> "${dateText(allowed.end, zone)} ${clockText(allowed.end, zone)} までにしてください"
 }
@@ -207,19 +237,25 @@ private fun DurationCard(duration: Long, range: String, before: Long, beforeRang
 }
 
 /** 直前・直後の区間がどう変わるか */
-private fun LazyListScope.neighborChanges(now: List<TimelineItem>, shown: List<TimelineItem>?, item: TimelineItem, start: Long, end: Long, zone: ZoneId) {
+private fun LazyListScope.neighborChanges(now: List<TimelineItem>, forecast: Forecast, item: TimelineItem, start: Long, end: Long, zone: ZoneId) {
     editorSection("前後の区間")
     val old = VisitSurroundings.of(now, item.startTime, item.endTime)
-    val new = shown?.let { VisitSurroundings.of(it, start, end) }
+    val new = (forecast as? Forecast.Ready)?.let { VisitSurroundings.of(it.items, start, end) }
+    // 計算できていない間は、いまの区間の名前だけを出し、時刻は書かない（古い結果を新しい時刻のものと見間違えないように）
+    val pending = when {
+        new != null -> null
+        forecast == Forecast.Calculating -> CALCULATING
+        else -> "変更した後の区間を計算できませんでした。保存した後に再判定します"
+    }
     listOf(Triple("直前", old?.before, new?.before), Triple("直後", old?.after, new?.after)).forEachIndexed { i, (label, before, after) ->
-        item(key = label) { ChangeItem(i, 2, label, before, after, known = new != null, now = now, zone = zone) }
+        item(key = label) { ChangeItem(i, 2, label, before, after, pending, now, zone) }
     }
 }
 
-/** 変わる区間の1つ（[known] が false なら、まだ計算できていない） */
+/** 変わる区間の1つ（[pending] は、見通しがまだ出せないときに代わりに書く文） */
 @Composable
 private fun ChangeItem(
-    index: Int, count: Int, label: String, before: TimelineItem?, after: TimelineItem?, known: Boolean, now: List<TimelineItem>, zone: ZoneId
+    index: Int, count: Int, label: String, before: TimelineItem?, after: TimelineItem?, pending: String?, now: List<TimelineItem>, zone: ZoneId
 ) {
     fun describe(item: TimelineItem) = "${timeRangeText(item, zone)}・${detailDuration(item.dayDurationMs)}"
     val same = before != null && after != null && before.kind == after.kind && before.startTime == after.startTime && before.endTime == after.endTime
@@ -234,16 +270,18 @@ private fun ChangeItem(
         supportingContent = {
             Text(
                 when {
-                    !known -> "保存した後に再判定します"
+                    pending != null -> pending
                     after == null -> before?.let { "${detailTitle(it)} ${describe(it)} はなくなります" } ?: "この日の記録はありません"
                     same -> "${describe(after)}（変わりません）"
                     before == null -> describe(after)
                     before.kind == after.kind -> "${describe(after)}\n変更前 ${describe(before)}"
                     else -> "${describe(after)}\n変更前 ${detailTitle(before)} ${describe(before)}"
-                }
+                },
+                // 計算が終わるたびに、下の行が動かないようにする
+                minLines = 2
             )
         }
-    ) { Text(if (!known) before?.let(::detailTitle) ?: "再判定予定" else after?.let { knownTitle(it, now) } ?: "なし") }
+    ) { Text(if (pending != null) before?.let(::detailTitle) ?: "再判定予定" else after?.let { knownTitle(it, now) } ?: "なし") }
 }
 
 /** 区間の名前（地図で見分けた電車・車などの名前は見通しに含まれないので、同じ移動手段で重なる今の区間から取る） */
@@ -255,6 +293,7 @@ private fun knownTitle(item: TimelineItem, now: List<TimelineItem>): String = de
  * 滞在を2件に分割（前半はいまの場所のまま、後半は位置から場所を決め直す）
  *
  * @param onSplit 分ける時刻と、保存したら続けて後半の滞在先を選ぶか
+ * @param movedOn 途中で別の場所へ移った、と答えて開いたか（初めから、続けて後半の滞在先を選ぶようにしておく）
  */
 @Composable
 internal fun SplitVisitScreen(
@@ -265,21 +304,22 @@ internal fun SplitVisitScreen(
     onSplit: (at: Long, chooseSecond: Boolean) -> Unit,
     save: VisitSave = VisitSave.Idle,
     onReload: () -> Unit = {},
-    nested: Boolean = false
+    nested: Boolean = false,
+    movedOn: Boolean = false
 ) {
     val zone = LocalAppClock.current.zone()
     val range = VisitEdits.splitRange(item.span)
     val initial = VisitEdits.splitDefault(item.span) ?: item.startTime
     var at by rememberSaveable(item.startTime) { mutableLongStateOf(initial) }
-    var chooseSecond by rememberSaveable(item.startTime) { mutableStateOf(false) }
+    var chooseSecond by rememberSaveable(item.startTime) { mutableStateOf(movedOn) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val valid = range != null && at in range.start..range.end
     val edit = remember(item, at) { VisitEdits.split(item.span, at) }
-    val shown by rememberPreview(edit.takeIf { valid }, items, preview)
-    val second = shown?.firstOrNull { it.isVisit && it.startTime == at }
+    val outlook = rememberOutlook(edit.takeIf { valid }, items, preview)
+    val second = (outlook.forecast as? Forecast.Ready)?.items?.firstOrNull { it.isVisit && it.startTime == at }
 
     EditorScaffold(
-        title = "滞在を分割", subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, changed = at != initial || chooseSecond,
+        title = "滞在を分割", subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, changed = at != initial || chooseSecond != movedOn,
         save = save, onReload = onReload,
         action = EditorAction(if (valid) "${clockText(at, zone)} で2件に分割" else "分割", enabled = valid) { onSplit(at, chooseSecond) }
     ) {
@@ -297,7 +337,7 @@ internal fun SplitVisitScreen(
             Column(Modifier.padding(top = 8.dp)) {
                 TimeAxisSlider(
                     axis = remember(item) { TimeAxis(item.startTime - Math.floorMod(item.startTime, 60_000L), item.endTime) },
-                    items = shown ?: items, thumbs = listOf(at), originals = listOf(initial), names = listOf("分ける時刻"),
+                    items = outlook.strip, settled = outlook.forecast is Forecast.Ready, thumbs = listOf(at), originals = listOf(initial), names = listOf("分ける時刻"),
                     description = "分ける時刻 ${clockText(at, zone)}", allowed = range
                 ) { at = it.single() }
             }
@@ -309,6 +349,7 @@ internal fun SplitVisitScreen(
         item(key = "second") {
             val title = when {
                 second != null -> detailTitle(second)
+                outlook.forecast == Forecast.Calculating -> CALCULATING
                 else -> "再判定予定"
             }
             HalfItem(1, "後半", title, "${timeRangeText(at, item.endTime, item.isOngoing, zone)}・${detailDuration(spanDuration(at, item.endTime))}", second ?: item)

@@ -2,12 +2,15 @@ package com.harugon.trode.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -30,6 +33,7 @@ import com.harugon.trode.timeline.PlaceKind
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.TimeRange
 import com.harugon.trode.timeline.VehicleKind
+import com.harugon.trode.timeline.VisitEdit
 import com.harugon.trode.ui.navigation.AdaptiveAppScaffold
 import com.harugon.trode.ui.navigation.Screen
 import com.harugon.trode.ui.screens.AssignPlaceScreen
@@ -37,6 +41,7 @@ import com.harugon.trode.ui.screens.DaySummaryCard
 import com.harugon.trode.ui.screens.JoinVisitsScreen
 import com.harugon.trode.ui.screens.ModernDateSelector
 import com.harugon.trode.ui.screens.PlaceEditScreen
+import com.harugon.trode.ui.screens.PlaceMap
 import com.harugon.trode.ui.screens.QualityContent
 import com.harugon.trode.ui.screens.QualitySelection
 import com.harugon.trode.ui.screens.RetimeVisitScreen
@@ -47,9 +52,12 @@ import com.harugon.trode.ui.screens.TimelineList
 import com.harugon.trode.ui.screens.VerdictActions
 import com.harugon.trode.ui.screens.VisitMenuActions
 import com.harugon.trode.ui.screens.VisitMenuScreen
+import com.harugon.trode.ui.screens.VisitReviewActions
+import com.harugon.trode.ui.screens.VisitReviewScreen
 import com.harugon.trode.ui.theme.TrodeTheme
 import com.harugon.trode.widget.RouteSketchRenderer
 import com.harugon.trode.widget.RouteSketches
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -177,15 +185,39 @@ class ScreenImagesTest {
     private fun place(id: Long, name: String) =
         PlaceEntity(placeId = id, latitude = 35.0, longitude = 139.0, radiusMeters = 50.0, name = name, addressShort = "見本市中央区", createdAt = 0, updatedAt = 0)
 
+    /** 編集を当てたあとの1日（直した滞在の前後の区間は、境目までに縮む・伸びる） */
+    private fun moved(edit: VisitEdit): List<TimelineItem> {
+        val (start, end) = edit.corrections.single().let { it.startTime to it.endTime }
+        return order.map {
+            when {
+                it === market -> it.copy(startTime = start, endTime = end)
+                it.endTime == market.startTime -> it.copy(endTime = start)
+                it.startTime == market.endTime -> it.copy(startTime = end)
+                else -> it
+            }
+        }
+    }
+
+    /** 地図は JVM のテストでは描けないので、置き方だけを確かめる */
+    private val mapSpace: PlaceMap = { state, modifier ->
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceDim), Alignment.Center) { Text("地図の場所（候補${state.pins.size}件）") }
+    }
+
+    private val stayIssue = QualityIssue(
+        QualityKind.VISIT, market.startTime, market.endTime, "滞在中に毎分72歩、約240mの位置の変化を記録しました", placeId = market.placeId, title = "あさひ市場"
+    )
+
     /** 滞在の編集画面（[name] は画像の名前の終わり） */
     @Composable
     private fun Editor(name: String) = when (name) {
         "menu" -> VisitMenuScreen(market, VisitNeighbors(order.first(), order.last()), VisitMenuActions(), onClose = {})
+        "review" -> VisitReviewScreen(market, VisitNeighbors(order.first(), order.last()), stayIssue, VisitReviewActions(), onClose = {})
         "place" -> AssignPlaceScreen(
-            market, listOf(place(4, "港の広場") to 40.0, place(5, "見本オフィス") to 320.0), listOf(PoiCandidate("架空ベーカリー", "fsq:bakery", 35.0, 139.0, 25.0)),
-            onClose = {}, onAnswer = {}, allowNotHere = true, asking = true, nested = true
+            market.copy(centerLatitude = 35.0, centerLongitude = 139.0), listOf(place(4, "港の広場") to 40.0, place(5, "見本オフィス") to 320.0), listOf(PoiCandidate("架空ベーカリー", "fsq:bakery", 35.0, 139.0, 25.0)),
+            onClose = {}, onAnswer = {}, allowNotHere = true, asking = true, nested = true, map = mapSpace
         )
-        "time" -> RetimeVisitScreen(market, order, dayRange, { order }, onClose = {}, onSave = { _, _ -> }, nested = true)
+        "time" -> RetimeVisitScreen(market, order, dayRange, { moved(it) }, onClose = {}, onSave = { _, _ -> }, nested = true)
+        "calculating" -> RetimeVisitScreen(market, order, dayRange, { awaitCancellation() }, onClose = {}, onSave = { _, _ -> }, nested = true)
         "join" -> JoinVisitsScreen(market, order.dropLast(2), order.takeLast(3), onClose = {}, onJoin = { _, _ -> }, nested = true)
         "split" -> SplitVisitScreen(market, order, { null }, onClose = {}, onSplit = { _, _ -> }, nested = true)
         else -> PlaceEditScreen(market, NearbyPoiState.Idle, false, {}, onClose = {}, onSave = { _, _, _, _ -> }, onAssignPlace = {}, nested = true)
@@ -206,7 +238,20 @@ class ScreenImagesTest {
     fun `編集メニュー`() = editor("menu")
 
     @Test
+    fun `滞在の確認`() = editor("review")
+
+    @Test
+    fun `滞在の確認（ダーク）`() = editor("review", dark = true, suffix = "-dark")
+
+    @Test
     fun `滞在先を変更`() = editor("place")
+
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-land-xhdpi")
+    fun `横向きの滞在先を変更`() = editor("place", suffix = "-land")
+
+    @Test
+    fun `計算中の時刻を変更`() = editor("calculating", press = listOf("到着を1分遅くする"))
 
     @Test
     fun `時刻を変更`() = editor("time", press = List(5) { "出発を1分早くする" })
@@ -226,6 +271,10 @@ class ScreenImagesTest {
     @Test
     @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
     fun `狭い画面と大きな文字の編集メニュー`() = editor("menu", suffix = "-narrow")
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun `狭い画面と大きな文字の滞在の確認`() = editor("review", suffix = "-narrow")
 
     @Test
     @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)

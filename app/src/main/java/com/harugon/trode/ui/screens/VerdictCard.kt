@@ -35,6 +35,8 @@ internal class VerdictActions(
     val onPlaceCorrect: (TimelineItem) -> Unit = {},
     /** 修正する（本当の場所を選ぶ） */
     val onPlaceWrong: (TimelineItem) -> Unit = {},
+    /** 修正する（場所・時刻・区切りのどこが違うかを選ぶ） */
+    val onStayWrong: (TimelineItem) -> Unit = {},
     val onPlaceRestore: (TimelineItem, PlaceCheck.Denied) -> Unit = { _, _ -> },
     val onRailCorrect: (RailCheck) -> Unit = {},
     /** 修正する・決めきれない（本当に乗った路線を選ぶ） */
@@ -52,24 +54,33 @@ internal class VerdictActions(
 /**
  * 滞在の場所の「合っている」「修正する」（ユーザーが選んだ場所には出さない）
  *
+ * 滞在していたかを聞くとき（[QualityKind.VISIT]）は、「修正する」で場所だけでなく、時刻や区切りの直し方も選べる画面を開く。
+ *
  * @param question 「記録の確認」でも聞いているもの（場所を決めていない滞在・自分で決めた場所の滞在でも、動きがおかしければ聞く）
  */
 @Composable
 internal fun PlaceVerdict(item: TimelineItem, check: PlaceCheck, actions: VerdictActions, question: DetailQuestion? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val placed = item.placeId != null && !item.isPlaceChosen
+        val asksStay = question?.issue?.kind == QualityKind.VISIT
+        val fix = { if (asksStay) actions.onStayWrong(item) else actions.onPlaceWrong(item) }
         @Composable
         fun Settled(text: String) = VerdictCard(text) {
-            TextButton(onClick = { actions.onPlaceWrong(item) }) { Text("修正する") }
+            TextButton(onClick = fix) { Text("修正する") }
         }
         when {
+            asksStay && !question.confirmed && !check.confirmed ->
+                VerdictCard(questionText(QualityKind.VISIT), question.issue.reasons.ifEmpty { check.reasons }, question.issue.reason) {
+                    AnswerButtons(onCorrect = { actions.onQuestionCorrect(question) }, onFix = fix)
+                    HoldButton(question, actions)
+                }
             placed && !check.named && !check.confirmed ->
                 VerdictCard("自動で決めた場所です。合っていますか？", check.reasons, question?.issue?.reason) {
-                    AnswerButtons(onCorrect = { actions.onPlaceCorrect(item) }, onFix = { actions.onPlaceWrong(item) })
+                    AnswerButtons(onCorrect = { actions.onPlaceCorrect(item) }, onFix = fix)
                     HoldButton(question, actions)
                 }
             question?.confirmed == false && !check.confirmed -> VerdictCard("この滞在は合っていますか？", question.issue.reasons, question.issue.reason) {
-                AnswerButtons(onCorrect = { actions.onQuestionCorrect(question) }, onFix = { actions.onPlaceWrong(item) })
+                AnswerButtons(onCorrect = { actions.onQuestionCorrect(question) }, onFix = fix)
                 HoldButton(question, actions)
             }
             placed -> Settled(if (check.named) "手動で決めた場所です" else "合っていると確かめた場所です")

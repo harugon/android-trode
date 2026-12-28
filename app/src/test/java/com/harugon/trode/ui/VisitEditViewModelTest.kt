@@ -101,23 +101,86 @@ class VisitEditViewModelTest {
     fun `変えていない時刻は編集を残さず、開いている間に変わった滞在は上書きせずに読み直す`() = runBlocking<Unit> {
         open()
         val visit = afternoon()
-        model.retimeVisit(visit, visit.startTime, visit.endTime)
+        val seen = model.timelineItems.value
+        model.retimeVisit(visit, visit.startTime, visit.endTime, seen)
         assertTrue(saved() is VisitSave.Failed)
         assertTrue(edits().isEmpty() && corrections().isEmpty())
         model.leaveVisitEdit(finished = true)
 
         val later = visit.startTime + 10 * 60_000
-        model.retimeVisit(visit, later, visit.endTime)
+        model.retimeVisit(visit, later, visit.endTime, seen)
         assertEquals(VisitSave.Saved(), saved())
         assertEquals("滞在の時刻を変更しました", notice().message)
         items { all -> all.any { it.startTime == later } }
         model.leaveVisitEdit(finished = true)
 
         // 前に開いた画面のまま、古い時刻をもとに保存しようとした
-        model.retimeVisit(visit, visit.startTime + 20 * 60_000, visit.endTime)
+        model.retimeVisit(visit, visit.startTime + 20 * 60_000, visit.endTime, seen)
         assertEquals(VisitSave.Stale, saved())
         assertEquals(1, edits().size)
         assertEquals(later, model.reloadVisit(visit)?.startTime)
+    }
+
+    @Test
+    fun `開いている間に隣の滞在が変わったら、直す滞在が同じでも上書きせず、読み直すと保存できる`() = runBlocking<Unit> {
+        open()
+        val visit = afternoon()
+        val seen = model.timelineItems.value.sortedBy { it.startTime }
+        val home = seen.first()
+        // 朝の滞在の途中まで、到着を早める画面を開いている間に、朝の滞在が別の画面で2件に分かれた
+        val split = home.startTime + (home.endTime - home.startTime) / 2
+        val earlier = home.endTime - 20 * 60_000
+        model.splitVisit(home, split)
+        assertEquals(VisitSave.Saved(), saved())
+        model.leaveVisitEdit(finished = true)
+        val now = items { it.size == 4 }
+        assertEquals("直す滞在は変わっていない", visit.startTime to visit.endTime, now.last().let { it.startTime to it.endTime })
+
+        model.retimeVisit(visit, split - 60_000, visit.endTime, seen)
+        assertEquals(VisitSave.Stale, saved())
+        assertEquals("分割の1件だけが残る", 1, edits().size)
+        model.leaveVisitEdit(finished = false)
+
+        // 分かれ目より後ろだけを変えるなら、範囲の中は開いたときと同じなので、そのまま保存できる
+        model.retimeVisit(visit, earlier, visit.endTime, seen)
+        assertEquals(VisitSave.Saved(), saved())
+        assertEquals(earlier, items { all -> all.any { it.startTime == earlier } }.last().startTime)
+        assertEquals(2, edits().size)
+    }
+
+    @Test
+    fun `直せない時刻は、画面を通らずに来ても保存する直前に止め、わけを返す`() = runBlocking<Unit> {
+        open()
+        val visit = afternoon()
+        val seen = model.timelineItems.value
+        val day = f.at(f.date(10), 0)
+        suspend fun refused(save: () -> Unit): String {
+            save()
+            val message = (saved() as VisitSave.Failed).message
+            model.leaveVisitEdit(finished = false)
+            return message
+        }
+        assertTrue(refused { model.retimeVisit(visit, day - 60_000, visit.endTime, seen) }.endsWith("以降にしてください"))
+        assertTrue(refused { model.retimeVisit(visit, visit.startTime, f.at(f.date(11), 1), seen) }.endsWith("までにしてください"))
+        assertEquals("到着から出発まで、1分以上あけてください", refused { model.retimeVisit(visit, visit.endTime - 59_000, visit.endTime, seen) })
+        for (at in listOf(visit.startTime, visit.startTime + 59_000, visit.endTime)) {
+            assertTrue(refused { model.splitVisit(visit, at) }.startsWith("分ける時刻を選び直してください"))
+        }
+        assertTrue(edits().isEmpty() && corrections().isEmpty())
+    }
+
+    @Test
+    fun `記録の確認から来たときだけ、詳細を読めたあとに滞在の確認へ1回だけ進む`() = runBlocking<Unit> {
+        open()
+        val visit = afternoon()
+        model.viewModelScope.coroutineContext.job.cancelAndJoin()
+        val target = TimelineTarget(f.date(10), TimelineFocus.of(visit), review = true)
+        model = f.mainViewModel(androidx.lifecycle.SavedStateHandle(mapOf(MainViewModel.ARG_TARGET to target.encode())))
+        assertTrue(model.opensReview.value && model.isEntryDetail.value)
+        model.reviewOpened()
+        assertTrue(!model.opensReview.value && model.isEntryDetail.value)
+        model.closeDetail()
+        assertTrue(!model.isEntryDetail.value)
     }
 
     @Test

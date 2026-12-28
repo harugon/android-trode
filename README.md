@@ -19,6 +19,12 @@
 - **振り返れる**: 1日のリプレイ、統計（日・週・月・年）、年間のまとめ、行った市区町村と乗った鉄道の塗り分け、ふだんの言葉での検索
 - **持ち出せる**: GPX / CSV / JSON への書き出し、バックアップと復元、[Webhook](docs/webhook.md) で自分のサーバーへ送信、Google マップのタイムラインの取り込み
 
+<p align="center">
+  <img src="docs/images/edit-menu.webp" width="260" alt="滞在を編集。この滞在だけを変えるか、場所そのものを変えるかを分けて選ぶ。架空の1日">
+  <img src="docs/images/edit-time.webp" width="260" alt="時刻を変更。変更した後の長さと前後の区間を、保存する前に確かめる。架空の1日">
+  <img src="docs/images/edit-join.webp" width="260" alt="滞在を結合。結合する区間と残す場所を選ぶ。架空の1日">
+</p>
+
 > 開発中です。データの形式や画面は変わることがあります。
 
 ## データの扱い

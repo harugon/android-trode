@@ -1,22 +1,28 @@
 package com.harugon.trode.ui.screens
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -24,6 +30,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.time.FakeClock
 import com.harugon.trode.time.LocalAppClock
@@ -36,6 +43,7 @@ import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.VisitNeighbors
 import com.harugon.trode.ui.VisitSave
 import com.harugon.trode.ui.theme.TrodeTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -143,6 +151,120 @@ class VisitEditorUiTest {
     }
 
     @Test
+    fun `見通しは計算中・完了・計算できないを分け、前の時刻の結果を新しい時刻のものとして見せない`() {
+        // 編集ごとに、計算の終わりをテストから決める
+        val results = mutableMapOf<Long, CompletableDeferred<List<TimelineItem>?>>()
+        fun result(start: Long) = results.getOrPut(start) { CompletableDeferred() }
+        fun moved(start: Long) = listOf(home, walk(at(10, 10), start), cafe.copy(startTime = start), walk(at(12, 45), at(12, 55)), office)
+        val calculating = "変更結果を計算しています…"
+        show { RetimeVisitScreen(cafe, day, allowed, { result(it.corrections.single().startTime).await() }, onClose = {}, onSave = { _, _ -> }) }
+        fun shows(vararg texts: String) = texts.forEach { scrollTo(it) }
+        fun hides(text: String) = compose.onAllNodes(hasText(text, substring = true)).assertCountEquals(0)
+
+        nudge("到着を1分遅くする", 1)
+        shows(calculating)
+        result(at(10, 21)).complete(moved(at(10, 21)))
+        shows("10:10〜10:21")
+        hides(calculating)
+
+        // 次の時刻の計算が終わるまで、10:21 の結果は出さない
+        scrollTo("到着")
+        nudge("到着を1分遅くする", 1)
+        shows(calculating)
+        hides("10:10〜10:21")
+        compose.onNodeWithText("この時刻に変更").assertIsEnabled()
+        // 追い越された計算が後から終わっても、いまの時刻のものだけを出す
+        nudge("到着を1分遅くする", 1)
+        compose.mainClock.advanceTimeBy(500)
+        result(at(10, 22)).complete(moved(at(10, 22)))
+        shows(calculating)
+        hides("10:10〜10:22")
+        result(at(10, 23)).complete(null)
+        shows("計算できませんでした。保存した後に再判定します")
+        hides(calculating)
+        compose.onNodeWithText("この時刻に変更").assertIsEnabled()
+
+        // 元の時刻に戻せば、計算を待たずに変更なしになる
+        scrollTo("到着")
+        nudge("到着を1分早くする", 3)
+        compose.onNodeWithText("変更はありません").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `滞在の確認は、違うところに合う直し方へ分け、できないことはわけを書く`() {
+        val log = mutableListOf<String>()
+        var item by mutableStateOf(cafe)
+        var neighbors by mutableStateOf(VisitNeighbors(home, office))
+        var issue by mutableStateOf<QualityIssue?>(QualityIssue(QualityKind.VISIT, cafe.startTime, cafe.endTime, "滞在中に毎分90歩を記録しました", placeId = 2))
+        var save by mutableStateOf<VisitSave>(VisitSave.Idle)
+        show {
+            VisitReviewScreen(
+                item, neighbors, issue,
+                VisitReviewActions(
+                    correct = { log += "合っている" }, assignPlace = { log += "滞在先" }, retime = { log += "時刻" },
+                    split = { log += "分割" }, join = { log += "結合" }, hold = { log += "保留" }
+                ),
+                onClose = {}, save = save
+            )
+        }
+        scrollTo("ここに滞在していましたか？")
+        scrollTo("滞在中に毎分90歩を記録しました")
+        for (label in listOf("合っている", "別の場所にいた", "滞在時間が違う", "途中で別の場所へ移った", "前後の滞在の続きだった", "今回は保留する")) {
+            scrollTo(label)
+            compose.onNodeWithText(label).assertHeightIsAtLeast(48.dp).performClick()
+        }
+        assertEquals(listOf("合っている", "滞在先", "時刻", "分割", "結合", "保留"), log)
+        scrollTo("滞在していなかった")
+        compose.onNode(hasText("滞在していなかった") and hasText("まだできません", substring = true)).assertIsNotEnabled()
+
+        // 確かめたあとで直すときは、直し方だけを出す。使えない直し方もわけを書いて残す
+        issue = null
+        item = cafe.copy(endTime = cafe.startTime + 90_000)
+        neighbors = VisitNeighbors(null, null)
+        compose.waitForIdle()
+        for (label in listOf("ここに滞在していましたか？", "合っている", "今回は保留する")) compose.onNodeWithText(label).assertDoesNotExist()
+        for (reason in listOf("2分に満たない滞在は分割できません", "結合できる滞在がありません")) {
+            scrollTo(reason)
+            compose.onNode(hasText(reason, substring = true)).assertIsNotEnabled()
+        }
+        // その場で保存する画面なので、失敗したときは、わけだけを出して空のボタンは出さない
+        save = VisitSave.Failed("保存できませんでした")
+        compose.waitForIdle()
+        compose.onNodeWithText("保存できませんでした").assertExists()
+        compose.onAllNodes(hasText("") and hasClickAction() and isNotEnabled()).assertCountEquals(0)
+    }
+
+    @Test
+    fun `滞在先の地図は近くの候補を一覧と同じ番号で出し、地図と一覧のどちらで選んでも連動する`() {
+        var shown: PlaceMapState? = null
+        val map: PlaceMap = { state, modifier ->
+            shown = state
+            Box(modifier.testTag("map"))
+        }
+        val candidates = listOf(place(11, "前の店") to 30.0, place(20, "遠い店").copy(latitude = 35.004) to 440.0)
+        val facilities = listOf(PoiCandidate("甲", "fsq:shop", 35.0002, 139.0, 20.0))
+        var item by mutableStateOf(cafe)
+        show { AssignPlaceScreen(item, candidates, facilities, onClose = {}, onAnswer = {}, map = map) }
+        fun pins() = compose.runOnIdle { shown!!.pins.map { it.name to it.number } }
+        assertEquals("ほかの場所は、選ぶまで地図に出さない", listOf<Pair<String, Int?>>("前の店" to 1, "甲" to 2), pins())
+        assertEquals(listOf(35.0, 139.0, null), shown!!.run { listOf(latitude, longitude, selected) })
+        scrollTo("甲")
+        compose.onNodeWithContentDescription("地図の番号 2", useUnmergedTree = true).assertExists()
+
+        compose.runOnIdle { shown.onSelect(shown.pins[1].key) }
+        compose.onNodeWithText("「甲」に変更").assertIsEnabled()
+        scrollTo("遠い店")
+        press("遠い店")
+        assertEquals(listOf("前の店" to 1, "甲" to 2, "遠い店" to null), pins())
+        assertEquals(shown.pins.last().key, shown.selected)
+
+        // 位置の分からない滞在では、地図も番号も出さない
+        item = cafe.copy(centerLatitude = null)
+        compose.onNodeWithTag("map").assertDoesNotExist()
+        compose.onNodeWithContentDescription("地図の番号 1", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `短すぎる滞在は、わけを出して保存させない`() {
         val item = cafe.copy(startTime = at(10, 30), endTime = at(10, 32))
         show { RetimeVisitScreen(item, day, allowed, noPreview, onClose = {}, onSave = { _, _ -> error("保存しない") }) }
@@ -224,6 +346,8 @@ class VisitEditorUiTest {
         compose.onNodeWithText("10:20〜11:30・1時間10分").assertExists()
         scrollTo("後半")
         compose.onNodeWithText("11:30〜12:45・1時間15分").assertExists()
+        // つまみを止めて少し待つと、計算できなかったことが分かる
+        compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithText("再判定予定").assertExists()
         scrollTo("続けて後半の滞在先を選ぶ")
         press("続けて後半の滞在先を選ぶ")

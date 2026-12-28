@@ -60,7 +60,10 @@ internal sealed interface PlaceAnswer {
 }
 
 /** 選べる1行（[key] は選んだ印を覚える名前。候補が後から届いて並びが変わっても、選んだものがずれない） */
-private class PlaceRow(val key: String, val title: String, val detail: String, val answer: PlaceAnswer, val confirm: String, vararg val words: String?)
+private class PlaceRow(
+    val key: String, val title: String, val detail: String, val answer: PlaceAnswer, val confirm: String, vararg val words: String?,
+    val position: Pair<Double, Double>? = null, val category: String? = null
+)
 
 /**
  * 滞在先を変更（タイムラインの編集・「修正する」・記録の確認の、どこから開いても同じもの）
@@ -69,6 +72,7 @@ private class PlaceRow(val key: String, val title: String, val detail: String, v
  *
  * @param candidates 近くの場所と距離（近い順）。null なら読み込み中
  * @param allowNotHere 「今の候補ではない」と答えられるか（自動で決めた場所のときだけ）
+ * @param map 候補の上に出す地図（滞在の位置と近くの候補。選んだ候補は、ほかの場所のものでも出す。null なら出さない）
  * @param asking この滞在先を確かめている途中か（現在の滞在先で合っている・今回は保留する、とも答えられる）
  */
 @Composable
@@ -82,7 +86,8 @@ internal fun AssignPlaceScreen(
     asking: Boolean = false,
     save: VisitSave = VisitSave.Idle,
     onReload: () -> Unit = {},
-    nested: Boolean = false
+    nested: Boolean = false,
+    map: PlaceMap? = null
 ) {
     val zone = LocalAppClock.current.zone()
     val current = detailTitle(item)
@@ -105,10 +110,23 @@ internal fun AssignPlaceScreen(
     else rows.filter { row -> (row.words.toList() + row.title).any { it?.contains(query.trim(), ignoreCase = true) == true } }
     val nearShown = matching(near)
     val othersShown = matching(others)
+    val stay = item.centerLatitude?.let { latitude -> item.centerLongitude?.let { latitude to it } }
+    val shownOnMap = map != null && stay != null
+    // 番号は近くの候補だけに付ける（一覧を絞り込んでも変えない）
+    fun numberOf(row: PlaceRow) = if (shownOnMap) near.indexOf(row).takeIf { it >= 0 }?.plus(1) else null
+    val pins = remember(near, picked?.key, shownOnMap) {
+        (near + listOfNotNull(picked?.takeIf { it !in near })).mapNotNull { row ->
+            row.position?.let { (latitude, longitude) -> PlacePin(row.key, row.title, latitude, longitude, numberOf(row), row.category) }
+        }
+    }
+    val radius = remember(item) { stayRadius(item) }
 
     EditorScaffold(
         title = "滞在先を変更", subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, changed = picked != null, save = save, onReload = onReload,
-        action = EditorAction(picked?.confirm ?: "滞在先を選んでください", enabled = picked != null) { picked?.let { onAnswer(it.answer) } }
+        action = EditorAction(picked?.confirm ?: "滞在先を選んでください", enabled = picked != null) { picked?.let { onAnswer(it.answer) } },
+        pane = if (map == null || stay == null) null else {
+            { modifier -> map(PlaceMapState(stay.first, stay.second, radius, pins, selected) { if (!save.isBusy) selected = it }, modifier) }
+        }
     ) {
         editorSection("現在の滞在先")
         if (keep != null) rows(listOf(keep), selected) { selected = it }
@@ -123,7 +141,7 @@ internal fun AssignPlaceScreen(
         if (candidates == null) item(key = "loading") { LoadingRow("候補を探しています…") }
         if (nearShown.isNotEmpty()) {
             editorSection("近くの候補")
-            rows(nearShown, selected) { selected = it }
+            rows(nearShown, selected, number = ::numberOf) { selected = it }
         }
         if (candidates != null && query.isNotBlank() && nearShown.isEmpty() && othersShown.isEmpty()) {
             item(key = "none") { EditorNote("「${query.trim()}」に合う候補はありません。新しい場所を選ぶと、後で名前を付けられます。") }
@@ -152,8 +170,10 @@ internal fun AssignPlaceScreen(
     }
 }
 
-private fun LazyListScope.rows(rows: List<PlaceRow>, selected: String?, extra: Int = 0, onSelect: (String) -> Unit) = rows.forEachIndexed { i, row ->
-    item(key = row.key) { ChoiceItem(i, rows.size + extra, row.key == selected, row.title, row.detail) { onSelect(row.key) } }
+private fun LazyListScope.rows(
+    rows: List<PlaceRow>, selected: String?, extra: Int = 0, number: (PlaceRow) -> Int? = { null }, onSelect: (String) -> Unit
+) = rows.forEachIndexed { i, row ->
+    item(key = row.key) { ChoiceItem(i, rows.size + extra, row.key == selected, row.title, row.detail, number(row)) { onSelect(row.key) } }
 }
 
 /** 前に行った店を先に、残りを端末内のデータの近くの施設で埋める（場所を読み終えるまでは出さない。選んだ後で並びが変わらないように） */
@@ -164,14 +184,15 @@ private fun nearRows(candidates: List<Pair<PlaceEntity, Double>>?, facilities: L
             facilities.filterNot { it.name in known }.take(LIKELY_COUNT - likely.size).map { poi ->
                 PlaceRow(
                     "facility:${poi.externalId}:${poi.name}", poi.name, "約${poi.distanceM.roundToInt()}m ・ 近くの施設（FSQ OS Places）",
-                    PlaceAnswer.Facility(poi), "「${poi.name}」に変更"
+                    PlaceAnswer.Facility(poi), "「${poi.name}」に変更", position = poi.latitude to poi.longitude
                 )
             }
 }
 
 private fun placeRow(place: PlaceEntity, distance: Double) = PlaceRow(
     "place:${place.placeId}", place.displayName, listOfNotNull("${distance.roundToInt()}m", "訪問したことのある場所", place.addressShort).joinToString(" ・ "),
-    PlaceAnswer.Known(place.placeId), "「${place.displayName}」に変更", place.address
+    PlaceAnswer.Known(place.placeId), "「${place.displayName}」に変更", place.address,
+    position = place.latitude to place.longitude, category = place.effectiveCategory
 )
 
 private const val CURRENT = "keep"

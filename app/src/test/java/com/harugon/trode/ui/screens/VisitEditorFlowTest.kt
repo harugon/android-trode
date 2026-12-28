@@ -16,12 +16,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.CommuteFixture
+import com.harugon.trode.timeline.VisitEdits
 import com.harugon.trode.ui.MainViewModel
 import com.harugon.trode.ui.TimelineItem
+import com.harugon.trode.ui.VisitSave
 import com.harugon.trode.ui.mainViewModel
 import com.harugon.trode.ui.recordTrack
+import com.harugon.trode.ui.span
 import com.harugon.trode.ui.theme.TrodeTheme
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -59,7 +63,7 @@ class VisitEditorFlowTest {
                     val shown by model.timelineItems.collectAsStateWithLifecycle()
                     items = shown
                     (dialog as? TimelineDialog.EditVisit)?.let {
-                        VisitEditor(it, { next -> dialog = next }, model, shown, VisitEditorLinks(history = {}, note = {}, photos = null, restorePhotos = null))
+                        VisitEditor(it, { next -> dialog = next }, model, shown, VisitEditorLinks(history = {}, note = {}, photos = null, restorePhotos = null), placeMap = null)
                     }
                 }
             }
@@ -105,12 +109,99 @@ class VisitEditorFlowTest {
     @Test
     fun `変えずに戻ると編集メニューへ戻り、閉じても何も残さない`() {
         menu("時刻を変更")
-        compose.onNodeWithContentDescription("編集メニューに戻る").performClick()
+        compose.onNodeWithContentDescription("前の画面に戻る").performClick()
         compose.onNodeWithText("変わる範囲ごとに分けています").assertExists()
         compose.onNodeWithContentDescription("閉じる").performClick()
         compose.waitForIdle()
         assertNull(dialog)
         assertTrue(edits().isEmpty())
+    }
+
+    @Test
+    fun `滞在の確認から時刻を直す画面へ進み、戻ると確認に、保存すると終わる`() {
+        val before = visits().last()
+        compose.runOnIdle { dialog = TimelineDialog.EditVisit(VisitScreen.REVIEW, before) }
+        for ((answer, title) in listOf("別の場所にいた" to "滞在先を変更", "途中で別の場所へ移った" to "滞在を分割", "前後の滞在の続きだった" to "滞在を結合", "滞在時間が違う" to "時刻を変更")) {
+            menu(answer)
+            compose.onNodeWithText(title).assertExists()
+            compose.onNodeWithContentDescription("前の画面に戻る").performClick()
+            compose.onNodeWithText("滞在の確認").assertExists()
+        }
+        menu("滞在時間が違う")
+        compose.onNodeWithContentDescription("到着を1分遅くする").performClick()
+        press("この時刻に変更")
+        until("閉じる") { dialog == null }
+        assertEquals(1, edits().size)
+
+        until("反映") { visits().last().startTime == before.startTime + 60_000 }
+
+        // 途中で別の場所へ移った、と答えたら、分けた後にそのまま後半の滞在先を選ぶ
+        val split = visits().last()
+        compose.runOnIdle { dialog = TimelineDialog.EditVisit(VisitScreen.REVIEW, split) }
+        menu("途中で別の場所へ移った")
+        compose.onNode(hasText("で2件に分割", substring = true)).performClick()
+        until("後半の画面") { (dialog as? TimelineDialog.EditVisit)?.screen == VisitScreen.PLACE }
+        assertTrue((dialog as TimelineDialog.EditVisit).item.startTime > split.startTime)
+    }
+
+    @Test
+    fun `開いている間に隣が変わったら、入力を残したまま読み直して保存できる`() {
+        val before = visits()
+        menu("時刻を変更")
+        repeat(3) { compose.onNodeWithContentDescription("到着を1分早くする").performClick() }
+        // 直前の移動が、別の画面で朝の滞在に含められた（直す滞在は変わらない）
+        val trip = items.single { !it.isVisit }
+        runBlocking {
+            f.timeline.correctVisits(
+                VisitEdits.retime(before.first().span, before.first().startTime, trip.endTime - 60_000)!!, "別の画面"
+            )
+        }
+        until("隣の変化") { visits().first().endTime == trip.endTime - 60_000 }
+        press("この時刻に変更")
+        until("競合") { model.visitSave.value == VisitSave.Stale }
+        assertEquals(1, edits().size)
+        press("最新の内容を読み直す")
+        compose.onNodeWithText("この時刻に変更").assertIsEnabled().performClick()
+        until("閉じる") { dialog == null }
+        until("反映") { visits().any { it.startTime == before.last().startTime - 3 * 60_000 } }
+        assertEquals(2, edits().size)
+    }
+
+    @Test
+    fun `結合の画面でも、隣だけが変わったら読み直した相手と結合できる`() {
+        val before = visits()
+        menu("前後の滞在と結合")
+        // 直前の移動が、別の画面で朝の滞在に含められた（直す滞在は変わらない）
+        val trip = items.single { !it.isVisit }
+        runBlocking {
+            f.timeline.correctVisits(VisitEdits.retime(before.first().span, before.first().startTime, trip.endTime - 60_000)!!, "別の画面")
+        }
+        until("隣の変化") { visits().first().endTime == trip.endTime - 60_000 }
+        val join = hasText("の1件に結合", substring = true)
+        compose.onNode(join).performClick()
+        until("競合") { model.visitSave.value == VisitSave.Stale }
+        assertEquals(1, edits().size)
+        press("最新の内容を読み直す")
+        compose.onNode(join).performClick()
+        until("閉じる") { dialog == null }
+        until("反映") { visits().size == 1 }
+        assertEquals(2, edits().size)
+    }
+
+    @Test
+    fun `確認の候補を調べ終える前に滞在の確認を開いても、終われば答えられる`() {
+        // 着いた場所（2）のすぐ隣にもう1つの場所がある。候補は、確認の画面が見るまで調べない
+        runBlocking {
+            f.db.placeDao().insertPlace(PlaceEntity(placeId = 3, latitude = 35.2001, longitude = 139.0, radiusMeters = 50.0, name = "隣の店", createdAt = 0, updatedAt = 0))
+        }
+        assertNull(model.openIssues.value)
+        val visit = visits().last()
+        compose.runOnIdle { dialog = TimelineDialog.EditVisit(VisitScreen.REVIEW, visit) }
+        until("候補") { model.openIssues.value != null }
+        menu("合っている")
+        until("閉じる") { dialog == null }
+        assertEquals(listOf(visit.placeId), runBlocking { f.db.confirmationDao().getBetween(visit.startTime, visit.endTime).map { it.placeId } })
+        assertTrue("記録は変えない", edits().isEmpty())
     }
 
     @Test

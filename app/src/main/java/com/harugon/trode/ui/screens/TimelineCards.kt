@@ -300,7 +300,8 @@ fun ModernTimelineCard(
 
 /** まだ確かめていない区間に出す、確かめることの名前 */
 internal fun checkLabel(kind: QualityKind): String = when (kind) {
-    QualityKind.VISIT, QualityKind.PLACE -> "滞在先を確認"
+    QualityKind.VISIT -> "滞在を確認"
+    QualityKind.PLACE -> "滞在先を確認"
     QualityKind.VEHICLE -> "電車か車かを確認"
     QualityKind.RAIL -> "路線を確認"
     else -> "移動手段を確認"
