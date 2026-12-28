@@ -51,6 +51,9 @@ enum class RecordingEventType {
     /** 行動認識を待たずに、位置の連続した動きから移動モードへ切り替えた */
     GPS_PROMOTION,
 
+    /** 行動認識が届かないまま位置も動いていないので、静止に切り替えた */
+    GPS_SETTLED,
+
     /** 位置の取得の依頼（間隔・優先度）を実際に変えた */
     LOCATION_REQUEST,
 
@@ -64,7 +67,7 @@ enum class RecordingEventType {
         /** 記録制御のログ（数が多いので、記録の出来事とは分けて表示し、短い期間だけ残す） */
         val TRACE: Set<RecordingEventType> = setOf(
             AR_REGISTERED, AR_FIRST_RESULT, AR_NO_RESULT, MOTION_TRIGGER,
-            PROBE_STARTED, PROBE_ENDED, GPS_PROMOTION, LOCATION_REQUEST, STEP_SENSOR, DEVICE_IDLE
+            PROBE_STARTED, PROBE_ENDED, GPS_PROMOTION, GPS_SETTLED, LOCATION_REQUEST, STEP_SENSOR, DEVICE_IDLE
         )
 
         val TRACE_NAMES: List<String> = TRACE.map { it.name }

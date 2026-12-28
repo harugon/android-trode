@@ -8,6 +8,7 @@ import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.TripRouteDao
 import com.harugon.trode.data.local.VehicleKindCorrectionDao
 import com.harugon.trode.time.AppClock
+import com.harugon.trode.timeline.CarLinks
 import com.harugon.trode.timeline.GapSegment
 import com.harugon.trode.timeline.HerePass
 import com.harugon.trode.timeline.NoteTags
@@ -102,7 +103,10 @@ class HistoryRecordsRepository @Inject constructor(
         val days = timeline.daysForStats(first, last)
         val sections = sectionKinds.load()
         val estimates = buildMap { days.forEach { (_, entries) -> putAll(sections.estimates(entries)) } }
-        val names = PassNames(tripRouteDao.getAllNames(), correctionDao.getOverlapping(0, Long.MAX_VALUE), importedDao.getAllTrips(), estimates)
+        val names = PassNames(
+            tripRouteDao.getAllNames(), correctionDao.getOverlapping(0, Long.MAX_VALUE), importedDao.getAllTrips(), estimates,
+            CarLinks(correctionDao.getCarLinks(0, Long.MAX_VALUE))
+        )
         return days.flatMap { (date, entries) -> tripsOf(date, entries, names) }
     }
 

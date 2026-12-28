@@ -4,7 +4,9 @@ import com.harugon.trode.data.local.ConfirmationDao
 import com.harugon.trode.data.local.ConfirmationEntity
 import com.harugon.trode.data.local.LocationDao
 import com.harugon.trode.data.local.VehicleKindCorrectionDao
+import com.harugon.trode.timeline.SectionKinds
 import com.harugon.trode.timeline.TimelineDay
+import com.harugon.trode.timeline.TimelineEntry
 import com.harugon.trode.timeline.TimelineRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -34,7 +36,8 @@ class QualityRepository @Inject constructor(
     private val gaps: RecordingGapRepository,
     private val steps: StepIntervalRepository,
     private val corrections: VehicleKindCorrectionDao,
-    private val confirmations: ConfirmationDao
+    private val confirmations: ConfirmationDao,
+    private val judgements: JudgementRepository
 ) {
     fun observeFixIssues(day: TimelineDay): Flow<List<QualityIssue>> =
         locations.observeQualityFixes(day.start, day.end)
@@ -46,17 +49,28 @@ class QualityRepository @Inject constructor(
     fun observeConfirmations(start: Long, end: Long): Flow<List<ConfirmationEntity>> =
         confirmations.observeBetween(start, end).distinctUntilChanged()
 
-    /** まだ確かめていない候補（候補のある日だけ） */
+    /** 記録の候補 [issues] に、自動の判定（場所・電車か車か・路線）の候補と理由を足す */
+    suspend fun withJudgements(
+        issues: List<QualityIssue>, day: TimelineDay, entries: List<TimelineEntry>, zone: ZoneId, sections: SectionKinds
+    ): List<QualityIssue> = judgements.addTo(issues, day, entries, zone) { sections }
+
+    /** 時刻 [start] に始まる滞在の場所を、自動で選んだ理由（自分で選んだ滞在などでは空） */
+    suspend fun placeReasons(day: TimelineDay, entries: List<TimelineEntry>, start: Long, zone: ZoneId): List<String> =
+        judgements.placeReasons(day, entries, start, zone)
+
+    /** まだ答えていない候補（候補のある日だけ） */
     suspend fun report(end: LocalDate, days: Int, zone: ZoneId): Map<LocalDate, List<QualityIssue>> =
         load(end, days, zone).mapNotNull { quality ->
             val marks = confirmations.getBetween(quality.day.start, quality.day.end)
-            val issues = quality.issues.filterNot { Confirmations.isConfirmed(it, marks) }
+            val issues = Confirmations.inOrder(quality.issues, marks).filter { Confirmations.isOpen(it, marks) }
             if (issues.isEmpty()) null else quality.day.date to issues
         }.toMap()
 
     /** 新しい日から並べる。一覧は開いた時点の値で固定。日ごとの位置と歩数は集計後に手放す。 */
     suspend fun load(end: LocalDate, days: Int, zone: ZoneId): List<QualityDay> {
         val places = timeline.getPlaces()
+        var loaded: SectionKinds? = null
+        val sections: suspend () -> SectionKinds = { loaded ?: judgements.sections().also { loaded = it } }
         return buildList {
             for (offset in 0 until days) {
                 val date = end.minusDays(offset.toLong())
@@ -69,7 +83,7 @@ class QualityRepository @Inject constructor(
                     observeFixIssues(day).first(),
                     corrections.getOverlapping(day.start, day.end)
                 )
-                add(QualityDay(day, issues, Confirmations.segments(entries)))
+                add(QualityDay(day, judgements.addTo(issues, day, entries, zone, sections), Confirmations.segments(entries)))
             }
         }
     }

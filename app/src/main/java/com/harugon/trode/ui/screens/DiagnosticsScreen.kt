@@ -18,22 +18,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.BatteryStd
-import androidx.compose.material.icons.filled.BatterySaver
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.BugReport
@@ -41,6 +38,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,17 +62,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.harugon.trode.data.local.RecordingEventEntity
 import com.harugon.trode.diagnostics.AltitudeDiagnostics
+import com.harugon.trode.diagnostics.EventLog
 import com.harugon.trode.diagnostics.GnssDiagnostics
-import com.harugon.trode.diagnostics.ExitReasons
 import com.harugon.trode.diagnostics.PowerLabels
-import com.harugon.trode.diagnostics.PowerState
-import com.harugon.trode.diagnostics.RecordingEventType
 import com.harugon.trode.diagnostics.RawSpeedAnalysis
 import com.harugon.trode.diagnostics.SegmentOutline
 import com.harugon.trode.diagnostics.SpeedTrustRule
 import com.harugon.trode.diagnostics.TimelineDelta
+import com.harugon.trode.diagnostics.TraceFilter
+import com.harugon.trode.diagnostics.VehicleSignals
+import com.harugon.trode.diagnostics.WifiTrialReader
+import com.harugon.trode.diagnostics.WifiTrialReport
 import com.harugon.trode.service.filter.RejectReason
 import com.harugon.trode.diagnostics.StepComparisonRow
 import com.harugon.trode.tracker.StepSensorAvailability
@@ -92,7 +91,7 @@ import java.util.Locale
 private val diagTime = DateTimeFormatter.ofPattern("M/d(E) H:mm", Locale.JAPANESE)
 
 /** 記録制御のログは数秒単位の前後関係を見るので秒まで出す */
-private val traceTime = DateTimeFormatter.ofPattern("M/d(E) H:mm:ss", Locale.JAPANESE)
+private val traceTime = DateTimeFormatter.ofPattern("H:mm:ss", Locale.JAPANESE)
 private val diagDay = DateTimeFormatter.ofPattern("M/d(E)", Locale.JAPANESE)
 private val clockTime = DateTimeFormatter.ofPattern("H:mm", Locale.JAPANESE)
 
@@ -104,6 +103,7 @@ private val clockTime = DateTimeFormatter.ofPattern("H:mm", Locale.JAPANESE)
 internal fun DiagnosticsScreen(
     onBack: (() -> Unit)?,
     onOpenQuality: (() -> Unit)? = null,
+    onOpenProblems: () -> Unit = {},
     section: SettingsSection? = null,
     viewModel: DiagnosticsViewModel = hiltViewModel()
 ) {
@@ -121,11 +121,18 @@ internal fun DiagnosticsScreen(
     val steps by viewModel.steps.collectAsStateWithLifecycle()
     val speed by viewModel.speed.collectAsStateWithLifecycle()
     val gnss by viewModel.gnss.collectAsStateWithLifecycle()
+    val vehicles by viewModel.vehicles.collectAsStateWithLifecycle()
     val altitude by viewModel.altitude.collectAsStateWithLifecycle()
     val pressureSensor by viewModel.pressureSensor.collectAsStateWithLifecycle()
     val date by viewModel.date.collectAsStateWithLifecycle()
     val stepSensorEnabled by viewModel.stepSensorEnabled.collectAsStateWithLifecycle()
+    val wifiTrial by viewModel.wifiTrial.collectAsStateWithLifecycle()
+    val wifiTrialEnabled by viewModel.wifiTrialEnabled.collectAsStateWithLifecycle()
     var showTrace by remember { mutableStateOf(false) }
+    var traceFilter by rememberSaveable { mutableStateOf(TraceFilter.ALL) }
+    val traceLines = remember(traceEvents, traceFilter) { EventLog.lines(traceEvents, traceFilter) }
+    val eventLines = remember(events) { EventLog.lines(events) }
+    fun dayOf(time: Long) = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
     val remoteEnabled by viewModel.remoteEnabled.collectAsStateWithLifecycle()
     val recordingDiagnostics by viewModel.recordingDiagnostics.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -183,10 +190,12 @@ internal fun DiagnosticsScreen(
             title = { Text("クラッシュを${viewModel.remoteServiceName}に送る") },
             text = {
                 Text(
-                    "アプリが異常終了したり応答しなくなったりしたときに、エラーの内容（例外の種類・発生した箇所・アプリと端末の機種とAndroidのバージョン）と、" +
+                    "アプリが異常終了したり応答しなくなったりしたときに、エラーの内容（例外の種類・発生した箇所・アプリのバージョン・端末の機種・Androidのバージョン）と、" +
                             "そのときの電池まわりの状態（省電力モード・システムによるアプリの制限・スリープ）を" +
                             "${viewModel.remoteServiceName}に送り、不具合を直すのに使います。\n\n" +
-                            "位置・場所・タイムライン・画面の操作は送りません。エラーの文面にまぎれた座標・URL・トークンも消してから送ります。" +
+                            "どの端末のものかをまとめるため、このアプリだけで使うランダムな ID も付きます。" +
+                            "「利用状況を送る」もオンなら、直前に開いた画面と使った機能の種類も添えます。\n\n" +
+                            "位置・場所・タイムラインは送りません。エラーの文面にまぎれた座標・URL・トークンも消してから送ります。" +
                             "いつでもオフにできます。"
                 )
             },
@@ -247,7 +256,7 @@ internal fun DiagnosticsScreen(
         ) {
             if (onOpenQuality == null) {
                 // 判定の見比べ（試験中。判定は変えず、歩数・速度の精度と今の判定を並べるだけ）
-                item { SettingsSectionHeader("判定の見比べ（試験中・判定は変えません）") }
+                item { SettingsSectionHeader("1日ごとの判定の材料") }
                 item { DayNavigator(date = date, onDate = viewModel::selectDate) }
                 item { SettingsSectionHeader("歩数センサー") }
                 item {
@@ -261,38 +270,53 @@ internal fun DiagnosticsScreen(
                 item { SpeedAccuracyCard(speed?.takeIf { it.date == date }) }
                 item { SettingsSectionHeader("衛星の受信") }
                 item { GnssCard(gnss?.takeIf { it.date == date }) }
+                item { SettingsSectionHeader("車か電車かの手がかり") }
+                item { VehicleSignalsCard(vehicles?.takeIf { it.date == date }) }
                 item { SettingsSectionHeader("高さと気圧") }
                 item {
                     // センサーの状態は記録の開始・停止のたびに変わるので、開いている間も追う
                     AltitudeCard(altitude?.takeIf { it.date == date }, pressureSensor.sensorName, pressureSensor.recording)
                 }
 
+                item { SettingsSectionHeader("滞在中の Wi-Fi") }
+                item {
+                    LaunchedEffect(Unit) { viewModel.loadWifiTrial() }
+                    WifiTrialCard(wifiTrial, wifiTrialEnabled)
+                }
+
                 // 記録制御のログ（出発直後の経路の欠けを調べるため。数が多いので開いたときだけ出す）
-                item { SettingsSectionHeader("記録制御のログ（新しい順・14日分）") }
+                item { SettingsSectionHeader("記録制御のログ") }
                 item {
                     Column {
                         Text(
-                            "行動認識の受信、動き出しの検知（プローブ）の開始・終了と取得点数・精度、" +
-                                    "モーションセンサーの反応を無視した理由、位置の取得の間隔を残します",
+                            "測位の間隔をいつ、なぜ変えたかの記録です（14日分・新しい順）",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         TextButton(onClick = { showTrace = !showTrace }) {
                             Text(if (showTrace) "閉じる" else "表示する（${traceEvents.size}件）")
                         }
+                        if (showTrace) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                            ) {
+                                TraceFilter.entries.forEach { filter ->
+                                    FilterChip(selected = filter == traceFilter, onClick = { traceFilter = filter }, label = { Text(filter.label) })
+                                }
+                            }
+                            if (traceLines.isEmpty()) Text("この種類の記録はありません", style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
                 if (showTrace) {
-                    items(traceEvents, key = { "trace-${it.eventId}" }) { event ->
-                        Column(modifier = Modifier.padding(vertical = 2.dp)) {
-                            Text(
-                                traceTime.format(Instant.ofEpochMilli(event.time).atZone(zone)),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(eventLabel(event), style = MaterialTheme.typography.bodySmall)
+                    itemsIndexed(traceLines, key = { _, line -> "trace-${line.id}" }) { i, line ->
+                        Column {
+                            val day = dayOf(line.end)
+                            if (i == 0 || dayOf(traceLines[i - 1].end) != day) EventDayHeader(diagDay.format(day))
+                            EventLineRow(line) { traceTime.format(Instant.ofEpochMilli(it).atZone(zone)) }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
-                        HorizontalDivider()
                     }
                 }
                 return@ReadableLazyColumn
@@ -309,7 +333,12 @@ internal fun DiagnosticsScreen(
                 SettingsCard {
                     SettingsClickableItem(
                         icon = Icons.AutoMirrored.Filled.FactCheck, title = "記録の品質",
-                        subtitle = "記録の途切れや移動手段・滞在の判定を確認", onClick = onOpenQuality
+                        subtitle = "自動で決めた場所・路線・移動手段が合っているかを確認", onClick = onOpenQuality
+                    )
+                    SettingsDivider()
+                    SettingsClickableItem(
+                        icon = Icons.Default.LocationOff, title = "記録の問題",
+                        subtitle = "記録の途切れと、測位の精度の低下・位置の急変を見る", onClick = onOpenProblems
                     )
                     SettingsDivider()
                     SettingsClickableItem(
@@ -322,7 +351,7 @@ internal fun DiagnosticsScreen(
             }
 
             // 電池
-            item { SettingsSectionHeader("電池の減り方（充電していない間）") }
+            item { SettingsSectionHeader("電池の減り方") }
             item {
                 SettingsCard {
                     if (battery.isEmpty()) {
@@ -335,25 +364,23 @@ internal fun DiagnosticsScreen(
                         val avg = battery.take(7).map { it.drainPerDay }.average()
                         SettingsInfoItem(Icons.Default.BatteryStd, "直近の平均", "1日あたり 約${avg.toInt()}%")
                         battery.forEach { day ->
-                            SettingsDivider()
-                            Text(
-                                "${diagDay.format(day.date)}　1時間あたり ${"%.1f".format(day.drainPerHour)}%" +
-                                        "（1日なら約${day.drainPerDay.toInt()}%・${day.coveredMs / 3_600_000}時間で測定" +
-                                        if (day.recordingShare < 0.5) "・記録を止めていた時間が多い）" else "）",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            DiagnosticsRow(
+                                diagDay.format(day.date),
+                                "1時間に ${"%.1f".format(day.drainPerHour)}%",
+                                "${day.coveredMs / 3_600_000}時間で測定" + if (day.recordingShare < 0.5) "・記録を止めていた時間が多い日" else ""
                             )
                         }
+                        DiagnosticsHelp("充電していない間の減り方です。平均は直近7日分で、1日（24時間）に直した値です。画面やほかのアプリが使った分も入ります")
                     }
                 }
             }
 
             // 電池まわりの状態（記録が止まる・遅れる手がかり）
-            item { SettingsSectionHeader("電池の制限と省電力（今の状態）") }
+            item { SettingsSectionHeader("記録を止める設定（今の状態）") }
             item { PowerStateCard(power) }
 
             // クラッシュ
-            item { SettingsSectionHeader("アプリの異常終了（クラッシュログ）") }
+            item { SettingsSectionHeader("アプリの異常終了") }
             item {
                 SettingsCard {
                     if (viewModel.remoteAvailable) {
@@ -409,7 +436,7 @@ internal fun DiagnosticsScreen(
             }
 
             // 出来事
-            item { SettingsSectionHeader("記録の出来事（新しい順）") }
+            item { SettingsSectionHeader("記録の出来事") }
             if (events.isEmpty()) {
                 item {
                     Text(
@@ -419,45 +446,16 @@ internal fun DiagnosticsScreen(
                     )
                 }
             }
-            items(events, key = { it.eventId }) { event ->
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    Text(
-                        diagTime.format(Instant.ofEpochMilli(event.time).atZone(zone)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(eventLabel(event), style = MaterialTheme.typography.bodyMedium)
+            itemsIndexed(eventLines, key = { _, line -> line.id }) { i, line ->
+                Column {
+                    val day = dayOf(line.end)
+                    if (i == 0 || dayOf(eventLines[i - 1].end) != day) EventDayHeader(diagDay.format(day))
+                    EventLineRow(line) { clockTime.format(Instant.ofEpochMilli(it).atZone(zone)) }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                HorizontalDivider()
             }
         }
     }
-}
-
-private fun eventLabel(event: RecordingEventEntity): String = when (runCatching { RecordingEventType.valueOf(event.type) }.getOrNull()) {
-    RecordingEventType.RECORDING_STARTED -> "記録を始めました"
-    RecordingEventType.RECORDING_STOPPED -> "記録を止めました"
-    RecordingEventType.DEVICE_BOOT -> "端末が起動しました"
-    RecordingEventType.PROCESS_EXIT -> {
-        val code = ExitReasons.codeOf(event.detail)
-        "アプリが終了しました: " + (code?.let(ExitReasons::label) ?: "理由不明") +
-                event.detail?.substringAfter('|', "")?.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()
-    }
-    RecordingEventType.SETTING_ISSUE -> "記録を止める設定: ${event.detail.orEmpty()}"
-    RecordingEventType.SERVICE_RECOVERED -> "止まっていた記録を再開しました"
-    RecordingEventType.POWER_STATE -> "電池まわりの状態: " + (PowerState.decode(event.detail)?.describe() ?: event.detail.orEmpty())
-    RecordingEventType.DEVICE_IDLE ->
-        if (PowerLabels.isIdle(event.detail)) "端末がスリープ（Doze）に入りました" else "端末がスリープ（Doze）から戻りました"
-    RecordingEventType.AR_REGISTERED -> "行動認識: ${event.detail.orEmpty()}"
-    RecordingEventType.AR_FIRST_RESULT -> "行動認識を受信: ${event.detail.orEmpty()}"
-    RecordingEventType.AR_NO_RESULT -> "行動認識の受信に失敗: ${event.detail.orEmpty()}"
-    RecordingEventType.MOTION_TRIGGER -> "動きの検知: ${event.detail.orEmpty()}"
-    RecordingEventType.PROBE_STARTED -> "高頻度の測位を開始: ${event.detail.orEmpty()}"
-    RecordingEventType.PROBE_ENDED -> "高頻度の測位を終了: ${event.detail.orEmpty()}"
-    RecordingEventType.GPS_PROMOTION -> "位置から移動に切り替え: ${event.detail.orEmpty()}"
-    RecordingEventType.LOCATION_REQUEST -> "位置の取得: ${event.detail.orEmpty()}"
-    RecordingEventType.STEP_SENSOR -> "歩数センサー: ${event.detail.orEmpty()}"
-    null -> event.type
 }
 
 /**
@@ -469,41 +467,28 @@ private fun eventLabel(event: RecordingEventEntity): String = when (runCatching 
 private fun PowerStateCard(power: PowerNow?) {
     SettingsCard {
         if (power == null) {
-            Text("読み込み中", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
-        } else {
-            val state = power.state
-            SettingsInfoItem(
-                Icons.Default.HourglassBottom, "アプリの制限の段階", PowerLabels.bucket(state.standbyBucket),
-                supporting = "使う頻度でシステムが決めます。「まれに使う」「制限」では、15分ごとの見回りや記録の再開が大きく遅れることがあります"
-            )
-            SettingsDivider()
-            SettingsInfoItem(
-                Icons.Default.BatterySaver, "省電力モード", if (state.powerSave) "オン" else "オフ",
-                supporting = "オンのときは、下の位置情報の扱いによって記録が止まることがあります"
-            )
-            SettingsDivider()
-            SettingsInfoItem(
-                Icons.Default.LocationOff, "省電力モードのときの位置情報", PowerLabels.locationMode(state.locationPowerSaveMode),
-                supporting = "省電力モードがオフのときは、いつも「変えない」になります"
-            )
-            SettingsDivider()
-            SettingsInfoItem(
-                Icons.Default.Bedtime, "端末のスリープ（Doze）", if (power.idle) "スリープ中" else "起きている",
-                supporting = "画面を見ている間は起きています。スリープに入った・戻った時刻は、技術診断の記録制御のログに残します"
-            )
-            val problems = state.problems
-            Text(
-                if (problems.isEmpty()) {
-                    "Android から分かる範囲では、記録を止める状態ではありません。" +
-                            "メーカー独自の省電力機能（Galaxy の「スリープ中のアプリ」など）は Android から読めないので、端末の設定で確かめてください"
-                } else {
-                    "記録が止まる・遅れるおそれがあります: " + problems.joinToString("、")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (problems.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(16.dp)
-            )
+            DiagnosticsMessage("読み込み中…")
+            return@SettingsCard
         }
+        val state = power.state
+        val problems = state.problems
+        // いちばん知りたい「止まるおそれがあるか」を先に出す
+        SettingsInfoItem(
+            if (problems.isEmpty()) Icons.Default.CheckCircle else Icons.Default.Warning,
+            if (problems.isEmpty()) "記録を止める設定は見つかりません" else "記録が止まる・遅れるおそれがあります",
+            if (problems.isEmpty()) "メーカー独自の省電力機能は、端末の設定で確かめてください" else problems.joinToString("、")
+        )
+        SettingsDivider()
+        DiagnosticsRow("アプリの制限の段階", PowerLabels.bucket(state.standbyBucket))
+        DiagnosticsRow("省電力モード", if (state.powerSave) "オン" else "オフ")
+        DiagnosticsRow("省電力モードのときの位置情報", PowerLabels.locationMode(state.locationPowerSaveMode))
+        DiagnosticsRow("端末のスリープ（Doze）", if (power.idle) "スリープ中" else "起きている")
+        DiagnosticsHelp(
+            "制限の段階は、使う頻度でシステムが決めます。「まれに使う」「制限」では、記録の再開が大きく遅れることがあります。\n\n" +
+                    "省電力モードがオンのときは、位置情報の扱いによって記録が止まることがあります。オフのときは、いつも「変えない」になります。\n\n" +
+                    "画面を見ている間、端末は起きています。スリープに入った・戻った時刻は、技術診断の記録制御のログに残します。\n\n" +
+                    "Galaxy の「スリープ中のアプリ」など、メーカー独自の機能は Android から読めません。"
+        )
     }
 }
 
@@ -512,6 +497,32 @@ private fun PowerStateCard(power: PowerNow?) {
  *
  * 移動なのに歩数が多い・滞在なのに歩いているなど、今の判定と歩数が食い違うところを見つけるためのもの。
  */
+@Composable
+internal fun WifiTrialCard(report: WifiTrialReport?, enabled: Boolean) {
+    SettingsCard {
+        DiagnosticsRow("記録", if (enabled) "オン" else "オフ", "設定 → 記録とセンサー で変えたり、記録を消したりできます。下の集計は直近${WifiTrialReader.RECENT_DAYS}日の分です")
+        if (report == null) return@SettingsCard DiagnosticsMessage("読み込み中…")
+        DiagnosticsRow("残した回数", "${report.scans}回", "記録できた滞在 ${report.stays.size}件（確定した日のもの）")
+        DiagnosticsRow(
+            "同じ場所の似かた", WifiTrialReport.summary(report.same),
+            "0〜1 の中央値です。下の「別の場所」よりはっきり高ければ、Wi-Fi で見分けられます"
+        )
+        DiagnosticsRow("近くの別の場所の似かた", WifiTrialReport.summary(report.different), "150m 以内の、別の場所の滞在どうし")
+        val links = report.links
+        DiagnosticsSubheader("つないだ Wi-Fi")
+        DiagnosticsRow(
+            "つながった回数", "${links.connections}回",
+            "つないだ滞在 ${links.stays}件・番号を読めなかった回数 ${links.unreadable}回（多ければ、この端末では使えません）"
+        )
+        DiagnosticsRow("つないだまま分かれた滞在", "${links.split.size}組", "1つの滞在にまとめられそうなもの")
+        DiagnosticsRow(
+            "滞在の途中で切れた", "${links.drops}回",
+            "うち2分以内につなぎ直した ${links.rejoined}回。切れただけで出発とみなすと、間違える回数です"
+        )
+        DiagnosticsRow("出発から切れるまで", links.leaveSummary, "滞在の終わりとの差の中央値")
+    }
+}
+
 @Composable
 private fun StepSensorCard(
     steps: StepDiagnostics?,
@@ -534,59 +545,49 @@ private fun StepSensorCard(
         )
     }
     SettingsCard {
-        Text(
-            "この端末の歩数センサーの値だけを使います。接続したウォッチ・歩数計や、ヘルスケアのアプリに保存された歩数は使いません。" +
-                    "歩数はタイムラインの判定には使いません。移動の詳細に出すほか、ここで滞在・移動と見比べられます（端末の外へは送りません）",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp)
-        )
         if (steps == null) {
-            Text("読み込み中…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            DiagnosticsMessage("読み込み中…")
             return@SettingsCard
         }
         val status = steps.status
-        SettingsInfoItem(
-            Icons.AutoMirrored.Filled.DirectionsWalk,
-            "状態",
+        if (steps.failed) {
+            DiagnosticsMessage("この日のタイムラインか歩数を読めませんでした")
+        } else {
+            DiagnosticsRow(
+                "この日の合計", "${steps.total.counted.toInt()}歩",
+                listOfNotNull(
+                    "時刻の分からない ${steps.total.unattributed}歩は別".takeIf { steps.total.unattributed > 0 },
+                    "異常な値 ${steps.total.anomalies}件は数えていません".takeIf { steps.total.anomalies > 0 }
+                ).joinToString("・").ifEmpty { null }
+            )
+        }
+        DiagnosticsRow(
+            "センサー",
             when {
                 status.availability != StepSensorAvailability.AVAILABLE -> status.availability.label
-                !enabled -> "オフ（設定 → 記録とセンサー でオンにできます）"
+                !enabled -> "オフ"
                 status.recording -> "記録中"
+                else -> "待機中"
+            },
+            when {
+                status.availability != StepSensorAvailability.AVAILABLE -> null
+                !enabled -> "設定 → 記録とセンサー でオンにできます"
+                status.recording -> status.sensorName
                 else -> "位置の記録中だけ記録します"
             }
         )
-        status.sensorName?.let { name ->
-            Text(
-                "センサー: $name",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+        if (steps.rows.isNotEmpty()) {
+            DiagnosticsSubheader("滞在・移動ごと")
+            steps.rows.forEach { row -> StepComparisonLine(row) }
+        } else if (!steps.failed) {
+            DiagnosticsMessage("この日のタイムラインはありません")
         }
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        Text(
-            when {
-                steps.failed -> "この日のタイムラインか歩数を読めませんでした"
-                else -> "合計 ${steps.total.counted.toInt()}歩" +
-                        (if (steps.total.unattributed > 0) "（ほかに時刻の分からない ${steps.total.unattributed}歩）" else "") +
-                        (if (steps.total.anomalies > 0) "・異常な値 ${steps.total.anomalies}件（数えていません）" else "")
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        DiagnosticsHelp(
+            "移動なのに歩数が多い、滞在なのに歩いている、といった食い違いを見つけるための表です。" +
+                    "この端末の歩数センサーの値だけを使い、ウォッチやヘルスケアのアプリの歩数は使いません。" +
+                    "歩数は、移動手段や滞在の判定の補助にも使います。端末の外へは送りません。"
         )
-        steps.rows.forEach { row ->
-            SettingsDivider()
-            StepComparisonLine(row)
-        }
-        if (!steps.failed && steps.rows.isEmpty()) {
-            Text(
-                "この日のタイムラインはありません",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-        }
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        SettingsDivider()
         SettingsClickableItem(
             showChevron = false,
             icon = Icons.Default.DeleteSweep,
@@ -602,15 +603,9 @@ private fun StepComparisonLine(row: StepComparisonRow) {
     val zone = LocalAppClock.current.zone()
     val range = "${clockTime.format(Instant.ofEpochMilli(row.start).atZone(zone))}〜" +
             clockTime.format(Instant.ofEpochMilli(row.end).atZone(zone))
-    val detail = buildString {
-        append("${row.steps.toInt()}歩")
-        if (row.end > row.start) append("・毎分${"%.0f".format(row.stepsPerMinute)}歩")
-        row.medianSpeedMps?.let { append("・GPS ${"%.1f".format(it * 3.6)}km/h") }
-    }
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Text("$range　${row.label}", style = MaterialTheme.typography.bodySmall)
-        Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    val pace = if (row.end > row.start) "毎分 ${"%.0f".format(row.stepsPerMinute)}歩" else null
+    val speed = row.medianSpeedMps?.let { "GPS ${"%.1f".format(it * 3.6)}km/h" }
+    DiagnosticsRow(row.label, "${row.steps.toInt()}歩", listOfNotNull(range, pace, speed).joinToString("・"))
 }
 
 /** 見比べる日の切り替え（歩数・速度の精度で共通） */
@@ -640,52 +635,36 @@ private fun DayNavigator(date: LocalDate, onDate: (LocalDate) -> Unit) {
 @Composable
 private fun SpeedAccuracyCard(speed: SpeedDiagnostics?) {
     SettingsCard {
-        Text(
-            "位置に付く「速度の精度」（真の速さが 速度±精度 に入る確率が68%の幅）を記録しています。" +
-                    "条件ごとに精度の悪い速度を使わずに判定し直し、今の判定との差を並べます。" +
-                    "どれも今の設定で計算し直したもので、表示中のタイムラインは変えません。差が良い方向かは、実際の出発・到着の時刻と照らしてください",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp)
-        )
         val report = speed?.report
         if (speed == null || report == null) {
-            Text(
-                if (speed == null) "読み込み中…" else "この日の位置を読めませんでした",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
+            DiagnosticsMessage(if (speed == null) "読み込み中…" else "この日の位置を読めませんでした")
             return@SettingsCard
         }
         val comparison = report.comparison
         val stats = comparison.stats
-        Text(
-            "採用した位置 ${stats.total}点のうち、速度あり ${stats.withSpeed}点・速度の精度あり ${stats.withSpeedAccuracy}点" +
-                    (stats.medianSpeedAccuracy?.let { "（中央値 ${"%.1f".format(it)}m/s）" } ?: "") + "\n" +
-                    "精度 ≥ 速度の速度 ${stats.untrusted}点（うち動いているとみなされる速さ ${stats.untrustedMoving}点）\n" +
-                    "ベアリングの精度あり ${stats.withBearingAccuracy}点・高度の精度あり ${stats.withVerticalAccuracy}点",
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        DiagnosticsRow("採用した位置", "${stats.total}点")
+        DiagnosticsRow("速度あり", "${stats.withSpeed}点")
+        DiagnosticsRow(
+            "速度の精度あり", "${stats.withSpeedAccuracy}点",
+            stats.medianSpeedAccuracy?.let { "精度の中央値 ${"%.1f".format(it)}m/s" }
         )
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        DiagnosticsRow("精度が悪く信用できない速度", "${stats.untrusted}点", "うち、動いているとみなされる速さ ${stats.untrustedMoving}点")
         if (stats.withSpeedAccuracy == 0) {
-            Text(
-                "この日は速度の精度が付いた位置がありません（記録した端末・測位の方法によっては付きません）",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+            DiagnosticsMessage("この日は速度の精度が付いた位置がありません")
         } else {
-            val trips = comparison.current.count { it.kind == SegmentOutline.Kind.TRIP }
-            Text(
-                "今の判定: 移動 ${trips}件・合計 ${comparison.current.filter { it.kind == SegmentOutline.Kind.TRIP }.sumOf { it.durationMs } / 60_000}分",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+            DiagnosticsSubheader("信用できない速度を外すと、判定はどう変わるか")
+            val trips = comparison.current.filter { it.kind == SegmentOutline.Kind.TRIP }
+            DiagnosticsRow("今の判定", "移動 ${trips.size}件", "合計 ${trips.sumOf { it.durationMs } / 60_000}分")
             comparison.variants.forEach { (rule, delta) -> TimelineDeltaBlock(rule, delta) }
         }
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        DiagnosticsSubheader("保存時の判定ごと")
         RawSpeedBlock(report.raw)
-        Spacer(modifier = Modifier.height(8.dp))
+        DiagnosticsHelp(
+            "速度の精度は、真の速さが 速度±精度 に入る確率が68%の幅です。精度の値が速度以上なら、止まっていてもおかしくない速度なので、信用できないとみなします。" +
+                    "記録した端末や測位の方法によっては付きません。\n\n" +
+                    "判定の差は、今の設定で計算し直したものです。表示中のタイムラインは変えません。" +
+                    "差が良い方向かは、実際の出発・到着の時刻と照らしてください。"
+        )
     }
 }
 
@@ -697,138 +676,141 @@ private fun SpeedAccuracyCard(speed: SpeedDiagnostics?) {
 @Composable
 private fun GnssCard(gnss: GnssDiagnostics?) {
     SettingsCard {
-        Text(
-            "位置に、そのときの衛星の受信の状態（使った衛星の数・電波の強さ・L5 帯）を記録しています。" +
-                    "電波の強さ（上位4機の平均 C/N0）ごとに、申告された精度と保存時に却下した点を並べます。" +
-                    "弱い帯で精度の申告が小さいままなら、精度の申告を信じすぎています",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp)
-        )
         when {
-            gnss == null -> GnssLine("読み込み中…")
-            gnss.failed -> GnssLine("この日の位置を読めませんでした")
-            gnss.total == 0 -> GnssLine("この日の位置はありません")
-            gnss.withStatus == 0 -> GnssLine(
-                "この日は衛星の状態が付いた位置がありません（この機能を入れる前の記録、おおよその位置だけの権限、" +
-                        "衛星の状態を出さない端末では付きません）"
-            )
+            gnss == null -> DiagnosticsMessage("読み込み中…")
+            gnss.failed -> DiagnosticsMessage("この日の位置を読めませんでした")
+            gnss.total == 0 -> DiagnosticsMessage("この日の位置はありません")
+            gnss.withStatus == 0 -> DiagnosticsMessage("この日は衛星の状態が付いた位置がありません")
             else -> {
-                GnssLine(
-                    "位置 ${gnss.total}点のうち、衛星の状態あり ${gnss.withStatus}点・L5 帯を使った点 ${gnss.withL5}点\n" +
-                            "使った衛星の数の中央値 ${gnss.medianUsed?.let { "${it}機" } ?: "—"}・" +
-                            "電波の強さの中央値 ${gnss.medianCn0?.let { "%.1fdB-Hz".format(it) } ?: "—"}"
-                )
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                DiagnosticsRow("衛星の状態が付いた位置", "${gnss.withStatus}点", "位置は全部で ${gnss.total}点・L5 帯を使った点 ${gnss.withL5}点・みちびきを使った点 ${gnss.withQzss}点")
+                DiagnosticsRow("使った衛星の数", gnss.medianUsed?.let { "${it}機" } ?: "—", "中央値")
+                DiagnosticsRow("電波の強さ", gnss.medianCn0?.let { "%.1fdB-Hz".format(it) } ?: "—", "中央値")
+                DiagnosticsRow("使った衛星の高さ", gnss.medianElevation?.let { "%.0f°".format(it) } ?: "—", "地平線が0°、真上が90°。中央値")
+                DiagnosticsSubheader("電波の強さごとの精度")
                 gnss.bands.forEach { b ->
-                    GnssLine(
-                        "${b.band.label}: ${b.count}点・精度の中央値 ${b.medianAccuracy?.let { "%.0fm".format(it) } ?: "—"}・" +
-                                "却下 ${b.rejected}点（${b.rejected * 100 / b.count}%）"
+                    DiagnosticsRow(
+                        b.band.label, b.medianAccuracy?.let { "%.0fm".format(it) } ?: "—",
+                        "${b.count}点・保存時に却下 ${b.rejected}点（${b.rejected * 100 / b.count}%）" +
+                                (b.medianElevation?.let { "・衛星の高さ %.0f°".format(it) } ?: "")
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        DiagnosticsHelp(
+            "電波の強さは、上位4機の平均（C/N0）です。電波が弱い帯で精度の値が小さいままなら、申告された精度を信じすぎています。\n\n" +
+                    "この機能を入れる前の記録、おおよその位置だけの権限、衛星の状態を出さない端末では付きません。"
+        )
+    }
+}
+
+/** 車か電車かの手がかり（Android Auto の接続・行動認識の乗り物の細かい種類）が届いているか（1日分） */
+@Composable
+internal fun VehicleSignalsCard(signals: VehicleSignals?) {
+    SettingsCard {
+        when {
+            signals == null -> DiagnosticsMessage("読み込み中…")
+            signals.failed -> DiagnosticsMessage("この日の記録を読めませんでした")
+            else -> {
+                DiagnosticsRow(
+                    "Android Auto の接続", if (signals.links == 0) "なし" else "${signals.links}回",
+                    if (signals.links == 0) "つながった移動は「車」と判定します" else "合計 約${signals.linkedMs / 60_000}分。つながった移動は「車」と判定します"
+                )
+                DiagnosticsRow("行動認識の「乗り物」", "${signals.vehicle}回")
+                DiagnosticsRow("行動認識の「道路の乗り物」", "${signals.road}回", "試験中。判定には使いません")
+                DiagnosticsRow("行動認識の「鉄道」", "${signals.rail}回", "試験中。判定には使いません")
+            }
+        }
+        DiagnosticsHelp(
+            "「道路の乗り物」と「鉄道」は、Google の公式の説明にない種類で、届くかどうかを確かめています。" +
+                    "車と電車に乗った日に、どちらも0回のままなら届いていません。\n\n" +
+                    "Android Auto のない車や、この機能を入れる前の記録では、接続は「なし」になります。"
+        )
     }
 }
 
 /**
  * 高さと気圧の診断（1日分）
  *
- * 海面からの高さが位置に付いているか、気圧を残しているかを見る（気圧は地下鉄の推定の証拠にだけ使う）。
+ * 海面からの高さが位置に付いているか、気圧を残しているかを見る（気圧は地下の移動の推定と、階の移動で滞在を分けるのに使う）。
  */
 @Composable
 private fun AltitudeCard(altitude: AltitudeDiagnostics?, sensorName: String?, recording: Boolean) {
     SettingsCard {
-        Text(
-            "位置の高さを、GPS の楕円体からの高さとは別に、海面からの高さ（標高）でも記録しています。" +
-                    "移動の高さのグラフと GPX はこちらを使います。気圧センサーのある端末では、記録中の気圧も残します",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp)
-        )
-        GnssLine(
+        DiagnosticsRow(
+            "気圧センサー",
             when {
-                sensorName == null -> "気圧センサー: この端末にはありません"
-                recording -> "気圧センサー: 記録中（$sensorName）"
-                else -> "気圧センサー: 記録していません（$sensorName。位置の記録中だけ動かします）"
-            }
+                sensorName == null -> "ありません"
+                recording -> "記録中"
+                else -> "待機中"
+            },
+            sensorName?.let { if (recording) it else "$it。位置の記録中だけ動かします" }
         )
         when {
-            altitude == null -> GnssLine("読み込み中…")
-            altitude.failed -> GnssLine("この日の位置を読めませんでした")
+            altitude == null -> DiagnosticsMessage("読み込み中…")
+            altitude.failed -> DiagnosticsMessage("この日の位置を読めませんでした")
             else -> {
-                GnssLine(
-                    if (altitude.total == 0) "この日の位置はありません"
-                    else "位置 ${altitude.total}点のうち、高度あり ${altitude.withAltitude}点・海面からの高さあり ${altitude.withMsl}点" +
-                            (altitude.medianSeparation?.let { "\n楕円体からの高さとの差の中央値 ${"%.1f".format(it)}m（日本ではおよそ 30〜40m）" } ?: "")
-                )
-                GnssLine(
-                    if (altitude.pressureCount == 0) "この日の気圧の記録はありません"
-                    else "気圧 ${altitude.pressureCount}件・${"%.2f".format(altitude.pressureMin)}〜${"%.2f".format(altitude.pressureMax)}hPa" +
-                            "（高さにしておよそ ${"%.0f".format(altitude.pressureRangeMeters)}m の幅。天気の変化も入ります）"
-                )
+                if (altitude.total == 0) {
+                    DiagnosticsMessage("この日の位置はありません")
+                } else {
+                    DiagnosticsRow("高度あり", "${altitude.withAltitude}点", "位置は全部で ${altitude.total}点")
+                    DiagnosticsRow(
+                        "海面からの高さあり", "${altitude.withMsl}点",
+                        altitude.medianSeparation?.let { "楕円体からの高さとの差 ${"%.1f".format(it)}m（日本ではおよそ 30〜40m）" }
+                    )
+                }
+                if (altitude.pressureCount == 0) {
+                    DiagnosticsRow("気圧の記録", "ありません")
+                } else {
+                    DiagnosticsRow(
+                        "気圧の記録", "${altitude.pressureCount}件",
+                        "${"%.1f".format(altitude.pressureMin)}〜${"%.1f".format(altitude.pressureMax)}hPa・" +
+                                "高さにしておよそ ${"%.0f".format(altitude.pressureRangeMeters)}m の幅（天気の変化も入ります）"
+                    )
+                }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        DiagnosticsHelp(
+            "海面からの高さ（標高）は、移動の高さのグラフと GPX に使います。" +
+                    "気圧は、地下の移動の推定と、階を移って別の場所へ行ったときに滞在を分けるのに使います。"
+        )
     }
-}
-
-@Composable
-private fun GnssLine(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 }
 
 /** 1つの条件で速度を外したときの、今の判定との差 */
 @Composable
 private fun TimelineDeltaBlock(rule: SpeedTrustRule, delta: TimelineDelta) {
     val zone = LocalAppClock.current.zone()
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Text("${rule.label}（${rule.description}）", style = MaterialTheme.typography.labelMedium)
-        if (!delta.changed) {
-            Text("判定は変わりません", style = MaterialTheme.typography.bodySmall)
-            return@Column
-        }
+    DiagnosticsRow(
+        rule.label,
+        if (delta.changed) "変わる" else "変わらない",
+        if (!delta.changed) null else "移動 ${delta.tripsBefore}→${delta.tripsAfter}件・${signedMinutes(delta.tripMsAfter - delta.tripMsBefore)}・" +
+                "滞在 ${delta.visitsBefore}→${delta.visitsAfter}件" +
+                (if (delta.modeChanges > 0) "・移動手段が変わる ${delta.modeChanges}件" else "")
+    )
+    val changes = delta.shifted.map { "${outlineLabel(it.current, zone)}: 出発 ${signedSeconds(it.startShiftMs)}・到着 ${signedSeconds(it.endShiftMs)}" } +
+            delta.removedTrips.map { "消える: ${outlineLabel(it, zone)}" } +
+            delta.addedTrips.map { "増える: ${outlineLabel(it, zone)}" }
+    changes.forEach {
         Text(
-            "移動 ${delta.tripsBefore}→${delta.tripsAfter}件・合計 ${signedMinutes(delta.tripMsAfter - delta.tripMsBefore)}・" +
-                    "滞在 ${delta.visitsBefore}→${delta.visitsAfter}件" +
-                    (if (delta.modeChanges > 0) "・移動手段が変わる ${delta.modeChanges}件" else ""),
-            style = MaterialTheme.typography.bodySmall
+            it,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 28.dp, end = 16.dp, bottom = 2.dp)
         )
-        delta.shifted.forEach { shift ->
-            Text(
-                "${outlineLabel(shift.current, zone)}: 出発 ${signedSeconds(shift.startShiftMs)}・到着 ${signedSeconds(shift.endShiftMs)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        delta.removedTrips.forEach {
-            Text("消える: ${outlineLabel(it, zone)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        delta.addedTrips.forEach {
-            Text("増える: ${outlineLabel(it, zone)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }
 
 /** 却下した点も含めた、保存時の判定ごとの速度の精度 */
 @Composable
 private fun RawSpeedBlock(raw: RawSpeedAnalysis) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Text("保存時の判定ごと（却下した点も含む）", style = MaterialTheme.typography.labelMedium)
-        raw.groups.forEach { group ->
-            Text(
-                "${rejectLabel(group.reason)} ${group.count}点: 速度の精度あり ${group.withSpeedAccuracy}点・" +
-                        "動きを裏付ける速度 ${group.trustedMoving}点・精度の悪い動く速さの速度 ${group.untrustedMoving}点",
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-        if (raw.fastConfirmed > 0) {
-            Text(
-                "GPS の速度が速い移動を裏付けたとして採用した点 ${raw.fastConfirmed}点（うち精度 ≥ 速度 ${raw.fastConfirmedUntrusted}点）",
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
+    raw.groups.forEach { group ->
+        DiagnosticsRow(
+            rejectLabel(group.reason), "${group.count}点",
+            "速度の精度あり ${group.withSpeedAccuracy}点・動きを裏付ける速度 ${group.trustedMoving}点・信用できない速度 ${group.untrustedMoving}点"
+        )
+    }
+    if (raw.fastConfirmed > 0) {
+        DiagnosticsRow("速度を根拠に採用した速い移動", "${raw.fastConfirmed}点", "うち、信用できない速度 ${raw.fastConfirmedUntrusted}点")
     }
 }
 

@@ -139,4 +139,17 @@ class DayReplayStateTest {
         assertTrue(state.cameraInput(replay)!!.reduceMotion)
         assertEquals(ReplayViewMode.CINEMATIC, state.cameraInput(replay)!!.viewMode)
     }
+
+    @Test
+    fun `ナビの速さと、ほかの見せ方の速さは別々に覚える`() {
+        val state = DayReplayState(initialSpeed = ReplaySpeed.X60, initialNavigationSpeed = ReplaySpeed.X10)
+        assertEquals(ReplaySpeed.X10, state.speed)
+        state.speed = ReplaySpeed.X1
+        state.selectMode(ReplayViewMode.CINEMATIC)
+        assertEquals(ReplaySpeed.X60, state.speed)
+        assertEquals(ReplaySpeed.CHOICES, state.speedChoices)
+        state.speed = ReplaySpeed.X300
+        state.selectMode(ReplayViewMode.NAVIGATION)
+        assertEquals(ReplaySpeed.X1, state.speed)
+    }
 }

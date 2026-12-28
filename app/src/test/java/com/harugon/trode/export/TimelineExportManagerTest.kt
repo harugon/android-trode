@@ -15,6 +15,8 @@ import com.harugon.trode.timeline.FsqPlacesStore
 import com.harugon.trode.timeline.OverpassClient
 import com.harugon.trode.timeline.PlaceGeocoder
 import com.harugon.trode.timeline.PlacePoiNamer
+import com.harugon.trode.timeline.placeMatching
+import com.harugon.trode.timeline.wifiTrial
 import com.harugon.trode.timeline.TimelineMaterializer
 import com.harugon.trode.timeline.TimelineRepository
 import com.harugon.trode.timeline.TimelineSettingsStore
@@ -70,11 +72,11 @@ class TimelineExportManagerTest {
             db.editHistoryDao(), db.photoOverrideDao(), db.diagnosticsDao(), com.harugon.trode.diagnostics.StepSampleStore(db.diagnosticsDao(), clock),
             com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock),
             PlaceGeocoder(context, db.placeDao(), db.eventGeocodeDao(), scope, clock),
-            poiNamer, settings, scope, clock, CityImageFetcher(context, clock)
+            poiNamer, settings, scope, clock, CityImageFetcher(context, clock), placeMatching(db, clock), wifiTrial(clock)
         )
         repository = TimelineRepository(
             db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.importedSegmentDao(), db.editHistoryDao(), db.diagnosticsDao(),
-            com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock), poiNamer, settings, materializer, clock
+            com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock), poiNamer, settings, materializer, clock, placeMatching(db, clock)
         )
         manager = TimelineExportManager(context, repository, materializer, clock)
     }

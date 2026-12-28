@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harugon.trode.data.local.ImportedSegmentEntity
+import com.harugon.trode.data.local.ConfirmationEntity
 import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.NoteEntity
@@ -42,8 +43,18 @@ import com.harugon.trode.timeline.TripRouteNamer
 import com.harugon.trode.ui.screens.TripModeChoice
 import com.harugon.trode.ui.screens.looseNoteTitle
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
+import com.harugon.trode.timeline.PlaceRejection
+import com.harugon.trode.timeline.RailCheck
+import com.harugon.trode.timeline.RailNetwork
+import com.harugon.trode.timeline.RailOption
 import com.harugon.trode.timeline.RailPaths
+import com.harugon.trode.timeline.RailRepository
+import com.harugon.trode.timeline.RailRides
+import com.harugon.trode.timeline.RailVerdict
+import com.harugon.trode.timeline.VehicleKinds
+import com.harugon.trode.tracker.WifiTrialSettings
 import com.harugon.trode.timeline.RouteEvidence
+import com.harugon.trode.timeline.CarLinks
 import com.harugon.trode.timeline.SectionEstimate
 import com.harugon.trode.timeline.SectionKindRepository
 import com.harugon.trode.timeline.SectionKinds
@@ -160,19 +171,20 @@ sealed interface OpenPlacesSearch {
  *
  * @property editId 取り消せる編集の ID（null なら取り消しボタンを出さない）
  * @property retry 保存できなかった編集をもう一度行う（同じ内容で。null ならボタンを出さない）
+ * @property revert 編集の記録に残さないもの（「正しい」「正しくない」）を元に戻す（null ならボタンを出さない）
  */
-data class EditNotice(val message: String, val editId: Long? = null, val retry: (() -> Unit)? = null) {
+data class EditNotice(val message: String, val editId: Long? = null, val retry: (() -> Unit)? = null, val revert: (() -> Unit)? = null) {
     /** スナックバーのボタンの文字（取り消す・やり直す。どちらもなければ null） */
     val actionLabel: String?
         get() = when {
-            editId != null -> "元に戻す"
+            editId != null || revert != null -> "元に戻す"
             retry != null -> "再試行"
             else -> null
         }
 
     /** スナックバーのボタンを押したとき（取り消せるなら [undo] に渡し、そうでなければやり直す） */
     fun perform(undo: (Long) -> Unit) {
-        editId?.let(undo) ?: retry?.invoke()
+        editId?.let(undo) ?: (revert ?: retry)?.invoke()
     }
 }
 
@@ -236,14 +248,23 @@ class MainViewModel @Inject constructor(
     private val clock: AppClock,
     private val replayPreferences: ReplayPreferencesStore,
     private val noteRepository: NoteRepository,
-    private val placeImages: PlaceImageFetcher
+    private val placeImages: PlaceImageFetcher,
+    private val rails: RailRepository,
+    private val wifiSettings: WifiTrialSettings
 ) : ViewModel() {
+    private val stayFixes = StayFixes(timelineRepository, clock)
+
+    /** Wi-Fi も判定に使うことを、まだ知らせていないか（[dismissWifiNotice] まで、タイムラインの上に出す） */
+    val showWifiNotice: StateFlow<Boolean> = wifiSettings.isNoticePending
+
+    /** Wi-Fi のお知らせを閉じる（[keep] が false なら、使わない設定にする） */
+    fun dismissWifiNotice(keep: Boolean) = wifiSettings.setEnabled(keep)
 
     /**
      * 1日のリプレイ（画面を回しても続ける。見せ方と自動ズームは前に選んだもので始める）
      */
     val replay: DayReplayState = replayPreferences.preferences.value.let { prefs ->
-        DayReplayState(initialMode = prefs.viewMode, initialAutoZoom = prefs.autoZoom, initialSpeed = prefs.speed, initialRouteStyle = prefs.routeStyle)
+        DayReplayState(initialMode = prefs.viewMode, initialAutoZoom = prefs.autoZoom, initialSpeed = prefs.speed, initialRouteStyle = prefs.routeStyle, initialNavigationSpeed = prefs.navigationSpeed)
     }
 
     /** リプレイの見せ方を変え、次に再生するときもこれで始める */
@@ -260,7 +281,7 @@ class MainViewModel @Inject constructor(
 
     fun setReplaySpeed(speed: ReplaySpeed) {
         replay.speed = speed
-        replayPreferences.setSpeed(speed)
+        replayPreferences.setSpeed(speed, replay.viewMode)
     }
 
     fun setReplayAutoZoom(enabled: Boolean) {
@@ -625,6 +646,19 @@ class MainViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** 表示中の日の、Android Auto につながっていた時間（車だったと決める。読めなくてもタイムラインは出す） */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val carLinks: StateFlow<CarLinks> =
+        dayTimeline.map { it?.day }
+            .distinctUntilChanged()
+            .flatMapLatest { day -> if (day == null) flowOf(CarLinks.NONE) else tripRouteNamer.observeCarLinks(day.start, day.end) }
+            .catch { e ->
+                if (e is CancellationException) throw e
+                android.util.Log.w("MainViewModel", "Android Auto の接続を読めませんでした", e)
+                emit(CarLinks.NONE)
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CarLinks.NONE)
+
     /** 表示中の日の、取り込んだ区間（移動の細かい種類と、取り込んだ記録の印に使う） */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val importedSegments: StateFlow<List<ImportedSegmentEntity>> =
@@ -652,33 +686,70 @@ class MainViewModel @Inject constructor(
         if (day == null) flowOf(emptyList()) else quality.observeConfirmations(day.start, day.end).catch { emit(emptyList()) }
     }
 
-    private val qualityIssues = combine(dayTimeline, recordingGaps, daySteps, fixIssues, vehicleKindCorrections) { timeline, gaps, steps, fixes, corrected ->
+    private val recordIssues = combine(dayTimeline, recordingGaps, daySteps, fixIssues, vehicleKindCorrections) { timeline, gaps, steps, fixes, corrected ->
         if (timeline == null || timeline.failed) null else {
             val day = timeline.day
-            day.date to RecordingQuality.check(
+            timeline to RecordingQuality.check(
                 timeline.entries, gaps.filter { it.start in day.start..day.end },
                 steps, fixes.filter { it.start in day.start..day.end }, corrected
             )
         }
     }
 
-    /** 表示中の日の、種類ごとの確認候補の件数（確かめたものは除く。読めていなければ null） */
+    /**
+     * 表示中の日の移動の路線（移動の始まりの時刻ごと）
+     *
+     * 同梱の線路と端末の中で照らし合わせる（何も送らない）。場所タブの「鉄道」と同じ選び方で、ユーザーの「正しい」「正しくない」も反映する。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val railChecks: StateFlow<Map<Long, RailCheck>> = combine(
+        dayTimeline.map { it?.entries.orEmpty() }.distinctUntilChanged(), tripRoutes, combine(vehicleKindCorrections, carLinks, ::Pair), importedSegments, rails.observeDecisions().distinctUntilChanged()
+    ) { entries, routes, (corrections, links), imported, decisions -> Triple(entries, VehicleKinds(routes, corrections, imported, links), decisions) }
+        .mapLatest { (entries, kinds, decisions) -> rails.checks(entries, kinds, decisions) }
+        .catch { e ->
+            if (e is CancellationException) throw e
+            android.util.Log.w("MainViewModel", "鉄道の路線を調べられませんでした", e)
+            emit(emptyMap())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /** 記録の候補に、場所・電車か車か・路線の候補を足したもの（調べられなければ、記録の候補だけ） */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val qualityIssues = combine(recordIssues, tripRoutes, railChecks, sectionKinds) { found, _, _, sections -> found to sections }
+        .mapLatest { (found, sections) ->
+            found?.let { (timeline, issues) ->
+                timeline.day.date to try {
+                    quality.withJudgements(issues, timeline.day, timeline.entries, clock.zone(), sections)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("MainViewModel", "判定の候補を調べられませんでした", e)
+                    issues
+                }
+            }
+        }
+
+    /** 表示中の日の、種類ごとの確認候補の件数（確かめたもの・「今は設定しない」としたものは除く。記録の途切れは一覧に、測位の問題は「記録の問題」に出す。読めていなければ null） */
     val qualityCounts = combine(qualityIssues, confirmations) { found, marks ->
         found?.let { (date, issues) ->
-            date to issues.filterNot { Confirmations.isConfirmed(it, marks) }.groupingBy { it.kind }.eachCount()
+            date to Confirmations.inOrder(issues, marks).filter { it.kind.isJudgement && Confirmations.isOpen(it, marks) }.groupingBy { it.kind }.eachCount()
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    /** 移動に重ねる、地図との照合結果・乗り物の手直し・同じ区間の移動からの推定の根拠 */
+    /** 移動に重ねる、地図との照合結果・乗り物の手直し・Android Auto の接続・同じ区間の移動からの推定の根拠 */
     private val routeOverlay: StateFlow<RouteOverlay> =
-        combine(tripRoutes, vehicleKindCorrections, importedSegments, sectionKinds, ::RouteOverlay)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RouteOverlay(emptyList(), emptyList(), emptyList(), SectionKinds.NONE))
+        combine(tripRoutes, combine(vehicleKindCorrections, carLinks, ::Pair), importedSegments, sectionKinds, railChecks) { routes, (corrections, links), imported, sections, rails ->
+            RouteOverlay(routes, corrections, imported, sections, rails, links)
+        }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RouteOverlay(emptyList(), emptyList(), emptyList(), SectionKinds.NONE, emptyMap(), CarLinks.NONE))
 
     private data class RouteOverlay(
         val routes: List<TripRouteEntity>,
         val corrections: List<VehicleKindCorrectionEntity>,
         val imported: List<ImportedSegmentEntity>,
-        val sections: SectionKinds
+        val sections: SectionKinds,
+        val rails: Map<Long, RailCheck>,
+        val carLinks: CarLinks
     )
 
     /** 前の日から・次の日へ続く滞在の続き（滞在の始まりの時刻ごと。読めなくてもタイムラインは出す） */
@@ -715,7 +786,7 @@ class MainViewModel @Inject constructor(
             timeline?.requested,
             timeline?.day,
             entries.mapIndexed { index, entry ->
-                val item = entry.toTimelineItem().withGapReason(gaps).withSteps(steps).withRoute(routes, estimates).withImported(routes)
+                val item = entry.toTimelineItem().withGapReason(gaps).withSteps(steps).withRoute(routes, estimates).withImported(routes).withRail(routes.rails)
                     .let { if (it.isVisit) it.copy(continued = stays[it.startTime]) else it }
                 item.copy(photos = photos[item.startTime].orEmpty(), notes = attached.attached[index].orEmpty())
             }.reversed(),
@@ -807,6 +878,24 @@ class MainViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    /** 詳細を開いている滞在の場所に付けた「正しい」「正しくない」（滞在を開いていなければ null） */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val detailPlaceCheck: StateFlow<PlaceCheck?> = combine(
+        detail.map { (it as? TimelineDetail.Shown)?.item?.takeIf { item -> item.isVisit } }.distinctUntilChanged(), confirmations
+    ) { item, marks -> item to marks }
+        .mapLatest { (item, marks) ->
+            item?.let {
+                val named = it.placeId != null && it.isPlaceNamed && timelineRepository.isNamedVisit(it.placeId, it.startTime, it.endTime)
+                val reasons = dayTimeline.value?.let { day -> quality.placeReasons(day.day, day.entries, it.startTime, clock.zone()) }.orEmpty()
+                PlaceCheck.of(it, marks, named, reasons) { id -> timelineRepository.getPlace(id)?.displayName }
+            }
+        }
+        .catch { e ->
+            if (e is CancellationException) throw e
+            emit(null)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     // メインMAP用の位置情報（移動区間の経路 + 滞在中心）
     val filteredMapLocations: StateFlow<List<LocationEntity>> = timelineItems
         .map { items ->
@@ -863,8 +952,21 @@ class MainViewModel @Inject constructor(
      * 場所の名前・種別を設定（[external] は名前を候補から選んだ施設の出どころ。自由入力なら null。
      * [autoPoiDismissed] は自動取得の施設名を使わないか）
      */
-    fun renamePlace(placeId: Long, name: String?, category: String, external: ExternalPlaceRef?, autoPoiDismissed: Boolean) {
-        edit("場所を変更しました") { timelineRepository.renamePlace(placeId, name, category, external, autoPoiDismissed) }
+    fun renamePlace(item: TimelineItem, name: String?, category: String, external: ExternalPlaceRef?, autoPoiDismissed: Boolean) {
+        val placeId = item.placeId ?: return
+        judge("場所を変更しました", { (editId, mark): Pair<Long, Long?> ->
+            if (undoQuietly(editId)) {
+                mark?.let { timelineRepository.clearConfirmations(listOf(it)) }
+                _notices.emit(EditNotice("元に戻しました"))
+            }
+        }) {
+            val editId = timelineRepository.renamePlace(placeId, name, category, external, autoPoiDismissed) ?: return@judge null
+            // この滞在で名前（店）を選んだのだから、滞在先も正しい（自動で決めた場所として聞き直さない）
+            val mark = if (name == null || item.isPlaceChosen) null else {
+                timelineRepository.confirm(shownDateNow(), Confirmations.Target(ConfirmationEntity.VISIT, item.startTime, item.endTime, placeId = placeId))
+            }
+            editId to mark
+        }
     }
 
     /**
@@ -1028,19 +1130,84 @@ class MainViewModel @Inject constructor(
      * 滞在先を別の場所にする（[placeId] が null なら、滞在の位置に新しい場所を作る）
      */
     fun assignPlace(item: TimelineItem, placeId: Long?) {
-        edit("滞在先を変えました") {
-            val target = placeId ?: run {
-                val lat = item.centerLatitude ?: return@edit null
-                val lon = item.centerLongitude ?: return@edit null
-                timelineRepository.createPlaceAt(lat, lon, stayStart = item.startTime).placeId
-            }
-            val name = timelineRepository.getPlace(target)?.displayName ?: PlaceEntity.UNKNOWN_PLACE_NAME
-            timelineRepository.correctVisits(
-                TimeRange(item.startTime, item.endTime),
-                listOf(correction(item.startTime, item.endTime, target, openEnd = item.isOngoing)),
-                "${EditHistory.timeRangeLabel(item.startTime, item.endTime, clock.zone())}　${label(item)} → $name"
-            )
+        edit("滞在先を変えました") { stayFixes.assignPlace(item, placeId) }
+    }
+
+    /** 滞在先を、近くの施設 [facility] にする（その施設の場所がなければ作る。元に戻すと、付けた名前も外す） */
+    fun assignFacility(item: TimelineItem, facility: PoiCandidate) {
+        judge("滞在先を変えました", { edits: List<Long> -> edits.forEach { undoQuietly(it) } }) {
+            stayFixes.assignFacility(item, facility).takeIf { it.isNotEmpty() }
         }
+    }
+
+    /** 編集を取り消す（取り消せないときだけ、理由を知らせる。取り消せたか） */
+    private suspend fun undoQuietly(editId: Long): Boolean {
+        val blocked = timelineRepository.undo(editId) as? UndoResult.Blocked ?: return true
+        _notices.emit(EditNotice(blocked.reason))
+        return false
+    }
+
+    /** 印を付けて、元に戻せるお知らせを出す（編集の記録には残さない） */
+    private fun <T : Any> judge(message: String, revert: suspend (T) -> Unit, block: suspend () -> T?) {
+        viewModelScope.launch {
+            val done = _notices.guardEdit(retry = { judge(message, revert, block) }) { block() }.getOrNull() ?: return@launch
+            _notices.emit(EditNotice(message, revert = { viewModelScope.launch { _notices.guardEdit(retry = null) { revert(done) } } }))
+        }
+    }
+
+    /** 自動で当てはめた滞在先は正しい、と決める（次からの場所の選び方にも生かす） */
+    fun markPlaceCorrect(item: TimelineItem) {
+        val placeId = item.placeId ?: return
+        judge("正しい場所として覚えました", { id: Long -> timelineRepository.clearConfirmations(listOf(id)) }) {
+            timelineRepository.confirm(shownDateNow(), Confirmations.Target(ConfirmationEntity.VISIT, item.startTime, item.endTime, placeId = placeId))
+        }
+    }
+
+    /** 自動で当てはめた滞在先は正しくない（どこかは分からない）、と決めて選び直す */
+    fun markPlaceWrong(item: TimelineItem) {
+        val placeId = item.placeId ?: return
+        judge("「${label(item)}」ではないと覚えました", timelineRepository::undoRejection) {
+            timelineRepository.rejectPlace(shownDateNow(), TimeRange(item.startTime, item.endTime), placeId)
+        }
+    }
+
+    /** 滞在先の「正しくない」を取り消す */
+    fun restorePlace(item: TimelineItem, denied: PlaceCheck.Denied) {
+        viewModelScope.launch {
+            _notices.guardEdit(retry = { restorePlace(item, denied) }) {
+                timelineRepository.undoRejection(PlaceRejection(TimeRange(item.startTime, item.endTime), denied.markIds))
+            }
+        }
+    }
+
+    /** 自動で決めた路線は正しい、と決める（次からの路線の選び方にも生かす） */
+    fun markRailCorrect(check: RailCheck) = decideRail(check, "正しい路線として覚えました") { RailRides.correct(it, RailOption(check.ride.legs)) }
+
+    /** 今の路線は正しくない、と決める（[instead] は [RailCheck.choices] の番号。分からなければ null） */
+    fun markRailWrong(check: RailCheck, instead: Int?) {
+        val choice = instead?.let { check.choices.getOrNull(it) ?: return }
+        val message = if (choice == null) "この路線ではないと覚えました" else "${choice.first}として覚えました"
+        decideRail(check, message) {
+            when {
+                check.current != null -> RailRides.wrong(it, RailOption(check.ride.legs), choice?.second)
+                choice != null -> RailRides.correct(it, choice.second)
+                else -> emptyList()
+            }
+        }
+    }
+
+    /** この移動は鉄道ではない、と決める */
+    fun markNotRail(check: RailCheck) = decideRail(check, "路線を外しました") { RailRides.NOT_RAIL }
+
+    private fun decideRail(check: RailCheck, message: String, verdicts: (RailNetwork) -> List<RailVerdict>) {
+        judge(message, { ids: List<Long> -> timelineRepository.clearRailDecisions(ids) }) {
+            timelineRepository.decideRail(check.ride.start, check.ride.end, verdicts(rails.network()))
+        }
+    }
+
+    /** 路線に付けた「正しい」「正しくない」を消して、自動の判定に戻す */
+    fun resetRail(check: RailCheck) {
+        viewModelScope.launch { _notices.guardEdit(retry = { resetRail(check) }) { timelineRepository.clearRailDecisions(check.clearIds) } }
     }
 
     /**
@@ -1213,13 +1380,25 @@ class MainViewModel @Inject constructor(
     /** 滞在先に選べる場所（近い順に、場所と距離。null なら読み込み中） */
     val placeChoices: StateFlow<List<Pair<PlaceEntity, Double>>?> = _placeChoices.asStateFlow()
 
+    private val _facilityChoices = MutableStateFlow<List<PoiCandidate>>(emptyList())
+
+    /** 滞在先に選べる、近くの施設（端末内のデータから。なければ空） */
+    val facilityChoices: StateFlow<List<PoiCandidate>> = _facilityChoices.asStateFlow()
+
+    /** 候補を調べている滞在の始まり（先に開いた滞在の結果が、あとから届いても出さない） */
+    private var choicesFor: Long? = null
+
     fun loadPlaceChoices(item: TimelineItem) {
         _placeChoices.value = null
-        val lat = item.centerLatitude ?: return run { _placeChoices.value = emptyList() }
-        val lon = item.centerLongitude ?: return run { _placeChoices.value = emptyList() }
+        _facilityChoices.value = emptyList()
+        choicesFor = item.startTime
         viewModelScope.launch {
-            _placeChoices.value = timelineRepository.placesNear(lat, lon, PLACE_CHOICE_RADIUS_M)
-                .filter { it.first.placeId != item.placeId }
+            val found = stayFixes.facilities(item)
+            if (choicesFor == item.startTime) _facilityChoices.value = found
+        }
+        viewModelScope.launch {
+            val found = stayFixes.places(item)
+            if (choicesFor == item.startTime) _placeChoices.value = found
         }
     }
 
@@ -1354,9 +1533,6 @@ class MainViewModel @Inject constructor(
         /** 直した滞在の最短の長さ */
         private const val MIN_VISIT_MS = 60 * 1000L
 
-        /** 滞在先に選べる場所の距離 */
-        private const val PLACE_CHOICE_RADIUS_M = 1000.0
-
         /** プル更新の表示を、結果が届かなくても消すまでの時間 */
         private const val PULL_REFRESH_TIMEOUT_MS = 15_000L
 
@@ -1383,19 +1559,21 @@ class MainViewModel @Inject constructor(
     }
 
     /**
-     * 「車/電車」の移動に、乗り物（手で直したもの > 地図と照らし合わせて見分けたもの > 同じ区間の移動からの推定）と経由した道を添える
+     * 「車/電車」の移動に、乗り物（手で直したもの > Android Auto の接続 > 地図と照らし合わせて見分けたもの > 同じ区間の移動からの推定）と経由した道を添える
      *
-     * 手で直した乗り物が地図で見分けたものと違うときは、経由も出さない（車の道の名前を電車の経由として出さない）。
+     * 手で直した・Android Auto で分かった乗り物が、地図で見分けたものと違うときは、経由も出さない（車の道の名前を電車の経由として出さない）。
      * 乗り物が電車で、点を線路に乗せた経路があれば、地図の線・リプレイはその経路で描く（測った点は recordedLocations に残す）。
      */
     private fun TimelineItem.withRoute(overlay: RouteOverlay, estimates: Map<Long, SectionEstimate>): TimelineItem {
         if (kind != TimelineItem.Kind.TRIP || mode != MovementMode.VEHICLE || inferenceLabel != null) return this
         val corrected = TripRoutes.correctedKind(overlay.corrections, startTime, endTime)
+        val linked = if (corrected == null) overlay.carLinks.kindOf(startTime, endTime) else null
+        val sure = corrected ?: linked
         val record = TripRoutes.findRecord(overlay.routes, startTime, endTime)
         val route = record?.let(TripRoutes::routeOf)
-        val estimate = estimates[startTime]?.takeIf { corrected == null && route?.kind == null }
-        if (corrected == null && route == null && estimate == null) return this
-        val vehicle = corrected ?: route?.kind ?: estimate?.kind
+        val estimate = estimates[startTime]?.takeIf { sure == null && route?.kind == null }
+        if (sure == null && route == null && estimate == null) return this
+        val vehicle = sure ?: route?.kind ?: estimate?.kind
         val onRails = record?.path?.takeIf { vehicle == VehicleKind.TRAIN }
             ?.let(RailPaths::decode)
             ?.let { RailPaths.apply(locations, it) }
@@ -1403,11 +1581,28 @@ class MainViewModel @Inject constructor(
         return copy(
             vehicleKind = vehicle,
             isVehicleKindCorrected = corrected != null,
+            isCarLinked = linked != null,
             vehicleEstimate = estimate,
             routeVia = route?.takeIf { it.kind == vehicle }?.viaLabel,
             routeUndecidedReason = if (vehicle == null) RouteEvidence.decode(record?.evidence)?.undecidedReason() else null,
             locations = onRails ?: locations,
             recordedLocations = if (onRails != null) locations else null
+        )
+    }
+
+    /**
+     * 移動に、乗った鉄道の路線を添える
+     *
+     * 経由の表示は、移動全体で路線どうしを比べて選んだほうにそろえる（[RailCheck.via]）。
+     */
+    private fun TimelineItem.withRail(checks: Map<Long, RailCheck>): TimelineItem {
+        if (kind != TimelineItem.Kind.TRIP || mode != MovementMode.VEHICLE) return this
+        val check = checks[startTime]?.takeIf { it.ride.end == endTime } ?: return this
+        if (!check.confirmed && vehicleKind == VehicleKind.ROAD_VEHICLE) return this
+        val isTrain = check.confirmed || vehicleKind == VehicleKind.TRAIN
+        return copy(
+            rail = check,
+            routeVia = if (isTrain) check.via(routeVia) else routeVia
         )
     }
 
@@ -1467,6 +1662,7 @@ class MainViewModel @Inject constructor(
                 isOngoing = segment.isOngoing,
                 centerLatitude = segment.latitude.takeUnless { it.isNaN() } ?: place?.latitude,
                 centerLongitude = segment.longitude.takeUnless { it.isNaN() } ?: place?.longitude,
+                isPlaceChosen = segment.placeId != null,
                 isVisitCorrected = segment.isCorrected
             )
             is TripSegment -> TimelineItem(

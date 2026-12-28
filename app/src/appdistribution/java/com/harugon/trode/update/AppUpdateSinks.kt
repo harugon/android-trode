@@ -9,7 +9,8 @@ import com.harugon.trode.BuildConfig
 
 /** アプリ内更新の実装を作る（このソースは google-services.json を置いたビルドだけに入る） */
 object AppUpdateSinks {
-    fun create(context: Context): AppUpdates = FirebaseAppUpdates(context.applicationContext)
+    /** @param prepare 更新を確かめる前に呼ぶ（計測などを止めたまま Firebase を始める。RemoteServices.prepareForUpdates） */
+    fun create(context: Context, prepare: () -> Unit): AppUpdates = FirebaseAppUpdates(context.applicationContext, prepare)
 }
 
 /**
@@ -18,7 +19,7 @@ object AppUpdateSinks {
  * Firebase は自動では始まらない（AndroidManifest で FirebaseInitProvider を外してある）。
  * 利用状況の同意とは別に、更新の確認のときだけ初期化する。計測は始めない。
  */
-private class FirebaseAppUpdates(private val context: Context) : AppUpdates {
+private class FirebaseAppUpdates(private val context: Context, private val prepare: () -> Unit) : AppUpdates {
     override val available: Boolean = BuildConfig.IN_APP_UPDATE
 
     override fun checkOnLaunch() {
@@ -32,6 +33,7 @@ private class FirebaseAppUpdates(private val context: Context) : AppUpdates {
     }
 
     private fun check(manual: Boolean, onResult: (UpdateCheckResult) -> Unit) {
+        prepare()
         if (FirebaseApp.getApps(context).isEmpty() && FirebaseApp.initializeApp(context) == null) {
             if (manual) onResult(UpdateCheckResult.FAILED)
             return

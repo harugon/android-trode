@@ -34,6 +34,8 @@ import com.harugon.trode.timeline.TripRouteNamer
 import com.harugon.trode.tracker.StepCounterRecorder
 import com.harugon.trode.tracker.StepSensorAvailability
 import com.harugon.trode.tracker.StepSensorSettings
+import com.harugon.trode.diagnostics.WifiTrialStore
+import com.harugon.trode.tracker.WifiTrialSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -73,6 +75,8 @@ class SettingsViewModel @Inject constructor(
     private val devicePhotos: DevicePhotos,
     private val appearanceStore: AppearanceStore,
     private val stepSensorSettings: StepSensorSettings,
+    private val wifiTrialSettings: WifiTrialSettings,
+    private val wifiTrialStore: WifiTrialStore,
     private val stepCounterRecorder: StepCounterRecorder,
     private val widgetSettingsStore: WidgetSettingsStore,
     private val recordingStatusUpdater: RecordingStatusUpdater,
@@ -116,6 +120,16 @@ class SettingsViewModel @Inject constructor(
 
     /** 端末本体の歩数センサーの値を記録するか（初期値はオン。移動の詳細に出す。移動手段の判定の補助にも使う） */
     val stepSensorEnabled: StateFlow<Boolean> = stepSensorSettings.enabled
+
+    /** 滞在中の Wi-Fi を残し、判定に使う設定か */
+    val wifiTrialEnabled: StateFlow<Boolean> = wifiTrialSettings.enabled
+
+    fun setWifiTrialEnabled(enabled: Boolean) = wifiTrialSettings.setEnabled(enabled)
+
+    /** これまでに残した Wi-Fi の記録をすべて消す */
+    fun deleteWifiRecords() {
+        viewModelScope.launch { _messages.emit(if (runCatching { wifiTrialStore.deleteAll() }.isSuccess) "Wi-Fi の記録を消しました" else "Wi-Fi の記録を消せませんでした") }
+    }
 
     /** 歩数センサーを使えるか（権限は設定アプリで変えられるので、画面に戻るたびに読み直す） */
     fun stepSensorAvailability(): StepSensorAvailability = stepCounterRecorder.status().availability

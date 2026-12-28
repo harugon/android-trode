@@ -104,7 +104,9 @@ internal class RailwaysActions(
     val onRemove: (RailRide) -> Unit = {},
     val onAskAgain: (RailRide) -> Unit = {},
     val onRestore: (RailRejection) -> Unit = {},
-    val onRetry: () -> Unit = {}
+    val onRetry: () -> Unit = {},
+    val onCorrect: (RailRide) -> Unit = {},
+    val onWrong: (RailRide, RailOption?) -> Unit = { _, _ -> }
 )
 
 /**
@@ -131,7 +133,7 @@ internal fun RailwaysScreen(
     val actions = remember(viewModel, onOpenDay) {
         RailwaysActions(
             viewModel::select, { viewModel.openRide(it, onOpenDay) }, viewModel::confirm, viewModel::reject,
-            viewModel::remove, viewModel::askAgain, viewModel::restore, viewModel::retry
+            viewModel::remove, viewModel::askAgain, viewModel::restore, viewModel::retry, viewModel::markCorrect, viewModel::markWrong
         )
     }
     BackHandler(state.detail != null) { viewModel.select(null) }
@@ -168,7 +170,7 @@ internal fun RailwaysContent(
             network == null -> Box(sheet, contentAlignment = Alignment.TopCenter) {
                 if (state.failed) PassProgress(null, true, LOAD_FAILED, actions.onRetry) else AppLoadingIndicator(Modifier.padding(top = 48.dp))
             }
-            detail != null -> LineDetail(detail, actions, sheet)
+            detail != null -> LineDetail(network, detail, actions, sheet)
             else -> LineList(network, state, actions, sheet)
         }
     }
@@ -213,7 +215,7 @@ private fun LineList(network: RailNetwork, state: RailwaysUiState, actions: Rail
         records.newest?.let { (ride, lines) -> item(key = "newest") { NewestBand(ride, lines, today) { actions.onSelect(lines.first().id) } } }
         if (records.questions.isNotEmpty()) {
             title("確かめてほしい移動（${records.questions.size}）")
-            items(if (allQuestions) records.questions else records.questions.take(QUESTION_LIMIT), key = { "question-${it.key}" }) {
+            items(if (allQuestions) records.questions else records.questions.take(QUESTION_LIMIT), key = { "question-${it.id}" }) {
                 QuestionCard(network, it, today, actions)
             }
             if (!allQuestions && records.questions.size > QUESTION_LIMIT) showAll("questions", records.questions.size) { allQuestions = true }
@@ -406,7 +408,7 @@ private fun ShareBar(share: Float) {
 
 /** 路線の詳細（まだの区間・乗った区間・乗った日） */
 @Composable
-private fun LineDetail(detail: RailLineDetail, actions: RailwaysActions, modifier: Modifier) {
+private fun LineDetail(network: RailNetwork, detail: RailLineDetail, actions: RailwaysActions, modifier: Modifier) {
     val record = detail.record
     val line = record.line
     var allRides by rememberSaveable(line.id) { mutableStateOf(false) }
@@ -437,7 +439,7 @@ private fun LineDetail(detail: RailLineDetail, actions: RailwaysActions, modifie
             sections(detail.ridden, "ridden")
         }
         title("乗った日（${record.rides.size}回）")
-        items(if (allRides) record.rides else record.rides.take(DETAIL_LIMIT), key = { "ride-${it.start}" }) { RideRow(it, line.id, today, actions) }
+        items(if (allRides) record.rides else record.rides.take(DETAIL_LIMIT), key = { "ride-${it.start}" }) { RideRow(network, it, line.id, today, actions) }
         if (!allRides && record.rides.size > DETAIL_LIMIT) showAll("rides", record.rides.size) { allRides = true }
     }
 }
@@ -457,8 +459,19 @@ private fun sectionText(section: RailSection): String = when (section.ends.size)
 }
 
 @Composable
-private fun RideRow(ride: RailRide, line: Int, today: LocalDate, actions: RailwaysActions) {
+private fun RideRow(network: RailNetwork, ride: RailRide, line: Int, today: LocalDate, actions: RailwaysActions) {
     var menu by remember { mutableStateOf(false) }
+    var fixing by remember { mutableStateOf(false) }
+    if (fixing) {
+        val labels = remember(network, ride) { RailRides.labels(network, listOf(RailOption(ride.legs)) + ride.alternatives) }
+        RailFixDialog(
+            current = labels.first(), choices = labels.drop(1),
+            onPick = { i -> fixing = false; actions.onWrong(ride, ride.alternatives[i]) },
+            onUnknown = { fixing = false; actions.onWrong(ride, null) },
+            onNotRail = { fixing = false; actions.onRemove(ride) },
+            onDismiss = { fixing = false }
+        )
+    }
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = "この日を開く") { actions.onOpenRide(ride) }.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -466,7 +479,7 @@ private fun RideRow(ride: RailRide, line: Int, today: LocalDate, actions: Railwa
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(RailRides.span(ride.legs, line).ifEmpty { "駅の間" }, style = MaterialTheme.typography.bodyLarge)
             Text(
-                "${dateText(ride.date, today)}・${if (ride.confirmed) "確かめた路線" else "自動"}",
+                "${dateText(ride.date, today)}・${if (ride.confirmed) "正しいと確かめた路線" else "自動"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -474,7 +487,9 @@ private fun RideRow(ride: RailRide, line: Int, today: LocalDate, actions: Railwa
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "この移動の操作") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (ride.confirmed) DropdownMenuItem(text = { Text("路線を確かめ直す") }, onClick = { menu = false; actions.onAskAgain(ride) })
+                if (!ride.confirmed) DropdownMenuItem(text = { Text("この路線で正しい") }, onClick = { menu = false; actions.onCorrect(ride) })
+                DropdownMenuItem(text = { Text(if (ride.confirmed) "正しくないに変える" else "正しくない") }, onClick = { menu = false; fixing = true })
+                if (ride.confirmed) DropdownMenuItem(text = { Text("自動の判定に戻す") }, onClick = { menu = false; actions.onAskAgain(ride) })
                 DropdownMenuItem(text = { Text("この移動を外す") }, onClick = { menu = false; actions.onRemove(ride) })
             }
         }

@@ -1311,8 +1311,9 @@ private fun applyReplayRouteStyle(style: Style, isDarkMap: Boolean, look: Replay
         style.getLayer("$prefix-$ROUTE_TOP_SUFFIX")?.setProperties(PropertyFactory.lineColor(lineColorExpr))
     }
     val baseOpacity = when (look) {
-        ReplayRouteLook.AHEAD, ReplayRouteLook.NAV_AHEAD -> REPLAY_PASSED_OPACITY
-        ReplayRouteLook.TRAIL, ReplayRouteLook.NAV_TRAIL -> 0f
+        ReplayRouteLook.AHEAD -> REPLAY_PASSED_OPACITY
+        // ナビの経路は点の間を曲線でつないだもの（ReplaySmoothPath）なので、もとの折れ線を下に出すと二重に見える
+        ReplayRouteLook.TRAIL, ReplayRouteLook.NAV_AHEAD, ReplayRouteLook.NAV_TRAIL -> 0f
         ReplayRouteLook.PASSED -> REPLAY_AHEAD_DIM_OPACITY
     }
     setRouteOpacity(style, baseOpacity)

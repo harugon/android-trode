@@ -52,4 +52,15 @@ class EditNoticeTest {
             assertTrue(notices.replayCache.isEmpty())
         }
     }
+
+    @Test
+    fun `編集の記録に残さない答えも、元に戻すボタンで戻せる`() {
+        var reverted = 0
+        val notice = EditNotice("正しい場所として覚えました", revert = { reverted++ })
+
+        notice.perform { fail("編集の取り消しではない") }
+
+        assertEquals("元に戻す", notice.actionLabel)
+        assertEquals(1, reverted)
+    }
 }

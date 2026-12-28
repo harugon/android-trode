@@ -8,6 +8,9 @@ internal object NativeTombstone {
     const val MAX_SUMMARY = 8192
     private const val MAX_FRAMES = 20
 
+    /** 形を読み解けた要約の始まり（読み解けず、文字列を拾っただけのものと見分ける） */
+    const val PARSED_PREFIX = "signal "
+
     fun read(stream: InputStream): String = try {
         val bytes = stream.use { it.readNBytes(MAX_BYTES) }
         val summary = runCatching { parse(bytes) }.getOrNull() ?: fallback(bytes)
@@ -63,7 +66,7 @@ internal object NativeTombstone {
         val thread = root.asSequence().filter { it.number == 16 && it.bytes != null }.map { fields(it.bytes!!) }
             .firstOrNull { it.number(1) == tid }?.bytes(2)?.let(::fields)
         return buildString {
-            append("signal ${signal.string(2).orEmpty()} (${signal.number(1) ?: 0}), code ${signal.string(4).orEmpty()} (${signal.number(3) ?: 0})")
+            append("$PARSED_PREFIX${signal.string(2).orEmpty()} (${signal.number(1) ?: 0}), code ${signal.string(4).orEmpty()} (${signal.number(3) ?: 0})")
             if (signal.number(8) == 1L) append(", fault 0x${hex(signal.number(9) ?: 0)}")
             root.string(14)?.takeIf { it.isNotBlank() }?.let { append("\nabort: $it") }
             append("\nthread: ${thread?.string(2).orEmpty()} tid=${tid ?: 0}")

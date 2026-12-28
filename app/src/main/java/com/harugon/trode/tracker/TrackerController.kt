@@ -235,6 +235,14 @@ class TrackerController @Inject constructor(
         val initialPriority = getPriorityForActivity(resolvedActivityType, initialInterval)
         arResultSaved = false
 
+        // 再起動を繰り返しても、行動認識が届いていない時間と、位置がとどまっている時間を数え直さない
+        val elapsedOffset = clock.elapsedRealtime() - now
+        val lastArReceivedAt = trackerStateStore.loadLastArReceivedAt()?.takeIf { it <= now } ?: now
+        val settled = locationDao.getAdoptedLocationsBetween(now - TrackingConfig.AR_SILENT_TO_STILL_MS - TrackingConfig.SETTLED_MAX_GAP_MS, now)
+            .fold(null as SettledFix?) { previous, fix ->
+                SettledFix.next(previous, fix.latitude, fix.longitude, fix.accuracy, fix.speed, fix.fixTime + elapsedOffset)
+            }
+
         updateState { currentState ->
             var newState = currentState.copy(
                 isTracking = true,
@@ -245,8 +253,9 @@ class TrackerController @Inject constructor(
                 activityType = resolvedActivityType,
                 intervalMs = initialInterval,
                 priority = initialPriority,
-                lastArElapsedMs = clock.elapsedRealtime(),
-                lastSavedLocationSummary = locationSummary  // ← DB復元（フィルタ基準点）
+                lastArElapsedMs = lastArReceivedAt + elapsedOffset,
+                lastSavedLocationSummary = locationSummary,  // ← DB復元（フィルタ基準点）
+                settled = settled
             )
 
             // STILL状態なら開始時刻をセット
@@ -333,7 +342,7 @@ class TrackerController @Inject constructor(
         }
 
         // AR状態をSharedPreferencesに永続化（プロセス再起動後の復元用）
-        trackerStateStore.saveArState(eventId = event.eventId, activityType = event.type)
+        trackerStateStore.saveArState(eventId = event.eventId, activityType = event.type, receivedAt = event.receivedAt)
 
         // UNKNOWN（端末を持ち上げた等）は動きの手がかりにならないため、取得頻度は変えない
         if (event.type == ActivityEntity.TYPE_UNKNOWN) return
@@ -509,7 +518,16 @@ class TrackerController @Inject constructor(
                 }
             }
 
-            updateState { it.copy(lastSavedLocationSummary = summary) }
+            updateState {
+                it.copy(
+                    lastSavedLocationSummary = summary,
+                    settled = SettledFix.next(
+                        it.settled, event.location.latitude, event.location.longitude,
+                        if (event.location.hasAccuracy()) event.location.accuracy else null,
+                        if (event.location.hasSpeed()) event.location.speed else null, nowElapsed
+                    )
+                )
+            }
 
             // プロセス再起動後のフィルタ基準点復元用に保存
             trackerStateStore.saveLastLocation(
@@ -577,7 +595,7 @@ class TrackerController @Inject constructor(
         }
         // 直前に空振り・判断不能で終わったばかりなら無視する（家の中・会社の中での動きとみなす）
         val remaining = currentState.probeCooldownRemainingMs(event.elapsedMs)
-        if (remaining > 0) {
+        if (remaining > 0 && !event.ignoresCooldown) {
             trackerTrace.record(
                 RecordingEventType.MOTION_TRIGGER,
                 "${event.reason}: 無視（${currentState.probeCooldownReason ?: "抑制中"}・残り${(remaining + 999) / 1000}秒）"
@@ -733,6 +751,45 @@ class TrackerController @Inject constructor(
         _trackingCommands.send(TrackingCommand.UpdateLocationRequest(interval, priority))
     }
 
+    /**
+     * 行動認識が届かないまま動いていなければ、静止に切り替える
+     *
+     * 静止への降格は行動認識が続けて届くのを待つので、行動認識が止まると移動モードのまま残る。
+     * 位置で静止を確かめられたときだけにし、確かめられない（精度の良い位置が届かない）ときは変えない。
+     */
+    private suspend fun settleIfSilent(nowElapsedMs: Long) {
+        val state = _state.value
+        // 不明のときは、もともと測位の間隔が長い
+        if (state.intervalMs > TrackingConfig.INTERVAL_WALKING || state.isProbing(nowElapsedMs)) return
+        if (nowElapsedMs - state.lastArElapsedMs < TrackingConfig.AR_SILENT_TO_STILL_MS) return
+        val settled = state.settled?.takeIf { it.lasted(TrackingConfig.AR_SILENT_TO_STILL_MS, nowElapsedMs) } ?: return
+
+        handleStillTransition(state.activityType, ActivityEntity.TYPE_STILL)
+        // 切り替えた直後に動き出しても、離れたと分かるようにする
+        stillLocations.add(android.location.Location(android.location.LocationManager.FUSED_PROVIDER).apply {
+            latitude = settled.latitude
+            longitude = settled.longitude
+            accuracy = settled.accuracy
+            time = clock.millis()
+        })
+        updateState {
+            it.copy(
+                activityType = ActivityEntity.TYPE_STILL,
+                intervalMs = getIntervalForActivity(ActivityEntity.TYPE_STILL),
+                priority = getPriorityForActivity(ActivityEntity.TYPE_STILL, getIntervalForActivity(ActivityEntity.TYPE_STILL)),
+                downgradeGate = it.downgradeGate.reset(),
+                motionEvidence = it.motionEvidence.reset()
+            )
+        }
+        trackerStateStore.saveActivityType(ActivityEntity.TYPE_STILL)
+        trackerTrace.record(
+            RecordingEventType.GPS_SETTLED,
+            "${ActivityEntity.typeToJapanese(state.activityType)} → 静止（行動認識が${(nowElapsedMs - state.lastArElapsedMs) / 60_000}分届かず、" +
+                    "位置も${(nowElapsedMs - settled.sinceElapsedMs) / 60_000}分動いていない）"
+        )
+        sendEffectiveRequest()
+    }
+
     private suspend fun handleHealthTick(event: SensorEvent.HealthTick) {
         val currentState = _state.value
         if (!currentState.isTracking) return
@@ -741,6 +798,8 @@ class TrackerController @Inject constructor(
 
         // 位置が来ないままプローブ期間が過ぎた場合もここで終了させる
         endProbeIfExpired(event.elapsedMs)
+
+        settleIfSilent(event.elapsedMs)
 
         // 位置更新が止まっていたら再リクエスト
         if (timeSinceLastGps > TrackingConfig.LOCATION_STALE_THRESHOLD_MS && event.elapsedMs >= retryAfterMs) {
@@ -1057,6 +1116,8 @@ class TrackerController @Inject constructor(
             gnssVisible = event.gnss?.visible,
             gnssCn0 = event.gnss?.cn0Top4,
             gnssL5Used = event.gnss?.l5Used,
+            gnssQzssUsed = event.gnss?.qzssUsed,
+            gnssElevation = event.gnss?.elevation,
             provider = LocationEntity.normalizeProvider(location.provider),
             isMock = location.isMock,
             isAdopted = filterResult.isAdopted,

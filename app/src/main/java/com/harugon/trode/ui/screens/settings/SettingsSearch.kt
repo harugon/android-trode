@@ -28,6 +28,7 @@ private const val ANALYTICS_TITLE = "利用状況を送る"
 private val settingsIndex = listOf(
     SettingsResult("記録の権限とバッテリー", RECORDING, "GPS 電池 位置情報 最適化 省電力 身体活動 バックグラウンド 常に許可", Routes.ONBOARDING),
     SettingsResult("歩数を記録", RECORDING, "歩数計 センサー ウォーキング"),
+    SettingsResult("Wi-Fi で店と滞在を見分ける", RECORDING, "wifi 判定 記録を消す ワイファイ 無線 アクセスポイント ビル 地下街 店"),
     SettingsResult("画面の明るさ", SettingsSection.THEME, "テーマ ダークモード ライトモード 外観"),
     SettingsResult("壁紙の色を使う", DISPLAY, "カラー 配色 ダイナミックカラー"),
     SettingsResult("地図のスタイル", DISPLAY, "Mapbox トークン アクセスキー 国土地理院 ダーク 地図の色", SettingsCategory.MAP_STYLE_ROUTE),
@@ -46,19 +47,20 @@ private val settingsIndex = listOf(
     SettingsResult("Webhook で送信", WEBHOOK, "自動送信 サーバー"),
     SettingsResult("Webhook の送信設定と履歴", SettingsSection.WEBHOOK_OPTIONS, "URL 署名 シークレット 送信先 頻度 テスト送信 再送 詳しさ"),
     SettingsResult("権限と外部への送信", PRIVACY, "位置情報 身体活動 写真 アクセス許可"),
-    SettingsResult(ANALYTICS_TITLE, PRIVACY, "アナリティクス 計測 Google 解析 同意"),
+    SettingsResult(ANALYTICS_TITLE, PRIVACY, "アナリティクス 計測 Google Firebase 速度 お知らせ 解析 同意"),
     SettingsResult("プライバシーポリシー", PRIVACY, "個人情報", Routes.PRIVACY),
-    SettingsResult("記録の品質", QUALITY, "記録漏れ 途切れ 空白 誤判定 確認候補 品質チェック", Routes.quality()),
+    SettingsResult("記録の品質", QUALITY, "誤判定 確認候補 品質チェック 正しい 正しくない", Routes.quality()),
+    SettingsResult("記録の問題", QUALITY, "記録漏れ 途切れ 空白 測位 精度 急変", Routes.RECORD_PROBLEMS),
     SettingsResult("電池の減り方", QUALITY, "バッテリー 消費"),
     SettingsResult("電池の制限と省電力", QUALITY, "バッテリー 省電力モード スリープ Doze 制限"),
-    SettingsResult("クラッシュログ", SettingsSection.CRASHES, "異常終了 不具合 送信 Sentry ANR 応答なし"),
-    SettingsResult("記録の途切れも送る", SettingsSection.CRASHES, "Sentry 診断 送信 停止 原因"),
+    SettingsResult("クラッシュログ", SettingsSection.CRASHES, "異常終了 不具合 送信 Crashlytics Firebase ANR 応答なし"),
+    SettingsResult("記録の途切れも送る", SettingsSection.CRASHES, "Crashlytics 診断 送信 停止 原因"),
     SettingsResult("記録の出来事", SettingsSection.EVENTS, "開始 停止 再起動 ログ"),
     SettingsResult("精度フィルター", SettingsSection.ACCURACY, "GPS 誤差 測位"),
     SettingsResult("滞在とみなす時間", SettingsSection.STAY, "判定 滞在時間"),
     SettingsResult("経路のなめらか補正", ADVANCED, "GPS スムージング"),
     SettingsResult("過去の日にも適用", ADVANCED, "再計算 再判定 タイムライン"),
-    SettingsResult("技術診断", ADVANCED, "歩数 速度 精度 比較 記録制御 ログ 衛星 GNSS 電波 高さ 標高 気圧", Routes.DIAGNOSTICS),
+    SettingsResult("技術診断", ADVANCED, "歩数 速度 精度 比較 記録制御 ログ 衛星 GNSS 電波 高さ 標高 気圧 Wi-Fi", Routes.DIAGNOSTICS),
     SettingsResult("バージョン", ABOUT, "version"),
     SettingsResult("更新を確認", SettingsSection.UPDATE, "アップデート アプリ更新 インストール"),
     SettingsResult("ソースコード", ABOUT, "GitHub リポジトリ"),
@@ -75,7 +77,7 @@ internal fun matchesRecordingToggle(query: String): Boolean {
 internal fun searchSettings(
     query: String,
     dropboxAvailable: Boolean = BuildConfig.DROPBOX_APP_KEY.isNotEmpty(),
-    analyticsAvailable: Boolean = BuildConfig.ANALYTICS_AVAILABLE,
+    analyticsAvailable: Boolean = BuildConfig.FIREBASE_AVAILABLE,
     updatesAvailable: Boolean = BuildConfig.IN_APP_UPDATE
 ): List<SettingsResult> {
     val text = normalized(query).trim()

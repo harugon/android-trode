@@ -23,6 +23,7 @@ import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.NoteTags
+import com.harugon.trode.timeline.RailCheck
 import com.harugon.trode.ui.MainViewModel
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.components.ServiceRecoveryDialog
@@ -70,8 +71,11 @@ internal sealed interface TimelineDialog {
     /** 滞在をここで分ける */
     data class SplitVisit(val item: TimelineItem) : TimelineDialog
 
-    /** 滞在の場所を選び直す */
+    /** 滞在の場所を選び直す（自動で決めた滞在先の「正しくない」からも、同じものを開く） */
     data class AssignPlace(val item: TimelineItem) : TimelineDialog
+
+    /** 自動で決めた路線が正しくないとき・決めきれないとき、乗った路線を選ぶ */
+    data class RailFix(val check: RailCheck) : TimelineDialog
 
     /** 2つの滞在をつなげる前の確認（[first] が古い方。押すとすぐ直すので、結果を先に見せる） */
     data class JoinVisits(val first: TimelineItem, val second: TimelineItem) : TimelineDialog
@@ -181,7 +185,7 @@ internal fun MainScreenDialogs(
                 },
                 onSave = { name, category, external, autoPoiDismissed ->
                     item.placeId?.let {
-                        viewModel.renamePlace(it, name, category, external, autoPoiDismissed)
+                        viewModel.renamePlace(item, name, category, external, autoPoiDismissed)
                         track(FeatureUse(Feature.CORRECT_PLACE, UseResult.OK))
                     }
                     viewModel.clearNearbyPoi()
@@ -298,6 +302,7 @@ internal fun MainScreenDialogs(
 
         is TimelineDialog.AssignPlace -> {
             val placeChoices by viewModel.placeChoices.collectAsStateWithLifecycle()
+            val facilities by viewModel.facilityChoices.collectAsStateWithLifecycle()
             AssignPlaceDialog(
                 item = dialog.item,
                 candidates = placeChoices,
@@ -305,9 +310,27 @@ internal fun MainScreenDialogs(
                 onPick = { placeId ->
                     viewModel.assignPlace(dialog.item, placeId)
                     close()
+                },
+                facilities = facilities,
+                onPickFacility = {
+                    viewModel.assignFacility(dialog.item, it)
+                    close()
+                },
+                // 自動で決めた場所だけは、「ここではない」とだけ答えられる（自分で選んだ場所は、選び直すか自動判定に戻す）
+                onUnknown = if (dialog.item.placeId == null || dialog.item.isPlaceChosen) null else {
+                    { viewModel.markPlaceWrong(dialog.item); close() }
                 }
             )
         }
+
+        is TimelineDialog.RailFix -> RailFixDialog(
+            current = dialog.check.current,
+            choices = dialog.check.choices.map { it.first },
+            onPick = { viewModel.markRailWrong(dialog.check, it); close() },
+            onUnknown = { viewModel.markRailWrong(dialog.check, null); close() },
+            onNotRail = { viewModel.markNotRail(dialog.check); close() },
+            onDismiss = close
+        )
 
         is TimelineDialog.JoinVisits -> JoinVisitsDialog(
             first = dialog.first,

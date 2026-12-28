@@ -37,9 +37,10 @@ class ReplayNavigationTest {
         time: Long,
         speed: ReplaySpeed = ReplaySpeed.X10,
         mode: ReplayViewMode = ReplayViewMode.NAVIGATION,
-        maxZoom: Double = 20.0
+        maxZoom: Double = 20.0,
+        paced: Boolean = false
     ): ReplayShot {
-        val replay = DayReplay.of(items, speed)!!
+        val replay = DayReplay.of(items, speed, paced)!!
         return ReplayNavigation.shot(replay, replay.frameAt(time), speed, mode, phone, maxZoom)
     }
 
@@ -108,17 +109,29 @@ class ReplayNavigationTest {
     @Test
     fun `着く前は、着く場所まで収まるよう寄せる`() {
         val items = drive(15.0)
-        val cruising = shotAt(items, mid)
-        val arriving = shotAt(items, HOUR + 10 * MINUTE - 3_000)
+        val cruising = shotAt(items, mid, paced = true)
+        val arriving = shotAt(items, HOUR + 10 * MINUTE - 500, paced = true)
         assertTrue("cruising=${cruising.zoom} arriving=${arriving.zoom}", arriving.zoom!! > cruising.zoom!!)
     }
 
     @Test
-    fun `引いているほど遠くを狙って向きを測る`() {
+    fun `カメラの向きの先読みは速いほど長く、向きを測る範囲までにする`() {
         val slow = shotAt(drive(5.0), mid)
-        val fast = shotAt(drive(25.0), mid)
-        assertTrue(fast.headingLookaheadM > slow.headingLookaheadM)
-        assertTrue(slow.headingLookaheadM >= ReplayMotionProfile.ROAD.minHeadingM)
+        val fast = shotAt(drive(15.0), mid)
+        assertTrue(fast.headingLeadM > slow.headingLeadM)
+        // 15m/s を10倍で流すと1秒に150m。先読みはその 0.25秒ぶんだが、向きを測る範囲を超えない
+        assertTrue(shotAt(drive(25.0), mid, ReplaySpeed.X60).let { it.headingLeadM <= it.headingSpanM })
+        // 60倍までは同じ範囲で測り、もっと速い倍率では広げる
+        assertEquals(slow.headingSpanM, shotAt(drive(5.0), mid, ReplaySpeed.X60).headingSpanM, 1e-9)
+        assertTrue(shotAt(drive(5.0), mid, ReplaySpeed.X300).headingSpanM > slow.headingSpanM)
+    }
+
+    @Test
+    fun `10倍の市街地では道路と建物がよく見える縮尺、高速道路では少し引く`() {
+        val city = shotAt(drive(40 / 3.6), mid).zoom!!
+        assertTrue("city=$city", city in 17.0..18.0)
+        val highway = shotAt(drive(100 / 3.6), mid).zoom!!
+        assertTrue("highway=$highway", highway in 15.5..16.5)
     }
 
     @Test

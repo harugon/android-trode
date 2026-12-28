@@ -301,6 +301,9 @@ object TripRoutes {
      */
     const val SERVICE_MIN_LEAD = 0.8
 
+    /** 近くにその名前の線路がない点を、どれだけ離れているとみなすか（メートル） */
+    private const val MISSING_LABEL_M = 60.0
+
     /** 止まったとみなす、この半径の中にとどまった時間（[STOP_MIN_MS]〜[STOP_MAX_MS]） */
     const val STOP_RADIUS_M = 40.0
     const val STOP_MIN_MS = 20_000L
@@ -625,7 +628,7 @@ object TripRoutes {
             else -> return TripRoute.UNKNOWN to evidence
         }
         val labels = if (kind == VehicleKind.TRAIN) {
-            railLabels(samples, rails, nearRail.map { it?.first })
+            railLabels(samples, rails)
         } else {
             nearRoad.map { it?.first?.let(::roadLabel) }
         }
@@ -636,27 +639,96 @@ object TripRoutes {
      * 電車の、点ごとの路線の名前
      *
      * 線路の名前（「山手貨物線」「中央緩行線」など、線路の戸籍上の名前のことがある）より、
-     * そこを走る運行系統（「JR埼京線」など）の名前を使う。経路全体で一番長く通った系統を、その点の名前にする。
-     * 同じ線路を複数の系統が走っていて、どれに乗ったか決めきれない（[SERVICE_MIN_LEAD]）点は、線路の名前を使う。
+     * そこを走る運行系統（「JR埼京線」など）の名前を使う。
+     *
+     * 点ごとに一番近い線路の名前を並べると、別の路線が並んで走るところで、乗っていない路線の名前が混ざる。
+     * そこで、移動全体で一番無理のない名前の並びを選ぶ（[labelRuns]）。どの系統に乗ったか決めきれないところは線路の名前を使い、
+     * 線路の名前も並んで走る別の路線と決めきれなければ、名前を出さない（違う路線の名前を出すより、出さない方がよい）。
      */
-    private fun railLabels(samples: List<RouteSample>, rails: List<RouteWay>, nearestRail: List<RouteWay?>): List<String?> {
-        val candidates = samples.map { s ->
-            rails.filter { distanceToLine(s.position, it.geometry) <= NEAR_M }
-                .flatMap { way -> way.relations.mapNotNull(::serviceName) }
-                .toSet()
-        }
-        val lengths = HashMap<String, Double>()
-        samples.forEachIndexed { i, s -> candidates[i].forEach { lengths[it] = (lengths[it] ?: 0.0) + s.weightM } }
-        return samples.indices.map { i ->
-            val ranked = candidates[i].sortedByDescending { lengths[it] }
-            val top = ranked.firstOrNull()
-            val second = ranked.getOrNull(1)
-            if (top != null && (second == null || lengths.getValue(second) < lengths.getValue(top) * SERVICE_MIN_LEAD)) {
-                top
-            } else {
-                nearestRail[i]?.name
+    private fun railLabels(samples: List<RouteSample>, rails: List<RouteWay>): List<String?> {
+        class Near(val way: RouteWay, val meters: Double, val services: Set<String>)
+        val near = samples.map { s ->
+            rails.mapNotNull { way ->
+                distanceToLine(s.position, way.geometry).takeIf { it <= NEAR_M }?.let { d -> Near(way, d, way.relations.mapNotNullTo(HashSet(), ::serviceName)) }
             }
         }
+        /** 点ごとの、名前とその線路までの距離 */
+        fun distances(names: (Near) -> Collection<String>) = near.map { ways ->
+            HashMap<String, Double>().also { found -> for (w in ways) for (n in names(w)) found[n] = minOf(found[n] ?: Double.MAX_VALUE, w.meters) }
+        }
+        val lengths = HashMap<String, Double>()
+        val services = distances { w -> w.services.ifEmpty { setOfNotNull(w.way.name) } }
+        services.forEachIndexed { i, found -> found.keys.forEach { lengths[it] = (lengths[it] ?: 0.0) + samples[i].weightM } }
+
+        val labels = arrayOfNulls<String>(samples.size)
+        for (run in labelRuns(samples, services, lengths)) {
+            if (run.others.isEmpty()) { run.range.forEach { labels[it] = run.name }; continue }
+            // 同じくらいもっともらしい系統が並ぶ。それらが走る線路の名前が1つに決まれば、それを使う
+            val tied = run.others + run.name
+            val part = run.range.toList()
+            val names = distances { w -> if (w.services.any { it in tied } || w.way.name in tied) setOfNotNull(w.way.name) else emptySet() }
+            for (named in labelRuns(part.map { samples[it] }, part.map { names[it] }, emptyMap())) {
+                if (named.others.isEmpty()) named.range.forEach { labels[part[it]] = named.name }
+            }
+        }
+        return labels.toList()
+    }
+
+    /**
+     * 同じ路線の名前が続くところ
+     *
+     * @property others 同じくらいもっともらしい、並んで走る別の名前（空なら [name] に決まる）
+     */
+    private class LabelRun(val range: IntRange, val name: String, val others: Set<String>)
+
+    /**
+     * 点ごとの名前の候補 [candidates]（名前 → 線路までの距離）から、移動全体で一番無理のない名前の並びを選ぶ（ビタビ法）
+     *
+     * 線路から離れるほど・路線が替わるほど無理があるとする。重みは鉄道の乗りつぶし（[RailMatcher]）と同じ。
+     *
+     * @param lengths 名前ごとの、候補にある長さ（同じ線路を走る系統のうち、短い区間だけのものを、決めきれない相手に数えない）
+     */
+    private fun labelRuns(samples: List<RouteSample>, candidates: List<Map<String, Double>>, lengths: Map<String, Double>): List<LabelRun> {
+        val names = candidates.flatMapTo(LinkedHashSet()) { it.keys }.toList()
+        if (names.isEmpty()) return emptyList()
+        val total = samples.sumOf { it.weightM }
+        val scale = (total / RailMatcher.CORRELATION_METERS).coerceIn(1.0, RailMatcher.MAX_INDEPENDENT) / total.coerceAtLeast(1.0)
+        fun cost(i: Int, name: String): Double =
+            (candidates[i][name] ?: if (candidates[i].isEmpty()) 0.0 else MISSING_LABEL_M).let { d -> 0.5 * d * d / (RailMatcher.LINE_SIGMA * RailMatcher.LINE_SIGMA) * samples[i].weightM * scale }
+
+        val costs = Array(samples.size) { DoubleArray(names.size) }
+        val back = Array(samples.size) { IntArray(names.size) { it } }
+        for (i in samples.indices) {
+            val cheapest = if (i == 0) 0 else names.indices.minBy { costs[i - 1][it] }
+            for (n in names.indices) {
+                val stay = if (i == 0) 0.0 else costs[i - 1][n]
+                val change = if (i == 0) Double.MAX_VALUE else costs[i - 1][cheapest] + RailMatcher.LINE_CHANGE
+                back[i][n] = if (stay <= change) n else cheapest
+                costs[i][n] = minOf(stay, change) + cost(i, names[n])
+            }
+        }
+        // 同じ無理なら、長く通っている名前にする
+        val ends = names.indices.sortedByDescending { lengths[names[it]] ?: 0.0 }.minBy { costs.last()[it] }
+        val chosen = IntArray(samples.size)
+        var at = ends
+        for (i in samples.indices.reversed()) { chosen[i] = at; at = back[i][at] }
+
+        val runs = mutableListOf<LabelRun>()
+        var start = 0
+        while (start < samples.size) {
+            var end = start
+            while (end + 1 < samples.size && chosen[end + 1] == chosen[start]) end++
+            val name = names[chosen[start]]
+            fun sum(n: String) = (start..end).sumOf { cost(it, n) }
+            val own = sum(name)
+            val others = names.filterTo(HashSet()) { other ->
+                other != name && sum(other) - own < RailMatcher.SURE_MARGIN &&
+                    (lengths[other] ?: 0.0) >= (lengths[name] ?: 0.0) * SERVICE_MIN_LEAD
+            }
+            runs += LabelRun(start..end, name, others)
+            start = end + 1
+        }
+        return runs
     }
 
     /** 運行系統の名前に使わない系統の種類（特急・快速などの列車の種別は、乗った路線の名前ではない） */

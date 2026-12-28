@@ -37,6 +37,8 @@ import javax.inject.Singleton
  * - 衛星の受信の状態（GnssStatusMonitor）を記録中だけ受け取り、位置に添える
  * - TrackerControllerにSensorEventを送信
  * - 気圧センサーの記録（PressureRecorder。気圧センサーのある端末だけ。判定では地下鉄の推定の証拠にだけ使う）を記録中だけ動かす
+ * - 滞在中の Wi-Fi の記録（WifiStayRecorder。設定がオンのときだけ）を記録中だけ動かす
+ * - Android Auto で車につながっている時間の記録（CarLinkRecorder）を記録中だけ動かす
  * - TrackingCommandを受け取ってLocationClientを操作
  *
  * スレッド:
@@ -53,6 +55,8 @@ class SensorCollector @Inject constructor(
     private val stepCounterRecorder: StepCounterRecorder,
     private val gnssStatusMonitor: GnssStatusMonitor,
     private val pressureRecorder: PressureRecorder,
+    private val wifiStayRecorder: WifiStayRecorder,
+    private val carLinkRecorder: CarLinkRecorder,
     private val applicationScope: CoroutineScope,
     private val clock: AppClock
 ) {
@@ -164,6 +168,8 @@ class SensorCollector @Inject constructor(
         stepCounterRecorder.start()
         gnssStatusMonitor.start()
         pressureRecorder.start()
+        wifiStayRecorder.start()
+        carLinkRecorder.start()
         Log.d(TAG, "コマンドリスナー開始")
     }
 
@@ -182,6 +188,8 @@ class SensorCollector @Inject constructor(
         stepCounterRecorder.stop()
         gnssStatusMonitor.stop()
         pressureRecorder.stop()
+        wifiStayRecorder.stop()
+        carLinkRecorder.stop()
         stopLocationUpdatesInternal()
         Log.d(TAG, "コマンドリスナー停止")
     }

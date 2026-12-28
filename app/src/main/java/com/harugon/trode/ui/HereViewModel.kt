@@ -14,6 +14,7 @@ import com.harugon.trode.timeline.HereDay
 import com.harugon.trode.timeline.MovementLines
 import com.harugon.trode.timeline.PassName
 import com.harugon.trode.timeline.PassNames
+import com.harugon.trode.timeline.CarLinks
 import com.harugon.trode.timeline.SectionEstimate
 import com.harugon.trode.timeline.SectionKindRepository
 import com.harugon.trode.timeline.PlacesPeriod
@@ -138,7 +139,8 @@ class HereViewModel @Inject constructor(
                         tripRouteDao.getAllNames(),
                         correctionDao.getOverlapping(0, Long.MAX_VALUE),
                         importedSegmentDao.getAllTrips(),
-                        sectionEstimates()
+                        sectionEstimates(),
+                        CarLinks(correctionDao.getCarLinks(0, Long.MAX_VALUE))
                     )
                     Loading.Ready(Paths(days, names))
                 }

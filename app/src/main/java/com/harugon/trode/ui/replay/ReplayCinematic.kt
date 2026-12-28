@@ -152,7 +152,7 @@ object ReplayCinematic {
             zoom = zoom,
             tilt = min(tilt, tiltLimit),
             anchor = anchor,
-            headingLookaheadM = profile.minHeadingM,
+            headingSpanM = profile.minHeadingM,
             motion = motion
         )
     }

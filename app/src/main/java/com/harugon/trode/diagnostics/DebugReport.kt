@@ -13,8 +13,10 @@ import com.harugon.trode.data.local.AppDatabase
 import com.harugon.trode.export.TimelineExportManager
 import com.harugon.trode.service.health.RecordingHealthMonitor
 import com.harugon.trode.time.AppClock
+import com.harugon.trode.timeline.TimelineEngine
 import com.harugon.trode.timeline.TimelineRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,6 +24,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -36,7 +39,7 @@ import javax.inject.Singleton
  * @property start / end 期間（両端の日を含む。最大 [DebugReportBuilder.MAX_DAYS] 日）
  * @property note 何が起きたか（ユーザーが書いたもの）
  * @property database その期間の記録の DB（位置の記録を含む）
- * @property timelineJson その期間のタイムラインの JSON（エクスポートと同じ形。位置を含む）
+ * @property timelineJson その期間のタイムラインの JSON（エクスポートと同じ形。位置を含む）と、滞在をつないだ・分けた理由
  * @property crashLogs 端末の中のクラッシュログ
  * @property appLog このアプリのログ（logcat。今の起動の分）
  */
@@ -90,8 +93,10 @@ data class DebugReport(val file: File, val subject: String, val body: String) {
  *
  * ```
  * report.txt                … 何が起きたか・アプリと端末・記録の状態・期間・入れたもの
+ * decisions.txt             … 滞在をつないだ・分けた理由（timeline.json と一緒に入れる。StayDecisions）
  * timeline.json             … その期間のタイムライン（エクスポートの JSON と同じ形）
- * database/trode.db     … その期間の行だけを残した記録の DB（DebugDatabaseExtract）
+ * wifi.txt                  … Wi-Fi の記録の集計（DB と一緒に入れる。似かたの数値と、つながった・切れた回数だけ。WifiTrialReport）
+ * database/trode.db         … その期間の行だけを残した記録の DB（DebugDatabaseExtract）
  * prefs/<名前>.xml          … 判定・地図・表示の設定（バックアップと同じもの。秘密を含む設定は入れない）
  * crashes/<名前>.txt        … クラッシュログ
  * logcat.txt                … このアプリのログ
@@ -109,6 +114,7 @@ class DebugReportBuilder @Inject constructor(
     private val timelineRepository: TimelineRepository,
     private val crashStore: CrashStore,
     private val health: RecordingHealthMonitor,
+    private val wifiTrial: WifiTrialReader,
     private val clock: AppClock
 ) {
     companion object {
@@ -130,6 +136,9 @@ class DebugReportBuilder @Inject constructor(
         mutex.withLock { buildLocked(request) }
     }
 
+    /** 失敗しても続ける（作るのをやめたときは、残りの処理もやめる） */
+    private inline fun <T> attempt(block: () -> T): Result<T> = runCatching(block).onFailure { if (it is CancellationException) throw it }
+
     private suspend fun buildLocked(request: DebugReportRequest): DebugReport {
         val zone = clock.zone()
         val now = clock.millis()
@@ -145,19 +154,38 @@ class DebugReportBuilder @Inject constructor(
 
             val json = File(work, "timeline.json")
             if (request.timelineJson) {
-                runCatching { exportManager.writeRangeJson(request.start, request.end, json) }
+                attempt { exportManager.writeRangeJson(request.start, request.end, json) }
                     .onSuccess { included += "timeline.json（滞在 ${it.visits}・移動 ${it.trips}）" }
                     .onFailure { problems += "タイムラインの JSON: ${it.message}"; json.delete() }
+            }
+
+            val decisions = File(work, "decisions.txt")
+            if (request.timelineJson) {
+                attempt { writeDecisions(request, zone, decisions) }
+                    .onSuccess { included += "decisions.txt（滞在をつないだ・分けた理由 ${it}件）" }
+                    .onFailure { problems += "滞在の判定の理由: ${it.message}"; decisions.delete() }
             }
 
             val database = File(work, BackupFormat.DATABASE_NAME)
             var counts: Map<String, Long> = emptyMap()
             if (request.database) {
-                runCatching {
+                attempt {
                     db.openHelper.writableDatabase.execSQL("VACUUM INTO ?", arrayOf<Any>(database.absolutePath))
                     counts = DebugDatabaseExtract.keepRange(database, from, to)
                 }.onSuccess { included += "database/${BackupFormat.DATABASE_NAME}（DB の版 ${db.openHelper.readableDatabase.version}）" }
                     .onFailure { problems += "DB: ${it.message}"; database.delete() }
+            }
+
+            val wifi = File(work, "wifi.txt")
+            if (request.database) {
+                attempt { wifiTrial.load(from, to) }
+                    .onSuccess {
+                        if (!it.isEmpty) {
+                            wifi.writeText(it.text(zone))
+                            included += "wifi.txt（Wi-Fi の集計。滞在 ${it.stays.size}・つないだ回数 ${it.links.connections}）"
+                        }
+                    }
+                    .onFailure { problems += "Wi-Fi の記録: ${it.message}" }
             }
 
             val prefs = BackupFormat.BACKUP_PREFS.map { File(context.applicationInfo.dataDir, "shared_prefs/$it.xml") }.filter { it.exists() }
@@ -168,7 +196,7 @@ class DebugReportBuilder @Inject constructor(
 
             val log = File(work, "logcat.txt")
             if (request.appLog) {
-                runCatching { readAppLog(log) }
+                attempt { readAppLog(log) }
                     .onSuccess { included += "logcat.txt" }
                     .onFailure { problems += "アプリのログ: ${it.message}"; log.delete() }
             }
@@ -186,6 +214,8 @@ class DebugReportBuilder @Inject constructor(
                 out.write(text.toByteArray())
                 out.closeEntry()
                 if (json.exists()) add("timeline.json", json)
+                if (decisions.exists()) add("decisions.txt", decisions)
+                if (wifi.exists()) add("wifi.txt", wifi)
                 if (database.exists()) add("database/${BackupFormat.DATABASE_NAME}", database)
                 prefs.forEach { add("prefs/${it.name}", it) }
                 crashes.forEach { add("crashes/${it.file.name}", it.file) }
@@ -207,6 +237,23 @@ class DebugReportBuilder @Inject constructor(
         } finally {
             work.deleteRecursively()
         }
+    }
+
+    /** 日ごとに、滞在をつないだ・分けた理由を書く（件数を返す） */
+    private suspend fun writeDecisions(request: DebugReportRequest, zone: ZoneId, target: File): Int {
+        var count = 0
+        target.bufferedWriter().use { out ->
+            out.appendLine("滞在をつないだ・分けた理由（判定の版 ${TimelineEngine.VERSION}。残っている記録から判定し直したもの）")
+            for (day in 0 until request.days) {
+                val date = request.start.plusDays(day)
+                val lines = timelineRepository.explainDay(date, zone)
+                count += lines.size
+                out.appendLine()
+                out.appendLine("## $date")
+                if (lines.isEmpty()) out.appendLine("（なし）") else lines.forEach { out.appendLine(it) }
+            }
+        }
+        return count
     }
 
     /** このアプリのログ（同じアプリのものは権限なしで読める） */

@@ -64,7 +64,8 @@ class DataExtractionRulesTest {
         assertFalse(transfer.any { it.domain == "root" })
         assertFalse("領域ごと外していない", transfer.any { it.path == "." })
         val excludedPrefs = transfer.filter { it.domain == "sharedpref" }.map { it.path }
-        assertTrue(excludedPrefs.containsAll(listOf("webhook.xml", "mapbox_token.xml", "dropbox_settings.xml", "analytics_consent.xml")))
+        assertTrue(excludedPrefs.containsAll(listOf("webhook.xml", "mapbox_token.xml", "dropbox_settings.xml", "analytics_consent.xml", "diagnostics_settings.xml")))
+        assertFalse("Wi-Fi をオフにした答えは移す", "wifi_trial.xml" in excludedPrefs)
         assertFalse("インストール ID は DB と一緒に移す", "webhook_identity.xml" in excludedPrefs)
     }
 }

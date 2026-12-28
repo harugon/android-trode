@@ -53,7 +53,7 @@ data class ActivityEntity(
     /**
      * 上位3件の確率分布JSON
      * 形式: [{"type": "WALKING", "confidence": 45}, {"type": "IN_VEHICLE", "confidence": 40}, ...]
-     * confidence < 10 のものは含まない
+     * confidence < 10 のものは含まない。乗り物の細かい種類（[DETAIL_ROAD_VEHICLE]・[DETAIL_RAIL_VEHICLE]）が届いたら、順位によらず足す
      */
     val top3Json: String? = null,
 
@@ -61,6 +61,10 @@ data class ActivityEntity(
     val source: String
 ) {
     companion object {
+        /** 「乗り物」の細かい種類（道路の乗り物・鉄道）。候補の JSON にだけ残し、最尤の種類は IN_VEHICLE にする */
+        const val DETAIL_ROAD_VEHICLE = "IN_ROAD_VEHICLE"
+        const val DETAIL_RAIL_VEHICLE = "IN_RAIL_VEHICLE"
+
         // 活動タイプ定数（英語表記で統一）
         const val TYPE_STILL = "STILL"
         const val TYPE_WALKING = "WALKING"

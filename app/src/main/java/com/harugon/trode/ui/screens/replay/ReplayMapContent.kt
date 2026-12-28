@@ -16,6 +16,10 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.TurnLeft
+import androidx.compose.material.icons.filled.TurnRight
+import androidx.compose.material.icons.filled.UTurnRight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +80,8 @@ import com.harugon.trode.ui.components.mapControlButtonColors
 import com.harugon.trode.ui.components.mapControlButtonElevation
 import com.harugon.trode.ui.components.mapControlContainerColor
 import com.harugon.trode.ui.replay.DayReplayState
+import com.harugon.trode.ui.replay.ReplayGuidance
+import com.harugon.trode.ui.replay.ReplayGuide
 import com.harugon.trode.ui.replay.ReplayRouteStyle
 import com.harugon.trode.ui.replay.ReplayViewMode
 import com.harugon.trode.ui.screens.DayReplayControls
@@ -160,6 +167,8 @@ fun ReplayMapContent(
                     }
                 )
             }
+            // ナビで追っている間は、次の曲がり角か着く場所までの距離を出す
+            if (state.viewMode == ReplayViewMode.NAVIGATION && state.following) GuidanceChip(state, replay)
             // 指で地図を動かしたら、追尾（全体）に戻すボタンを出す
             // 指で縮尺だけを変えたときも（自動ズームのまま追っているなら）、自動の縮尺に戻すボタンを出す
             val zoomedByHand = state.viewMode.follows && state.autoZoom && state.manualZoom
@@ -212,6 +221,46 @@ private fun HeaderArea(
         AnimatedVisibility(visibleState = shown, enter = enter) { content() }
     }
 }
+
+/**
+ * ナビの案内（次の曲がり角・着く場所までの距離。移動中だけ）
+ *
+ * 時刻は毎フレーム変わるので、出す文が変わったときだけ組み立て直す。
+ */
+@Composable
+private fun GuidanceChip(state: DayReplayState, replay: DayReplay) {
+    val guide = remember(replay) { ReplayGuide(replay.items) }
+    val guidance by remember(state, replay, guide) {
+        derivedStateOf { if (state.isEnded(replay)) null else state.frame(replay)?.let(guide::at) }
+    }
+    val g = guidance ?: return
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = CircleShape,
+        shadowElevation = HEADER_ELEVATION,
+        modifier = Modifier.padding(horizontal = 12.dp).testTag(REPLAY_GUIDANCE_TAG)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+        ) {
+            Icon(g.kind.icon, contentDescription = null, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(g.text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private val ReplayGuidance.Kind.icon: ImageVector
+    get() = when (this) {
+        ReplayGuidance.Kind.LEFT -> Icons.Default.TurnLeft
+        ReplayGuidance.Kind.RIGHT -> Icons.Default.TurnRight
+        ReplayGuidance.Kind.U_TURN -> Icons.Default.UTurnRight
+        ReplayGuidance.Kind.ARRIVE -> Icons.Default.Place
+    }
+
+internal const val REPLAY_GUIDANCE_TAG = "replay_guidance"
 
 /** 「追尾に戻る」を右上に出し入れする枠 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -19,13 +19,14 @@ main に入ると、GitHub Actions（`.github/workflows/release.yml`）がテス
 | `TRODE_KEYSTORE_PASSWORD` / `TRODE_KEY_ALIAS` / `TRODE_KEY_PASSWORD` | 署名鍵のパスワードと別名 |
 | `GOOGLE_SERVICES_JSON` | `google-services.json` の中身をそのまま |
 | `FIREBASE_SERVICE_ACCOUNT` | サービスアカウントの JSON |
-| `SENTRY_DSN`（任意） | クラッシュの送信先 |
 | `OPEN_PLACES_API_KEY`（任意） | Open Places の検索 |
 
 任意の Variables は `DROPBOX_APP_KEY`・`TRODE_SUPPORT_EMAIL`・`FSQ_JP_SHA256`。秘密の値は GitHub の Secrets にだけ置き、リポジトリには入れない。
+
+クラッシュの送信（Firebase Crashlytics）と利用状況の計測は、同じ `google-services.json` で動く。どれも、アプリの中で同意した人の分だけを送る。クラッシュを見るには、Firebase コンソールの Crashlytics を開いておく。
 
 署名鍵をなくすと、入れてあるアプリを上書きで更新できなくなる。複数の場所に保管する。
 
 ## アプリ内更新
 
-配布した APK は、テスターが Google アカウントで App Distribution にサインインすると、アプリの起動時に新しい版を知らせる。設定の「更新を確認」でも同じ確認ができる。利用状況の計測への同意とは別で、更新の確認だけでは計測を始めない。位置・場所・タイムラインは送らない。
+配布した APK は、テスターが Google アカウントで App Distribution にサインインすると、アプリの起動時に新しい版を知らせる。設定の「更新を確認」でも同じ確認ができる。利用状況の計測・クラッシュの送信への同意とは別で、更新の確認だけでは、どちらも始めない。位置・場所・タイムラインは送らない。

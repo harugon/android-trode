@@ -209,7 +209,7 @@ fun DayReplayControls(
                         Text(state.speed.label)
                     }
                     DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
-                        ReplaySpeed.entries.forEach { speed ->
+                        state.speedChoices.forEach { speed ->
                             DropdownMenuItem(
                                 text = { Text(speed.label) },
                                 onClick = {

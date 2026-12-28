@@ -10,6 +10,7 @@ import com.harugon.trode.timeline.ContinuedStay
 import com.harugon.trode.timeline.ImportedTripTypes
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.PlaceKind
+import com.harugon.trode.timeline.RailCheck
 import com.harugon.trode.timeline.SectionEstimate
 import com.harugon.trode.timeline.VehicleKind
 
@@ -56,13 +57,16 @@ data class TimelineItem(
     val inferredMs: Long = 0,               // 位置が取れず前後を直線で結んだ区間の合計時間（推定の移動でなくても、トンネルなど一部だけのこともある）
     val mode: MovementMode? = null,         // 移動手段（移動のみ。ユーザーの修正を反映済み）
     val isModeCorrected: Boolean = false,   // ユーザーが移動手段を修正したか
-    val vehicleKind: VehicleKind? = null,   // 「車/電車」の移動の乗り物（手で直したもの > 地図と照らし合わせて見分けたもの > 同じ区間の移動からの推定。どれもなければ null）
+    val vehicleKind: VehicleKind? = null,   // 「車/電車」の移動の乗り物（手で直したもの > Android Auto の接続 > 地図と照らし合わせて見分けたもの > 同じ区間の移動からの推定。どれもなければ null）
     val isVehicleKindCorrected: Boolean = false, // 乗り物（電車・車）をユーザーが手で直したか
+    val isCarLinked: Boolean = false,       // Android Auto につながっていたので車とみなしたか（手で直していないときだけ）
     val vehicleEstimate: SectionEstimate? = null, // 乗り物を同じ区間の移動から推定したか（じかに確かめていないときだけ。[vehicleKind] は推定した乗り物）
     val routeVia: String? = null,           // 経由した道路・路線（例: 国道246号 → 首都高速3号渋谷線 経由）
+    val rail: RailCheck? = null,            // 鉄道の路線と、「正しい」「正しくない」を付けるための選択肢（鉄道に乗っていなさそうなら null）
     val routeUndecidedReason: String? = null, // 地図と照らし合わせても電車か車か決めきれなかったわけ（RouteEvidence.undecidedReason）
     val isImported: Boolean = false,        // 他のアプリ（Google タイムライン）から取り込んだ区間か
     val importedDetail: ImportedTripTypes.Detail? = null, // 取り込んだ移動の、移動手段より細かい種類（飛行機・バスなど。手で直したら null）
+    val isPlaceChosen: Boolean = false,     // 滞在先の場所をユーザーが選んだか（false なら位置から自動で当てはめた）
     val isVisitCorrected: Boolean = false,  // ユーザーが滞在を直したか（分けた・つなげた・時刻や場所）
     val gapReason: String? = null,          // 記録なしの理由（分かれば。RecordingGaps）
     val steps: TripStepCount? = null,       // 移動の間に歩いた歩数（移動のみ。歩数を記録していて1歩以上のとき。TripSteps）

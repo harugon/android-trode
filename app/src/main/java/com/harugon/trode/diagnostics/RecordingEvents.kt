@@ -34,7 +34,7 @@ import javax.inject.Singleton
  * - 端末のスリープ（Doze）に入った・出た: アプリが動いている間（システムの通知を受け取れる間）だけ
  *
  * 外部へのクラッシュ送信に同意していれば、電池まわりの状態と記録が有効かをエラーのタグに、
- * 記録の途切れの診断にも同意していれば、出来事をエラーのパンくずにも渡す（RemoteCrashReporter）。
+ * 記録の途切れの診断にも同意していれば、出来事もエラーに添える（RemoteCrashReporter）。
  */
 @Singleton
 class RecordingEvents @Inject constructor(
@@ -205,7 +205,9 @@ class RecordingEvents @Inject constructor(
             if (key in imported) return@forEach
             try {
                 exit.traceInputStream?.let {
-                    if (crashStore.writeNative(exit.timestamp, exit.pid, NativeTombstone.read(it))) {
+                    val summary = NativeTombstone.read(it)
+                    if (crashStore.writeNative(exit.timestamp, exit.pid, summary)) {
+                        remote.reportNativeCrash(summary)
                         imported.add(key)
                         prefs.edit().putStringSet("native_exits", imported.toSet()).apply()
                     }

@@ -112,11 +112,12 @@ class MainApplication : Application(), Configuration.Provider {
                 PendingRestore.commit(this@MainApplication, clock)
             }
         }
-        // クラッシュを端末内に残す（外部への送信は、ユーザーが同意したときだけ始める）
+        // クラッシュを端末内に残す
         crashStore.install()
-        diagnosticsSettings.applyOnStart()
-        // 利用状況の計測は、前に同意しているときだけ始める（答える前・断った後は、送り先の SDK を初期化もしない）
+        // 利用状況の計測は、前に同意しているときだけ始める（答える前・断った後は何も集めない）
         analytics.startIfAllowed()
+        // クラッシュの外部への送信も、同意したときだけ始める（Firebase を共用するので、利用状況の計測より後にする）
+        diagnosticsSettings.applyOnStart()
         // 記録中の常駐通知のチャンネル（警告の通知のチャンネルとは分ける）
         TrackingNotification.createChannel(this)
         // 本当の DB を開けない（復元に失敗して元のデータに戻しきれなかった・DB がアプリより新しい版）。

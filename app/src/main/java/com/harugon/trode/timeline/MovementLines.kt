@@ -66,7 +66,9 @@ object MovementLines {
         val startLongitude: Double,
         val endLatitude: Double,
         val endLongitude: Double,
-        val airborne: Boolean
+        val airborne: Boolean,
+        /** 途中で止まった場所（TripRoutes.findStops。間引いた経路からは分からないので、ここで求めておく） */
+        val stops: List<Pair<Double, Double>> = emptyList()
     )
 
     /** キャッシュには間引いた経路だけを残す。 */
@@ -84,7 +86,7 @@ object MovementLines {
             if (trip.mode == MovementMode.VEHICLE && trip.points.size >= 2 && valid(trip.points.first()) && valid(trip.points.last())) {
                 val a = trip.points.first()
                 val b = trip.points.last()
-                vehicles += VehicleTrip(trip.startTime, trip.endTime, trip.distanceMeters, a.latitude, a.longitude, b.latitude, b.longitude, airborne)
+                vehicles += VehicleTrip(trip.startTime, trip.endTime, trip.distanceMeters, a.latitude, a.longitude, b.latitude, b.longitude, airborne, TripRoutes.findStops(trip.points))
             }
             // 地下と地上の移動をまとめた経路では、空白の前後の実測部分だけを残す。
             if (trip.inference != null && trip.inferredSpans.isEmpty()) continue

@@ -119,6 +119,38 @@ class PressureEvidence(samples: List<PressureSampleEntity>) {
     }
 
     /**
+     * [start]〜[end] の滞在でいた高さ（前後にいた高さとの気圧の差の中央値。hPa。上にいるほど小さい）
+     *
+     * 天気や端末のずれで値そのものは日ごとに違うので、同じ店の別の日と比べられるよう、前後 [BASELINE_MAX_AGE_MS] の気圧からの差にする。
+     * まだ続いている滞在などで片方しか分からなければ、分かるほうだけを使う。前と後で高さが違う（別の階から来た・坂を越えた）ときと、
+     * [MAX_HEIGHT_MS] より長い滞在は、天気の変化と見分けられないので null。
+     */
+    fun heightDuring(start: Long, end: Long): Double? {
+        if (end - start > MAX_HEIGHT_MS) return null
+        val inside = sorted.filter { it.time > start + EDGE_MARGIN_MS && it.time < end - EDGE_MARGIN_MS }
+        val session = inside.map { it.sessionId }.distinct().singleOrNull() ?: return null
+        fun outside(from: Long, to: Long) = baseline(sorted.filter { it.sessionId == session && it.time in from..to }, from, to)
+        val before = outside(start - BASELINE_MAX_AGE_MS, start)
+        val after = outside(end, end + BASELINE_MAX_AGE_MS)
+        if (before != null && after != null && abs(before - after) >= StayLevels.MIN_STEP_HPA) return null
+        val from = before ?: after ?: return null
+        val to = after ?: from
+        val span = (end - start).toDouble()
+        val left = start + EDGE_MARGIN_MS
+        val right = end - EDGE_MARGIN_MS
+        val differences = weigh(inside, left, right) { it.pressure - (from + (to - from) * (it.time - start) / span) }
+        if (differences.sumOf { it.second } < MIN_COVERAGE * (right - left)) return null
+        return weightedMedian(differences)
+    }
+
+    /** [start]〜[end] にいた高さの区切り（[StayLevels]。登録が途中で変わったら、端末のずれが変わりうるので空） */
+    internal fun levels(start: Long, end: Long): List<StayLevels.Level> {
+        val inside = sorted.filter { it.time in start..end }
+        if (inside.map { it.sessionId }.distinct().size != 1) return emptyList()
+        return StayLevels.split(inside.map { it.time to it.pressure.toDouble() })
+    }
+
+    /**
      * [start]〜[end] の間、地下にいたとみなせるか
      *
      * - 上がり方の中央値が [UNDERGROUND_MIN_RISE_HPA] 以上
@@ -150,6 +182,9 @@ class PressureEvidence(samples: List<PressureSampleEntity>) {
          * 空白の前後の地上の気圧を決める時間（気圧は変わらなければ5分ごとに残すので、少なくとも1つは入る）
          */
         const val BASELINE_MAX_AGE_MS = 10 * 60 * 1000L
+
+        /** 高さを求める滞在の長さの上限（これより長いと、天気による変化が混ざる） */
+        const val MAX_HEIGHT_MS = 4 * 60 * 60 * 1000L
 
         /** 空白の端の近く（階段・エスカレーターを上り下りしている間）は途中の値に含めない */
         const val EDGE_MARGIN_MS = 60 * 1000L

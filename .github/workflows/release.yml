@@ -7,7 +7,7 @@
 #   GOOGLE_SERVICES_JSON    google-services.json の中身（Firebase のアプリ ID を読む）
 #   FIREBASE_SERVICE_ACCOUNT  App Distribution に送るサービスアカウントの JSON
 # 任意（登録しなければ、その機能がアプリに入らないだけ）:
-#   Secrets の SENTRY_DSN・OPEN_PLACES_API_KEY、
+#   Secrets の OPEN_PLACES_API_KEY、
 #   Variables の DROPBOX_APP_KEY・TRODE_SUPPORT_EMAIL・FSQ_JP_SHA256
 name: Release
 
@@ -102,7 +102,6 @@ jobs:
           TRODE_KEYSTORE_PASSWORD: ${{ secrets.TRODE_KEYSTORE_PASSWORD }}
           TRODE_KEY_ALIAS: ${{ secrets.TRODE_KEY_ALIAS }}
           TRODE_KEY_PASSWORD: ${{ secrets.TRODE_KEY_PASSWORD }}
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           OPEN_PLACES_API_KEY: ${{ secrets.OPEN_PLACES_API_KEY }}
           DROPBOX_APP_KEY: ${{ vars.DROPBOX_APP_KEY }}
           TRODE_SUPPORT_EMAIL: ${{ vars.TRODE_SUPPORT_EMAIL }}

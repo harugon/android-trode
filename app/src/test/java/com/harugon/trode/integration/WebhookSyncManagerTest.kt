@@ -17,6 +17,8 @@ import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.OverpassClient
 import com.harugon.trode.timeline.PlaceGeocoder
 import com.harugon.trode.timeline.PlacePoiNamer
+import com.harugon.trode.timeline.placeMatching
+import com.harugon.trode.timeline.wifiTrial
 import com.harugon.trode.timeline.TimelineDay
 import com.harugon.trode.timeline.TimelineMaterializer
 import com.harugon.trode.timeline.TimelineRepository
@@ -115,11 +117,11 @@ class WebhookSyncManagerTest {
             db.editHistoryDao(), db.photoOverrideDao(), db.diagnosticsDao(), com.harugon.trode.diagnostics.StepSampleStore(db.diagnosticsDao(), clock),
             com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock),
             PlaceGeocoder(context, db.placeDao(), db.eventGeocodeDao(), scope, clock),
-            poiNamer, settings, scope, clock, CityImageFetcher(context, clock)
+            poiNamer, settings, scope, clock, CityImageFetcher(context, clock), placeMatching(db, clock), wifiTrial(clock)
         )
         repository = TimelineRepository(
             db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.importedSegmentDao(), db.editHistoryDao(), db.diagnosticsDao(),
-            com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock), poiNamer, settings, materializer, clock
+            com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock), poiNamer, settings, materializer, clock, placeMatching(db, clock)
         )
         context.getSharedPreferences(WebhookSettingsStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
         store = WebhookSettingsStore(context)

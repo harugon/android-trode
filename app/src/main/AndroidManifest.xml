@@ -17,6 +17,10 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
+    <!-- 滞在中の Wi-Fi の記録（設定がオンのときだけ。初期値はオン。見えたアクセスポイントの一覧を読み、スキャンを頼む） -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+
     <!-- 行動認識 -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
@@ -52,16 +56,13 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.Trode">
 
-        <!-- Sentry（外部へのクラッシュ送信。入れたビルドだけ）の自動の初期化を止める。
-             ユーザーが設定で同意したときだけ RemoteCrashReporter が始める -->
-        <meta-data
-            android:name="io.sentry.auto-init"
-            android:value="false" />
-
-        <!-- Google アナリティクスも自動で始めない。最初の画面で同意したときだけ analytics/AnalyticsSinks が初期化する。
-             万一初期化されても集めないよう、収集・広告 ID・広告向けの利用の初期値も無効にしておく -->
+        <!-- Firebase は自動で始めない。利用状況かクラッシュの送信に同意したとき・アプリ内の更新を確かめるときだけ、FirebaseStarter が初期化する。
+             どの機能も、同意した側がオンにするまで集めないよう、収集・広告 ID・広告向けの利用の初期値も無効にしておく -->
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" tools:ignore="MissingClass" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_performance_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_inapp_messaging_auto_data_collection_enabled" android:value="false" />
         <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
         <meta-data android:name="google_analytics_automatic_screen_reporting_enabled" android:value="false" />
         <meta-data android:name="google_analytics_default_allow_analytics_storage" android:value="false" />
@@ -75,6 +76,10 @@
             android:name="com.google.mlkit.common.internal.MlKitInitProvider"
             android:authorities="${applicationId}.mlkitinitprovider"
             tools:node="remove" />
+
+        <!-- androidx.car.app は Android Auto につながっているかを読むのに使うだけで、車の画面には出さないので外す -->
+        <activity android:name="androidx.car.app.CarAppPermissionActivity" tools:node="remove" />
+        <receiver android:name="androidx.car.app.notification.CarAppNotificationBroadcastReceiver" tools:node="remove" />
 
         <!-- Dropbox での許可から戻ってくる URL（db-<App key>://）を受ける（Dropbox の SDK の画面）。
              App key を入れずにビルドしたときは使われない（項目が出ない） -->

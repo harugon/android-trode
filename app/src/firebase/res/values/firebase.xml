@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Crashlytics は、難読化の対応表の ID がないと起動時に落ちる。ふだんは公式の Gradle プラグインが入れるが、
+         プラグインは使わず（app/build.gradle.kts の firebaseValues）、難読化もしていないので「対応表なし」の値を置く。
+         難読化（isMinifyEnabled）を有効にするなら、プラグインを入れて対応表を送ること -->
+    <string name="com.google.firebase.crashlytics.mapping_file_id" translatable="false">00000000000000000000000000000000</string>
+</resources>

@@ -91,7 +91,7 @@ internal fun SettingsScreen(
                 WEBHOOK -> WebhookSettingsScreen(back, section == SettingsSection.WEBHOOK_OPTIONS)
                 PRIVACY -> PrivacySettingsScreen(back, onNavigate)
                 QUALITY -> DiagnosticsScreen(
-                    onBack = back, onOpenQuality = { onNavigate(Routes.quality()) },
+                    onBack = back, onOpenQuality = { onNavigate(Routes.quality()) }, onOpenProblems = { onNavigate(Routes.RECORD_PROBLEMS) },
                     section = section
                 )
                 ADVANCED -> AdvancedSettingsScreen(onBack = back, onNavigate = onNavigate, section = section)

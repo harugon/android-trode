@@ -16,14 +16,16 @@ import javax.inject.Singleton
  *
  * @property viewMode 最後に選んだ地図の見せ方（次に再生するときもこれで始める）
  * @property autoZoom 縮尺を自動で変えるか
- * @property speed 最後に選んだ再生の速さ
+ * @property speed ナビ以外で最後に選んだ再生の速さ
+ * @property navigationSpeed ナビで最後に選んだ再生の速さ
  * @property routeStyle 最後に選んだ経路の描き方
  */
 data class ReplayPreferences(
     val viewMode: ReplayViewMode = ReplayViewMode.DEFAULT,
     val autoZoom: Boolean = true,
     val speed: ReplaySpeed = ReplaySpeed.DEFAULT,
-    val routeStyle: ReplayRouteStyle = ReplayRouteStyle.DEFAULT
+    val routeStyle: ReplayRouteStyle = ReplayRouteStyle.DEFAULT,
+    val navigationSpeed: ReplaySpeed = ReplaySpeed.NAVIGATION_DEFAULT
 )
 
 /**
@@ -40,6 +42,7 @@ class ReplayPreferencesStore @Inject constructor(
         internal const val KEY_VIEW_MODE = "replay_view_mode"
         internal const val KEY_AUTO_ZOOM = "replay_auto_zoom"
         internal const val KEY_SPEED = "replay_speed"
+        internal const val KEY_NAVIGATION_SPEED = "replay_navigation_speed"
         internal const val KEY_ROUTE_STYLE = "replay_route_style"
     }
 
@@ -58,8 +61,9 @@ class ReplayPreferencesStore @Inject constructor(
         _preferences.value = load()
     }
 
-    fun setSpeed(speed: ReplaySpeed) {
-        prefs.edit().putString(KEY_SPEED, speed.key).apply()
+    /** 再生の速さを覚える（ナビとほかの見せ方は別々に） */
+    fun setSpeed(speed: ReplaySpeed, mode: ReplayViewMode) {
+        prefs.edit().putString(if (mode == ReplayViewMode.NAVIGATION) KEY_NAVIGATION_SPEED else KEY_SPEED, speed.key).apply()
         _preferences.value = load()
     }
 
@@ -72,6 +76,7 @@ class ReplayPreferencesStore @Inject constructor(
         viewMode = ReplayViewMode.fromKey(prefs.getString(KEY_VIEW_MODE, null)),
         autoZoom = prefs.getBoolean(KEY_AUTO_ZOOM, true),
         speed = ReplaySpeed.fromKey(prefs.getString(KEY_SPEED, null)),
-        routeStyle = ReplayRouteStyle.fromKey(prefs.getString(KEY_ROUTE_STYLE, null))
+        routeStyle = ReplayRouteStyle.fromKey(prefs.getString(KEY_ROUTE_STYLE, null)),
+        navigationSpeed = ReplaySpeed.fromKey(prefs.getString(KEY_NAVIGATION_SPEED, null), ReplaySpeed.NAVIGATION_DEFAULT)
     )
 }

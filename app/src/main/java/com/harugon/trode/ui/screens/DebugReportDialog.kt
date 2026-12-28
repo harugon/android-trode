@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -132,6 +133,7 @@ internal fun DebugReportForm(
     var crashes by rememberSaveable { mutableStateOf(true) }
     var appLog by rememberSaveable { mutableStateOf(true) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
 
     val request = DebugReportRequest(
         LocalDate.ofEpochDay(start), LocalDate.ofEpochDay(end), note.trim(), database, json, crashes, appLog
@@ -171,7 +173,7 @@ internal fun DebugReportForm(
         title = { Text("不具合を報告する") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("期間", style = MaterialTheme.typography.labelLarge)
+                Text("いつのことですか", style = MaterialTheme.typography.titleSmall)
                 OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         if (start == end) rangeDate.format(LocalDate.ofEpochDay(start))
@@ -202,17 +204,44 @@ internal fun DebugReportForm(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("入れるもの", style = MaterialTheme.typography.labelLarge)
-                CheckRow("その期間の記録（DB）", "位置・行動認識・判定の結果。前後6時間も入ります", database) { database = it }
-                CheckRow("その期間のタイムライン（JSON）", "滞在と移動。エクスポートと同じ形です", json) { json = it }
-                CheckRow("クラッシュログ", "端末の中にある異常終了の記録", crashes) { crashes = it }
-                CheckRow("アプリのログ", "今回の起動からのこのアプリのログ", appLog) { appLog = it }
-                Text(
-                    "判定・地図・表示の設定と、端末と記録の状態も入ります（Webhook や Dropbox の設定、トークンは入りません）。" +
-                            if (database || json) "記録には位置が入るので、信頼できる相手にだけ送ってください。" else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // ふつうは全部入れたままでよいので、選ぶ欄は開いたときだけ出す
+                val chosen = listOf(database, json, crashes, appLog).count { it }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("入れるもの", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (chosen == 4) "記録とログをすべて" else "4つのうち ${chosen}つ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { choosing = !choosing }) { Text(if (choosing) "閉じる" else "入れるものを選ぶ") }
+                }
+                if (choosing) {
+                    CheckRow("その期間の記録（DB）", "位置と判定の結果。前後6時間も入ります", database) { database = it }
+                    CheckRow("その期間のタイムライン（JSON）", "滞在・移動と、滞在をつないだ・分けた理由", json) { json = it }
+                    CheckRow("クラッシュログ", "異常終了の記録", crashes) { crashes = it }
+                    CheckRow("アプリのログ", "今回の起動からの分", appLog) { appLog = it }
+                    Text(
+                        "判定・地図・表示の設定と、端末と記録の状態はいつも入ります。Webhook や Dropbox の設定、トークンは入りません。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (database || json) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "いた場所の記録が入ります。信頼できる相手にだけ送ってください。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
             }
         },
         confirmButton = {

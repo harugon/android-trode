@@ -124,6 +124,8 @@ class DayReplayTest {
         ReplaySpeed.entries.forEach { assertEquals(it, ReplaySpeed.fromKey(it.key)) }
         assertEquals(ReplaySpeed.DEFAULT, ReplaySpeed.fromKey(null))
         assertEquals(ReplaySpeed.DEFAULT, ReplaySpeed.fromKey("unknown"))
+        // 1・3・5倍はナビだけ
+        assertEquals(listOf(ReplaySpeed.X1, ReplaySpeed.X3, ReplaySpeed.X5), ReplaySpeed.NAVIGATION_CHOICES - ReplaySpeed.CHOICES.toSet())
     }
 
     @Test

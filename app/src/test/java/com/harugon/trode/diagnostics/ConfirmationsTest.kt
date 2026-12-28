@@ -5,8 +5,8 @@ import com.harugon.trode.diagnostics.Confirmations.DayState
 import com.harugon.trode.diagnostics.Confirmations.Target
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.TimelineDay
+import com.harugon.trode.ui.QualityFilter
 import com.harugon.trode.ui.QualityState
-import com.harugon.trode.ui.laterKey
 import com.harugon.trode.ui.reviewed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,7 +27,7 @@ class ConfirmationsTest {
 
     private fun mark(target: Target, id: Long = 0) = Confirmations.mark(target, date, 0).copy(confirmationId = id)
     private fun dayMarks(vararg targets: Target) =
-        (listOf(Target(ConfirmationEntity.DAY, day.start, day.end)) + targets).map { mark(it) }
+        (listOf(Target(ConfirmationEntity.DAY, day.start, day.end)) + targets.map(Confirmations::ofDayMark)).map { mark(it) }
 
     @Test
     fun `同じ場所で時間帯が互いに半分以上重なる滞在だけを、確かめた滞在とみなす`() {
@@ -44,19 +44,34 @@ class ConfirmationsTest {
     }
 
     @Test
-    fun `移動は手段が変わると候補に戻り、途切れなどの候補は種類ごとに見分ける`() {
+    fun `移動は手段が変わると候補に戻り、途切れなどは印があっても隠さない`() {
         val issue = QualityIssue(QualityKind.MODE, 0, 10 * minute, "", mode = MovementMode.VEHICLE.name)
         val marks = listOf(mark(Confirmations.of(issue)))
         assertTrue(Confirmations.isConfirmed(issue, marks))
         assertFalse(Confirmations.isConfirmed(issue.copy(mode = MovementMode.BICYCLE.name), marks))
         val gap = QualityIssue(QualityKind.GAP, 0, 60 * minute, "")
-        val gaps = listOf(mark(Confirmations.of(gap)))
-        assertTrue(Confirmations.isConfirmed(gap, gaps))
-        assertFalse(Confirmations.isConfirmed(gap.copy(kind = QualityKind.ACCURACY), gaps))
-        // 長さのない候補（1点だけの急変）も、同じ時刻なら同じもの
-        val jump = QualityIssue(QualityKind.JUMP, minute, minute, "")
-        assertTrue(Confirmations.isConfirmed(jump, listOf(mark(Confirmations.of(jump)))))
-        assertFalse(Confirmations.isConfirmed(jump.copy(start = 2 * minute, end = 2 * minute), listOf(mark(Confirmations.of(jump)))))
+        assertFalse("前の版で付けた印", Confirmations.isConfirmed(gap, listOf(mark(Confirmations.of(gap)))))
+    }
+
+    @Test
+    fun `電車か車かは、移動手段が正しいと分かってから聞き、移動への「正しい」では済まない`() {
+        val mode = QualityIssue(QualityKind.MODE, 0, 10 * minute, "", mode = MovementMode.VEHICLE.name)
+        val vehicle = mode.copy(kind = QualityKind.VEHICLE)
+        val both = Judgements.merge(listOf(mode), listOf(vehicle))
+        fun asked(vararg marks: ConfirmationEntity) =
+            Confirmations.inOrder(both, marks.toList()).filter { Confirmations.isOpen(it, marks.toList()) }.map { it.kind }
+        assertEquals(listOf(QualityKind.MODE), asked())
+        assertEquals(listOf(QualityKind.VEHICLE), asked(mark(Confirmations.of(mode))))
+        assertEquals("1日まとめて", listOf(QualityKind.VEHICLE), asked(*dayMarks(trip(0, 10)).toTypedArray()))
+        assertTrue("移動手段を「今は設定しない」とした", asked(mark(Confirmations.skipOf(mode))).isEmpty())
+        assertTrue("どちらにも答えた", asked(mark(Confirmations.of(mode)), mark(Confirmations.skipOf(vehicle))).isEmpty())
+
+        // 1日まとめて確かめる前に、あとに残る件数を知らせる（移動手段を確かめたあとに聞くものも数える）
+        fun undecided(vararg marks: ConfirmationEntity) = QualityState(1, date)
+            .reviewed(listOf(QualityDay(day, both, listOf(trip(0, 10)))), marks.toList(), QualityFilter.OPEN, date.plusDays(1)).reviews.getValue(date).undecided
+        assertEquals(1, undecided())
+        assertEquals(1, undecided(*dayMarks(trip(0, 10)).toTypedArray()))
+        assertEquals("「今は設定しない」としたものは残らない", 0, undecided(mark(Confirmations.skipOf(vehicle))))
     }
 
     @Test
@@ -83,34 +98,42 @@ class ConfirmationsTest {
         assertEquals("同じ時間帯の移動だけ", listOf(3L), replaced.map { it.confirmationId })
         val after = marks - replaced.toSet() + mark(changed)
         assertEquals(DayState.CONFIRMED, Confirmations.dayState(date, listOf(before[0], changed, before[2]), after))
+        assertTrue("同じ答えなら、まとめて付けた印も残す", Confirmations.replacedBy(before[1], marks).isEmpty())
         assertTrue("途切れは区間の印を入れ替えない",
             Confirmations.replacedBy(Target(QualityKind.GAP.name, 0, 200 * minute), marks).isEmpty())
     }
 
     @Test
-    fun `確かめた候補とあとでにした候補を分け、終わった日だけまとめて確かめられる`() {
+    fun `確かめた候補と設定しない候補を分け、途切れなどは出したまま件数に数えない`() {
         val mode = QualityIssue(QualityKind.MODE, 60 * minute, 80 * minute, "", mode = MovementMode.VEHICLE.name)
+        val other = mode.copy(start = 100 * minute, end = 120 * minute)
         val gap = QualityIssue(QualityKind.GAP, 300 * minute, 400 * minute, "")
-        val jump = QualityIssue(QualityKind.JUMP, 500 * minute, 501 * minute, "")
-        val found = listOf(QualityDay(day, listOf(jump, gap, mode), listOf(visit(0, 60), trip(60, 80))))
-        val marks = listOf(mark(Confirmations.of(mode)))
-        fun state(today: LocalDate, later: Set<String> = setOf(gap.laterKey)) =
-            QualityState(1, date).reviewed(found, marks, later, showConfirmed = false, today = today)
+        val found = listOf(QualityDay(day, listOf(gap, other, mode), listOf(visit(0, 60), trip(60, 80), trip(100, 120))))
+        val skip = mark(Confirmations.skipOf(other))
+        val marks = listOf(mark(Confirmations.of(mode)), skip)
+        fun state(today: LocalDate, marks: List<ConfirmationEntity>) = QualityState(1, date).reviewed(found, marks, filter = QualityFilter.OPEN, today = today)
 
-        val state = state(date.plusDays(1))
-        assertEquals(mapOf(date to listOf(jump)), state.issues)
+        val state = state(date.plusDays(1), marks)
+        assertEquals(mapOf(date to listOf(gap)), state.issues)
         assertEquals(mapOf(date to listOf(mode)), state.confirmed)
-        assertEquals(1, state.later)
+        assertEquals(mapOf(date to listOf(other)), state.skipped)
+        assertEquals("答えたものは「済んだもの」にまとめる", mapOf(date to listOf(other, mode)), state.list(QualityFilter.DONE))
+        assertEquals(mapOf(date to listOf(gap)), state.problems)
+        assertTrue("途切れは確認するものに入れない", state.list(QualityFilter.OPEN).isEmpty())
         val review = state.reviews.getValue(date)
-        assertEquals(listOf(1, 1, 2), listOf(review.visits, review.trips, review.candidates))
+        assertEquals(listOf(1, 2, 1), listOf(review.visits, review.trips, review.candidates))
         assertEquals(DayState.NONE, review.state)
-        assertTrue("今日はまだ続くので、まとめて確かめない", state(date).reviews.isEmpty())
-        assertEquals("「あとで」は印にならない", listOf(jump, gap), state(date, later = emptySet()).issues?.get(date))
+        assertTrue("今日はまだ続くので、まとめて確かめない", state(date, marks).reviews.isEmpty())
+        val undone = state(date, marks - skip)
+        assertEquals("印を外すと確認するものに戻る", mapOf(date to listOf(other)), undone.list(QualityFilter.OPEN))
+        assertFalse("手段が変わったら、また聞く", Confirmations.isSkipped(other.copy(mode = MovementMode.BICYCLE.name), marks))
+        assertEquals("「設定しない」は、1日の確認の答えにならない", DayState.NONE, Confirmations.dayState(date, listOf(Confirmations.of(other)), marks))
 
-        // まとめて確かめると、滞在・移動のほかの候補も確かめたことになる
+        // まとめて確かめると、滞在・移動の候補も確かめたことになる（途切れは表示したまま）
         val all = dayMarks(*Confirmations.ofDay(found.single()).toTypedArray())
-        val confirmed = QualityState(1, date).reviewed(found, all, emptySet(), showConfirmed = false, today = date.plusDays(1))
-        assertTrue(confirmed.issues!!.isEmpty())
+        val confirmed = QualityState(1, date).reviewed(found, all, filter = QualityFilter.OPEN, today = date.plusDays(1))
+        assertEquals(mapOf(date to listOf(gap)), confirmed.issues)
         assertEquals(DayState.CONFIRMED, confirmed.reviews.getValue(date).state)
+        assertEquals(0, confirmed.reviews.getValue(date).candidates)
     }
 }

@@ -1,7 +1,7 @@
 package com.harugon.trode.di
 
+import com.harugon.trode.analytics.RemoteServices
 import com.harugon.trode.diagnostics.RemoteCrashReporter
-import com.harugon.trode.diagnostics.RemoteCrashReporters
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -12,8 +12,8 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object DiagnosticsModule {
 
-    /** 外部へのクラッシュ送信（ビルドで Sentry か「送らない」を選ぶ。RemoteCrashReporters） */
+    /** 外部へのクラッシュ送信（任意。ユーザーが設定で同意したときだけ） */
     @Provides
     @Singleton
-    fun provideRemoteCrashReporter(): RemoteCrashReporter = RemoteCrashReporters.create()
+    fun provideRemoteCrashReporter(services: RemoteServices): RemoteCrashReporter = services.crashes
 }

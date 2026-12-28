@@ -19,7 +19,8 @@ import java.time.LocalDate
  *
  * @param initialMode 初めの見せ方（設定に保存したもの）
  * @param initialAutoZoom 縮尺を自動で変えるか（設定に保存したもの）
- * @param initialSpeed 再生の速さ（設定に保存したもの）
+ * @param initialSpeed ナビ以外の再生の速さ（設定に保存したもの）
+ * @param initialNavigationSpeed ナビの再生の速さ（設定に保存したもの）
  * @param initialRouteStyle 経路の描き方（設定に保存したもの）
  */
 @Stable
@@ -27,7 +28,8 @@ class DayReplayState(
     initialMode: ReplayViewMode = ReplayViewMode.DEFAULT,
     initialAutoZoom: Boolean = true,
     initialSpeed: ReplaySpeed = ReplaySpeed.DEFAULT,
-    initialRouteStyle: ReplayRouteStyle = ReplayRouteStyle.DEFAULT
+    initialRouteStyle: ReplayRouteStyle = ReplayRouteStyle.DEFAULT,
+    initialNavigationSpeed: ReplaySpeed = initialSpeed
 ) {
     /** 再生している実際の時刻（null ならリプレイしていない） */
     var time: Long? by mutableStateOf(null)
@@ -36,7 +38,6 @@ class DayReplayState(
     var active: Boolean by mutableStateOf(false)
         private set
     var playing: Boolean by mutableStateOf(false)
-    var speed: ReplaySpeed by mutableStateOf(initialSpeed)
 
     /** シークのつまみを動かしている途中か（その間は再生中でも時刻を進めない。指の位置と取り合わない） */
     var seeking: Boolean by mutableStateOf(false)
@@ -47,6 +48,20 @@ class DayReplayState(
     /** 地図の見せ方 */
     var viewMode: ReplayViewMode by mutableStateOf(initialMode)
         private set
+
+    private var otherSpeed: ReplaySpeed by mutableStateOf(initialSpeed)
+    private var navigationSpeed: ReplaySpeed by mutableStateOf(initialNavigationSpeed)
+
+    /** 今の見せ方の再生の速さ（道を進むナビと、1日を振り返るほかの見せ方とで、別々に覚える） */
+    var speed: ReplaySpeed
+        get() = if (viewMode == ReplayViewMode.NAVIGATION) navigationSpeed else otherSpeed
+        set(value) {
+            if (viewMode == ReplayViewMode.NAVIGATION) navigationSpeed = value else otherSpeed = value
+        }
+
+    /** 今の見せ方で選べる速さ */
+    val speedChoices: List<ReplaySpeed>
+        get() = if (viewMode == ReplayViewMode.NAVIGATION) ReplaySpeed.NAVIGATION_CHOICES else ReplaySpeed.CHOICES
 
     /** カメラが印を追っているか（指で地図を動かす・回すと false。「追尾に戻る」・見せ方の切り替えで true） */
     var following: Boolean by mutableStateOf(true)

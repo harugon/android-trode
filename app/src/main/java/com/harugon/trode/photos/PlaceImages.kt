@@ -2,6 +2,7 @@ package com.harugon.trode.photos
 
 import android.util.Log
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.analytics.NetworkTimer
 import com.harugon.trode.data.local.PlaceDao
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.time.AppClock
@@ -194,12 +195,14 @@ internal object WikimediaHttp {
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Accept", "application/json")
         }
+        val timing = NetworkTimer.start(url)
         return try {
-            if (conn.responseCode != 200) throw IOException("Wikimedia HTTP ${conn.responseCode}")
+            if (conn.responseCode.also(timing::responseCode) != 200) throw IOException("Wikimedia HTTP ${conn.responseCode}")
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             if (JSONObject(body).has("error")) throw IOException("Wikimedia API error")
             body
         } finally {
+            timing.stop()
             conn.disconnect()
         }
     }

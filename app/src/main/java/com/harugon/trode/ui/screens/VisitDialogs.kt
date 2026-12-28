@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.VisitNeighbors
@@ -380,27 +381,43 @@ fun SplitVisitDialog(
 }
 
 /**
- * 滞在先を選び直すダイアログ（近くの場所、または新しい場所）
+ * 滞在先を選び直すダイアログ（「正しくない」・滞在の編集・「記録の品質」の、どこから開いても同じもの）
+ *
+ * ありそうな候補を先に出し、離れた場所と新しい場所は「ほかの場所」を開いたときだけ出す（候補がなければ初めから開いておく）。
  *
  * @param candidates 近くの場所と距離（近い順）。null なら読み込み中
  * @param onPick 選んだ場所（null なら滞在の位置に新しい場所を作る）
+ * @param onUnknown 今の場所は正しくないが、どこかは分からない（自動で決めた場所のときだけ）
  */
 @Composable
 fun AssignPlaceDialog(
     item: TimelineItem,
     candidates: List<Pair<PlaceEntity, Double>>?,
     onDismiss: () -> Unit,
-    onPick: (placeId: Long?) -> Unit
+    onPick: (placeId: Long?) -> Unit,
+    onUnknown: (() -> Unit)? = null,
+    facilities: List<PoiCandidate> = emptyList(),
+    onPickFacility: (PoiCandidate) -> Unit = {}
 ) {
     val zone = LocalAppClock.current.zone()
     // 0 は「新しい場所」
     var selected by remember(item.startTime) { mutableStateOf<Long?>(null) }
+    var showOthers by remember(item.startTime) { mutableStateOf(false) }
     val dimmed = MaterialTheme.colorScheme.onSurfaceVariant
+    val likely = remember(candidates) {
+        candidates.orEmpty().filter { (place, distance) -> !place.name.isNullOrBlank() && distance <= LIKELY_M }.take(LIKELY_COUNT)
+    }
+    val offered = remember(facilities, candidates, item.placeName) {
+        // 前に行った場所を読み終えるまでは出さない（選んだあとで並びが変わらないように）
+        if (candidates == null) return@remember emptyList()
+        val known = likely.map { it.first.displayName } + item.placeName
+        facilities.filterNot { it.name in known }.take(LIKELY_COUNT - likely.size)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Place, contentDescription = null) },
-        title = { Text("この滞在の場所を変更") },
+        title = { Text("本当はどこにいましたか？") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -411,35 +428,61 @@ fun AssignPlaceDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = dimmed
                 )
-                if (item.centerLatitude != null) {
+                // 前に行った店を先に、残りを端末内のデータの近くの施設で埋める
+                if (likely.isNotEmpty() || offered.isNotEmpty()) SectionLabel("近くの候補")
+                likely.forEach { (place, distance) ->
+                    ChoiceRow(selected == place.placeId, place.displayName, "${distance.roundToInt()}m ・ 前に行った場所") { selected = place.placeId }
+                }
+                offered.forEachIndexed { i, facility ->
+                    ChoiceRow(selected == FACILITY - i, facility.name, "約${facility.distanceM.roundToInt()}m ・ 近くの施設（FSQ OS Places）") { selected = FACILITY - i }
+                }
+                if (onUnknown != null) {
                     ChoiceRow(
-                        selected = selected == NEW_PLACE,
-                        title = "新しい場所",
-                        detail = "この滞在の位置に場所を作る",
-                        onClick = { selected = NEW_PLACE }
+                        selected = selected == UNKNOWN_PLACE,
+                        title = "分からない",
+                        detail = "「${item.placeName ?: PlaceEntity.UNKNOWN_PLACE_NAME}」ではないと覚えて、自動で選び直す",
+                        onClick = { selected = UNKNOWN_PLACE }
                     )
                 }
+                val hasLikely = likely.isNotEmpty() || offered.isNotEmpty()
+                // 選んだあとで近くの施設が届いても、選んだものを隠さない
+                fun pickOther(id: Long) { selected = id; showOthers = true }
                 when {
                     candidates == null -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("探しています…", style = MaterialTheme.typography.bodySmall, color = dimmed)
                     }
-                    candidates.isEmpty() -> Text("1km 以内にほかの場所はありません", style = MaterialTheme.typography.bodySmall, color = dimmed)
-                    else -> candidates.forEach { (place, distance) ->
-                        ChoiceRow(
-                            selected = selected == place.placeId,
-                            title = place.displayName,
-                            detail = "${distance.roundToInt()}m" + (place.addressShort?.let { " ・ $it" } ?: ""),
-                            onClick = { selected = place.placeId }
-                        )
+                    hasLikely && !showOthers -> TextButton(onClick = { showOthers = true }) { Text("ほかの場所を探す") }
+                    else -> {
+                        SectionLabel("ほかの場所")
+                        if (item.centerLatitude != null) {
+                            ChoiceRow(selected == NEW_PLACE, "新しい場所", "この滞在の位置に場所を作る") { pickOther(NEW_PLACE) }
+                        }
+                        if (candidates.isEmpty()) Text("1km 以内にほかの場所はありません", style = MaterialTheme.typography.bodySmall, color = dimmed)
+                        (candidates - likely.toSet()).forEach { (place, distance) ->
+                            ChoiceRow(
+                                selected = selected == place.placeId,
+                                title = place.displayName,
+                                detail = "${distance.roundToInt()}m" + (place.addressShort?.let { " ・ $it" } ?: ""),
+                                onClick = { pickOther(place.placeId) }
+                            )
+                        }
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { selected?.let { onPick(it.takeUnless { id -> id == NEW_PLACE }) } },
+                onClick = {
+                    selected?.let {
+                        when {
+                            it == UNKNOWN_PLACE -> onUnknown?.invoke()
+                            it <= FACILITY -> offered.getOrNull((FACILITY - it).toInt())?.let(onPickFacility)
+                            else -> onPick(it.takeUnless { id -> id == NEW_PLACE })
+                        }
+                    }
+                },
                 enabled = selected != null
             ) { Text("決定") }
         },
@@ -448,9 +491,22 @@ fun AssignPlaceDialog(
 }
 
 private const val NEW_PLACE = 0L
+private const val UNKNOWN_PLACE = -1L
+
+/** 近くの施設の1つ目（2つ目からは1つずつ小さい） */
+private const val FACILITY = -10L
+
+/** 「近くの候補」に出す数と、前に行った場所を出す距離（メートル） */
+private const val LIKELY_COUNT = 4
+private const val LIKELY_M = 150.0
 
 @Composable
-private fun ChoiceRow(selected: Boolean, title: String, detail: String, onClick: () -> Unit) {
+private fun SectionLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+internal fun ChoiceRow(selected: Boolean, title: String, detail: String?, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -461,7 +517,7 @@ private fun ChoiceRow(selected: Boolean, title: String, detail: String, onClick:
         RadioButton(selected = selected, onClick = onClick)
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

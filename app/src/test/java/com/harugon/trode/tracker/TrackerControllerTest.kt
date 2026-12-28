@@ -18,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -121,7 +122,7 @@ class TrackerControllerTest {
     fun `位置に添えた衛星の受信の状態を一緒に保存する`() {
         val t0 = System.currentTimeMillis() - 60_000
         send(start)
-        send(location(t0, 35.0, 139.0).copy(gnss = GnssSnapshot(used = 9, visible = 21, cn0Top4 = 38.5f, l5Used = 3, elapsedMs = 0)))
+        send(location(t0, 35.0, 139.0).copy(gnss = GnssSnapshot(used = 9, visible = 21, cn0Top4 = 38.5f, l5Used = 3, elapsedMs = 0, qzssUsed = 2, elevation = 47.5f)))
         send(location(t0 + 10_000, 35.0001, 139.0))
         awaitProcessed()
 
@@ -130,6 +131,8 @@ class TrackerControllerTest {
         assertEquals(21, saved[0].gnssVisible)
         assertEquals(38.5f, saved[0].gnssCn0!!, 1e-6f)
         assertEquals(3, saved[0].gnssL5Used)
+        assertEquals(2, saved[0].gnssQzssUsed)
+        assertEquals(47.5f, saved[0].gnssElevation!!, 1e-6f)
         // GNSS が動いていなかった測位には付けない
         assertEquals(null, saved[1].gnssUsed)
         assertEquals(null, saved[1].gnssCn0)
@@ -223,7 +226,9 @@ class TrackerControllerTest {
         )
         val collector = SensorCollector(
             context, client, controller, trace, steps, GnssStatusMonitor(context, clock),
-            PressureRecorder(context, com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock), scope, clock), scope, clock
+            PressureRecorder(context, com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock), scope, clock),
+            WifiStayRecorder(context, WifiTrialSettings(context), controller, com.harugon.trode.timeline.wifiTrial(clock), scope, clock),
+            CarLinkRecorder(context, db.vehicleKindCorrectionDao(), controller, scope, clock), scope, clock
         )
         fun process(event: SensorEvent) {
             send(event)
@@ -246,5 +251,44 @@ class TrackerControllerTest {
         } finally {
             collector.stopListening()
         }
+    }
+
+    @Test
+    fun `滞在らしくなったら、届いた Wi-Fi の一覧を1回だけ残し、設定をオフにするとやめる`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        val wifi = org.robolectric.Shadows.shadowOf(context.getSystemService(android.net.wifi.WifiManager::class.java))
+        val now = com.harugon.trode.time.FakeClock.at(java.time.LocalDateTime.of(2026, 12, 14, 12, 0))
+        val store = com.harugon.trode.timeline.wifiTrial(now)
+        assertTrue("初期値はオンで、まだ知らせていない", WifiTrialSettings(context).run { enabled.value && isNoticePending.value })
+        val settings = WifiTrialSettings(context).apply { setEnabled(false) }
+        assertFalse("答えたら、もう知らせない", WifiTrialSettings(context).run { enabled.value || isNoticePending.value })
+        val recorder = WifiStayRecorder(context, settings, controller, store, scope, now)
+        fun stay(minutes: Int) = repeat(minutes) {
+            now.advance(60_000)
+            send(location(now.millis(), 35.0, 139.0))
+            awaitProcessed()
+            wifi.setScanResults(listOf(android.net.wifi.ScanResult().apply { BSSID = "00:AA:00:00:00:01"; level = -50; frequency = 2412; timestamp = now.elapsedRealtime() * 1000 }))
+            main.idleFor(java.time.Duration.ofMinutes(1))
+        }
+        fun saved() = runBlocking { kotlinx.coroutines.delay(300); store.getBetween(0, Long.MAX_VALUE) }
+        send(start)
+        recorder.start()
+        main.idle()
+        stay(6)
+        assertEquals("オフの間は残さない", 0, saved().size)
+
+        settings.setEnabled(true)
+        stay(6)
+        assertEquals(listOf("00:aa:00:00:00:01/-50/2412"), saved().map { it.accessPoints })
+        settings.setEnabled(false)
+        stay(15)
+        assertEquals(1, saved().size)
+        recorder.stop()
+        main.idle()
+        assertEquals(
+            "つないだ Wi-Fi は、見はじめた・やめた時刻も残す", listOf("START", "STOP"),
+            runBlocking { store.getLinksBetween(0, Long.MAX_VALUE) }.map { it.event }
+        )
     }
 }

@@ -18,6 +18,8 @@ import kotlin.math.min
  *   近いほど尤もらしいが、数十 m の差は「ほぼ同じ」として扱う
  * - 訪れた回数: よく訪れる場所ほど尤もらしい（[FREQUENCY_WEIGHT] で弱めた ln(回数+1)）
  * - 時間帯: その場所を訪れたことの多い曜日（平日・休日）と時刻ほど尤もらしい（[TIME_WEIGHT] で弱める）
+ * - 正誤: ユーザーが近くの滞在を「正しい」とした場所ほど選びやすく、「正しくない」とした場所ほど選びにくくする（[PlaceFeedback]）。
+ *   その滞在そのものに付けた正誤は、ほかの項より優先する（「正しくない」とした場所は選ばない）
  *
  * 同じ建物の店や隣り合う場所のように、半径が重なる場所の取り違えを減らすためのもの。
  * 離れた候補は距離の項で大きく下がるので、近い方が選ばれる（訪れた回数だけで遠い場所を選ばない）。
@@ -64,7 +66,10 @@ object PlaceMatcher {
      * @param visitRadius 滞在の半径（分かれば。距離の項の不確かさに使う）
      * @param time 滞在の時刻（時間帯の項に使う。null なら使わない）
      * @param priors 訪問の履歴（null、または候補のどれにも訪問がなければ最も近い場所を選ぶ。従来の選び方）
-     * @return 選んだ場所（半径の内側に場所がなければ null）
+     * @param range 滞在の時間帯（この滞在に付けた「正しい」「正しくない」を引くのに使う）
+     * @param context 高さと、店の集まる場所か（駅ナカ・高層ビルで候補を絞る。[range]・[priors] と一緒に渡す）
+     * @param ongoing 続いている滞在か
+     * @return 選んだ場所（半径の内側に場所がないか、すべて「正しくない」とされていれば null）
      */
     fun findPlace(
         latitude: Double,
@@ -72,23 +77,77 @@ object PlaceMatcher {
         places: List<PlaceEntity>,
         visitRadius: Double? = null,
         time: Long? = null,
-        priors: PlacePriors? = null
+        priors: PlacePriors? = null,
+        range: TimeRange? = null,
+        context: PlaceContext? = null,
+        ongoing: Boolean = false
     ): PlaceEntity? {
-        val candidates = places
-            .map { it to GeoMath.distance(latitude, longitude, it.latitude, it.longitude) }
-            .filter { (place, d) -> d <= max(place.radiusMeters, MATCH_MIN_RADIUS_M) }
-        // 候補のどれにも訪問の履歴がなければ、履歴の項はどの候補にも同じなので、距離だけで選ぶ従来の選び方にする
+        val feedback = priors?.feedback
+        val around = near(latitude, longitude, places)
+            .filterNot { (place, _) -> range != null && feedback?.isRejected(place.placeId, range.start, range.end) == true }
+        // 「正しい」と確かめた滞在は、ほかの日の訪問が増えて判定が変わっても、確かめた場所のままにする
+        val confirmed = range?.let { feedback?.confirmedPlace(it.start, it.end) }
+        around.firstOrNull { it.first.placeId == confirmed }?.let { return it.first }
+        val candidates = if (context == null || range == null || priors == null) around else {
+            val open = context.narrow(around.map { it.first }, range, ongoing, priors).mapTo(HashSet()) { it.placeId }
+            around.filter { it.first.placeId in open }
+        }
+        val learned = candidates.associate { (place, _) -> place.placeId to (feedback?.score(place.placeId, latitude, longitude) ?: 0.0) }
+        // 候補のどれにも訪問の履歴も正誤もなければ、履歴の項はどの候補にも同じなので、距離だけで選ぶ従来の選び方にする
         // （距離の尤度は場所の半径で σ が変わるので、中心がぴったりの大きい場所より、少し離れた小さい場所を選びうる）
-        if (priors == null || candidates.size < 2 || candidates.all { priors.visitCount(it.first.placeId) == 0 }) {
+        if (priors == null || candidates.size < 2 || candidates.all { priors.visitCount(it.first.placeId) == 0 && learned[it.first.placeId] == 0.0 }) {
             return candidates.minByOrNull { it.second }?.first
         }
         return candidates
             .maxWithOrNull(
-                compareBy<Pair<PlaceEntity, Double>> { (place, d) -> score(place, d, visitRadius, time, priors) }
+                compareBy<Pair<PlaceEntity, Double>> { (place, d) -> score(place, d, visitRadius, time, priors) + learned.getValue(place.placeId) }
                     // 同点なら近い方
                     .thenByDescending { it.second }
             )
             ?.first
+    }
+
+    /** 滞在の候補になる場所（半径の内側の場所と距離） */
+    fun near(latitude: Double, longitude: Double, places: List<PlaceEntity>): List<Pair<PlaceEntity, Double>> = places
+        .map { it to GeoMath.distance(latitude, longitude, it.latitude, it.longitude) }
+        .filter { (place, d) -> d <= max(place.radiusMeters, MATCH_MIN_RADIUS_M) }
+
+    /**
+     * 滞在に当てはめた場所 [place] を、近くのほかの場所と比べる（確認の画面に、判定の理由を出すため。選び方は変えない）
+     *
+     * 確定した日の場所は、そのときの履歴で選んである。いまの履歴ではほかの場所のほうが選ばれるなら、[PlaceDecision.margin] が負になる。
+     * その滞在に「正しい」を付けていれば、付ける前と同じ比べ方をする（付けたとたんに候補でなくなると、取り消せなくなるため）。
+     */
+    fun compare(
+        visit: VisitSegment, place: PlaceEntity, places: List<PlaceEntity>, priors: PlacePriors, context: PlaceContext = PlaceContext()
+    ): PlaceDecision {
+        val time = visit.startTime + (visit.endTime - visit.startTime) / 2
+        val range = TimeRange(visit.startTime, visit.endTime)
+        val feedback = priors.feedback?.takeUnless { it.confirmedPlace(visit.startTime, visit.endTime) == place.placeId }
+        fun candidate(p: PlaceEntity): PlaceCandidate {
+            val distance = GeoMath.distance(visit.latitude, visit.longitude, p.latitude, p.longitude)
+            val learned = feedback?.score(p.placeId, visit.latitude, visit.longitude) ?: 0.0
+            return PlaceCandidate(
+                p, distance, priors.visitCount(p.placeId), priors.timeOfWeekLogRatio(p.placeId, time), learned,
+                score(p, distance, visit.radiusMeters, time, priors) + learned
+            )
+        }
+        val around = (near(visit.latitude, visit.longitude, places).map { it.first } + place).distinctBy { it.placeId }
+            .filterNot { it.placeId != place.placeId && priors.feedback?.isRejected(it.placeId, visit.startTime, visit.endTime) == true }
+        val open = context.narrow(around, range, visit.isOngoing, priors).mapTo(HashSet()) { it.placeId }
+        val others = around.filter { it.placeId != place.placeId && it.displayName != place.displayName }.map(::candidate)
+        return PlaceDecision(
+            chosen = candidate(place),
+            rival = others.filter { it.place.placeId in open }.maxByOrNull { it.score },
+            hold = context.hold(place, range, visit.isOngoing, priors),
+            // 名前のない場所になった滞在では、手がかりが足りずに見送った店を知らせる（その場所だと答えてあれば、聞き直さない）
+            skipped = others.filter { context.hold(it.place, range, visit.isOngoing, priors) == PlaceHold.CROWDED }.maxByOrNull { it.score }
+                ?.takeIf { place.name.isNullOrBlank() && place.poiName.isNullOrBlank() && place.effectiveCategory == PlaceEntity.CATEGORY_NONE }
+                ?.takeIf { priors.chosen(place.placeId, range).none { c -> PlaceContext.isSimilar(c, range, visit.isOngoing) } },
+            isReplaced = place.placeId !in open,
+            sameWifi = context.matchesWifi(place.placeId, range),
+            timesChosen = priors.chosen(place.placeId, range).size
+        )
     }
 
     /** 場所 [place] を選ぶ対数尤度（候補どうしの差だけが意味を持つ） */
@@ -115,14 +174,48 @@ object PlaceMatcher {
 }
 
 /**
+ * 滞在に当てはめる場所の候補と、選ぶ手がかり
+ *
+ * @property visits その場所の、ほかの日の訪問の回数
+ * @property timeRatio その時間帯に訪れやすいか（対数）
+ * @property learned ユーザーが付けた「正しい」「正しくない」から学んだ点（対数）
+ */
+data class PlaceCandidate(
+    val place: PlaceEntity, val distance: Double, val visits: Int, val timeRatio: Double, val learned: Double, val score: Double
+)
+
+/**
+ * 当てはめた場所 [chosen] と、ほかでいちばんありそうな場所 [rival]（近くになければ null）
+ *
+ * @property hold いまなら [chosen] を自動では当てはめないわけ（なければ null）
+ * @property skipped 手がかりが足りずに見送った、近くの店（名前のない場所になったときだけ）
+ * @property timesChosen ほかの滞在で、ユーザーが [chosen] だと答えた回数
+ * @property sameWifi 見えた Wi-Fi が、前に [chosen] を選んだときとはっきり似ているか
+ * @property isReplaced いまなら [chosen] は候補に残らないか（ほかの候補があれば、点によらずそちらになる）
+ */
+data class PlaceDecision(
+    val chosen: PlaceCandidate, val rival: PlaceCandidate?,
+    val hold: PlaceHold? = null, val skipped: PlaceCandidate? = null, private val isReplaced: Boolean = false,
+    val sameWifi: Boolean = false, val timesChosen: Int = 0
+) {
+    /** [rival] との点の差（小さいほど取り違えやすい） */
+    val margin: Double get() = when {
+        rival == null -> Double.POSITIVE_INFINITY
+        isReplaced -> Double.NEGATIVE_INFINITY
+        else -> chosen.score - rival.score
+    }
+}
+
+/**
  * 場所ごとの訪問の履歴（訪れた回数と、曜日・時刻ごとの回数）
  *
  * 時刻は「平日・休日 × 0〜23時」の48の枠で数える。1回の訪問は、滞在していた時間が少しでもかかる各時刻の枠に
  * 1つずつ数える（9:50〜10:40 なら 9時と10時。長い滞在で数えすぎないよう、[MAX_HOURS_PER_VISIT] 時間まで）。
  *
  * @param zone 曜日・時刻を決めるタイムゾーン
+ * @property feedback ユーザーが「正しい」「正しくない」とした滞在から学んだこと（なければ null）
  */
-class PlacePriors(visits: List<VisitEntity>, private val zone: java.time.ZoneId) {
+class PlacePriors(visits: List<VisitEntity>, private val zone: java.time.ZoneId, val feedback: PlaceFeedback? = null) {
 
     private val counts: Map<Long, Int> = visits.groupingBy { it.placeId }.eachCount()
     private val hourCounts: Map<Long, IntArray> = buildMap {
@@ -142,6 +235,15 @@ class PlacePriors(visits: List<VisitEntity>, private val zone: java.time.ZoneId)
             }
         }
     }
+
+    private val staysByPlace: Map<Long, List<TimeRange>> = visits.groupBy({ it.placeId }) { TimeRange(it.startTime, it.endTime) }
+
+    /** 場所を訪れた滞在 */
+    fun stays(placeId: Long): List<TimeRange> = staysByPlace[placeId].orEmpty()
+
+    /** ユーザーが場所 [placeId] と決めた滞在（[except] に重なるものは除く） */
+    fun chosen(placeId: Long, except: TimeRange): List<TimeRange> =
+        feedback?.chosen(placeId).orEmpty().filterNot { it.start < except.end && it.end > except.start }
 
     /** 場所を訪れた回数 */
     fun visitCount(placeId: Long): Int = counts[placeId] ?: 0
@@ -177,7 +279,7 @@ class PlacePriors(visits: List<VisitEntity>, private val zone: java.time.ZoneId)
         /**
          * 割り当てに使う訪問の履歴を読む（[HISTORY_MS] 以内。[excludeStart]〜[excludeEnd] に重なる訪問は除く）
          *
-         * 作り直す日・表示する日の訪問を除くのは、その日の割り当て自身を根拠にしないため。
+         * 作り直す日・表示する日の訪問を除くのは、その日の割り当て自身を根拠にしないため。ユーザーが付けた正誤は、その日のものも使う。
          * 確定処理と画面が同じ選び方になるよう、どちらもこれで読む。
          */
         suspend fun load(
@@ -186,7 +288,12 @@ class PlacePriors(visits: List<VisitEntity>, private val zone: java.time.ZoneId)
             zone: java.time.ZoneId,
             excludeStart: Long,
             excludeEnd: Long
-        ): PlacePriors = PlacePriors(excluding(placeDao.getVisitsSince(now - HISTORY_MS), excludeStart, excludeEnd), zone)
+        ): PlacePriors {
+            val since = now - HISTORY_MS
+            val visits = placeDao.getVisitsSince(since)
+            val feedback = PlaceFeedback(placeDao.getPlaceMarks(minOf(since, excludeStart)), placeDao.getPlaceCorrections(since), visits, placeDao.getNamedSingleVisits(since))
+            return PlacePriors(excluding(visits, excludeStart, excludeEnd), zone, feedback.takeUnless { it.isEmpty })
+        }
 
         /** [excludeStart]〜[excludeEnd] に重なる訪問を除く（読むときと、画面で履歴の変化を監視するときで同じものを選ぶ） */
         fun excluding(visits: List<VisitEntity>, excludeStart: Long, excludeEnd: Long): List<VisitEntity> =

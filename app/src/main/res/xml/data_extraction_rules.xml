@@ -33,6 +33,12 @@
         <exclude domain="sharedpref" path="com.google.android.gms.measurement.prefs.xml"/>
         <exclude domain="database" path="google_app_measurement.db"/>
         <exclude domain="database" path="google_app_measurement_local.db"/>
+        <!-- クラッシュと記録の途切れを送る同意。利用状況の同意と同じく、新しい端末では改めて決める -->
+        <exclude domain="sharedpref" path="diagnostics_settings.xml"/>
+        <!-- Firebase の各機能が端末ごとに持つ値と、まだ送っていないクラッシュの記録 -->
+        <exclude domain="sharedpref" path="com.google.firebase.crashlytics.xml"/>
+        <exclude domain="sharedpref" path="FirebasePerfSharedPrefs.xml"/>
+        <exclude domain="file" path=".crashlytics.v3/"/>
         <!-- 復元の準備中のファイル -->
         <exclude domain="file" path="pending_restore/"/>
     </device-transfer>

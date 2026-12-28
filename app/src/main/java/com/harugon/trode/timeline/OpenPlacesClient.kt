@@ -2,6 +2,7 @@ package com.harugon.trode.timeline
 
 import android.util.Log
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.analytics.NetworkTimer
 import com.harugon.trode.time.AppClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -101,6 +102,7 @@ class OpenPlacesClient @Inject constructor(private val clock: AppClock) {
 
     private suspend fun fetch(url: String, authorized: Boolean): Response = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
+        val timing = NetworkTimer.start(url)
         try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -110,7 +112,7 @@ class OpenPlacesClient @Inject constructor(private val clock: AppClock) {
                 setRequestProperty("Accept", "application/json")
                 if (authorized) setRequestProperty("Authorization", "Bearer ${BuildConfig.OPEN_PLACES_API_KEY}")
             }
-            val code = connection.responseCode
+            val code = connection.responseCode.also(timing::responseCode)
             if (code == HttpURLConnection.HTTP_OK) {
                 Response.Ok(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
             } else {
@@ -122,6 +124,7 @@ class OpenPlacesClient @Inject constructor(private val clock: AppClock) {
             Log.w(TAG, "Open Places API への接続に失敗: ${e.message}")
             Response.Failed(0, null)
         } finally {
+            timing.stop()
             connection?.disconnect()
         }
     }

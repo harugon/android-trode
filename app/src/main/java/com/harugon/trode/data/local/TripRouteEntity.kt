@@ -140,7 +140,7 @@ data class VehicleKindCorrectionEntity(
 )
 
 /**
- * 乗り物の手直し用DAO
+ * 乗り物をじかに決める記録（ユーザーの手直しと、Android Auto につながっていた時間）用DAO
  */
 @Dao
 abstract class VehicleKindCorrectionDao {
@@ -165,6 +165,59 @@ abstract class VehicleKindCorrectionDao {
     @Query("DELETE FROM vehicle_kind_corrections WHERE correctionId IN (:ids)")
     abstract suspend fun deleteByIds(ids: List<Long>)
 
+    /** [start]〜[end] の分だけを消す（はみ出す部分は残す。残す分の1つは、編集の取り消しで消せるよう ID を引き継ぐ） */
+    @Transaction
+    open suspend fun cut(start: Long, end: Long) {
+        val overlapping = getOverlapping(start, end)
+        if (overlapping.isEmpty()) return
+        deleteByIds(overlapping.map { it.correctionId })
+        for (row in overlapping) {
+            listOfNotNull(
+                row.copy(endTime = start).takeIf { row.startTime < start }, row.copy(startTime = end).takeIf { row.endTime > end }
+            ).forEachIndexed { i, rest -> insert(if (i == 0) rest else rest.copy(correctionId = 0)) }
+        }
+    }
+
     @Query("DELETE FROM vehicle_kind_corrections")
     abstract suspend fun deleteAll()
+
+    @Insert
+    abstract suspend fun insertCarLink(link: CarLinkEntity): Long
+
+    /** つながっている時間を [end] まで延ばす（@return 延ばした行の数。記録を消されていれば 0） */
+    @Query("UPDATE car_links SET endTime = :end WHERE linkId = :linkId")
+    abstract suspend fun extendCarLink(linkId: Long, end: Long): Int
+
+    @Query("SELECT * FROM car_links WHERE endTime > :start AND startTime < :end ORDER BY startTime")
+    abstract fun observeCarLinks(start: Long, end: Long): Flow<List<CarLinkEntity>>
+
+    @Query("SELECT * FROM car_links WHERE endTime > :start AND startTime < :end ORDER BY startTime")
+    abstract suspend fun getCarLinks(start: Long, end: Long): List<CarLinkEntity>
+
+    /** いちばんあとに始まった接続（つながっている間は、これを延ばし続けている） */
+    @Query("SELECT * FROM car_links ORDER BY startTime DESC, linkId DESC LIMIT 1")
+    abstract suspend fun getNewestCarLink(): CarLinkEntity?
+
+    @Query("DELETE FROM car_links WHERE linkId IN (:ids)")
+    abstract suspend fun deleteCarLinksByIds(ids: List<Long>)
+
+    @Query("DELETE FROM car_links")
+    abstract suspend fun deleteAllCarLinks()
+
+    /**
+     * [start]〜[end] の分だけを消す（はみ出す部分は残す）
+     *
+     * つながっている間の行は、終わりの時刻をあとから延ばす。保存した終わりがまだ [start] の前でも、延ばしたときに消した時間が戻らないよう、
+     * いちばん新しい行も ID を替えて残し直す（[extendCarLink] が 0 を返し、そこから新しい行になる）。
+     */
+    @Transaction
+    open suspend fun deleteCarLinksBetween(start: Long, end: Long) {
+        val found = (getCarLinks(start, end) + listOfNotNull(getNewestCarLink()?.takeIf { it.startTime < end })).distinct()
+        if (found.isEmpty()) return
+        deleteCarLinksByIds(found.map { it.linkId })
+        for (link in found) {
+            if (link.startTime < start) insertCarLink(link.copy(linkId = 0, endTime = minOf(link.endTime, start)))
+            if (link.endTime > end) insertCarLink(link.copy(linkId = 0, startTime = end))
+        }
+    }
 }

@@ -119,8 +119,8 @@ class RailwaysScreenTest {
         scrollTo("2025年10月3日(金)・自動")
         compose.onNodeWithText("2025年10月3日(金)・自動").performClick()
         compose.onNodeWithContentDescription("この移動の操作").performClick()
-        // 自動で塗った移動には、確かめ直すものがない
-        compose.onNodeWithText("路線を確かめ直す").assertDoesNotExist()
+        // 自動で塗った移動には、戻すものがない
+        compose.onNodeWithText("自動の判定に戻す").assertDoesNotExist()
         compose.onNodeWithText("この移動を外す").performClick()
         assertEquals(listOf(at(2025, 10, 3)), removed)
         assertEquals(listOf(at(2025, 10, 3)), opened)
@@ -178,5 +178,28 @@ class RailwaysScreenTest {
         compose.onNodeWithText("鉄道").assertIsOn()
         compose.onNodeWithText("市区町村").performScrollTo().performClick()
         assertEquals(listOf(3), picked)
+    }
+
+    @Test
+    fun 乗った日に正しいと正しくないを付け正しいとしたあとでも変えられる() {
+        val log = mutableListOf<String>()
+        val key = RailRides.records(network, found, emptyList()).lines.first { it.line.name == "横須賀線" }.rides.single().let { RailRides.key(network, it) }
+        val decisions = mutableStateOf(emptyList<RailDecisionEntity>())
+        show({ state(RailRides.records(network, found, decisions.value), "横須賀線") }, RailwaysActions(
+            onCorrect = { log += "正しい" }, onWrong = { _, instead -> log += "正しくない$instead" }, onAskAgain = { log += "戻す${it.decisionIds}" }
+        ))
+        fun menu(item: String) {
+            compose.onNode(hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasContentDescription("この移動の操作"))
+            compose.onNodeWithContentDescription("この移動の操作").performClick()
+            compose.onNodeWithText(item).performClick()
+        }
+        menu("この路線で正しい")
+        decisions.value = listOf(RailDecisionEntity(3, at(2025, 10, 3), found[1].end, accepted = true, route = key, createdAt = 1))
+        scrollTo("正しいと確かめた路線")
+        menu("正しくないに変える")
+        compose.onNodeWithText("分からない").performClick()
+        compose.onNodeWithText("決定").performClick()
+        menu("自動の判定に戻す")
+        assertEquals(listOf("正しい", "正しくないnull", "戻す[3]"), log)
     }
 }

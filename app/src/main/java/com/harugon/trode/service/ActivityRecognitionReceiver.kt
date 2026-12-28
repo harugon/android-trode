@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.google.android.gms.location.ActivityRecognitionResult
-import com.google.android.gms.location.DetectedActivity
 import com.harugon.trode.data.local.ActivityEntity
 import com.harugon.trode.diagnostics.RecordingEventType
 import com.harugon.trode.time.AppClock
@@ -13,8 +12,6 @@ import com.harugon.trode.tracker.SensorCollector
 import com.harugon.trode.tracker.TrackerStateStore
 import com.harugon.trode.tracker.TrackerTrace
 import dagger.hilt.android.AndroidEntryPoint
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.UUID
 import javax.inject.Inject
 
@@ -114,7 +111,7 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
 
         // 最尤活動を取得
         val mostProbableActivity = result.mostProbableActivity
-        val mostType = getActivityType(mostProbableActivity.type)
+        val mostType = DetectedActivityNames.typeOf(mostProbableActivity.type)
         val mostConfidence = mostProbableActivity.confidence
 
         // ── kill後の状態復元（プロセス初回ARイベント時のみ） ───────────────
@@ -143,7 +140,7 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
         }
 
         // 上位3件のJSONを生成（confidence >= 10 のみ）
-        val top3Json = buildTop3Json(result.probableActivities)
+        val top3Json = DetectedActivityNames.candidatesJson(result.probableActivities)
 
         Log.d(
             TAG, "行動検知: ${ActivityEntity.typeToJapanese(mostType)} ($mostConfidence%) " +
@@ -189,44 +186,5 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
         } else {
             Log.d(TAG, "AR状態復元: 保存なし（初回起動）")
         }
-    }
-
-    /**
-     * 行動タイプの数値を英語文字列定数に変換
-     */
-    private fun getActivityType(type: Int): String {
-        return when (type) {
-            DetectedActivity.STILL -> ActivityEntity.TYPE_STILL
-            // ON_FOOT（徒歩か走行か未確定）は歩行として扱う。
-            // UNKNOWN にすると、歩き出しを検知しても取得頻度が上がらない
-            DetectedActivity.WALKING, DetectedActivity.ON_FOOT -> ActivityEntity.TYPE_WALKING
-            DetectedActivity.RUNNING -> ActivityEntity.TYPE_RUNNING
-            DetectedActivity.ON_BICYCLE -> ActivityEntity.TYPE_ON_BICYCLE
-            DetectedActivity.IN_VEHICLE -> ActivityEntity.TYPE_IN_VEHICLE
-            else -> ActivityEntity.TYPE_UNKNOWN
-        }
-    }
-
-    /**
-     * 上位3件の確率分布をJSON形式で生成
-     * confidence < 10 のものは除外
-     */
-    private fun buildTop3Json(activities: List<DetectedActivity>): String? {
-        val filtered = activities
-            .filter { it.confidence >= 10 }
-            .sortedByDescending { it.confidence }
-            .take(3)
-
-        if (filtered.isEmpty()) return null
-
-        val jsonArray = JSONArray()
-        for (activity in filtered) {
-            val obj = JSONObject()
-            obj.put("type", getActivityType(activity.type))
-            obj.put("confidence", activity.confidence)
-            jsonArray.put(obj)
-        }
-
-        return jsonArray.toString()
     }
 }

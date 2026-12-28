@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import com.harugon.trode.backup.BackupFormat
 import com.harugon.trode.data.local.AppDatabase
 import com.harugon.trode.data.local.DatabaseGate
+import com.harugon.trode.data.local.WifiTrialDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -36,9 +37,14 @@ object DatabaseModule {
             // - 読み取りと書き込みを並行実行できるため、書き込みスループットが向上する
             // - checkpointによりWALファイルをメインDBへ定期的にフラッシュする
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-            // 版を上げるときは、ここに addMigrations で既存の記録を残すマイグレーションを足す
+            // 既存の記録を残したまま版を上げる
+            .addMigrations(*AppDatabase.MIGRATIONS)
             .build()
     }
+
+    @Provides
+    @Singleton
+    fun provideWifiTrialDatabase(@ApplicationContext context: Context): WifiTrialDatabase = WifiTrialDatabase.open(context)
 
     @Provides
     fun provideActivityDao(db: AppDatabase) = db.activityDao()

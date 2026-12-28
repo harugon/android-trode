@@ -65,11 +65,16 @@ class ReplayPreferencesStoreTest {
     }
 
     @Test
-    fun `再生の速さは初め 60倍で、選んだ速さを次に開いたときも使う`() {
+    fun `再生の速さは初め 60倍（ナビは10倍）で、選んだ速さを次に開いたときも使う`() {
         val store = ReplayPreferencesStore(context)
         assertEquals(ReplaySpeed.X60, store.preferences.value.speed)
-        store.setSpeed(ReplaySpeed.X150)
-        assertEquals(ReplaySpeed.X150, ReplayPreferencesStore(context).preferences.value.speed)
+        assertEquals(ReplaySpeed.X10, store.preferences.value.navigationSpeed)
+        store.setSpeed(ReplaySpeed.X150, ReplayViewMode.CINEMATIC)
+        // ナビの速さは別に覚える
+        store.setSpeed(ReplaySpeed.X3, ReplayViewMode.NAVIGATION)
+        val saved = ReplayPreferencesStore(context).preferences.value
+        assertEquals(ReplaySpeed.X150, saved.speed)
+        assertEquals(ReplaySpeed.X3, saved.navigationSpeed)
     }
 
     @Test

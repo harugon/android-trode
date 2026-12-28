@@ -35,6 +35,8 @@ import com.harugon.trode.ui.components.MapMarker
 import com.harugon.trode.ui.components.MapMarkerKind
 import com.harugon.trode.ui.components.MapRoute
 import com.harugon.trode.ui.track.TrackShape
+import kotlin.math.max
+import kotlin.math.min
 import org.maplibre.android.geometry.LatLng
 
 // タイムライン画面の配色・アイコンと、地図に描く経路・滞在マーカー
@@ -274,26 +276,57 @@ internal class ReplayRoutes(items: List<TimelineItem>, colors: ActivityColors) {
         val a = points[next - 1]
         val b = points[next]
         val here = between(a, b, time)
-        val ahead = ArrayList<RoutePoint>(points.size - next + 1).apply {
+        // 毎フレーム書き直すのは、今いる位置の近くの点だけにする（長い移動をまるごと書き直すと重い）。
+        // 遠い部分は後・前の移動の経路と一緒に、[BLOCK] 点進むごとに書き直す
+        val block = next / BLOCK
+        val aheadEnd = min((block + 2) * BLOCK, points.lastIndex)
+        val passedStart = max((block - 1) * BLOCK, 0)
+        val ahead = ArrayList<RoutePoint>(aheadEnd - next + 2).apply {
             add(here.copy(gapAfter = a.gapAfter))
-            for (i in next until points.size) add(points[i])
+            for (i in next..aheadEnd) add(points[i])
+            this[lastIndex] = last().copy(gapAfter = false)
         }
-        val passed = ArrayList<RoutePoint>(next + 1).apply {
-            for (i in 0 until next) add(points[i])
+        val passed = ArrayList<RoutePoint>(next - passedStart + 1).apply {
+            for (i in passedStart until next) add(points[i])
             add(here.copy(gapAfter = false))
         }
-        return progress(index + 1, index, tripRoutes(ahead, hexes[index], tracks[index]), tripRoutes(passed, hexes[index], tracks[index]))
+        val far = farRoutes(index, block, points, aheadEnd, passedStart)
+        val track = tracks[index]
+        return progress(index + 1, index, tripRoutes(ahead, hexes[index], track), tripRoutes(passed, hexes[index], track), block, far)
     }
 
-    private fun progress(laterFrom: Int, earlierUntil: Int, aheadCurrent: List<MapRoute>, passedCurrent: List<MapRoute>) =
-        ReplayRouteProgress(
-            generation = generation,
-            key = laterFrom * 2 + if (earlierUntil == laterFrom) 0 else 1,
-            aheadLater = later[laterFrom],
-            aheadCurrent = aheadCurrent,
-            passedEarlier = earlier[earlierUntil],
-            passedCurrent = passedCurrent
-        )
+    /** 今の移動のうち、今いる位置から遠い部分（先・通った側） */
+    private class FarRoutes(val index: Int, val block: Int, val ahead: List<MapRoute>, val passed: List<MapRoute>)
+
+    private var farCache: FarRoutes? = null
+
+    private fun farRoutes(index: Int, block: Int, points: List<RoutePoint>, aheadEnd: Int, passedStart: Int): FarRoutes {
+        farCache?.let { if (it.index == index && it.block == block) return it }
+        val ahead = if (aheadEnd < points.lastIndex) tripRoutes(points.subList(aheadEnd, points.size), hexes[index], tracks[index]) else emptyList()
+        val passed = if (passedStart > 0) {
+            tripRoutes(points.subList(0, passedStart) + points[passedStart].copy(gapAfter = false), hexes[index], tracks[index])
+        } else {
+            emptyList()
+        }
+        return FarRoutes(index, block, later[index + 1].let { if (ahead.isEmpty()) it else ahead + it }, earlier[index].let { if (passed.isEmpty()) it else it + passed })
+            .also { farCache = it }
+    }
+
+    private fun progress(
+        laterFrom: Int,
+        earlierUntil: Int,
+        aheadCurrent: List<MapRoute>,
+        passedCurrent: List<MapRoute>,
+        block: Int = 0,
+        far: FarRoutes? = null
+    ) = ReplayRouteProgress(
+        generation = generation,
+        key = (laterFrom * 2 + if (earlierUntil == laterFrom) 0 else 1) * MAX_BLOCKS + block,
+        aheadLater = far?.ahead ?: later[laterFrom],
+        aheadCurrent = aheadCurrent,
+        passedEarlier = far?.passed ?: earlier[earlierUntil],
+        passedCurrent = passedCurrent
+    )
 
     /** 番目ごとの経路のまとまり（同じ番目なら前に作ったものを使い回す） */
     private class SuffixCache(private val build: (Int) -> List<MapRoute>) {
@@ -309,6 +342,10 @@ internal class ReplayRoutes(items: List<TimelineItem>, colors: ActivityColors) {
     }
 
     companion object {
+        /** 今いる位置の近くとして毎フレーム書き直す点の数の単位（前後に1〜2つ分） */
+        internal const val BLOCK = 200
+        private const val MAX_BLOCKS = 100_000
+
         private val nextGeneration = java.util.concurrent.atomic.AtomicInteger()
 
         /** 移動の点を、区間の始め・終わりの時刻で切る（区間の中に2点できなければ null） */

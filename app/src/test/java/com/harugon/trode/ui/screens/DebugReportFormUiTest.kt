@@ -47,8 +47,10 @@ class DebugReportFormUiTest {
         show(today)
         compose.onNodeWithText("7日間").performClick()
         compose.onNodeWithText("何が起きましたか").performTextInput("記録が止まった")
+        compose.onNodeWithText("入れるものを選ぶ").performScrollTo().performClick()
         compose.onNodeWithText("その期間の記録（DB）").performScrollTo().performClick()
         compose.onNodeWithText("アプリのログ").performScrollTo().performClick()
+        compose.onNodeWithText("4つのうち 2つ").assertExists()
         compose.onNodeWithText("作る").performClick()
         assertEquals(
             DebugReportRequest(today.minusDays(6), today, note = "記録が止まった", database = false, appLog = false),

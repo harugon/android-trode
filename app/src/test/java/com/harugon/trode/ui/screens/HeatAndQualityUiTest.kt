@@ -76,9 +76,11 @@ class HeatAndQualityUiTest {
         val trip = QualityIssue(QualityKind.MODE, 3_600_000, 4_200_000, "歩数が多い移動")
         val opened = mutableListOf<TimelineTarget>()
         var period = 0
+        var problems by mutableStateOf(false)
+        val state = QualityState(1, date, issues = mapOf(date to listOf(trip, gap)))
         compose.setContent {
             TrodeTheme(darkTheme = false) {
-                QualityContent(QualityState(1, date, issues = mapOf(date to listOf(trip, gap))), { period = it }, {}) { d, issue ->
+                QualityContent(state, { period = it }, {}, problems = problems) { d, issue ->
                     opened += issue.target(d)
                 }
             }
@@ -87,50 +89,109 @@ class HeatAndQualityUiTest {
         compose.onNodeWithText("30日間").performClick()
         assertEquals(30, period)
         compose.onNodeWithText("歩数が多い移動").performClick()
+        compose.onNodeWithText(gap.reason).assertDoesNotExist()
+        problems = true
         compose.onNodeWithText(gap.reason).performScrollTo().performClick()
         assertEquals(TimelineTarget(date, TimelineFocus(TimelineItem.Kind.TRIP, trip.start, trip.end)), opened.first())
         assertEquals(TimelineTarget(date, scrollTime = 1_800_000), opened.last())
     }
 
     @Test
-    fun 候補を正しいかあとでに分け確かめた候補を戻し1日まとめて確認できる() {
+    fun 途切れや測位の問題は一覧に出すだけで確認を求めない() {
         val date = LocalDate.of(2026, 11, 20)
-        val gap = QualityIssue(QualityKind.GAP, 0, 3_600_000, "位置情報が届きませんでした")
-        val trip = QualityIssue(QualityKind.MODE, 3_600_000, 4_200_000, "歩数が多い移動", mode = MovementMode.VEHICLE.name)
+        val issues = listOf(QualityKind.GAP, QualityKind.ACCURACY, QualityKind.JUMP).mapIndexed { i, kind ->
+            QualityIssue(kind, i * 3_600_000L, (i + 1) * 3_600_000L, "理由$i")
+        }
+        val opened = mutableListOf<QualityKind>()
+        compose.setContent {
+            TrodeTheme(darkTheme = false) {
+                QualityContent(QualityState(7, date, issues = mapOf(date to issues)), {}, {}, problems = true) { _, issue -> opened += issue.kind }
+            }
+        }
+        compose.onNodeWithText("確認する", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("すべて選ぶ").assertDoesNotExist()
+        issues.forEach {
+            compose.onNodeWithText(it.reason).performScrollTo().performClick()
+            listOf("正しい", "今は設定しない", "確認に戻す").forEach { label -> compose.onNodeWithText(label).assertDoesNotExist() }
+        }
+        assertEquals(issues.map { it.kind }, opened)
+    }
+
+    @Test
+    fun 判定の理由を見て1件ずつ答え1日まとめて確認できる() {
+        val date = LocalDate.of(2026, 11, 20)
+        val place = QualityIssue(QualityKind.PLACE, 0, 660_000, "短い滞在です", placeId = 1, title = "駅の中の店", reasons = listOf("ほかの日に3回訪れている"))
+        val vehicle = QualityIssue(QualityKind.VEHICLE, 3_600_000, 4_200_000, "決めきれませんでした", mode = MovementMode.VEHICLE.name, title = "車/電車")
         val done = mutableListOf<String>()
         val actions = QualityActions(
-            confirm = { d, issue -> done += "正しい $d ${issue.kind}" },
-            later = { done += "あとで ${it.kind}" },
-            showLater = { done += "あとでを戻す" },
-            restore = { done += "戻す ${it.kind}" },
+            confirm = { done += "正しい ${it.map { one -> one.issue.kind }}" },
+            skip = { done += "設定しない ${it.map { one -> one.issue.kind }}" },
+            fix = { _, issue -> done += "直す ${issue.kind}" },
+            vehicle = { _, kind -> done += kind.label },
             confirmDay = { done += "1日 $it" },
             clearDay = { done += "取り消す $it" }
         )
         var state by mutableStateOf(
             QualityState(
-                1, date, issues = mapOf(date to listOf(trip)), later = 1,
-                reviews = mapOf(date to DayReview(Confirmations.DayState.NONE, visits = 2, trips = 1, candidates = 2))
+                1, date, issues = mapOf(date to listOf(place)),
+                reviews = mapOf(date to DayReview(Confirmations.DayState.NONE, visits = 2, trips = 1, candidates = 1))
             )
         )
         compose.setContent {
             TrodeTheme(darkTheme = false) { QualityContent(state, {}, {}, actions = actions) { _, _ -> } }
         }
-        compose.onNodeWithText("正しい").performScrollTo().performClick()
-        compose.onNodeWithText("あとで").performScrollTo().performClick()
-        compose.onNodeWithText("「あとで」の1件を戻す").performScrollTo().performClick()
-        compose.onNodeWithText("この日をまとめて確認").performScrollTo().performClick()
-        assertEquals(listOf("正しい $date MODE", "あとで MODE", "あとでを戻す", "1日 $date"), done)
+        compose.onNodeWithText("駅の中の店").assertExists()
+        compose.onNodeWithText("ほかの日に3回訪れている").assertExists()
+        for (label in listOf("正しい", "正しくない", "今は設定しない", "この日をまとめて確認")) compose.onNodeWithText(label).performScrollTo().performClick()
+        assertEquals(listOf("正しい [PLACE]", "直す PLACE", "設定しない [PLACE]", "1日 $date"), done)
 
-        // 候補がなくなっても、確かめたものを表示して戻せる
+        // 自動で決めきれなかったものには「正しい」がなく、選んで決める
         done.clear()
-        state = QualityState(
-            1, date, issues = emptyMap(), confirmed = mapOf(date to listOf(gap)), showConfirmed = true,
-            reviews = mapOf(date to DayReview(Confirmations.DayState.CHANGED, visits = 2, trips = 1, candidates = 0))
+        state = state.copy(issues = mapOf(date to listOf(vehicle)), reviews = mapOf(date to DayReview(Confirmations.DayState.CHANGED, 2, 1, 1)))
+        compose.onNodeWithText("正しい").assertDoesNotExist()
+        for (label in listOf("電車", "もう一度まとめて確認", "確認を取り消す")) compose.onNodeWithText(label).performScrollTo().performClick()
+        assertEquals(listOf("電車", "1日 $date", "取り消す $date"), done)
+    }
+
+    @Test
+    fun 日ごとにまとめて選んで決め絞り込んで確認に戻せる() {
+        val date = LocalDate.of(2026, 11, 20)
+        fun place(hour: Int) = QualityIssue(QualityKind.PLACE, hour * 3_600_000L, (hour + 1) * 3_600_000L, "理由$hour", placeId = 1, title = "店$hour")
+        val done = mutableListOf<String>()
+        fun titles(picked: List<Picked>) = picked.map { "${it.date.dayOfMonth}${it.issue.title}" }
+        var state by mutableStateOf(
+            QualityState(
+                7, date, issues = mapOf(date to listOf(place(2), place(1)), date.minusDays(1) to listOf(place(3))),
+                confirmed = mapOf(date to listOf(place(4))), skipped = mapOf(date to listOf(place(5)))
+            )
         )
-        compose.onNodeWithText("この期間に残っている確認候補はありません").assertExists()
-        compose.onNodeWithText("候補に戻す").performScrollTo().performClick()
-        compose.onNodeWithText("もう一度まとめて確認").performScrollTo().performClick()
-        compose.onNodeWithText("確認を取り消す").performScrollTo().performClick()
-        assertEquals(listOf("戻す GAP", "1日 $date", "取り消す $date"), done)
+        val actions = QualityActions(
+            confirm = { done += "正しい ${titles(it)}" }, skip = { done += "設定しない ${titles(it)}" },
+            restore = { done += "戻す ${titles(it)}" }, filter = { state = state.copy(filter = it) }
+        )
+        compose.setContent {
+            TrodeTheme(darkTheme = false) { QualityContent(state, {}, {}, actions = actions) { _, _ -> } }
+        }
+        compose.onNodeWithText("まとめて正しい").assertDoesNotExist()
+        compose.onNodeWithContentDescription("11月20日", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("2件を選択中").assertExists()
+        compose.onNodeWithText("まとめて正しい").performClick()
+        compose.onNodeWithText("件を選択中", substring = true).assertDoesNotExist()
+        // 1件だけ外してから決める
+        compose.onNodeWithContentDescription("11月20日", substring = true).performScrollTo().performClick()
+        compose.onAllNodesWithContentDescription("場所の確認 を選ぶ", substring = true)[0].performScrollTo().performClick()
+        compose.onNodeWithText("まとめて設定しない").performClick()
+        assertEquals(listOf("正しい [20店2, 20店1]", "設定しない [20店1]"), done)
+
+        done.clear()
+        compose.onNodeWithText("済んだもの 2").performScrollTo().performClick()
+        compose.onNodeWithText("店1").assertDoesNotExist()
+        val list = compose.onNode(hasScrollToNodeAction())
+        for (text in listOf("答え: 正しい", "答え: 今は設定しない")) list.performScrollToNode(hasText(text))
+        compose.onAllNodesWithText("確認に戻す")[0].performScrollTo().performClick()
+        list.performScrollToNode(hasContentDescription("11月20日", substring = true))
+        compose.onNodeWithContentDescription("11月20日", substring = true).performClick()
+        compose.onNodeWithText("まとめて確認に戻す").performClick()
+        assertEquals(listOf("戻す [20店5]", "戻す [20店5, 20店4]"), done)
     }
 }

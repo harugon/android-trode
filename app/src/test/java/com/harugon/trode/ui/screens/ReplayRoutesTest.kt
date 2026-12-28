@@ -169,4 +169,24 @@ class ReplayRoutesTest {
         assertEquals(a.key, b.key)
         assertTrue(a.generation != b.generation)
     }
+
+    @Test
+    fun `長い移動は、今いる位置の近くだけを毎回書き直し、つなげると全体になる`() {
+        val long = trip(0, 1_000, 30.0)
+        val r = ReplayRoutes(listOf(long, trip(1_100, 1_110, 32.0)), colors)
+        val a = r.at(500 * minute + 30_000)!!
+        val b = r.at(510 * minute)!!
+        // 同じまとまりの中では、遠い部分を書き直さない
+        assertEquals(a.key, b.key)
+        assertSame(a.aheadLater, b.aheadLater)
+        assertSame(a.passedEarlier, b.passedEarlier)
+        assertTrue(a.aheadCurrent.single().points.size <= 2 * ReplayRoutes.BLOCK + 1)
+        assertTrue(a.passedCurrent.single().points.size <= 2 * ReplayRoutes.BLOCK + 1)
+        // 近い部分の終わりと、遠い部分の始めは同じ点
+        assertEquals(a.aheadCurrent.single().points.last(), a.aheadLater.first().points.first())
+        assertEquals(a.passedEarlier.last().points.last(), a.passedCurrent.single().points.first())
+        assertEquals(31.0, a.aheadLater.first().points.last().latitude, 1e-9)
+        assertEquals(30.0, a.passedEarlier.first().points.first().latitude, 1e-9)
+        assertTrue(r.at(700 * minute)!!.key != a.key)
+    }
 }
