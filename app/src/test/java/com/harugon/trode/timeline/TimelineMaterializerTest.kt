@@ -100,7 +100,7 @@ class TimelineMaterializerTest {
     /** [clock] の時刻で動く確定処理と TimelineRepository（同じ DB を使う） */
     private fun createRepository(clock: com.harugon.trode.time.AppClock): Built {
         val settings = TimelineSettingsStore(context, clock).apply { setPoiLookupEnabled(false) } // 通信しない
-        val poiNamer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context))
+        val poiNamer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context), facilityChooser())
         cityImages = CityImageFetcher(context, clock)
         val materializer = TimelineMaterializer(
             context, db, db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.eventGeocodeDao(),
@@ -338,7 +338,7 @@ class TimelineMaterializerTest {
             com.harugon.trode.diagnostics.JudgementRepository(
                 db.placeDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(),
                 SectionKindRepository(repository, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock),
-                RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), settings, clock, placeMatching(db, clock)
+                RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), settings, clock, placeMatching(db, clock), facilityChooser()
             ))
         repeat(5) { i ->
             val time = day.start + i * 60_000L

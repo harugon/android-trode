@@ -42,7 +42,7 @@ class CommuteFixture(useWifi: Boolean = false) : AutoCloseable {
 
     init {
         com.harugon.trode.tracker.WifiTrialSettings(context).setEnabled(useWifi)
-        val namer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context))
+        val namer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context), facilityChooser())
         val pressure = PressureSampleStore(db.pressureSampleDao(), clock)
         materializer = TimelineMaterializer(
             context, db, db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.eventGeocodeDao(),
@@ -68,7 +68,7 @@ class CommuteFixture(useWifi: Boolean = false) : AutoCloseable {
         timeline, db.locationDao(),
         RecordingGapRepository(db.locationDao(), db.diagnosticsDao(), ServiceStateManager(context, TrackerStateStore(context), clock), clock),
         StepIntervalRepository(db.diagnosticsDao()), db.vehicleKindCorrectionDao(), db.confirmationDao(),
-        JudgementRepository(db.placeDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), sections, rails, settings, clock, placeMatching(db, clock, wifi))
+        JudgementRepository(db.placeDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), sections, rails, settings, clock, placeMatching(db, clock, wifi), facilityChooser())
     )
 
     override fun close() {

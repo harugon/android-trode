@@ -19,6 +19,7 @@ import com.harugon.trode.timeline.FsqPlacesStore
 import com.harugon.trode.timeline.OverpassClient
 import com.harugon.trode.timeline.PlaceGeocoder
 import com.harugon.trode.timeline.PlacePoiNamer
+import com.harugon.trode.timeline.facilityChooser
 import com.harugon.trode.timeline.placeMatching
 import com.harugon.trode.timeline.wifiTrial
 import com.harugon.trode.timeline.TimelineMaterializer
@@ -64,7 +65,7 @@ class DebugReportBuilderTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val settings = TimelineSettingsStore(context, clock).apply { setPoiLookupEnabled(false) } // 通信しない
-        val poiNamer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context))
+        val poiNamer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context), facilityChooser())
         wifi = wifiTrial(clock)
         val materializer = TimelineMaterializer(
             context, db, db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.eventGeocodeDao(),
