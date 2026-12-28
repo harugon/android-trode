@@ -121,7 +121,7 @@ class VisitEditorFlowTest {
     fun `滞在の確認から時刻を直す画面へ進み、戻ると確認に、保存すると終わる`() {
         val before = visits().last()
         compose.runOnIdle { dialog = TimelineDialog.EditVisit(VisitScreen.REVIEW, before) }
-        for ((answer, title) in listOf("別の場所にいた" to "滞在先を変更", "途中で別の場所へ移った" to "滞在を分割", "前後の滞在の続きだった" to "滞在を結合", "滞在時間が違う" to "時刻を変更")) {
+        for ((answer, title) in listOf("別の場所にいた" to "滞在先を変更", "途中で別の場所へ移った" to "滞在を分割", "前後の滞在の続きだった" to "滞在を結合", "移動の途中だった" to "移動の一部にする", "滞在時間が違う" to "時刻を変更")) {
             menu(answer)
             compose.onNodeWithText(title).assertExists()
             compose.onNodeWithContentDescription("前の画面に戻る").performClick()
@@ -217,5 +217,20 @@ class VisitEditorFlowTest {
         compose.onNodeWithContentDescription("閉じる").performClick()
         compose.waitForIdle()
         assertNull(dialog)
+    }
+
+    @Test
+    fun `移動の一部にすると、編集画面が閉じて滞在が移動に含まれる`() {
+        menu("移動の一部にする")
+        compose.onNodeWithText("いまの区間").assertExists()
+        until("見通し") {
+            compose.mainClock.advanceTimeBy(100)
+            runCatching { compose.onNodeWithText("この滞在を移動に含める").assertIsEnabled() }.isSuccess
+        }
+        press("この滞在を移動に含める")
+        until("閉じる") { dialog == null }
+        until("反映") { visits().size == 1 }
+        assertTrue(items.single { it.kind == TimelineItem.Kind.TRIP }.hasFormerStay)
+        assertEquals(1, edits().size)
     }
 }

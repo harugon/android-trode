@@ -426,7 +426,8 @@ private fun LazyListScope.tripItems(
             item.averageSpeedKmh?.takeIf { it > 0 }?.let { "平均速度" to formatSpeed(it) },
             profile.maxSpeedKmh?.let { "最高速度" to formatSpeed(it) },
             profile.modalSpeedKmh?.let { "最頻速度" to formatSpeed(it) },
-            if (item.isModeCorrected) "移動手段" to "${item.mode?.label.orEmpty()}（手で直した）" else null
+            if (item.isModeCorrected) "移動手段" to "${item.mode?.label.orEmpty()}（手で直した）" else null,
+            if (item.hasFormerStay) "修正" to "移動の一部にした滞在を含む" else null
         )
     )
     if (!askingRail) rail(null)

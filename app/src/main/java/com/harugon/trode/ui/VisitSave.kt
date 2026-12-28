@@ -1,6 +1,8 @@
 package com.harugon.trode.ui
 
 import com.harugon.trode.timeline.TimeRange
+import com.harugon.trode.timeline.VisitEdit
+import com.harugon.trode.timeline.VisitEdits
 import com.harugon.trode.timeline.VisitSpan
 import kotlin.math.max
 import kotlin.math.min
@@ -43,6 +45,21 @@ internal fun unchanged(targets: List<TimelineItem>, now: List<TimelineItem>): Li
                     if (old.isOngoing) new.isOngoing else old.endTime == new.endTime
         }
     }
+}
+
+/** [visit] と、その直前・直後の移動・記録なし（時刻順。前後の滞在は含まない） */
+internal fun aroundVisit(visit: TimelineItem, items: List<TimelineItem>): List<TimelineItem> {
+    val sorted = items.sortedBy { it.startTime }
+    val index = sorted.indexOfFirst { it.isVisit && it.startTime == visit.startTime }
+    if (index < 0) return listOf(visit)
+    return listOfNotNull(sorted.getOrNull(index - 1)?.takeUnless { it.isVisit }, visit, sorted.getOrNull(index + 1)?.takeUnless { it.isVisit })
+}
+
+/** [visit] を移動の一部にする編集（手で直した滞在は、時刻を縮めた分が前後の区間に入っているので、前後までまとめて移動とする） */
+internal fun tripEdit(visit: TimelineItem, items: List<TimelineItem>): VisitEdit = if (visit.isVisitCorrected) {
+    aroundVisit(visit, items).let { VisitEdits.toTrip(visit.span, TimeRange(it.first().startTime, it.last().endTime)) }
+} else {
+    VisitEdits.toTrip(visit.span)
 }
 
 /**

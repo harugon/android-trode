@@ -193,6 +193,14 @@ internal fun MainScreenDialogs(
                     viewModel.tripToStay(item)
                     close()
                 },
+                onRestoreStay = if (item.hasFormerStay) {
+                    {
+                        viewModel.restoreStays(item)
+                        close()
+                    }
+                } else {
+                    null
+                },
                 onRelookup = if (viewModel.canRelookup(item)) {
                     {
                         viewModel.relookupTrip(item)

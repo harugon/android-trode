@@ -22,7 +22,7 @@ data class VisitSpan(val start: Long, val end: Long, val placeId: Long?, val ong
 data class VisitEdit(val range: TimeRange, val corrections: List<VisitCorrectionEntity>)
 
 /**
- * 滞在の編集（時刻・分割・結合）を、修正の範囲に直す純粋な計算
+ * 滞在の編集（時刻・分割・結合・移動の一部にする）を、修正の範囲に直す純粋な計算
  *
  * 編集画面の見通しと保存で同じものを使い、画面に出した結果と保存した結果がずれないようにする。
  * 範囲に収まらない時刻は、黙って切り詰めずに [RetimeProblem] として画面に返す。
@@ -90,6 +90,17 @@ object VisitEdits {
     )
 
     /**
+     * 滞在をやめて、前後の移動の一部にする（[around] は、いっしょに移動とする範囲）
+     *
+     * 手で直した滞在では、時刻を縮めたときのはみ出した分が前後の移動に入っている。滞在だけを移動にすると、
+     * その分が元の滞在として戻ってしまうので、[around] に前後の移動までを渡して、まとめて移動とする。
+     */
+    fun toTrip(span: VisitSpan, around: TimeRange = TimeRange(span.start, span.end)): VisitEdit {
+        val range = TimeRange(min(around.start, span.start), max(around.end, span.end))
+        return VisitEdit(range, listOf(VisitCorrectionEntity(startTime = range.start, endTime = range.end, asTrip = true, createdAt = 0)))
+    }
+
+    /**
      * [base] の時・分を [hour]:[minute] にした時刻
      *
      * 時・分が元のままなら、元の時刻（秒以下）を保つ。別のタイムゾーンで保存した日は、範囲が今の日付で2日にまたがることがあるので、
@@ -117,10 +128,11 @@ class VisitPreviewer internal constructor(
     private val base: List<TimelineSegment>,
     private val existing: List<VisitCorrectionEntity>,
     private val day: TimeRange,
-    private val finish: suspend (List<TimelineSegment>) -> List<TimelineEntry>
+    private val finish: suspend (List<TimelineSegment>, List<VisitCorrectionEntity>) -> List<TimelineEntry>
 ) {
     suspend fun preview(edit: VisitEdit): List<TimelineEntry> = withContext(Dispatchers.Default) {
         val (removed, kept) = EditHistory.trimOutside(existing, edit.range)
-        finish(VisitCorrections.apply(base, existing - removed.toSet() + kept + edit.corrections, day.start, day.end))
+        val corrections = existing - removed.toSet() + kept + edit.corrections
+        finish(VisitCorrections.apply(base, corrections, day.start, day.end), corrections)
     }
 }

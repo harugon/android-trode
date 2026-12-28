@@ -43,6 +43,9 @@ internal enum class VisitScreen {
     /** 滞在を分割 */
     SPLIT,
 
+    /** 移動の一部にする（滞在をやめて、前後の移動に含める） */
+    TRIP,
+
     /** 場所の名前・種別（同じ場所への訪問すべて） */
     PLACE_DETAILS
 }
@@ -118,6 +121,7 @@ internal fun VisitEditor(
                         retime = { open(VisitScreen.TIME) },
                         join = { open(VisitScreen.JOIN) },
                         split = { open(VisitScreen.SPLIT) },
+                        makeTrip = { open(VisitScreen.TRIP) },
                         reset = { viewModel.resetVisit(item) },
                         note = { leave(null); links.note(item) },
                         photos = links.photos?.let { { leave(null); it(item) } },
@@ -141,6 +145,7 @@ internal fun VisitEditor(
                             retime = { open(VisitScreen.TIME) },
                             split = { open(VisitScreen.SPLIT) },
                             join = { open(VisitScreen.JOIN) },
+                            makeTrip = { open(VisitScreen.TRIP) },
                             hold = { viewModel.holdPlace(item) }
                         ),
                         onClose = close, save = save, onReload = reload
@@ -187,6 +192,11 @@ internal fun VisitEditor(
                     item = item, items = items, preview = preview, onClose = close,
                     onSplit = { at, chooseSecond -> viewModel.splitVisit(item, at, chooseSecond) }, save = save, onReload = reload, nested = nested,
                     movedOn = shown.from == VisitScreen.REVIEW
+                )
+
+                VisitScreen.TRIP -> VisitToTripScreen(
+                    item = item, items = items, preview = preview, onClose = close,
+                    onSave = { viewModel.visitToTrip(item, items) }, save = save, onReload = reload, nested = nested
                 )
 
                 VisitScreen.PLACE_DETAILS -> {

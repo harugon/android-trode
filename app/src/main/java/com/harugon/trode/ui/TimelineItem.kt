@@ -68,6 +68,7 @@ data class TimelineItem(
     val importedDetail: ImportedTripTypes.Detail? = null, // 取り込んだ移動の、移動手段より細かい種類（飛行機・バスなど。手で直したら null）
     val isPlaceChosen: Boolean = false,     // 滞在先の場所をユーザーが選んだか（false なら位置から自動で当てはめた）
     val isVisitCorrected: Boolean = false,  // ユーザーが滞在を直したか（分けた・つなげた・時刻や場所）
+    val hasFormerStay: Boolean = false,     // ユーザーが移動の一部にした滞在を含むか（移動のみ。滞在に戻せる）
     val gapReason: String? = null,          // 記録なしの理由（分かれば。RecordingGaps）
     val steps: TripStepCount? = null,       // 移動の間に歩いた歩数（移動のみ。歩数を記録していて1歩以上のとき。TripSteps）
     val continued: ContinuedStay? = null,   // 前の日から・次の日へ続く滞在の、続き（日付の変わり目で切っていなければ null）

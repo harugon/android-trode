@@ -33,6 +33,7 @@ internal class VisitReviewActions(
     val retime: () -> Unit = {},
     val split: () -> Unit = {},
     val join: () -> Unit = {},
+    val makeTrip: () -> Unit = {},
     val hold: () -> Unit = {}
 )
 
@@ -82,10 +83,11 @@ internal fun VisitReviewScreen(
                 else Fix(Icons.AutoMirrored.Filled.CallSplit, "途中で別の場所へ移った", "移った時刻で2件に分け、後半の滞在先を選びます", actions.split),
                 if (sides.isEmpty()) Fix(Icons.Default.JoinFull, "前後の滞在の続きだった", "この日の前後に、結合できる滞在がありません", null)
                 else Fix(Icons.Default.JoinFull, "前後の滞在の続きだった", "${sides.joinToString("か") { "「${detailTitle(it)}」" }}と1件にまとめます", actions.join),
-                // できないことも隠さず、近い直し方を伝える
+                // 並んだ・待った時間を滞在と呼ぶかは人によって違うので、わけは聞かずに、記録をどうするかだけを選んでもらう
                 Fix(
-                    Icons.AutoMirrored.Filled.DirectionsWalk, "滞在していなかった",
-                    "滞在を移動に変えることは、まだできません。移動していたのが一部だけなら、「滞在時間が違う」で短くできます", null
+                    Icons.AutoMirrored.Filled.DirectionsWalk, "移動の途中だった",
+                    if (item.isOngoing) "滞在中は変更できません。出発してから選べます" else "滞在をやめて、前後の移動に含めます",
+                    actions.makeTrip.takeUnless { item.isOngoing }
                 )
             )
         )

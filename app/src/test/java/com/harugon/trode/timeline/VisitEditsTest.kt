@@ -107,4 +107,19 @@ class VisitEditsTest {
         assertEquals(at(17), VisitEdits.withClock(base, 17, 0, zone, allowed))
         assertNotNull(VisitEdits.retimeProblem(VisitSpan(base, base + 60 * minute, 1), at(15), base + 60 * minute, allowed))
     }
+
+    @Test
+    fun `移動の一部にする修正は場所を持たず、手で直した滞在では前後の区間までまとめる`() {
+        val span = VisitSpan(at(10, 20), at(10, 35), 1)
+        val edit = VisitEdits.toTrip(span)
+        assertEquals(TimeRange(span.start, span.end), edit.range)
+        val saved = edit.corrections.single()
+        assertTrue(saved.asTrip && !saved.openEnd)
+        assertNull("場所の選び方の学習に使わない", saved.placeId)
+        assertEquals(span.start to span.end, saved.startTime to saved.endTime)
+
+        val wide = VisitEdits.toTrip(span, TimeRange(at(10), at(11)))
+        assertEquals(TimeRange(at(10), at(11)), wide.range)
+        assertEquals(at(10) to at(11), wide.corrections.single().let { it.startTime to it.endTime })
+    }
 }

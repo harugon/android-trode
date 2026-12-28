@@ -566,6 +566,7 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
     }
 
     if (item.isModeCorrected) EntryNote(Icons.Default.Edit, "手で直した移動手段")
+    if (item.hasFormerStay) EntryNote(Icons.Default.EditCalendar, "移動の一部にした滞在を含みます")
 
     // 推定した移動の説明（推定の区間の距離は直線距離である旨も伝える。途中で測れた部分は実際の経路で測っている）。
     // 測った移動の一部だけ推定したとき（トンネルなど）はその長さを伝える

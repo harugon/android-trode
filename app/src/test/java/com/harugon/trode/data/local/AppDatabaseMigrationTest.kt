@@ -179,4 +179,19 @@ class AppDatabaseMigrationTest {
         dao.deleteForDate(10)
         assertEquals("1日まとめての確認を消しても、1つずつの印は残す", listOf(4L, 5L, 6L), dao.getBetween(0, 100).map { it.confirmationId }.sorted())
     }
+
+    @Test
+    fun `v2 の滞在の修正は滞在のまま残り、移動の一部にする修正も残せるようになる`() = runBlocking {
+        createDatabase(2) {
+            insertPlace()
+            execSQL("INSERT INTO visit_corrections (correctionId, startTime, endTime, placeId, openEnd, createdAt) VALUES (5, 1000, 2000, 1, 1, 3000)")
+        }
+
+        val dao = migrateAndOpen().timelineSnapshotDao()
+
+        val kept = VisitCorrectionEntity(correctionId = 5, startTime = 1000, endTime = 2000, placeId = 1, openEnd = true, asTrip = false, createdAt = 3000)
+        assertEquals(listOf(kept), dao.getVisitCorrections(0, Long.MAX_VALUE))
+        dao.insertVisitCorrection(VisitCorrectionEntity(startTime = 4000, endTime = 5000, asTrip = true, createdAt = 6000))
+        assertEquals(listOf(false, true), dao.getVisitCorrections(0, Long.MAX_VALUE).map { it.asTrip })
+    }
 }

@@ -25,10 +25,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
@@ -43,6 +45,9 @@ import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.VisitNeighbors
 import com.harugon.trode.ui.VisitSave
 import com.harugon.trode.ui.theme.TrodeTheme
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,9 +56,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 /** 滞在の編集画面（仕様書の E01〜E06）の操作と、狭い画面・大きな文字での収まり */
 @RunWith(RobolectricTestRunner::class)
@@ -99,18 +101,18 @@ class VisitEditorUiTest {
             VisitMenuScreen(
                 item, neighbors,
                 VisitMenuActions(
-                    assignPlace = { log += "滞在先" }, retime = { log += "時刻" }, join = { log += "結合" }, split = { log += "分割" },
+                    assignPlace = { log += "滞在先" }, retime = { log += "時刻" }, join = { log += "結合" }, split = { log += "分割" }, makeTrip = { log += "移動" },
                     reset = { log += "自動" }, note = { log += "メモ" }, editPlace = { log += "名前" }, history = { log += "履歴" }
                 ),
                 onClose = { log += "閉じる" }
             )
         }
-        val entries = listOf("滞在先を変更", "時刻を変更", "前後の滞在と結合", "滞在を分割", "メモを書く", "場所の名前・種別", "編集の履歴")
+        val entries = listOf("滞在先を変更", "時刻を変更", "前後の滞在と結合", "滞在を分割", "移動の一部にする", "メモを書く", "場所の名前・種別", "編集の履歴")
         for (label in entries) {
             scrollTo(label)
             compose.onNodeWithText(label).assertHeightIsAtLeast(48.dp).performClick()
         }
-        assertEquals(listOf("滞在先", "時刻", "結合", "分割", "メモ", "名前", "履歴"), log)
+        assertEquals(listOf("滞在先", "時刻", "結合", "分割", "移動", "メモ", "名前", "履歴"), log)
         for (text in listOf("ほかの日の訪問は変わりません", "同じ場所への訪問すべてに反映します")) scrollTo(text)
         compose.onNodeWithText("自動判定に戻す").assertDoesNotExist()
         compose.onNodeWithText("写真を追加").assertDoesNotExist()
@@ -202,20 +204,18 @@ class VisitEditorUiTest {
                 item, neighbors, issue,
                 VisitReviewActions(
                     correct = { log += "合っている" }, assignPlace = { log += "滞在先" }, retime = { log += "時刻" },
-                    split = { log += "分割" }, join = { log += "結合" }, hold = { log += "保留" }
+                    split = { log += "分割" }, join = { log += "結合" }, makeTrip = { log += "移動" }, hold = { log += "保留" }
                 ),
                 onClose = {}, save = save
             )
         }
         scrollTo("ここに滞在していましたか？")
         scrollTo("滞在中に毎分90歩を記録しました")
-        for (label in listOf("合っている", "別の場所にいた", "滞在時間が違う", "途中で別の場所へ移った", "前後の滞在の続きだった", "今回は保留する")) {
+        for (label in listOf("合っている", "別の場所にいた", "滞在時間が違う", "途中で別の場所へ移った", "前後の滞在の続きだった", "移動の途中だった", "今回は保留する")) {
             scrollTo(label)
             compose.onNodeWithText(label).assertHeightIsAtLeast(48.dp).performClick()
         }
-        assertEquals(listOf("合っている", "滞在先", "時刻", "分割", "結合", "保留"), log)
-        scrollTo("滞在していなかった")
-        compose.onNode(hasText("滞在していなかった") and hasText("まだできません", substring = true)).assertIsNotEnabled()
+        assertEquals(listOf("合っている", "滞在先", "時刻", "分割", "結合", "移動", "保留"), log)
 
         // 確かめたあとで直すときは、直し方だけを出す。使えない直し方もわけを書いて残す
         issue = null
@@ -227,6 +227,11 @@ class VisitEditorUiTest {
             scrollTo(reason)
             compose.onNode(hasText(reason, substring = true)).assertIsNotEnabled()
         }
+        // 今いる場所が分からなくなるので、滞在中は移動の一部にできない
+        item = cafe.copy(isOngoing = true)
+        compose.waitForIdle()
+        scrollTo("移動の途中だった")
+        compose.onNode(hasText("移動の途中だった") and hasText("出発してから選べます", substring = true)).assertIsNotEnabled()
         // その場で保存する画面なので、失敗したときは、わけだけを出して空のボタンは出さない
         save = VisitSave.Failed("保存できませんでした")
         compose.waitForIdle()
@@ -496,4 +501,37 @@ class VisitEditorUiTest {
     @Test
     @Config(qualifiers = "w740dp-h360dp-land-xhdpi")
     fun `横向きの低い画面でも、確定のボタンが見えて最後まで送れる`() = checkLayouts()
+
+    @Test
+    fun `移動の一部にする画面は、変わったあとの移動を確かめてから保存できる`() {
+        val done = CompletableDeferred<List<TimelineItem>?>()
+        var saved = 0
+        val noted = cafe.copy(notes = listOf(NoteEntity(target = NoteEntity.VISIT, localDate = 0, startTime = cafe.startTime, endTime = cafe.endTime, text = "行列", createdAt = 0, updatedAt = 0)))
+        val seen = day.map { if (it === cafe) noted else it }
+        show { VisitToTripScreen(noted, seen, { done.await() }, onClose = {}, onSave = { saved++ }) }
+        for (text in listOf("滞在をやめます", "変更結果を計算しています…", "付け先がなくなったメモ")) scrollTo(text)
+        compose.onNodeWithText("この滞在を移動に含める").assertIsNotEnabled()
+
+        val joined = walk(at(10, 10), at(12, 55)).copy(distanceMeters = 1_200.0)
+        done.complete(listOf(home, joined, office))
+        compose.mainClock.advanceTimeBy(500)
+        scrollTo("10:10〜12:55")
+        compose.onNodeWithText("2時間45分", substring = true).assertExists()
+        compose.onNode(hasText("計算しています", substring = true)).assertDoesNotExist()
+        compose.onNodeWithText("一部は滞在のまま残ります").assertDoesNotExist()
+        compose.onNodeWithText("この滞在を移動に含める").assertIsEnabled().performClick()
+        assertEquals(1, saved)
+    }
+
+    @Test
+    fun `移動の一部にした滞在を含む移動だけ、移動の画面から滞在に戻せる`() {
+        var item by mutableStateOf(day[1])
+        var restored = 0
+        show { TripModeDialog(item, onDismiss = {}, onSelect = {}, onRestoreStay = if (item.hasFormerStay) ({ restored++ }) else null) }
+        compose.onNodeWithText("移動の一部にした滞在を元に戻す").assertDoesNotExist()
+        item = day[1].copy(hasFormerStay = true)
+        compose.waitForIdle()
+        compose.onNodeWithText("移動の一部にした滞在を元に戻す").performScrollTo().performClick()
+        assertEquals(1, restored)
+    }
 }

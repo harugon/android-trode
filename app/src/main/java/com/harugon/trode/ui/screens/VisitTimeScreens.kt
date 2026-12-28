@@ -79,7 +79,7 @@ internal sealed interface Forecast {
  *
  * @property strip 時間軸に描く区間（計算している間は、前に計算できたものを薄く描いておく）
  */
-private class Outlook(val forecast: Forecast, val strip: List<TimelineItem>)
+internal class Outlook(val forecast: Forecast, val strip: List<TimelineItem>)
 
 /**
  * [edit] を当てた見通し（null なら、変わらない [now] のまま）
@@ -87,7 +87,7 @@ private class Outlook(val forecast: Forecast, val strip: List<TimelineItem>)
  * つまみを動かしている間は計算を間引く。結果はどの編集のものかと一緒に持ち、いまの編集のものでなければ「計算している」とする。
  */
 @Composable
-private fun rememberOutlook(edit: VisitEdit?, now: List<TimelineItem>, preview: VisitPreview): Outlook {
+internal fun rememberOutlook(edit: VisitEdit?, now: List<TimelineItem>, preview: VisitPreview): Outlook {
     var done by remember(preview) { mutableStateOf<Pair<VisitEdit, List<TimelineItem>?>?>(null) }
     LaunchedEffect(edit, preview) {
         if (edit == null || done?.first == edit) return@LaunchedEffect
@@ -104,7 +104,7 @@ private fun rememberOutlook(edit: VisitEdit?, now: List<TimelineItem>, preview: 
 }
 
 private const val PREVIEW_DELAY_MS = 60L
-private const val CALCULATING = "変更結果を計算しています…"
+internal const val CALCULATING = "変更結果を計算しています…"
 
 /** 時刻の欄を横に並べられる幅と文字の大きさ */
 private val SIDE_BY_SIDE_WIDTH = 320.dp
@@ -285,7 +285,7 @@ private fun ChangeItem(
 }
 
 /** 区間の名前（地図で見分けた電車・車などの名前は見通しに含まれないので、同じ移動手段で重なる今の区間から取る） */
-private fun knownTitle(item: TimelineItem, now: List<TimelineItem>): String = detailTitle(
+internal fun knownTitle(item: TimelineItem, now: List<TimelineItem>): String = detailTitle(
     now.firstOrNull { it.kind == item.kind && it.mode == item.mode && !it.isVisit && it.startTime < item.endTime && it.endTime > item.startTime } ?: item
 )
 

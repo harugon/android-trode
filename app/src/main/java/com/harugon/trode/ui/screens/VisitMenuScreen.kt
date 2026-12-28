@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AddLocationAlt
@@ -79,6 +80,7 @@ internal class VisitMenuActions(
     val retime: () -> Unit = {},
     val join: () -> Unit = {},
     val split: () -> Unit = {},
+    val makeTrip: () -> Unit = {},
     val reset: () -> Unit = {},
     val note: () -> Unit = {},
     val photos: (() -> Unit)? = null,
@@ -134,6 +136,11 @@ internal fun VisitMenuScreen(
                 if (range == null) "2分に満たない滞在は分割できません" else "途中の時刻で2件に分けます", actions.split.takeIf { range != null }
             )
         },
+        MenuEntry(
+            Icons.AutoMirrored.Filled.DirectionsWalk, "移動の一部にする",
+            if (item.isOngoing) "滞在中は変更できません。出発してから選べます" else "並んだ・待ったなど、滞在と呼びたくない時間を前後の移動に含めます",
+            actions.makeTrip.takeUnless { item.isOngoing }
+        ),
         MenuEntry(Icons.Default.Restore, "自動判定に戻す", "この時間に手で変えた内容を取り消します") { confirmReset = true }.takeIf { item.isVisitCorrected }
     )
     val extras = listOfNotNull(

@@ -239,4 +239,51 @@ class VisitEditViewModelTest {
         checks { place !in it }
         assertEquals(listOf("VISIT" to visit.placeId), f.db.confirmationDao().getBetween(visit.startTime, visit.endTime).map { it.target to it.placeId })
     }
+
+    @Test
+    fun `手で直した滞在も丸ごと移動の一部になり、移動の画面から滞在に戻せて、元に戻せる`() = runBlocking<Unit> {
+        open()
+        val visit = afternoon()
+        // 到着した場所で並んでいた時間（8:20 ごろ〜8:40）だけを分けて、移動の一部にする
+        val at = f.at(f.date(10), 8, 40)
+        model.splitVisit(visit, at)
+        assertEquals(VisitSave.Saved(), saved())
+        val queue = items { it.size == 4 }.single { it.endTime == at }
+        model.leaveVisitEdit(finished = true)
+        assertEquals("滞在を2件に分割しました", notice().message)
+
+        val seen = model.timelineItems.value
+        val shown = model.visitPreview()(tripEdit(queue, seen))
+        repeat(2) { model.visitToTrip(queue, seen) }
+        assertEquals(VisitSave.Saved(), saved())
+        val after = items { it.size == 3 }
+        assertEquals("見通しと同じ", shown?.map { listOf(it.kind, it.startTime, it.endTime) }, after.map { listOf(it.kind, it.startTime, it.endTime) })
+        val trip = after.single { it.kind == TimelineItem.Kind.TRIP }
+        assertEquals(at, trip.endTime)
+        assertTrue(trip.hasFormerStay)
+        assertEquals("後半の滞在の修正は残る", listOf(true, false), corrections().map { it.asTrip })
+        assertEquals("続けて押しても1回だけ保存する", 2, edits().size)
+        assertEquals("移動の一部にしました" to "元に戻す", notice().let { it.message to it.actionLabel })
+        model.leaveVisitEdit(finished = true)
+
+        model.restoreStays(trip)
+        assertEquals("滞在に戻しました", items { all -> all.none { it.hasFormerStay } }.let { notice().message })
+        assertTrue(corrections().none { it.asTrip })
+    }
+
+    @Test
+    fun `開いている間に、その滞在が別の画面で結合されていたら、移動の一部にしない`() = runBlocking<Unit> {
+        open()
+        val visit = afternoon()
+        val seen = model.timelineItems.value.sortedBy { it.startTime }
+        // 直前の移動が、別の画面で滞在に変わった
+        model.joinVisits(seen.take(2) + visit, seen.first())
+        assertEquals(VisitSave.Saved(), saved())
+        items { it.size == 1 }
+        model.leaveVisitEdit(finished = true)
+        model.visitToTrip(visit, seen)
+        assertEquals(VisitSave.Stale, saved())
+        assertEquals(1, edits().size)
+        assertTrue(corrections().none { it.asTrip })
+    }
 }

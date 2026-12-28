@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
@@ -92,6 +93,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
  *
  * @param onSelect 選んだ手段（null なら修正を消して自動判定に戻す）
  * @param onCorrect 自動判定の手段で合っている（まだ確かめていない移動だけ。それ以外は null）
+ * @param onRestoreStay 移動の一部にした滞在を、滞在に戻す（そういう滞在を含む移動だけ。それ以外は null）
  * @param onRelookup 電車か車かと経由を地図で調べ直す（調べられない移動・設定がオフなら null）
  */
 @Composable
@@ -101,7 +103,8 @@ fun TripModeDialog(
     onSelect: (TripModeChoice?) -> Unit,
     onMakeStay: (() -> Unit)? = null,
     onRelookup: (() -> Unit)? = null,
-    onCorrect: (() -> Unit)? = null
+    onCorrect: (() -> Unit)? = null,
+    onRestoreStay: (() -> Unit)? = null
 ) {
     val current = TripModeChoice.of(item)
     var selected by remember(item.startTime) { mutableStateOf(current) }
@@ -139,7 +142,7 @@ fun TripModeDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline
                 )
-                if (onRelookup != null || onMakeStay != null) {
+                if (onRelookup != null || onMakeStay != null || onRestoreStay != null) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 }
                 if (onRelookup != null) {
@@ -147,6 +150,13 @@ fun TripModeDialog(
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("電車か車かと経由を地図で調べ直す")
+                    }
+                }
+                if (onRestoreStay != null) {
+                    TextButton(onClick = onRestoreStay, contentPadding = PaddingValues(0.dp)) {
+                        Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("移動の一部にした滞在を元に戻す")
                     }
                 }
                 if (onMakeStay != null) {

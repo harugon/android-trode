@@ -54,6 +54,7 @@ import com.harugon.trode.ui.screens.VisitMenuActions
 import com.harugon.trode.ui.screens.VisitMenuScreen
 import com.harugon.trode.ui.screens.VisitReviewActions
 import com.harugon.trode.ui.screens.VisitReviewScreen
+import com.harugon.trode.ui.screens.VisitToTripScreen
 import com.harugon.trode.ui.theme.TrodeTheme
 import com.harugon.trode.widget.RouteSketchRenderer
 import com.harugon.trode.widget.RouteSketches
@@ -219,6 +220,7 @@ class ScreenImagesTest {
         "time" -> RetimeVisitScreen(market, order, dayRange, { moved(it) }, onClose = {}, onSave = { _, _ -> }, nested = true)
         "calculating" -> RetimeVisitScreen(market, order, dayRange, { awaitCancellation() }, onClose = {}, onSave = { _, _ -> }, nested = true)
         "join" -> JoinVisitsScreen(market, order.dropLast(2), order.takeLast(3), onClose = {}, onJoin = { _, _ -> }, nested = true)
+        "trip" -> VisitToTripScreen(market, order, { order.filter { it !== market }.map { if (it.endTime == market.startTime) it.copy(endTime = market.endTime, distanceMeters = 640.0) else it } }, onClose = {}, onSave = {}, nested = true)
         "split" -> SplitVisitScreen(market, order, { null }, onClose = {}, onSplit = { _, _ -> }, nested = true)
         else -> PlaceEditScreen(market, NearbyPoiState.Idle, false, {}, onClose = {}, onSave = { _, _, _, _ -> }, onAssignPlace = {}, nested = true)
     }
@@ -264,6 +266,13 @@ class ScreenImagesTest {
 
     @Test
     fun `滞在を分割`() = editor("split")
+
+    @Test
+    fun `移動の一部にする`() = editor("trip")
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun `狭い画面と大きな文字の移動の一部にする`() = editor("trip", suffix = "-narrow")
 
     @Test
     fun `場所の名前`() = editor("details")

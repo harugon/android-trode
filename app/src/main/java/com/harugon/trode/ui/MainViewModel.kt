@@ -1395,6 +1395,33 @@ class MainViewModel @Inject constructor(
     }
 
     /**
+     * 滞在 [item] をやめて、前後の移動の一部にする（この日のこの時間だけ。位置の記録は消さない）
+     *
+     * どの移動に含まれるかは前後の区間で決まるので、前後も画面を開いたときの一覧 [seen] と同じことを確かめる。
+     */
+    fun visitToTrip(item: TimelineItem, seen: List<TimelineItem>) = saveVisit(
+        listOf(item),
+        check = { (current) ->
+            val around = aroundVisit(item, seen).let { TimeRange(it.first().startTime, it.last().endTime) }
+            when {
+                current.isOngoing -> VisitSave.Failed("滞在中は変更できません。出発してからもう一度選んでください")
+                !sameWithin(around, seen, chronologicalItems()) -> VisitSave.Stale
+                else -> null
+            }
+        }
+    ) { (current) ->
+        val editId = timelineRepository.correctVisits(
+            tripEdit(current, chronologicalItems()), "${range(current.startTime, current.endTime)}　滞在（${label(current)}） → 移動の一部"
+        )
+        EditNotice("移動の一部にしました", editId)
+    }
+
+    /** 移動 [trip] の一部にした滞在を、滞在に戻す */
+    fun restoreStays(trip: TimelineItem) = edit("滞在に戻しました") {
+        timelineRepository.restoreStays(TimeRange(trip.startTime, trip.endTime), "${range(trip.startTime, trip.endTime)}　移動の一部にした滞在 → 滞在")
+    }
+
+    /**
      * 滞在の修正を消して自動判定に戻す
      */
     fun resetVisit(item: TimelineItem) = saveVisit(listOf(item)) { (current) ->
@@ -1880,7 +1907,8 @@ class MainViewModel @Inject constructor(
                 inferenceDescription = segment.inference?.description,
                 inferredMs = segment.inferredSpans.sumOf { (a, b) -> b.fixTime - a.fixTime },
                 mode = segment.mode,
-                isModeCorrected = segment.isCorrected
+                isModeCorrected = segment.isCorrected,
+                hasFormerStay = segment.hasFormerStay
             )
             is GapSegment -> TimelineItem(
                 kind = TimelineItem.Kind.GAP,

@@ -90,7 +90,9 @@ data class TripSegment(
     /** 推定した移動なら理由（通常の移動は null） */
     val inference: TripInference? = null,
     /** ユーザーが移動手段を修正した（ModeCorrections） */
-    val isCorrected: Boolean = false
+    val isCorrected: Boolean = false,
+    /** ユーザーが移動の一部にした滞在を含む（VisitCorrections.finishTrips） */
+    val hasFormerStay: Boolean = false
 ) : TimelineSegment {
     /** 表示名（推定した移動は「乗り物（推定）」など） */
     val displayLabel: String

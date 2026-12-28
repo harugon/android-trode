@@ -1823,4 +1823,48 @@ class TimelineMaterializerTest {
             assertEquals(listOf(ConfirmationEntity.DAY_VISIT to marked), marks())
         }
     }
+
+    @Test
+    fun `滞在を移動の一部にすると見通しどおりに保存され、訪問が消え、滞在に戻す・取り消すで元の判定に戻る`() = runBlocking {
+        val date = LocalDate.now(zone).minusDays(3)
+        recordDay(date)
+        val day = TimelineDay.of(date, zone)
+        materializer.catchUp(maxDays = 31)
+        fun shape(entries: List<TimelineEntry>) = entries.map { listOf(it.segment.javaClass.simpleName, it.segment.startTime, it.segment.endTime, (it.segment as? TripSegment)?.distanceMeters?.toInt()) }
+        suspend fun built() = repository.buildDay(date, db.placeDao().getPlaces(), zone)
+        val original = TimelineSnapshot.signature(db.timelineSnapshotDao().getItems(day.start))
+        val before = built()
+        val cafe = before.single { it.segment is VisitSegment && it.segment.startTime > day.start + 9 * 3_600_000L && it != before.last { e -> e.segment is VisitSegment } }
+        val visitsBefore = db.placeDao().getVisitsSince(0).size
+        val walks = before.map { it.segment }.filterIsInstance<TripSegment>()
+
+        val edit = VisitEdits.toTrip(VisitSpan(cafe.segment.startTime, cafe.segment.endTime, cafe.place?.placeId))
+        val preview = repository.visitPreviewer(date, zone).preview(edit)
+        val editId = repository.correctVisits(edit, "滞在（カフェ） → 移動の一部")
+        assertEquals("保存した直後の表示", shape(preview), shape(built()))
+        materializer.catchUp(maxDays = 31)
+        val after = built()
+        assertEquals("作り直した日", shape(preview), shape(after))
+        assertEquals(1, db.timelineSnapshotDao().getVisitCorrections(day.start, day.end).size)
+        val trip = after.map { it.segment }.filterIsInstance<TripSegment>().single()
+        assertEquals(walks.first().startTime to walks.last().endTime, trip.startTime to trip.endTime)
+        assertTrue(trip.hasFormerStay)
+        assertTrue("長く止まっていた間の GPS の揺れで、距離が大きく増えない", trip.distanceMeters in walks.sumOf { it.distanceMeters }..walks.sumOf { it.distanceMeters } + 100)
+        assertEquals("訪問の数からも外れる", visitsBefore - 1, db.placeDao().getVisitsSince(0).size)
+        assertTrue("場所の選び方の学習には使わない", db.placeDao().getPlaceCorrections(0).isEmpty())
+        val stats = repository.daysForStats(date, date).single().second
+        assertEquals("統計の移動の回数も、タイムラインと同じ", 1, stats.count { it.segment is TripSegment })
+
+        // 移動の画面から滞在に戻す → その編集を取り消す → 初めの編集も取り消す
+        assertNull(repository.restoreStays(TimeRange(day.start, day.start + 60_000), "戻す滞在がない"))
+        val restored = checkNotNull(repository.restoreStays(TimeRange(trip.startTime, trip.endTime), "滞在に戻した"))
+        materializer.catchUp(maxDays = 31)
+        assertEquals(original, TimelineSnapshot.signature(db.timelineSnapshotDao().getItems(day.start)))
+        assertTrue(repository.undo(restored) is UndoResult.Done)
+        assertEquals("取り消しで戻しても、移動の一部のまま", listOf(true), db.timelineSnapshotDao().getVisitCorrections(day.start, day.end).map { it.asTrip })
+        assertTrue(repository.undo(editId) is UndoResult.Done)
+        materializer.catchUp(maxDays = 31)
+        assertEquals("元の判定に戻る", original, TimelineSnapshot.signature(db.timelineSnapshotDao().getItems(day.start)))
+        assertTrue(db.timelineSnapshotDao().getVisitCorrections(day.start, day.end).isEmpty())
+    }
 }
