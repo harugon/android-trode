@@ -26,26 +26,32 @@ class RoadConflictsTest {
         RouteWay(isRail = false, name = "高速1号線", geometry = line(2.0, fromM, toM), isMotorway = true, level = level)
 
     /**
-     * 東へ [LENGTH_M] 走った記録（3秒ごと）。左右に数 m ぶれ、2本の線のどちらが近いかは点ごとに入れ替わる
+     * 東へ走った記録（3秒ごと）。左右に数 m ぶれ、2本の線のどちらが近いかは点ごとに入れ替わる
      *
      * @param stopsAtM 30秒止まった場所
+     * @param longStopsAtM 6分止まった場所
+     * @param swayEvery この数の点ごとに、左右の [swayM] を入れ替える
      */
-    private fun drive(stopsAtM: List<Double>, speed: Double = 15.0, gnss: Boolean = false): List<LocationEntity> {
+    private fun drive(
+        stopsAtM: List<Double>, speed: Double = 15.0, gnss: Boolean = false, lengthM: Double = LENGTH_M,
+        longStopsAtM: List<Double> = emptyList(), swayM: Double = 4.0, swayEvery: Int = 7, speedAt: (Double) -> Double = { speed }
+    ): List<LocationEntity> {
         val points = mutableListOf<LocationEntity>()
         var x = 0.0
         var t = START
         fun add(v: Double) {
             points += LocationEntity(
-                fixTime = t, receivedAt = t, savedAt = t, latitude = lat + (if (points.size / 7 % 2 == 0) 4.0 else -4.0) / 111_320,
+                fixTime = t, receivedAt = t, savedAt = t, latitude = lat + (if (points.size / swayEvery % 2 == 0) swayM else -swayM) / 111_320,
                 longitude = 139.0 + x / perDegree, accuracy = 10f, speed = v.toFloat(), provider = "fused",
                 gnssUsed = if (gnss) 20 else null, gnssCn0 = if (gnss) 35f else null
             )
             t += 3_000
         }
-        while (x < LENGTH_M) {
-            add(speed)
-            val next = x + speed * 3
+        while (x < lengthM) {
+            add(speedAt(x))
+            val next = x + speedAt(x) * 3
             if (stopsAtM.any { it in x..<next }) repeat(11) { add(0.0) }
+            if (longStopsAtM.any { it in x..<next }) repeat(121) { add(0.0) }
             x = next
         }
         return points
@@ -176,6 +182,61 @@ class RoadConflictsTest {
 
         assertEquals(1, lengths(400.0))
         assertEquals(2, lengths(1_000.0))
+    }
+
+    @Test
+    fun `点を間引くほど長い移動でも、長く離れたところで区間を分ける`() {
+        val length = 100_000.0
+        val points = drive(emptyList(), speed = 25.0, lengthM = length)
+        val samples = TripRoutes.samplePoints(points)
+        val ways = listOf(ground(0.0, length), motorway(0.0, 50_010.0), motorway(50_990.0, length))
+
+        assertEquals("間引いている", TripRoutes.MAX_SAMPLES, samples.size)
+        assertEquals(2, RoadConflicts.label(samples, ways, points, null).conflicts.size)
+    }
+
+    @Test
+    fun `決めきれなくても、片方の道だけが近くにあるところの名前は残す`() {
+        val points = drive(emptyList())
+        val samples = TripRoutes.samplePoints(points)
+        val ways = listOf(ground(0.0, 3_000.0), ground(3_400.0), motorway())
+        val labels = RoadConflicts.label(samples, ways, points, null)
+
+        assertEquals("ひと続きの区間", 1, labels.conflicts.size)
+        val alone = samples.indices.filter { labels.names[it] != null }
+        assertEquals(setOf<String?>("高速1号線"), alone.map { labels.names[it] }.toSet())
+        assertTrue(alone.all { (samples[it].longitude - 139.0) * perDegree in 3_000.0..3_400.0 })
+        // 残した長さは、決めきれなかった長さに数えない
+        assertEquals(samples.sumOf { it.weightM }, labels.undecidedM + alone.sumOf { samples[it].weightM }, 1.0)
+    }
+
+    @Test
+    fun `一般道とみなした区間では、つなぎ目で高速道路だけが近くても高速道路の名前を出さない`() {
+        val points = drive(listOf(1_500.0, 4_500.0, 7_000.0))
+        val ways = listOf(ground(0.0, 2_000.0), ground(2_450.0, 5_000.0), ground(5_450.0), motorway())
+        val labels = RoadConflicts.label(TripRoutes.samplePoints(points), ways, points, null)
+
+        assertTrue(labels.conflicts.single().isGround)
+        assertEquals(setOf("国道1号"), labels.names.filterNotNull().toSet())
+    }
+
+    @Test
+    fun `5分を超える停止のあと、速さが戻らないまま止まっても、信号らしい停止に数えない`() {
+        // 速く走る → 6分止まる → ゆっくり進んで30秒止まる、を3回繰り返す渋滞
+        val jams = listOf(1_000.0, 3_500.0, 6_000.0)
+        val points = drive(
+            jams.map { it + 600 }, longStopsAtM = jams,
+            speedAt = { x -> if (jams.any { x in it..it + 1_000 }) 5.0 else 15.0 }
+        )
+        assertEquals(0, evaluate(points, overlapped).second.conflicts.single().signalStops)
+    }
+
+    @Test
+    fun `止まらずに走った距離に、位置の左右の揺れを足さない`() {
+        val points = drive(emptyList(), speed = 3.0, swayM = 6.0, swayEvery = 1)
+        val conflict = evaluate(points, overlapped).second.conflicts.single()
+
+        assertEquals(conflict.lengthM, conflict.longestRunM, conflict.lengthM * 0.1)
     }
 
     @Test

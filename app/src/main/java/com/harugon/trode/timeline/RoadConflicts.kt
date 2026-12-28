@@ -3,11 +3,12 @@ package com.harugon.trode.timeline
 import com.harugon.trode.data.local.LocationEntity
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 
 /**
  * 一般道と高速道路が重なっていた1つの区間の、どちらを走ったかの手がかり（trip_routes.evidence に残す）
  *
- * @property lengthM 区間の長さ
+ * @property lengthM 区間の長さ（つなぎ目も含む）
  * @property signalStops 信号らしい停止の回数（[RoadConflicts.SIGNAL_MIN_SPEED_MPS]）
  * @property longestRunM 信号らしい停止なしで走った、いちばん長い距離
  * @property raised 前後より高いところを走っていた時間の割合（気圧の記録が足りなければ null）
@@ -53,7 +54,7 @@ data class RoadConflict(
  * - 信号らしい停止が何度もあれば、一般道を走ったとみなす。渋滞のない高速道路では止まらない
  * - 気圧から見て、前後より高いところを長く走っていれば、一般道とは決めない（高架の高速道路かもしれない）
  * - 衛星をよく受信できているところでは、トンネルの高速道路は候補にしない
- * - どれにも当てはまらなければ、どちらの名前も出さない（乗っていない道の名前を出すより、出さない方がよい）
+ * - どれにも当てはまらなければ、重なっているところではどちらの名前も出さない（乗っていない道の名前を出すより、出さない方がよい）
  *
  * 高速道路を走ったとは決めない。止まらず・高いところを走っていても、信号のない一般道の高架と見分けられないため。
  */
@@ -98,42 +99,73 @@ internal object RoadConflicts {
 
     /**
      * @property names 点ごとの道路の名前（名前がない・決めきれなければ null）
-     * @property undecidedM 決めきれなかった区間の長さの合計
+     * @property undecidedM 名前の候補はあるのに決めきれなかった点の長さの合計
      * @property conflicts 重なっていた区間（通った順）
      */
     class Labels(val names: List<String?>, val undecidedM: Double, val conflicts: List<RoadConflict>)
 
     private class Near(val way: RouteWay, val at: TripRoutes.Closest)
 
+    /** 重なっていた区間（時刻の範囲）と、つなぎ目も含めた長さ */
+    private class Section(val start: Long, val end: Long, val lengthM: Double)
+
     /**
      * 点ごとに、走った道路の名前を求める
      *
      * 重なっていないところは、一番近い道路（[TripRoutes.NEAR_M] 以内）の名前にする。
      *
-     * @param points 移動のすべての点（止まったところ・走った距離を調べる）
+     * 長い移動の [samples] は間引いてあり、点と点の間で道が離れても分からない。重なりがどこまで続くかは、
+     * 端末の中にある間引かない点で調べる。
+     *
+     * @param points 移動のすべての点（重なりの続き方・止まったところ・走った距離を調べる）
      * @param pressure 移動とその前後の気圧（なければ null）
      */
     fun label(samples: List<RouteSample>, roads: List<RouteWay>, points: List<LocationEntity>, pressure: PressureEvidence?): Labels {
-        val near = samples.map { sample ->
-            roads.filterNot { sample.openSky && it.isMotorway && it.level.tunnel }
-                .map { Near(it, TripRoutes.closest(sample.position, it.geometry)) }
-                .filter { it.at.meters <= TripRoutes.NEAR_M }
-                .sortedBy { it.at.meters }
-        }
+        val index = roads.map { it to bounds(it) }
+        val near = samples.map { near(it, index) }
         val names = near.mapTo(mutableListOf()) { ways -> ways.firstOrNull()?.let { TripRoutes.roadLabel(it.way) } }
-        val sections = sections(samples, near.map(::isConflict))
-        if (sections.isEmpty()) return Labels(names, 0.0, emptyList())
+        if (roads.none { it.isMotorway }) return Labels(names, 0.0, emptyList())
 
-        val stops = TripRoutes.stopsOf(points)
-        val conflicts = sections.map { section ->
-            val conflict = judge(section.sumOf { samples[it].weightM }, samples[section.first].time, samples[section.last].time, points, stops, pressure)
-            for (i in section) {
-                names[i] = if (conflict.isGround) near[i].firstOrNull { !it.way.isMotorway }?.let { TripRoutes.roadLabel(it.way) } else null
+        val dense = TripRoutes.samplePoints(points, Int.MAX_VALUE).ifEmpty { samples }
+        val sections = sections(dense, dense.map { isConflict(near(it, index)) })
+        val stops = TripRoutes.stopsOf(points, maxMs = Long.MAX_VALUE)
+        val conflicts = sections.map { judge(it, points, stops, pressure) }
+        var undecided = 0.0
+        for (i in samples.indices) {
+            val section = sections.indexOfFirst { samples[i].time in it.start..it.end }
+            if (section < 0) continue
+            val ground = near[i].firstOrNull { !it.way.isMotorway }
+            if (conflicts[section].isGround) {
+                // つなぎ目で高速道路だけが近くても、一般道を走っている途中なので高速道路の名前は使わない
+                names[i] = ground?.let { TripRoutes.roadLabel(it.way) }
+            } else if (ground != null && near[i].any { it.way.isMotorway }) {
+                // つなぎ目の、片方の道だけが近いところは紛らわしくないので、名前を残す
+                names[i] = null
+                undecided += samples[i].weightM
             }
-            conflict
         }
-        return Labels(names, conflicts.filterNot { it.isGround }.sumOf { it.lengthM }, conflicts)
+        return Labels(names, undecided, conflicts)
     }
+
+    /** 点から [TripRoutes.NEAR_M] 以内の道路（近い順） */
+    private fun near(sample: RouteSample, roads: List<Pair<RouteWay, Bounds>>): List<Near> =
+        roads.filter { (way, bounds) -> bounds.isNear(sample) && !(sample.openSky && way.isMotorway && way.level.tunnel) }
+            .map { (way, _) -> Near(way, TripRoutes.closest(sample.position, way.geometry)) }
+            .filter { it.at.meters <= TripRoutes.NEAR_M }
+            .sortedBy { it.at.meters }
+
+    /** 道路を囲む範囲（遠い道路との距離を、線の1本ずつまで計算しないため） */
+    private class Bounds(val south: Double, val north: Double, val west: Double, val east: Double) {
+        fun isNear(sample: RouteSample): Boolean {
+            val margin = TripRoutes.NEAR_M / 111_000
+            val marginLon = margin / cos(Math.toRadians(sample.latitude))
+            return sample.latitude in south - margin..north + margin && sample.longitude in west - marginLon..east + marginLon
+        }
+    }
+
+    private fun bounds(way: RouteWay) = Bounds(
+        way.geometry.minOf { it.first }, way.geometry.maxOf { it.first }, way.geometry.minOf { it.second }, way.geometry.maxOf { it.second }
+    )
 
     /**
      * 衛星をよく受信できている点か（トンネルの中ではない）
@@ -159,52 +191,46 @@ internal object RoadConflicts {
     }
 
     /** 重なっている点を、間が [MAX_GAP_M] 以内ならつないだ区間（位置が途切れたところでは分ける） */
-    private fun sections(samples: List<RouteSample>, isConflict: List<Boolean>): List<IntRange> {
-        val sections = mutableListOf<IntRange>()
+    private fun sections(samples: List<RouteSample>, isConflict: List<Boolean>): List<Section> {
+        val ranges = mutableListOf<IntRange>()
         var gap = 0.0
         for (i in samples.indices) {
             if (!isConflict[i]) {
                 gap += samples[i].weightM
                 continue
             }
-            val last = sections.lastOrNull()
+            val last = ranges.lastOrNull()
             if (last != null && gap <= MAX_GAP_M && samples[last.last].part == samples[i].part) {
-                sections[sections.lastIndex] = last.first..i
+                ranges[ranges.lastIndex] = last.first..i
             } else {
-                sections += i..i
+                ranges += i..i
             }
             gap = 0.0
         }
-        return sections
+        return ranges.map { r -> Section(samples[r.first].time, samples[r.last].time, r.sumOf { samples[it].weightM }) }
     }
 
-    /** 重なっていた区間（時刻 [start]〜[end]）で、一般道を走ったとみなせるか */
-    private fun judge(
-        lengthM: Double,
-        start: Long,
-        end: Long,
-        points: List<LocationEntity>,
-        stops: List<TripRoutes.Stop>,
-        pressure: PressureEvidence?
-    ): RoadConflict {
-        val inside = points.filter { it.fixTime in start..end && (it.accuracy ?: 0f) <= TripRoutes.MAX_ACCURACY_M }
+    /**
+     * 重なっていた区間 [section] で、一般道を走ったとみなせるか
+     *
+     * @param stops 止まったところ（長すぎる停止も含む。信号には数えないが、そのあと速さが戻ったかを見る区切りにする）
+     */
+    private fun judge(section: Section, points: List<LocationEntity>, stops: List<TripRoutes.Stop>, pressure: PressureEvidence?): RoadConflict {
+        val inside = points.filter { it.fixTime in section.start..section.end && (it.accuracy ?: 0f) <= TripRoutes.MAX_ACCURACY_M }
         val signals = mutableListOf<TripRoutes.Stop>()
-        var resumed = start
-        for (stop in stops.filter { it.start in start..end }) {
-            if (inside.any { it.fixTime in resumed..stop.start && (it.speed ?: 0f) >= SIGNAL_MIN_SPEED_MPS }) signals += stop
+        var resumed = section.start
+        for (stop in stops.filter { it.start in section.start..section.end }) {
+            val regained = inside.any { it.fixTime in resumed..stop.start && (it.speed ?: 0f) >= SIGNAL_MIN_SPEED_MPS }
+            if (regained && stop.end - stop.start <= TripRoutes.STOP_MAX_MS) signals += stop
             resumed = stop.end
         }
-        var run = 0.0
-        var longest = 0.0
-        for ((a, b) in inside.zipWithNext()) {
-            run = if (signals.any { b.fixTime in it.start..it.end }) 0.0
-            else run + GeoMath.distance(a.latitude, a.longitude, b.latitude, b.longitude)
-            longest = maxOf(longest, run)
-        }
-        val raised = pressure?.raisedFraction(start, end, RAISED_HPA)
+        val starts = listOf(section.start) + signals.map { it.end }
+        val ends = signals.map { it.start } + section.end
+        val longest = starts.zip(ends).maxOf { (from, to) -> TimelineEngine.pathLength(inside.filter { it.fixTime in from..to }) }
+        val raised = pressure?.raisedFraction(section.start, section.end, RAISED_HPA)
         val needed = if (raised == null) MIN_SIGNAL_STOPS_WITHOUT_PRESSURE else MIN_SIGNAL_STOPS
         return RoadConflict(
-            lengthM = lengthM,
+            lengthM = section.lengthM,
             signalStops = signals.size,
             longestRunM = longest,
             raised = raised,

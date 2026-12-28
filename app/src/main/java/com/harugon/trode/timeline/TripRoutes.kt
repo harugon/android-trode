@@ -378,8 +378,10 @@ object TripRoutes {
      * - 隣り合う点が [MAX_BRIDGE_M] より離れたところで、ひと続き（[RouteSample.part]）を分ける
      * - [SAMPLE_SPACING_M] 以上の間隔で選び、長い移動は [MAX_SAMPLES] に収まるよう間引く
      * - 間引いた後の点の間隔から、各点が受け持つ長さ（[RouteSample.weightM]）を決める
+     *
+     * @param maxSamples 点の数の上限（間引かない点は、端末の中の判定だけに使い、送らない。[RoadConflicts]）
      */
-    fun samplePoints(points: List<LocationEntity>): List<RouteSample> {
+    fun samplePoints(points: List<LocationEntity>, maxSamples: Int = MAX_SAMPLES): List<RouteSample> {
         if (points.size < 2) return emptyList()
         val first = points.first()
         val last = points.last()
@@ -404,9 +406,9 @@ object TripRoutes {
                 spaced += p to part
             }
         }
-        val thinned = if (spaced.size <= MAX_SAMPLES) spaced else {
-            val step = spaced.size.toDouble() / MAX_SAMPLES
-            (0 until MAX_SAMPLES).map { spaced[(it * step).toInt()] }
+        val thinned = if (spaced.size <= maxSamples) spaced else {
+            val step = spaced.size.toDouble() / maxSamples
+            (0 until maxSamples).map { spaced[(it * step).toInt()] }
         }
 
         // 各点が受け持つ長さ: 同じひと続きの前後の点までの距離の半分ずつ（端は間隔の半分）
@@ -858,8 +860,8 @@ object TripRoutes {
     /** 止まった場所と、とどまっていた時刻 */
     internal data class Stop(val position: Pair<Double, Double>, val start: Long, val end: Long)
 
-    /** [findStops] の、時刻の付いた版 */
-    internal fun stopsOf(points: List<LocationEntity>): List<Stop> {
+    /** [findStops] の、時刻の付いた版（[maxMs] より長い停止は含めない） */
+    internal fun stopsOf(points: List<LocationEntity>, maxMs: Long = STOP_MAX_MS): List<Stop> {
         if (points.size < 2) return emptyList()
         val first = points.first()
         val last = points.last()
@@ -878,7 +880,7 @@ object TripRoutes {
                 GeoMath.distance(anchor.latitude, anchor.longitude, usable[j + 1].latitude, usable[j + 1].longitude) <= STOP_RADIUS_M
             ) j++
             val duration = usable[j].fixTime - anchor.fixTime
-            if (duration in STOP_MIN_MS..STOP_MAX_MS) {
+            if (duration in STOP_MIN_MS..maxMs) {
                 val run = usable.subList(i, j + 1)
                 val position = run.sumOf { it.latitude } / run.size to run.sumOf { it.longitude } / run.size
                 stops += Stop(position, anchor.fixTime, usable[j].fixTime)
