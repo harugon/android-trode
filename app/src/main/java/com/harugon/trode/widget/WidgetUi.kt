@@ -237,6 +237,7 @@ private fun statusIcon(status: RecordingStatus): Int = when (status) {
     RecordingStatus.LOCATION_DELAYED -> R.drawable.ic_widget_delayed
     RecordingStatus.LOCATION_STALE -> R.drawable.ic_widget_warning
     RecordingStatus.NEEDS_RECOVERY -> R.drawable.ic_widget_error
+    RecordingStatus.SAVE_FAILED -> R.drawable.ic_widget_storage
     RecordingStatus.LOCATION_OFF -> R.drawable.ic_widget_location_off
     RecordingStatus.NO_PERMISSION -> R.drawable.ic_widget_lock
 }

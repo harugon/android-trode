@@ -24,6 +24,7 @@ import javax.inject.Singleton
  * @property wifiOnly 定期の送信を Wi-Fi など従量制でない回線のときだけにする
  * @property keep フルバックアップを残す数
  * @property lastAt / lastError / lastMessage 最後に試した時刻と、失敗したときの理由・うまくいったときの説明
+ * @property lastSuccessAt 最後にうまくいった時刻（まだなければ 0）
  * @property lastFullAt 最後にフルバックアップを送れた時刻
  * @property deviceFolder この端末の送り先のフォルダ（devices/ の下。つなぐときに作る）
  */
@@ -37,6 +38,7 @@ data class DropboxConfig(
     val lastAt: Long = 0L,
     val lastError: String? = null,
     val lastMessage: String? = null,
+    val lastSuccessAt: Long = 0L,
     val lastFullAt: Long = 0L,
     val deviceFolder: String? = null
 ) {
@@ -71,6 +73,7 @@ class DropboxSettingsStore @Inject constructor(
         private const val KEY_LAST_AT = "last_at"
         private const val KEY_LAST_ERROR = "last_error"
         private const val KEY_LAST_MESSAGE = "last_message"
+        private const val KEY_LAST_SUCCESS_AT = "last_success_at"
         private const val KEY_LAST_FULL_AT = "last_full_at"
         private const val KEY_DAY_CURSOR = "day_cursor"
         private const val KEY_REVISIONS_CHECKED_AT = "revisions_checked_at"
@@ -100,6 +103,8 @@ class DropboxSettingsStore @Inject constructor(
         lastAt = prefs.getLong(KEY_LAST_AT, 0L),
         lastError = prefs.getString(KEY_LAST_ERROR, null),
         lastMessage = prefs.getString(KEY_LAST_MESSAGE, null),
+        // 成功した時刻を残す前の版で最後がうまくいっていれば、その時刻を使う
+        lastSuccessAt = prefs.getLong(KEY_LAST_SUCCESS_AT, if (prefs.getString(KEY_LAST_ERROR, null) == null) prefs.getLong(KEY_LAST_AT, 0L) else 0L),
         lastFullAt = prefs.getLong(KEY_LAST_FULL_AT, 0L),
         deviceFolder = prefs.getString(KEY_DEVICE_FOLDER, null)
     )
@@ -175,6 +180,7 @@ class DropboxSettingsStore @Inject constructor(
         remove(KEY_LAST_AT)
         remove(KEY_LAST_ERROR)
         remove(KEY_LAST_MESSAGE)
+        remove(KEY_LAST_SUCCESS_AT)
         remove(KEY_LAST_FULL_AT)
     }
 
@@ -191,6 +197,7 @@ class DropboxSettingsStore @Inject constructor(
         remove(KEY_LAST_AT)
         remove(KEY_LAST_ERROR)
         remove(KEY_LAST_MESSAGE)
+        remove(KEY_LAST_SUCCESS_AT)
         remove(KEY_LAST_FULL_AT)
     }
 
@@ -231,6 +238,7 @@ class DropboxSettingsStore @Inject constructor(
             putLong(KEY_LAST_AT, at)
             putString(KEY_LAST_ERROR, error)
             putString(KEY_LAST_MESSAGE, message)
+            if (error == null) putLong(KEY_LAST_SUCCESS_AT, at)
         }
     }
 }

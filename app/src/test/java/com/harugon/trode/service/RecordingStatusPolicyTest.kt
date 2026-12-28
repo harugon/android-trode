@@ -167,10 +167,23 @@ class RecordingStatusPolicyTest {
         listOf(
             RecordingStatus.LOCATION_STALE,
             RecordingStatus.NEEDS_RECOVERY,
+            RecordingStatus.SAVE_FAILED,
             RecordingStatus.LOCATION_OFF,
             RecordingStatus.NO_PERMISSION
         ).forEach { assertEquals(it.name, RecordingStatus.Tone.ERROR, it.tone) }
         assertEquals(RecordingStatus.Tone.CAUTION, RecordingStatus.WAITING_FIRST_FIX.tone)
+    }
+
+    @Test
+    fun `位置が届いていても保存できなければ、位置の遅れではなく保存の問題として伝える`() {
+        val failing = healthy().copy(saveFailing = true)
+        assertEquals(RecordingStatus.SAVE_FAILED, status(failing))
+        assertEquals(RecordingStatus.SAVE_FAILED, status(failing.copy(lastFixAt = now - 60 * minute, enabledAt = 0L)))
+        assertEquals("端末の空き容量を確かめてください", RecordingStatusTexts.detail(RecordingStatusPolicy.evaluate(failing, now)))
+        // 先に直すべきことがあれば、そちらを伝える
+        assertEquals(RecordingStatus.LOCATION_OFF, status(failing.copy(locationEnabled = false)))
+        assertEquals(RecordingStatus.NEEDS_RECOVERY, status(failing.copy(serviceRunning = false)))
+        assertEquals(RecordingStatus.STOPPED, status(failing.copy(enabled = false)))
     }
 
     // --- 文言 ---

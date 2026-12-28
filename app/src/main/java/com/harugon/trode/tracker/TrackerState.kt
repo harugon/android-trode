@@ -144,7 +144,7 @@ data class TrackerState(
  * ワープとして却下した点（参照点の再設定の候補）
  */
 data class PendingWarp(
-    val rawId: Long,
+    val record: SavedRecord<LocationEntity>,
     val summary: LocationSummary
 )
 

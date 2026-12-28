@@ -119,6 +119,27 @@ class TrackerControllerTest {
     }
 
     @Test
+    fun `DB が満杯の間も最後の位置は進み、空きが戻ったら間の位置もすべて残る`() {
+        fun limitPages(count: Long) =
+            db.openHelper.writableDatabase.query("PRAGMA max_page_count = $count").use { it.moveToFirst() }
+
+        val t0 = System.currentTimeMillis() - 3_600_000
+        send(start)
+        limitPages(1) // 今の大きさが上限になる
+        val times = (0 until 400).map { t0 + it * 5_000L }
+        times.forEachIndexed { i, time -> send(location(time, 35.0 + i * 0.00005, 139.0)) }
+        awaitProcessed()
+        assertTrue("途中から書けていない", rows().size < times.size)
+        assertEquals("位置は届いているので、最後の位置は進む", times.last(), controller.state.value.lastSavedLocationSummary?.fixTime)
+
+        limitPages(1_000_000)
+        send(location(t0 + 400 * 5_000L, 35.0 + 400 * 0.00005, 139.0))
+        awaitProcessed()
+        assertEquals(times + (t0 + 400 * 5_000L), rows().map { it.fixTime })
+        assertTrue(rows().all { it.isAdopted })
+    }
+
+    @Test
     fun `位置に添えた衛星の受信の状態を一緒に保存する`() {
         val t0 = System.currentTimeMillis() - 60_000
         send(start)
