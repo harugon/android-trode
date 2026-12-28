@@ -55,7 +55,6 @@ data class MunicipalitiesUiState(
 @HiltViewModel
 class MunicipalitiesViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
-    private val timelineRequests: TimelineRequests,
     private val municipalities: MunicipalityRepository,
     private val heatmaps: HeatmapRepository,
     placeDao: PlaceDao,
@@ -67,14 +66,19 @@ class MunicipalitiesViewModel @Inject constructor(
     private val scope = savedStateHandle.getStateFlow(KEY_SCOPE, SCOPE_AUTO)
     private val retry = MutableStateFlow(0)
 
+    /** 前に調べた結果。開いた日から戻って調べ直す間も出しておく（空に戻すと、一覧の位置が失われる） */
+    @Volatile private var found: List<MunicipalityEvent>? = null
+
     private val passes: Flow<Passes> = channelFlow {
-        send(Passes(progress = CHECKING))
-        val days = heatmaps.load(PlacesPeriod.ALL) { done, total -> trySend(Passes(progress = "$CHECKING　${done}日 / ${total}日")) }
-        send(Passes(municipalities.passes(days) { done, total -> trySend(Passes(progress = "$CHECKING　${done}日 / ${total}日")) }))
+        val before = found
+        fun report(progress: String) { if (before == null) trySend(Passes(progress = progress)) }
+        if (before == null) report(CHECKING) else send(Passes(before))
+        val days = heatmaps.load(PlacesPeriod.ALL) { done, total -> report("$CHECKING　${done}日 / ${total}日") }
+        send(Passes(municipalities.passes(days) { done, total -> report("$CHECKING　${done}日 / ${total}日") }.also { found = it }))
     }.catch { e ->
         if (e is CancellationException) throw e
         android.util.Log.w("MunicipalitiesViewModel", "通過した市区町村を調べられませんでした", e)
-        emit(Passes(failed = true))
+        emit(Passes(found.orEmpty(), failed = true))
     }
 
     val uiState: StateFlow<MunicipalitiesUiState> = retry.flatMapLatest {
@@ -114,10 +118,9 @@ class MunicipalitiesViewModel @Inject constructor(
     fun retry() { retry.value++ }
 
     /** その日のタイムラインを開く（もとになった滞在・移動の詳細を出す） */
-    fun openEvent(event: MunicipalityEvent, onOpened: () -> Unit) {
+    fun openEvent(event: MunicipalityEvent, onOpened: (TimelineTarget) -> Unit) {
         val kind = if (event.placeId != null) TimelineItem.Kind.VISIT else TimelineItem.Kind.TRIP
-        timelineRequests.open(TimelineTarget(event.date, TimelineFocus(kind, event.start, event.end, event.placeId)))
-        onOpened()
+        onOpened(TimelineTarget(event.date, TimelineFocus(kind, event.start, event.end, event.placeId)))
     }
 
     private companion object {

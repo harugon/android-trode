@@ -90,7 +90,8 @@ object Judgements {
     fun placeReasons(decision: PlaceDecision): List<String> {
         val chosen = decision.chosen
         val rival = decision.rival
-        val better = rival?.let {
+        // ほかの場所のほうがありそうなとき（placeDoubt で知らせる）は、選んだ場所のほうがよいわけを並べない
+        val better = rival?.takeIf { decision.margin >= 0 }?.let {
             listOfNotNull(
                 "近い".takeIf { chosen.distance + NEARER_M <= rival.distance },
                 "よく訪れる".takeIf { chosen.visits > rival.visits },
@@ -126,7 +127,8 @@ object Judgements {
             )
             kind == VehicleKind.TRAIN && rail != null && rail.current == null && rail.choices.size >= 2 -> issue(
                 QualityKind.RAIL, VehicleKind.TRAIN.label,
-                "「${rail.choices[0].first}」と「${rail.choices[1].first}」のどちらも通った道に合い、路線を決めきれませんでした", rail
+                if (rail.wrongBefore) "前に「正しくない」とした路線の区間なので、自動では決めませんでした"
+                else "「${rail.choices[0].first}」と「${rail.choices[1].first}」のどちらも通った道に合い、路線を決めきれませんでした", rail
             )
             else -> null
         }

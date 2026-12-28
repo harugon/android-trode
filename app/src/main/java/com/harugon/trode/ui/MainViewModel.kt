@@ -289,6 +289,22 @@ class MainViewModel @Inject constructor(
         replayPreferences.setAutoZoom(enabled)
     }
 
+    /** ほかの画面から開いた日か（戻ると、開いた元の画面に戻る） */
+    private val openedTarget: TimelineTarget? = TimelineTarget.decode(savedStateHandle[ARG_TARGET])
+
+    init {
+        // 開いたときの1回だけ移す（プロセスを作り直したあとは、そのとき見ていた日・区間のまま）
+        if (openedTarget != null && KEY_DATE !in savedStateHandle) {
+            savedStateHandle[KEY_DATE] = openedTarget.date.toEpochDay()
+            savedStateHandle[KEY_FOCUS] = openedTarget.focus?.encode()
+            savedStateHandle["qualityTime"] = openedTarget.scrollTime
+            savedStateHandle[KEY_ENTRY] = openedTarget.focus != null
+        }
+    }
+
+    /** ほかの画面から開いた詳細をそのまま見ているか（閉じると、この日の一覧ではなく、開いた元の画面に戻る） */
+    val isEntryDetail: StateFlow<Boolean> = savedStateHandle.getStateFlow(KEY_ENTRY, false)
+
     // 選択中の日付（LocalDate の epochDay。null = 今日）。プロセスを作り直しても同じ日を出す
     // （0時の時刻で持つと、タイムゾーンが変わったときに前後の日にずれる）
     private val selectedEpochDay: StateFlow<Long?> = savedStateHandle.getStateFlow(KEY_DATE, null)
@@ -332,7 +348,7 @@ class MainViewModel @Inject constructor(
     /** 日を変える（詳細を開いていたら閉じる。別の日の区間の詳細は出さない。[epochDay] が null なら今日） */
     private fun showDay(epochDay: Long?) {
         savedStateHandle["qualityTime"] = null
-        savedStateHandle[KEY_FOCUS] = null
+        closeDetail()
         savedStateHandle[KEY_DATE] = epochDay
     }
 
@@ -388,8 +404,8 @@ class MainViewModel @Inject constructor(
 
     init {
         serviceStateManager.checkLocationStatus()
-        // ほかの画面（場所の訪問履歴・通知）から日と区間を開く依頼
-        viewModelScope.launch {
+        // 通知・ウィジェットから日を開く依頼（ほかの画面から重ねて開いた日は受け取らない。下にあるタイムラインが受け取る）
+        if (openedTarget == null) viewModelScope.launch {
             timelineRequests.requested.collect { request ->
                 if (request != null) {
                     showDay(epochDayOf(request.target.date))
@@ -728,6 +744,8 @@ class MainViewModel @Inject constructor(
                 }
             }
         }
+        // 件数と、詳細での質問の両方で使う（調べるのは1回だけ）
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** 表示中の日の、種類ごとの確認候補の件数（確かめたもの・「今は設定しない」としたものは除く。記録の途切れは一覧に、測位の問題は「記録の問題」に出す。読めていなければ null） */
     val qualityCounts = combine(qualityIssues, confirmations) { found, marks ->
@@ -859,11 +877,13 @@ class MainViewModel @Inject constructor(
     /** 区間の詳細を開く（記録なしの区間は開かない） */
     fun openDetail(item: TimelineItem) {
         savedStateHandle[KEY_FOCUS] = TimelineFocus.of(item)?.encode() ?: return
+        savedStateHandle[KEY_ENTRY] = false
     }
 
     /** 区間の詳細を閉じて一覧に戻る */
     fun closeDetail() {
         savedStateHandle[KEY_FOCUS] = null
+        savedStateHandle[KEY_ENTRY] = false
     }
 
     /** 詳細を開いている滞在の、場所のメモ（同じ場所のすべての訪問に共通。なければ null） */
@@ -894,6 +914,12 @@ class MainViewModel @Inject constructor(
             if (e is CancellationException) throw e
             emit(null)
         }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** 詳細を開いている区間の、確かめてほしいこと（「記録の品質」の候補と同じもの。なければ null） */
+    val detailQuestion: StateFlow<DetailQuestion?> = combine(
+        detail.map { (it as? TimelineDetail.Shown)?.item }.distinctUntilChanged(), qualityIssues, confirmations
+    ) { item, found, marks -> item?.let { DetailQuestion.of(it, found?.second.orEmpty(), marks) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // メインMAP用の位置情報（移動区間の経路 + 滞在中心）
@@ -1162,6 +1188,17 @@ class MainViewModel @Inject constructor(
             timelineRepository.confirm(shownDateNow(), Confirmations.Target(ConfirmationEntity.VISIT, item.startTime, item.endTime, placeId = placeId))
         }
     }
+
+    /** 詳細で聞いた判定（移動手段・場所を決めていない滞在など）は正しい、と決める */
+    fun markQuestionCorrect(question: DetailQuestion) =
+        answer(question.issue.title?.let { "「$it」で正しいと確かめました" } ?: "正しい滞在だと確かめました", Confirmations.of(question.issue))
+
+    /** 詳細で聞いたことに、今は答えない（「記録の品質」の「済んだもの」に移す） */
+    fun skipQuestion(question: DetailQuestion) =
+        answer("記録の品質の「済んだもの」に移しました", Confirmations.skipOf(question.issue))
+
+    private fun answer(message: String, target: Confirmations.Target) =
+        judge(message, { id: Long -> timelineRepository.clearConfirmations(listOf(id)) }) { timelineRepository.confirm(shownDateNow(), target) }
 
     /** 自動で当てはめた滞在先は正しくない（どこかは分からない）、と決めて選び直す */
     fun markPlaceWrong(item: TimelineItem) {
@@ -1524,6 +1561,12 @@ class MainViewModel @Inject constructor(
     private fun zone(): ZoneId = clock.zone()
 
     companion object {
+        /** 画面の引数: ほかの画面から開いた日と区間（TimelineTarget.encode） */
+        const val ARG_TARGET = "target"
+
+        /** 画面の状態に保存する、ほかの画面から開いた詳細のままか */
+        private const val KEY_ENTRY = "timeline_entry"
+
         /** 画面の状態に保存する、表示中の日（LocalDate の epochDay。null なら今日） */
         private const val KEY_DATE = "timeline_epoch_day"
 

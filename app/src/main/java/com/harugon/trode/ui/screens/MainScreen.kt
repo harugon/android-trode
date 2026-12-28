@@ -74,6 +74,7 @@ import androidx.activity.compose.LocalActivity
 import com.harugon.trode.ui.components.RecordingWarningBanner
 import com.harugon.trode.ui.components.ServiceRecoveryDialog
 import com.harugon.trode.ui.theme.LocalActivityColors
+import com.harugon.trode.timeline.MovementMode
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 
@@ -82,6 +83,8 @@ import kotlinx.coroutines.flow.first
 @Composable
 fun MainScreen(
     viewModel: MainViewModel = hiltViewModel(),
+    // ほかの画面から開いた日のときの、その画面へ戻る操作（タブのタイムラインなら null）
+    onBack: (() -> Unit)? = null,
     onOpenPlace: (placeId: Long) -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenHere: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
@@ -107,7 +110,11 @@ fun MainScreen(
     val detailPlaceNote by viewModel.detailPlaceNote.collectAsStateWithLifecycle()
     val detailPlaceCheck by viewModel.detailPlaceCheck.collectAsStateWithLifecycle()
     // 区間の詳細（開いていなければ Hidden。一覧の代わりに出し、地図はその区間に寄せる）
+    val detailQuestion by viewModel.detailQuestion.collectAsStateWithLifecycle()
     val detail by viewModel.detail.collectAsStateWithLifecycle()
+    // ほかの画面から開いた詳細のままなら、閉じるときは一覧を出さずに元の画面へ戻る
+    val isEntryDetail by viewModel.isEntryDetail.collectAsStateWithLifecycle()
+    val leave = onBack?.takeIf { isEntryDetail }
     val detailItem = (detail as? TimelineDetail.Shown)?.item
 
     // 地図用の色分け経路・滞在マーカー
@@ -129,7 +136,11 @@ fun MainScreen(
             onPlaceRestore = viewModel::restorePlace,
             onRailCorrect = viewModel::markRailCorrect,
             onRailFix = { dialog = TimelineDialog.RailFix(it) },
-            onRailReset = viewModel::resetRail
+            onRailReset = viewModel::resetRail,
+            onQuestionCorrect = viewModel::markQuestionCorrect,
+            onTripWrong = { dialog = TimelineDialog.EditTrip(it) },
+            onVehicle = { item, kind -> viewModel.correctTripMode(item, TripModeChoice(MovementMode.VEHICLE, kind)) },
+            onSkip = viewModel::skipQuestion
         )
     }
     // 編集のお知らせ（「元に戻す」付き）
@@ -282,7 +293,7 @@ fun MainScreen(
         viewModel.closeDetail()
     }
     // 戻る操作で詳細を閉じる（全画面の地図を閉じる方を先にするため、地図の戻る操作より先に登録する）
-    BackHandler(enabled = detail != TimelineDetail.Hidden) { closeDetail() }
+    BackHandler(enabled = detail != TimelineDetail.Hidden && leave == null) { closeDetail() }
     BackHandler(enabled = replayState.active) { replayState.stop() }
     val scope = rememberCoroutineScope()
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -387,6 +398,7 @@ fun MainScreen(
                 ModernDateSelector(
                     selectedDate = shownDate,
                     isToday = isShowingToday,
+                    onBack = onBack,
                     onPreviousDay = { viewModel.goToPreviousDay() },
                     onNextDay = { viewModel.goToNextDay() },
                     onOpenDatePicker = { dialog = TimelineDialog.PickDate },
@@ -560,7 +572,8 @@ fun MainScreen(
                     } else {
                         TimelineItemDetail(
                             detail = shown,
-                            onBack = { closeDetail() },
+                            onBack = leave ?: { closeDetail() },
+                            onShowDay = if (leave != null) { { closeDetail() } } else null,
                             // 移動手段が決まっていない移動も、ダイアログで手段を選んで直せる
                             onEdit = { item -> dialog = if (item.isVisit) TimelineDialog.VisitActions(item) else TimelineDialog.EditTrip(item) },
                             onRetry = viewModel::pullToRefresh,
@@ -573,6 +586,7 @@ fun MainScreen(
                             placeNote = detailPlaceNote,
                             onEditPlaceNote = viewModel::editPlaceNote,
                             placeCheck = detailPlaceCheck,
+                            question = detailQuestion,
                             verdicts = verdicts
                         )
                     }
@@ -769,7 +783,6 @@ fun MainScreen(
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = paddingValues.calculateBottomPadding())
                     .layoutTopInset {
                         if (showMap) MapSplitLayout.timelineTopDp(splitState.heightDp, topPadding.value).dp else topPadding
                     }
@@ -790,6 +803,8 @@ fun MainScreen(
                                     .background(MaterialTheme.colorScheme.background, sheetShape)
                             } else Modifier
                         )
+                        // 下のバーがないとき（ほかの画面から開いた日）も、シートは画面の下端まで伸ばす
+                        .padding(bottom = paddingValues.calculateBottomPadding())
                 ) {
                     // 地図とタイムラインの境界のつまみ（シートの上端に置く）
                     if (showMap) {

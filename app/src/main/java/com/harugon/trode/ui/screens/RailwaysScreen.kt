@@ -83,6 +83,7 @@ import com.harugon.trode.ui.LocalWindowLayout
 import com.harugon.trode.ui.RailLineDetail
 import com.harugon.trode.ui.RailwaysUiState
 import com.harugon.trode.ui.RailwaysViewModel
+import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import com.harugon.trode.ui.components.MapPaneScaffold
 import com.harugon.trode.ui.components.MiniMapView
@@ -112,13 +113,13 @@ internal class RailwaysActions(
 /**
  * 場所タブの「鉄道」（乗った路線を地図に塗り、路線ごとの達成率を出す）
  *
- * @param onOpenDay 乗った日を開いた（タイムラインへ移る）
+ * @param onOpenDay 乗った日を開いた（この画面の上に、その日を重ねる）
  * @param onOpenHere 地図を長押しした地点に、いつ来たかを調べる
  * @param header 左右に並べるとき、右のパネルの上に置くもの
  */
 @Composable
 internal fun RailwaysScreen(
-    onOpenDay: () -> Unit,
+    onOpenDay: (TimelineTarget) -> Unit,
     onOpenHere: (latitude: Double, longitude: Double) -> Unit,
     header: @Composable () -> Unit,
     viewModel: RailwaysViewModel = hiltViewModel()

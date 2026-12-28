@@ -52,7 +52,16 @@ jobs:
           python3 -m unittest discover -s .github/ci -v
 
       - name: 単体テスト
-        run: ./gradlew :app:testDebugUnitTest --console=plain
+        run: |
+          # Robolectric が Maven から実行環境を取るとき、429 で落ちることがあるのでやり直す
+          for attempt in 1 2 3; do
+            if ./gradlew :app:testDebugUnitTest :updater:testDebugUnitTest --console=plain; then
+              exit 0
+            fi
+            echo "単体テストが失敗したのでやり直します（${attempt}/3）"
+            sleep $((attempt * 20))
+          done
+          exit 1
 
       - name: 画面の画像を作る
         env:
@@ -87,20 +96,19 @@ jobs:
       - name: Firebase を入れたビルドのテスト
         run: ./gradlew :app:testDebugUnitTest --tests '*CrashlyticsReporterTest' -Ptrode.firebase=true --console=plain
 
-      - name: アプリ内更新だけを入れたビルド
-        run: ./gradlew :app:compileDebugKotlin -Ptrode.appdistribution=true --console=plain
-
-      # 配布版と同じ組み合わせ
-      - name: Firebase とアプリ内更新を入れた Release ビルド（署名なし）
-        run: ./gradlew :app:assembleRelease -Ptrode.firebase=true -Ptrode.appdistribution=true --console=plain
+      # 配布版と同じ組み合わせ（Firebase あり。更新の配信先は渡さない）
+      - name: Firebase を入れた Release ビルド（署名なし）
+        run: ./gradlew :app:assembleRelease -Ptrode.firebase=true --console=plain
 
       - name: Lint
-        run: ./gradlew :app:lintDebug --console=plain
+        run: ./gradlew :app:lintDebug :updater:lintDebug --console=plain
 
       - name: 失敗したときの記録
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
-          path: app/build/reports/
+          path: |
+            app/build/reports/
+            updater/build/reports/
           retention-days: 1

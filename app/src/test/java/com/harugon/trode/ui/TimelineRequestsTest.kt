@@ -17,6 +17,15 @@ class TimelineRequestsTest {
     )
 
     @Test
+    fun `開くものは、文字列にしても元に戻る`() {
+        listOf(target, TimelineTarget(target.date), TimelineTarget(target.date, scrollTime = 1_500L)).forEach {
+            assertEquals(it, TimelineTarget.decode(it.encode()))
+        }
+        assertNull(TimelineTarget.decode("読めない"))
+        assertNull(TimelineTarget.decode(null))
+    }
+
+    @Test
     fun `同じ日・同じ区間を続けて開いても、別の依頼として届く`() {
         val requests = TimelineRequests()
         requests.open(target)

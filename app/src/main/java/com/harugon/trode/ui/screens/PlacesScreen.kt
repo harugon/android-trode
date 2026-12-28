@@ -22,6 +22,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.harugon.trode.ui.PlaceDetailViewModel
+import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.MapFocus
 import com.harugon.trode.ui.components.MapPaneScaffold
 import com.harugon.trode.ui.components.ReadableLazyColumn
@@ -166,14 +167,14 @@ internal fun rememberPlacesPaneState(): PlacesPaneState {
  *   切り替えと検索は右のパネルに置く。場所を選ぶと、地図を残したまま右のパネルに詳細を出す
  *
  * @param onOpenPlace 場所の詳細を別の画面で開く（狭い画面）
- * @param onOpenDay 詳細から訪問した日を開く（タイムラインへ移る）
+ * @param onOpenDay 詳細から訪問した日を開く（この画面の上に、その日を重ねる）
  * @param onOpenHere 地図を長押しした地点に、いつ来たかを調べる
  */
 @Composable
 fun PlacesScreen(
     onOpenPlace: (Long) -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenDay: () -> Unit,
+    onOpenDay: (TimelineTarget) -> Unit,
     onOpenHere: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
     viewModel: PlacesViewModel = hiltViewModel()
 ) {

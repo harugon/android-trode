@@ -9,9 +9,9 @@ import com.google.firebase.perf.FirebasePerformance
 import com.harugon.trode.diagnostics.ScrubbedThrowable
 
 /**
- * Firebase を始める（利用状況の計測かクラッシュの送信に同意したときと、アプリ内の更新を確かめるときだけ呼ぶ）
+ * Firebase を始める（利用状況の計測かクラッシュの送信に同意したときだけ呼ぶ）
  *
- * 2つの同意と更新の確認は別々だが、Firebase の本体は共通なので、ここで1回だけ始める。どの機能も AndroidManifest で
+ * 2つの同意は別々だが、Firebase の本体は共通なので、ここで1回だけ始める。どの機能も AndroidManifest で
  * 「集めない」を初期値にしてあり、始めただけでは何も送らない。同意した側がそれぞれの機能をオンにする。
  */
 internal class FirebaseStarter(private val context: Context) {

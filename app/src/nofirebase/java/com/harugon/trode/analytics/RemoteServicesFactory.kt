@@ -20,6 +20,4 @@ private object NoRemoteServices : RemoteServices {
         override val serviceName: String = ""
         override fun setEnabled(context: Context, enabled: Boolean) = Unit
     }
-
-    override fun prepareForUpdates() = Unit
 }

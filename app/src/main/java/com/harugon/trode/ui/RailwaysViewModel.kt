@@ -79,7 +79,6 @@ data class RailMessage(val text: String, val undoIds: List<Long>)
 @HiltViewModel
 class RailwaysViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
-    private val timelineRequests: TimelineRequests,
     private val timeline: TimelineRepository,
     private val rails: RailRepository,
     private val heatmaps: HeatmapRepository
@@ -93,14 +92,19 @@ class RailwaysViewModel @Inject constructor(
     private val _messages = MutableSharedFlow<RailMessage>(extraBufferCapacity = 1)
     val messages: SharedFlow<RailMessage> = _messages.asSharedFlow()
 
+    /** 前に調べた結果。開いた日から戻って調べ直す間も出しておく（空に戻すと、一覧の位置と選んだ路線の詳細が失われる） */
+    @Volatile private var found: List<RailTripMatch>? = null
+
     private val matches: Flow<Matches> = channelFlow {
-        send(Matches(progress = CHECKING))
-        val days = heatmaps.load(PlacesPeriod.ALL) { done, total -> trySend(Matches(progress = "$CHECKING　${done}日 / ${total}日")) }
-        send(Matches(rails.match(days) { done, total -> trySend(Matches(progress = "$CHECKING　${done}日 / ${total}日")) }))
+        val before = found
+        fun report(progress: String) { if (before == null) trySend(Matches(progress = progress)) }
+        if (before == null) report(CHECKING) else send(Matches(before))
+        val days = heatmaps.load(PlacesPeriod.ALL) { done, total -> report("$CHECKING　${done}日 / ${total}日") }
+        send(Matches(rails.match(days) { done, total -> report("$CHECKING　${done}日 / ${total}日") }.also { found = it }))
     }.catch { e ->
         if (e is CancellationException) throw e
         android.util.Log.w("RailwaysViewModel", "乗った鉄道を調べられませんでした", e)
-        emit(Matches(failed = true))
+        emit(Matches(found.orEmpty(), failed = true))
     }
 
     val uiState: StateFlow<RailwaysUiState> = retry.flatMapLatest {
@@ -192,9 +196,8 @@ class RailwaysViewModel @Inject constructor(
     }
 
     /** その日のタイムラインを開く（もとになった移動の詳細を出す） */
-    fun openRide(ride: RailRide, onOpened: () -> Unit) {
-        timelineRequests.open(TimelineTarget(ride.date, TimelineFocus(TimelineItem.Kind.TRIP, ride.start, ride.end, null)))
-        onOpened()
+    fun openRide(ride: RailRide, onOpened: (TimelineTarget) -> Unit) {
+        onOpened(TimelineTarget(ride.date, TimelineFocus(TimelineItem.Kind.TRIP, ride.start, ride.end, null)))
     }
 
     private companion object {

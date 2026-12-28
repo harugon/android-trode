@@ -15,9 +15,4 @@ private class FirebaseServices(context: Context, flags: RemoteFlags) : RemoteSer
 
     override val usage: AnalyticsSink = FirebaseSink(context, firebase, flags)
     override val crashes: RemoteCrashReporter = CrashlyticsReporter(firebase, isAvailable = BuildConfig.FIREBASE_AVAILABLE)
-
-    /** 利用状況かクラッシュの送信に同意していれば、起動のときに先に始めている（ここでは何も変わらない） */
-    override fun prepareForUpdates() {
-        firebase.start(usageAllowed = false)
-    }
 }

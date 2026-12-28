@@ -61,7 +61,9 @@ import com.harugon.trode.ui.theme.AppNavTransitions
 import com.harugon.trode.ui.WindowLayout
 import com.harugon.trode.ui.AskViewModel
 import com.harugon.trode.ui.HereViewModel
+import com.harugon.trode.ui.MainViewModel
 import com.harugon.trode.ui.PlaceDetailViewModel
+import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.screens.BackupScreen
 import com.harugon.trode.ui.screens.AskScreen
 import com.harugon.trode.ui.screens.HereScreen
@@ -130,6 +132,11 @@ object Routes {
     /** 履歴に聞く（[question] を渡すと、開いてすぐに聞く） */
     fun ask(question: String = "") = "ask?${AskViewModel.ARG_QUESTION}=${android.net.Uri.encode(question)}"
 
+    const val DAY = "day/{${MainViewModel.ARG_TARGET}}"
+
+    /** ほかの画面から、その日のタイムラインを上に重ねて開く（戻ると、開いた元の画面の続きに戻る） */
+    fun day(target: TimelineTarget) = "day/${android.net.Uri.encode(target.encode())}"
+
     const val PLACE = "place/{${PlaceDetailViewModel.ARG_PLACE_ID}}"
     const val BACKUP = "backup"
     const val IMPORT = "import"
@@ -193,21 +200,6 @@ fun AppNavigation(
     fun isSelected(screen: Screen) = (inSettings && screen == Screen.Settings) ||
         (currentDestination?.route == Routes.HERE && screen == Screen.Places) ||
         currentDestination?.hierarchy?.any { it.route == screen.route } == true
-    fun open(screen: Screen) {
-        // 「ここにいつ来た」は下のバーを出したまま重ねるので、別のタブへ移るときに閉じる
-        // （残すと、そのタブへ戻ったときにまたこの画面が出て、タブの中身に戻れない）
-        if (navController.currentDestination?.route == Routes.HERE) {
-            navController.popBackStack()
-            if (navController.currentDestination?.route == screen.route) return
-        }
-        navController.navigate(screen.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
-            launchSingleTop = true
-            restoreState = true
-        }
-    }
 
     // 通知・ウィジェットから開く。前に開いていた画面は閉じ（保存していた画面の重なりも戻さない）、
     // 記録の復旧・停止は設定トップで行うため、警告から直接ここを開く
@@ -225,7 +217,7 @@ fun AppNavigation(
         settingsDetail = inSettings,
         items = bottomNavItems,
         isSelected = ::isSelected,
-        onSelect = ::open
+        onSelect = navController::openTab
     ) { modifier ->
         AppNavHost(
             navController = navController,
@@ -235,10 +227,28 @@ fun AppNavigation(
     }
 }
 
+/** 下のバー・レールの [screen] へ移る */
+internal fun NavHostController.openTab(screen: Screen) {
+    // 「ここにいつ来た」は下のバーを出したまま重ねるので、別のタブへ移るときに、その下に重ねた画面（開いた日など）と一緒に閉じる
+    // （残すと、そのタブへ戻ったときにまたその画面が出て、タブの中身に戻れない）
+    if (currentDestination?.route == Routes.HERE) {
+        val tabs = bottomNavItems.map { it.route }
+        while (currentDestination?.route !in tabs && popBackStack()) Unit
+        if (currentDestination?.route == screen.route) return
+    }
+    navigate(screen.route) {
+        popUpTo(graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 /** 計測で使う画面の名前（ルートの引数には座標や番号があるので、ルートの文字は使わない） */
 internal fun screenOf(route: String?): AnalyticsEvent.Screen? = when {
     route == null -> null
-    route == Screen.Timeline.route -> AnalyticsEvent.Screen.TIMELINE
+    route == Screen.Timeline.route || route == Routes.DAY -> AnalyticsEvent.Screen.TIMELINE
     route == Screen.Places.route -> AnalyticsEvent.Screen.PLACES
     route == Screen.Stats.route -> AnalyticsEvent.Screen.STATS
     route == Routes.SEARCH -> AnalyticsEvent.Screen.SEARCH
@@ -393,8 +403,11 @@ private fun AppNavHost(
         popEnterTransition = transitions.popEnter,
         popExitTransition = transitions.popExit
     ) {
-        composable(Screen.Timeline.route) {
+        // どの画面から開いた日も、その画面の上に重ねる
+        val openDay: (TimelineTarget) -> Unit = { navController.navigate(Routes.day(it)) { launchSingleTop = true } }
+        fun timeline(route: String, onBack: (() -> Unit)?) = composable(route) {
             MainScreen(
+                onBack = onBack,
                 onOpenQuality = { navController.navigate(Routes.quality(it.toEpochDay())) },
                 onOpenPlace = { navController.navigate(Routes.place(it)) },
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
@@ -402,6 +415,8 @@ private fun AppNavHost(
                 onReplayFullscreenChanged = onReplayFullscreenChanged
             )
         }
+        timeline(Screen.Timeline.route, onBack = null)
+        timeline(Routes.DAY, onBack = back)
         composable(Routes.SEARCH) {
             SearchScreen(
                 onBack = { navController.popBackStack() },
@@ -415,7 +430,7 @@ private fun AppNavHost(
         ) {
             AskScreen(
                 onBack = back,
-                onOpenDay = { navController.popBackStack(Screen.Timeline.route, inclusive = false) },
+                onOpenDay = openDay,
                 onOpenPlace = { navController.navigate(Routes.place(it)) }
             )
         }
@@ -425,8 +440,7 @@ private fun AppNavHost(
         ) {
             PlaceDetailScreen(
                 onBack = { navController.popBackStack() },
-                // 訪問をタップしたら、その日のタイムラインへ戻る
-                onOpenDay = { navController.popBackStack(Screen.Timeline.route, inclusive = false) },
+                onOpenDay = openDay,
                 onOpenHere = openHere
             )
         }
@@ -439,7 +453,7 @@ private fun AppNavHost(
         ) {
             HereScreen(
                 onBack = back,
-                onOpenDay = { navController.popBackStack(Screen.Timeline.route, inclusive = false) }
+                onOpenDay = openDay
             )
         }
         settingsSubScreen(navController, Routes.EDIT_HISTORY) { EditHistoryScreen(onBack = back) }
@@ -450,7 +464,6 @@ private fun AppNavHost(
         settingsSubScreen(navController, Routes.BACKUP) { BackupScreen(onBack = back) }
         settingsSubScreen(navController, Routes.IMPORT) { ImportScreen(onBack = back) }
         settingsSubScreen(navController, Routes.DIAGNOSTICS) { DiagnosticsScreen(onBack = back) }
-        val openDay: () -> Unit = { navController.popBackStack(Screen.Timeline.route, inclusive = false) }
         settingsSubScreen(navController, Routes.QUALITY) { QualityScreen(onBack = back, onOpenDay = openDay) }
         settingsSubScreen(navController, Routes.RECORD_PROBLEMS) { QualityScreen(onBack = back, onOpenDay = openDay, problems = true) }
         composable(Screen.Places.route) {
@@ -458,12 +471,12 @@ private fun AppNavHost(
                 onOpenPlace = { navController.navigate(Routes.place(it)) },
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
                 onOpenHere = openHere,
-                onOpenDay = { navController.popBackStack(Screen.Timeline.route, inclusive = false) }
+                onOpenDay = openDay
             )
         }
         composable(Screen.Stats.route) {
             StatsScreen(
-                onOpenTrip = { navController.popBackStack(Screen.Timeline.route, inclusive = false) },
+                onOpenTrip = openDay,
                 onOpenPlace = { navController.navigate(Routes.place(it)) },
                 onOpenYearRecap = { navController.navigate(Routes.yearRecap(it)) }
             )

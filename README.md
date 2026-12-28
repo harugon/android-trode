@@ -52,7 +52,8 @@ JDK 17 と Android SDK が要ります。鍵やトークンがなくてもビル
 | `dropbox.appKey` | `DROPBOX_APP_KEY` | Dropbox への自動バックアップ（App key。シークレットは使いません） |
 | `openplaces.api.key` | `OPEN_PLACES_API_KEY` | Open Places での施設の検索 |
 | `support.email` | `TRODE_SUPPORT_EMAIL` | 不具合の報告の宛先 |
-| `app/google-services.json` を置く | | 利用状況の計測とクラッシュの送信（Firebase。どちらも同意した人だけ）と、配布版のアプリ内更新 |
+| `update.baseUrl` | `TRODE_UPDATE_BASE_URL` | アプリの中からの更新 |
+| `app/google-services.json` を置く | | 利用状況の計測とクラッシュの送信（Firebase。どちらも同意した人だけ） |
 
 Mapbox の地図は、アプリの設定で自分の公開トークン（`pk.`）を入れると使えます。
 
@@ -60,7 +61,7 @@ Mapbox の地図は、アプリの設定で自分の公開トークン（`pk.`�
 
 署名鍵は自分で作り、**リポジトリには絶対に入れないでください**。`local.properties` の `release.storeFile`・`release.storePassword`・`release.keyAlias`・`release.keyPassword`
 （または [release.yml](.github/workflows/release.yml) に書いた GitHub の Secrets）で渡します。渡さなければ、署名のない APK ができます。
-main に入ると、同じ鍵で署名した APK を Firebase App Distribution と GitHub Releases に置きます。手順は [docs/release.md](docs/release.md) にあります。
+main に入ると、同じ鍵で署名した APK を GitHub Releases に置きます。配信先の URL を渡して作った配布版は、アプリの中から新しい版を入れられます。手順は [docs/release.md](docs/release.md) にあります。
 
 ```bash
 keytool -genkeypair -v -keystore ~/trode-release.jks -alias trode -keyalg RSA -keysize 4096 -validity 10000

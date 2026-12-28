@@ -15,12 +15,4 @@ interface RemoteServices {
 
     /** クラッシュの送り先 */
     val crashes: RemoteCrashReporter
-
-    /**
-     * アプリ内の更新を確かめる前に呼ぶ
-     *
-     * 更新の確認も Firebase を使うので、どちらにも同意していない人の端末でも Firebase の本体だけは始まる。
-     * そのとき、前に同意していた分の計測が動き出さないようにしてから始める。
-     */
-    fun prepareForUpdates()
 }

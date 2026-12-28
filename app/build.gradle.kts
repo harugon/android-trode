@@ -25,10 +25,10 @@ val googleServicesPresent = layout.projectDirectory.file("google-services.json")
 val firebaseEnabled = (findProperty("trode.firebase") as String?)?.toBoolean()
     ?: googleServicesPresent
 
-// Firebase App Distribution のアプリ内更新を入れるか。google-services.json を置いたときだけ入れる
-// （-Ptrode.appdistribution=true / false でも選べる）。配布版（Release）だけで確認する
-val appDistributionEnabled = (findProperty("trode.appdistribution") as String?)?.toBoolean()
-    ?: googleServicesPresent
+// 自動アップデートの配信サーバーの URL（例: https://updates.example.com。末尾に / は付けない）。
+// local.properties の update.baseUrl か環境変数 TRODE_UPDATE_BASE_URL から読む。空なら自動アップデートは入らない
+val updateBaseUrl: String = (localProperties.getProperty("update.baseUrl") ?: System.getenv("TRODE_UPDATE_BASE_URL") ?: "").trim()
+require(updateBaseUrl.isEmpty() || updateBaseUrl.startsWith("https://")) { "update base URL must use https" }
 
 // Open Places API のキー（場所の編集画面での施設名の手動検索に使う）。ソースには書かず、
 // local.properties の openplaces.api.key か環境変数 OPEN_PLACES_API_KEY から読む。空なら検索の項目は出ない
@@ -106,14 +106,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "OPEN_PLACES_API_KEY", "\"${openPlacesApiKey.replace("\"", "")}\"")
+        buildConfigField("String", "UPDATE_BASE_URL", "\"${updateBaseUrl.replace("\"", "")}\"")
         buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
         buildConfigField("String", "SUPPORT_EMAIL", "\"${supportEmail.replace("\"", "")}\"")
         // Dropbox の認可から戻ってくる URL（db-<App key>://）を受ける画面（AndroidManifest の AuthActivity）
         manifestPlaceholders["dropboxScheme"] = "db-" + dropboxAppKey.ifEmpty { "disabled" }
+        // 配信サーバーに登録したアプリの名前（/trode.json・/trode.apk になる）
+        buildConfigField("String", "UPDATE_APP_ID", "\"trode\"")
         // Firebase を使えるか。配布版（Release）で、送り先の設定があるときだけ true にする
         buildConfigField("boolean", "FIREBASE_AVAILABLE", "false")
-        // アプリ内更新。配布版（Release）で、google-services.json があるときだけ true にする
-        buildConfigField("boolean", "IN_APP_UPDATE", "false")
     }
 
     // 地域ごとに圧縮済み。AssetManager.openFd から直接読む。
@@ -127,8 +128,6 @@ android {
             getByName("main").res.directories.add("src/firebase/res")
             getByName("test").kotlin.directories.add("src/testFirebase/java")
         }
-        // アプリ内更新の実装を選ぶ（update/AppUpdateSinks）
-        getByName("main").kotlin.directories.add(if (appDistributionEnabled) "src/appdistribution/java" else "src/noappdistribution/java")
     }
 
     // 配布版（Release）の署名鍵。鍵もパスワードもリポジトリには置かず、local.properties か環境変数で渡す。
@@ -148,18 +147,17 @@ android {
 
     buildTypes {
         debug {
-            // 計測は配布版だけ。Firebase の値は、アプリ内更新を入れたデバッグでも初期化に要る
-            if (firebaseEnabled || appDistributionEnabled) firebaseValues("com.harugon.trode")?.forEach { (name, value) ->
+            // 計測は配布版だけ
+            if (firebaseEnabled) firebaseValues("com.harugon.trode")?.forEach { (name, value) ->
                 resValue("string", name, value)
             }
         }
         release {
             // 手元のデバッグ版の操作が数字に混ざらないよう、配布版だけで使う
-            if (firebaseEnabled || appDistributionEnabled) firebaseValues("com.harugon.trode")?.let { values ->
-                if (firebaseEnabled) buildConfigField("boolean", "FIREBASE_AVAILABLE", "true")
+            if (firebaseEnabled) firebaseValues("com.harugon.trode")?.let { values ->
+                buildConfigField("boolean", "FIREBASE_AVAILABLE", "true")
                 values.forEach { (name, value) -> resValue("string", name, value) }
             }
-            if (appDistributionEnabled) buildConfigField("boolean", "IN_APP_UPDATE", "true")
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
@@ -257,8 +255,8 @@ dependencies {
         implementation(libs.firebase.installations)
     }
 
-    // --- アプリ内更新（任意。google-services.json を置いたときだけ入れる。配布版で起動時と設定から確かめる） ---
-    if (appDistributionEnabled) implementation(libs.firebase.appdistribution)
+    // --- 自動アップデート（:updater。配信サーバーの URL を渡したときだけ動く） ---
+    implementation(project(":updater"))
 
     // --- ホーム画面のウィジェット ---
     implementation(libs.androidx.glance.appwidget)

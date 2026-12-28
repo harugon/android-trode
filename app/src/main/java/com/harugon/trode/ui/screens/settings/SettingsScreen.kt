@@ -44,6 +44,7 @@ import com.harugon.trode.ui.components.RecordingHealthDialog
 import com.harugon.trode.ui.navigation.Routes
 import com.harugon.trode.ui.screens.DiagnosticsScreen
 import com.harugon.trode.ui.screens.settings.SettingsCategory.*
+import com.harugon.updater.Updater
 
 internal val SettingsCategory.icon: ImageVector
     get() = when (this) {
@@ -233,7 +234,8 @@ internal fun SettingsDirectory(
     recording: @Composable () -> Unit
 ) {
     val focus = LocalFocusManager.current
-    val results = remember(query) { searchSettings(query) }
+    val updatesAvailable = Updater.getOrNull() != null
+    val results = remember(query, updatesAvailable) { searchSettings(query, updatesAvailable = updatesAvailable) }
     fun select(route: String) {
         focus.clearFocus()
         onSelect(route)

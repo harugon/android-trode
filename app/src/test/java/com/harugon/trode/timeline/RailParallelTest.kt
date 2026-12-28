@@ -59,6 +59,25 @@ class RailParallelTest {
     }
 
     @Test
+    fun 通った道から離れていても両端の駅を結ぶ路線は選び直すときだけ選べる() {
+        // 品川〜横浜の JR と京急は、途中で離れる
+        val ride = Ride("東海道線", "JR東日本", "品川", "横浜")
+        val m = RailTripMatch(java.time.LocalDate.of(2026, 1, 1), start, start + 900_000, RailMatcher(network).match(trip(ride), train))
+        fun check(vararg decisions: RailDecisionEntity) = RailCheck.of(network, m, RailLearning(network, decisions.toList()))
+        val auto = check()
+        assertEquals("東海道線" to listOf("京浜急行電鉄本線"), auto.current to auto.choices.map { it.first })
+        val verdicts = RailRides.wrong(network, RailOption(auto.ride.legs), auto.choices.single().second)
+        val saved = verdicts.mapIndexed { i, v -> decision(i + 1L, start, v.accepted, v.route) }
+        check(*saved.toTypedArray()).let { assertEquals("京浜急行電鉄本線" to true, it.current to it.confirmed) }
+        // 「分からない」とだけ答えても、あとから選べる
+        check(saved.first()).let { assertTrue(it.wrong && !it.removed); assertEquals(listOf("京浜急行電鉄本線"), it.choices.map { choice -> choice.first }) }
+
+        // 鉄道かどうかを迷っているだけなら、離れた路線は選択肢に出さない
+        val unsure = RailTripMatch(m.date, start, start + 900_000, RailMatch(emptyList(), listOf(RailOption(m.match.legs)), elsewhere = m.match.elsewhere))
+        assertEquals(1, answer(unsure).options.size)
+    }
+
+    @Test
     fun 駅ではないところで何度も止まった移動は線路の真上でも電車と決めない() {
         val ride = Ride("江ノ島電鉄線", "江ノ島電鉄", "藤沢", "鎌倉")
         val trip = trip(ride, stops = false)
