@@ -197,7 +197,9 @@ class TripRouteNamer @Inject constructor(
         if (overpassClient.isBusy() || now < failedUntil) return
         if (requestsUsedToday(now) >= DAILY_REQUEST_LIMIT) return
 
-        val samples = withContext(Dispatchers.Default) { TripRoutes.samplePoints(trip.points) }
+        // 照合も、判定と同じ3秒ほどの間隔の点で行う（1秒ごとに測った移動でも、止まった場所や道の近さの数え方を変えない）
+        val points = DenseFixes.thin(trip.points)
+        val samples = withContext(Dispatchers.Default) { TripRoutes.samplePoints(points) }
         if (samples.size < TripRoutes.MIN_SAMPLES) {
             // 送れる点が少ない（短い・精度の粗い点ばかり）。問い合わせずに「決めきれない」として残す。
             // 調べ直しでは前の結果を残す（調べ直せたときだけ入れ替える）
@@ -221,10 +223,10 @@ class TripRouteNamer @Inject constructor(
                 val (matched, path) = withContext(Dispatchers.Default) {
                     val map = TripRoutes.parse(result.body)
                     // 止まった場所・重なった道路の見分け・線路に乗せた経路は、端末の記録だけで求める（外へは送らない）
-                    val matched = TripRoutes.evaluate(samples, map, TripRoutes.findStops(trip.points), trip.points, pressure)
+                    val matched = TripRoutes.evaluate(samples, map, TripRoutes.findStops(points), points, pressure)
                     val route = matched.first
                     val lines = if (route.kind == VehicleKind.TRAIN) route.names else emptyList()
-                    matched to RailPathMatcher.match(trip.points, map.ways.filter { it.isRail }, lines, map.undergroundRails)?.let(RailPaths::encode)
+                    matched to RailPathMatcher.match(points, map.ways.filter { it.isRail }, lines, map.undergroundRails)?.let(RailPaths::encode)
                 }
                 val (route, evidence) = matched
                 save(trip, route, evidence, path, startGeneration, replacing, fingerprint)

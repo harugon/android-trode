@@ -476,4 +476,38 @@ class TrackerMotionTest {
         assertEquals(ActivityEntity.TYPE_STILL, controller.state.value.activityType)
         assertEquals(TrackingConfig.INTERVAL_STILL, controller.state.value.intervalMs)
     }
+
+    // ============================================================
+    // 車の移動の1秒ごとの測位
+    // ============================================================
+
+    private fun interval() = controller.state.value.effectiveRequest(SystemClock.elapsedRealtime()).first
+
+    @Test
+    fun 有線でつないだ車の移動だけを1秒ごとに測り_やめたらすぐ3秒に戻す() {
+        startServiceInStill()
+        val still = interval()
+        send(SensorEvent.FastFixes(true))
+        assertEquals("静止中は変えない", still, interval())
+
+        activity(ActivityEntity.TYPE_IN_VEHICLE)
+        assertEquals(ActivityEntity.TYPE_IN_VEHICLE, controller.state.value.activityType)
+        assertEquals(TrackingConfig.INTERVAL_VEHICLE_FAST, interval())
+        assertEquals("元の間隔は変えない", TrackingConfig.INTERVAL_VEHICLE, controller.state.value.intervalMs)
+
+        send(SensorEvent.FastFixes(false))
+        assertEquals(TrackingConfig.INTERVAL_VEHICLE, interval())
+    }
+
+    @Test
+    fun 記録を止めたら1秒ごとの測位も解く() {
+        startService()
+        send(SensorEvent.FastFixes(true))
+        assertTrue(controller.state.value.fastFixes)
+        send(SensorEvent.ServiceStop)
+        assertFalse(controller.state.value.fastFixes)
+        // 止まっている間の知らせは受け付けない
+        send(SensorEvent.FastFixes(true))
+        assertFalse(controller.state.value.fastFixes)
+    }
 }

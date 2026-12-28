@@ -228,7 +228,7 @@ class TrackerControllerTest {
             context, client, controller, trace, steps, GnssStatusMonitor(context, clock),
             PressureRecorder(context, com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock), scope, clock),
             WifiStayRecorder(context, WifiTrialSettings(context), controller, com.harugon.trode.timeline.wifiTrial(clock), scope, clock),
-            CarLinkRecorder(context, db.vehicleKindCorrectionDao(), controller, scope, clock), scope, clock
+            CarLinkRecorder(context, db.vehicleKindCorrectionDao(), controller, FastFixMonitor(context, controller, trace, scope, clock), scope, clock), scope, clock
         )
         fun process(event: SensorEvent) {
             send(event)

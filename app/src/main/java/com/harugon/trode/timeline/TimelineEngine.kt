@@ -81,7 +81,8 @@ object TimelineEngine {
         decisions: StayDecisions? = null,
         wifi: WifiEvidence? = null
     ): List<TimelineSegment> {
-        val cleaned = preprocess(locations, params.maxAccuracyM, now, steps, decisions)
+        val usable = usablePoints(locations, params.maxAccuracyM, now)
+        val cleaned = removeOutliers(DenseFixes.thin(usable), steps, decisions)
         val points = if (wifi == null) cleaned else removeHeldJumps(cleaned, wifi, steps, decisions)
         if (points.isEmpty()) return emptyList()
 
@@ -97,7 +98,21 @@ object TimelineEngine {
             separated.borders,
             decisions
         )
-        return clipToRange(segments, rangeStart, rangeEnd, now, points.last().fixTime)
+        val clipped = clipToRange(segments, rangeStart, rangeEnd, now, points.last().fixTime)
+        return withDensePaths(clipped, points, DenseFixes.restore(points, usable), params.smoothing)
+    }
+
+    /** 1秒ごとに測った移動の経路を、間引く前の点で描き直す（区間・手段・距離は、間引いた点で決めたまま） */
+    private fun withDensePaths(
+        segments: List<TimelineSegment>, judged: List<LocationEntity>, all: List<LocationEntity>, smoothing: Boolean
+    ): List<TimelineSegment> {
+        if (all.size == judged.size) return segments
+        return segments.map { segment ->
+            if (segment !is TripSegment) return@map segment
+            val range = segment.startTime..segment.endTime
+            if (all.count { it.fixTime in range } == judged.count { it.fixTime in range }) segment
+            else segment.copy(points = tripPath(all, segment.startTime, segment.endTime, segment.mode, smoothing))
+        }
     }
 
     // ============================================================
@@ -110,7 +125,14 @@ object TimelineEngine {
         now: Long = Long.MAX_VALUE / 2,
         steps: StepEvidence? = null,
         decisions: StayDecisions? = null
-    ): List<LocationEntity> {
+    ): List<LocationEntity> = removeOutliers(DenseFixes.thin(usablePoints(locations, maxAccuracyM, now)), steps, decisions)
+
+    /** 経路を描く点（[preprocess] の点の間に、1秒ごとに測った点を戻したもの） */
+    internal fun pathPoints(judged: List<LocationEntity>, locations: List<LocationEntity>, maxAccuracyM: Float): List<LocationEntity> =
+        DenseFixes.restore(judged, usablePoints(locations, maxAccuracyM))
+
+    /** 判定に使える点（精度のよい採用済みの点を時刻順に並べ、同じ時刻の重複を除く） */
+    private fun usablePoints(locations: List<LocationEntity>, maxAccuracyM: Float, now: Long = Long.MAX_VALUE / 2): List<LocationEntity> {
         // 未来の時刻の点（端末の時計のずれ）は、記録側で採用済みでも念のため除く
         val latestAllowed = now + C.FUTURE_TOLERANCE_MS
         val usable = locations
@@ -130,7 +152,11 @@ object TimelineEngine {
                 deduped.add(p)
             }
         }
-        val plausible = removeSpikes(deduped)
+        return deduped
+    }
+
+    private fun removeOutliers(points: List<LocationEntity>, steps: StepEvidence?, decisions: StayDecisions?): List<LocationEntity> {
+        val plausible = removeSpikes(points)
         return if (steps == null) plausible else removeStepJumps(plausible, steps, decisions)
     }
 
@@ -311,7 +337,7 @@ object TimelineEngine {
     /**
      * 点 p から線分 A–C までの距離（メートル、A 付近の平面近似）
      */
-    private fun offsetFromSegment(p: LocationEntity, a: LocationEntity, c: LocationEntity): Double {
+    internal fun offsetFromSegment(p: LocationEntity, a: LocationEntity, c: LocationEntity): Double {
         val metersPerDegLat = 111_320.0
         val metersPerDegLon = 111_320.0 * kotlin.math.cos(Math.toRadians(a.latitude))
         val cx = (c.longitude - a.longitude) * metersPerDegLon

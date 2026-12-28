@@ -7,7 +7,9 @@ import android.content.Intent
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Looper
+import android.os.PowerManager
 import androidx.car.app.connection.CarConnection
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -23,6 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -55,16 +58,18 @@ class CarLinkRecorderTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var db: AppDatabase
     private lateinit var recorder: CarLinkRecorder
+    private lateinit var controller: TrackerController
 
     @Before
     fun setUp() {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
-        val controller = TrackerController(
+        val trace = TrackerTrace(db.diagnosticsDao(), scope, clock)
+        controller = TrackerController(
             StorageFilter(), PersistenceWriter(db.locationDao(), db.activityDao(), db.eventGeocodeDao()), TrackerStateStore(context),
-            db.locationDao(), TrackerTrace(db.diagnosticsDao(), scope, clock), MslAltitudeResolver(context), scope, clock
+            db.locationDao(), trace, MslAltitudeResolver(context), scope, clock
         )
         controller.onSensorEvent(SensorEvent.ServiceStart("event-1", "STILL"))
-        recorder = CarLinkRecorder(context, db.vehicleKindCorrectionDao(), controller, scope, clock)
+        recorder = CarLinkRecorder(context, db.vehicleKindCorrectionDao(), controller, FastFixMonitor(context, controller, trace, scope, clock), scope, clock)
         FakeHost.state = CarConnection.CONNECTION_TYPE_NOT_CONNECTED
         Robolectric.buildContentProvider(FakeHost::class.java).create("androidx.car.app.connection")
     }
@@ -183,5 +188,54 @@ class CarLinkRecorderTest {
         recorder.start()
         settle()
         assertEquals(0, rows())
+    }
+
+    private fun battery(plugged: Int) = context.sendStickyBroadcast(
+        Intent(Intent.ACTION_BATTERY_CHANGED).putExtra(BatteryManager.EXTRA_PLUGGED, plugged).putExtra(BatteryManager.EXTRA_TEMPERATURE, 315)
+    )
+
+    private fun fastFixLogs(): List<String> = runBlocking {
+        db.diagnosticsDao().getEventsBetween(0, Long.MAX_VALUE).filter { it.type == RecordingEventType.FAST_FIXES.name }.map { it.detail.orEmpty() }
+    }
+
+    @Test
+    fun `つないで有線で給電していれば1秒ごとの測位を始め、ケーブルを抜く・記録をやめるとすぐやめる`() {
+        battery(BatteryManager.BATTERY_PLUGGED_USB)
+        recorder.start()
+        change(CarConnection.CONNECTION_TYPE_PROJECTION)
+        waitUntil("つながった記録") { rows() == 1 }
+        settle()
+        assertFalse("つないですぐには始めない", controller.state.value.fastFixes)
+        clock.advance(TrackingConfig.FAST_FIX_HOLD_MS)
+        battery(BatteryManager.BATTERY_PLUGGED_USB)
+        waitUntil("始めた") { controller.state.value.fastFixes }
+        waitUntil("始めたログ") { fastFixLogs() == listOf("1秒ごとにする（給電 USB・熱の段階 0・電池 31.5℃）") }
+
+        battery(0)
+        waitUntil("抜いてやめた") { !controller.state.value.fastFixes }
+        waitUntil("やめたログ") { fastFixLogs().last() == "1秒ごとにしない: 給電なし（給電 なし・熱の段階 0・電池 31.5℃）" }
+
+        battery(BatteryManager.BATTERY_PLUGGED_AC)
+        settle()
+        clock.advance(TrackingConfig.FAST_FIX_HOLD_MS)
+        battery(BatteryManager.BATTERY_PLUGGED_AC)
+        waitUntil("また始めた") { controller.state.value.fastFixes }
+        recorder.stop()
+        waitUntil("記録をやめた") { !controller.state.value.fastFixes }
+    }
+
+    @Test
+    fun `端末が熱くなったら、1秒ごとの測位をやめる`() {
+        battery(BatteryManager.BATTERY_PLUGGED_USB)
+        recorder.start()
+        change(CarConnection.CONNECTION_TYPE_PROJECTION)
+        waitUntil("つながった記録") { rows() == 1 }
+        settle()
+        clock.advance(TrackingConfig.FAST_FIX_HOLD_MS)
+        battery(BatteryManager.BATTERY_PLUGGED_USB)
+        waitUntil("始めた") { controller.state.value.fastFixes }
+        shadowOf(context.getSystemService(PowerManager::class.java)).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_MODERATE)
+        waitUntil("熱くてやめた") { !controller.state.value.fastFixes }
+        waitUntil("ログ") { fastFixLogs().last().startsWith("1秒ごとにしない: 端末が熱い") }
     }
 }

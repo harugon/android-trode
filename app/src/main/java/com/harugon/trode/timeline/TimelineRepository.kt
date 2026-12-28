@@ -30,6 +30,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -327,7 +328,8 @@ class TimelineRepository @Inject constructor(
 
         return combine(
             combine(
-                locationDao.observeAdoptedLocationsBetween(loadStart, loadEnd).distinctUntilChanged(),
+                // 1秒ごとに測っている間も、計算し直すのは判定に使う点が増えたとき（3秒ほどごと）だけにする
+                locationDao.observeAdoptedLocationsBetween(loadStart, loadEnd).distinctUntilChangedBy(DenseFixes::thin),
                 activityDao.observeActivitiesBetween(loadStart, loadEnd).distinctUntilChanged(),
                 placeDao.observePlaces().distinctUntilChanged(),
                 settingsStore.params,

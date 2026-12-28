@@ -26,6 +26,7 @@ import javax.inject.Singleton
  * - 位置の記録中（SensorCollector が動いている間）だけ見る。状態が変わったときに知らせが来るだけなので、電池はほとんど使わない
  * - 新しい権限は要らない。どの車かは分からない。Android Auto のない端末では「つながっていない」のまま、何も残さない
  * - つながっている間は [EXTEND_INTERVAL_MS] ごとに終わりの時刻を延ばす（アプリが途中で終わっても、そこまでの時間が残る）
+ * - つながっている間は、有線で給電していれば車の移動を1秒ごとに測る（[FastFixMonitor]）
  * - つながった・切れた瞬間は、乗り降りの経路を取りこぼさないよう、動き出しの兆候として TrackerController に知らせる
  *
  * スレッド: start/stop と状態の知らせはメインスレッド。保存は [applicationScope] で行う。
@@ -35,6 +36,7 @@ class CarLinkRecorder @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: VehicleKindCorrectionDao,
     private val trackerController: TrackerController,
+    private val fastFixMonitor: FastFixMonitor,
     private val applicationScope: CoroutineScope,
     private val clock: AppClock
 ) {
@@ -67,6 +69,7 @@ class CarLinkRecorder @Inject constructor(
         connection = null
         linkJob?.cancel()
         linkJob = null
+        fastFixMonitor.onLink(false)
     }
 
     private fun onChanged(linked: Boolean) {
@@ -77,6 +80,7 @@ class CarLinkRecorder @Inject constructor(
             linkJob?.cancel()
             linkJob = null
         }
+        fastFixMonitor.onLink(linked)
         trackerController.onSensorEvent(
             SensorEvent.MotionTrigger(
                 reason = if (linked) "Android Auto の接続" else "Android Auto の切断",
