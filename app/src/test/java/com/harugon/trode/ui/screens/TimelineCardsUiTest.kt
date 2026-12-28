@@ -397,7 +397,7 @@ class TimelineCardsUiTest {
         )
         var opened = 0
         compose.setContent { TrodeTheme(darkTheme = false) { QualitySummaryRow(mapOf(QualityKind.VISIT to 2), onClick = { opened++ }) } }
-        compose.onNode(hasText("確認したい滞在 2件") and hasClickLabel("記録の品質を確認")).assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNode(hasText("確認したい滞在 2件") and hasClickLabel("記録の確認を開く")).assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(1, opened)
     }
 }

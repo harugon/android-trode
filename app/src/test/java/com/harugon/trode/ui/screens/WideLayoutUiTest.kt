@@ -258,7 +258,7 @@ class WideLayoutUiTest {
     }
 
     @Test
-    fun `タイムラインから開いた記録の品質は、設定の一覧を添えずに出す`() {
+    fun `タイムラインから開いた記録の確認は、設定の一覧を添えずに出す`() {
         compose.setContent {
             TrodeTheme(darkTheme = false) {
                 CompositionLocalProvider(LocalWindowLayout provides window) {

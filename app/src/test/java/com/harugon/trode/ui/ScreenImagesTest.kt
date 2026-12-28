@@ -5,27 +5,48 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.R
+import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.diagnostics.Confirmations
+import com.harugon.trode.diagnostics.QualityIssue
+import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.timeline.DaySummary
 import com.harugon.trode.timeline.ModeTotal
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.PlaceKind
+import com.harugon.trode.timeline.PoiCandidate
+import com.harugon.trode.timeline.TimeRange
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.ui.navigation.AdaptiveAppScaffold
 import com.harugon.trode.ui.navigation.Screen
+import com.harugon.trode.ui.screens.AssignPlaceScreen
 import com.harugon.trode.ui.screens.DaySummaryCard
+import com.harugon.trode.ui.screens.JoinVisitsScreen
 import com.harugon.trode.ui.screens.ModernDateSelector
+import com.harugon.trode.ui.screens.PlaceEditScreen
+import com.harugon.trode.ui.screens.QualityContent
+import com.harugon.trode.ui.screens.QualitySelection
+import com.harugon.trode.ui.screens.RetimeVisitScreen
+import com.harugon.trode.ui.screens.SplitVisitScreen
 import com.harugon.trode.ui.screens.SummaryCard
+import com.harugon.trode.ui.screens.TimelineItemDetail
 import com.harugon.trode.ui.screens.TimelineList
+import com.harugon.trode.ui.screens.VerdictActions
+import com.harugon.trode.ui.screens.VisitMenuActions
+import com.harugon.trode.ui.screens.VisitMenuScreen
 import com.harugon.trode.ui.theme.TrodeTheme
 import com.harugon.trode.widget.RouteSketchRenderer
 import com.harugon.trode.widget.RouteSketches
@@ -147,6 +168,115 @@ class ScreenImagesTest {
                 visit(at(8, 0), at(9, 0), "見本オフィス", 5, category = "WORK")
             )
         )
+    }
+
+    private val order = day.reversed().map { it.copy(isOngoing = false) }
+    private val market = order.single { it.placeName == "あさひ市場" }
+    private val dayRange = TimeRange(at(0, 0), at(23, 59))
+
+    private fun place(id: Long, name: String) =
+        PlaceEntity(placeId = id, latitude = 35.0, longitude = 139.0, radiusMeters = 50.0, name = name, addressShort = "見本市中央区", createdAt = 0, updatedAt = 0)
+
+    /** 滞在の編集画面（[name] は画像の名前の終わり） */
+    @Composable
+    private fun Editor(name: String) = when (name) {
+        "menu" -> VisitMenuScreen(market, VisitNeighbors(order.first(), order.last()), VisitMenuActions(), onClose = {})
+        "place" -> AssignPlaceScreen(
+            market, listOf(place(4, "港の広場") to 40.0, place(5, "見本オフィス") to 320.0), listOf(PoiCandidate("架空ベーカリー", "fsq:bakery", 35.0, 139.0, 25.0)),
+            onClose = {}, onAnswer = {}, allowNotHere = true, asking = true, nested = true
+        )
+        "time" -> RetimeVisitScreen(market, order, dayRange, { order }, onClose = {}, onSave = { _, _ -> }, nested = true)
+        "join" -> JoinVisitsScreen(market, order.dropLast(2), order.takeLast(3), onClose = {}, onJoin = { _, _ -> }, nested = true)
+        "split" -> SplitVisitScreen(market, order, { null }, onClose = {}, onSplit = { _, _ -> }, nested = true)
+        else -> PlaceEditScreen(market, NearbyPoiState.Idle, false, {}, onClose = {}, onSave = { _, _, _, _ -> }, onAssignPlace = {}, nested = true)
+    }
+
+    private fun editor(name: String, dark: Boolean = false, suffix: String = "", press: List<String> = emptyList()) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { TrodeTheme(darkTheme = dark) { Surface { Editor(name) } } }
+        compose.mainClock.advanceTimeBy(400)
+        press.forEach {
+            compose.onNodeWithContentDescription(it).performClick()
+            compose.mainClock.advanceTimeBy(400)
+        }
+        save("editor-$name$suffix", compose.onRoot().captureToImage().asAndroidBitmap())
+    }
+
+    @Test
+    fun `編集メニュー`() = editor("menu")
+
+    @Test
+    fun `滞在先を変更`() = editor("place")
+
+    @Test
+    fun `時刻を変更`() = editor("time", press = List(5) { "出発を1分早くする" })
+
+    @Test
+    fun `時刻を変更（ダーク）`() = editor("time", dark = true, suffix = "-dark", press = listOf("到着を1分遅くする"))
+
+    @Test
+    fun `滞在を結合`() = editor("join")
+
+    @Test
+    fun `滞在を分割`() = editor("split")
+
+    @Test
+    fun `場所の名前`() = editor("details")
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun `狭い画面と大きな文字の編集メニュー`() = editor("menu", suffix = "-narrow")
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun `狭い画面と大きな文字の時刻を変更`() = editor("time", suffix = "-narrow", press = listOf("到着を1分遅くする"))
+
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-land-xhdpi")
+    fun `横向きの滞在を分割`() = editor("split", suffix = "-land")
+
+    private fun quality(name: String, dark: Boolean = false, problems: Boolean = false, select: Boolean = false) = shoot(name, dark) {
+        val date = LocalDate.of(2026, 12, 26)
+        val visit = QualityIssue(QualityKind.PLACE, market.startTime, market.endTime, "すぐ近くに、ほかの場所があります", placeId = 2, title = "あさひ市場", reasons = listOf("ほかの日に3回訪れている"))
+        val vehicle = QualityIssue(QualityKind.VEHICLE, at(8, 58), at(9, 12), "地図と照らし合わせても、決めきれませんでした", mode = MovementMode.VEHICLE.name, title = "車/電車")
+        val gap = QualityIssue(QualityKind.GAP, at(1, 0), at(3, 0), "端末の電源が切れていました")
+        val state = QualityState(
+            7, date, issues = mapOf(date to listOf(visit, vehicle, gap)), confirmed = mapOf(date to listOf(visit.copy(start = at(7, 30), end = at(8, 42), title = "自宅"))),
+            changed = mapOf(Picked(date, visit) to "滞在先"), reviews = mapOf(date to DayReview(Confirmations.DayState.NONE, visits = 3, trips = 4, candidates = 2, undecided = 1))
+        )
+        val selection = remember { QualitySelection().apply { if (select) start() } }
+        Surface(Modifier.fillMaxSize()) { QualityContent(state, {}, {}, problems = problems, selection = selection) { _, _ -> } }
+    }
+
+    @Test
+    fun `記録の確認`() = quality("quality")
+
+    @Test
+    fun `記録の確認（ダーク・まとめて選ぶ）`() = quality("quality-select-dark", dark = true, select = true)
+
+    @Test
+    fun `記録の問題`() = quality("quality-problems", problems = true)
+
+    @Test
+    fun `滞在の詳細での確認`() = shoot("detail-question", dark = false) {
+        val issue = QualityIssue(QualityKind.PLACE, market.startTime, market.endTime, "すぐ近くに、ほかの場所があります", placeId = market.placeId, title = "あさひ市場")
+        val item = market.copy(isPlaceNamed = false)
+        Surface(Modifier.fillMaxSize()) {
+            TimelineItemDetail(
+                detail = TimelineDetail.Shown(TimelineFocus.of(item)!!, item), onBack = {}, onEdit = {}, onNamePlace = {}, onOpenPlace = {}, onPhotoClick = {},
+                placeCheck = PlaceCheck(reasons = listOf("ほかの日に3回訪れている")), question = DetailQuestion(issue), verdicts = VerdictActions(), onShowDay = {}
+            )
+        }
+    }
+
+    @Test
+    fun `未確認のあるタイムライン`() = shoot("timeline-checks", dark = false) {
+        Surface(Modifier.fillMaxSize()) {
+            TimelineList(
+                items = day, onEdit = {},
+                checks = mapOf((TimelineItem.Kind.VISIT to market.startTime) to QualityKind.PLACE, (TimelineItem.Kind.TRIP to at(8, 58)) to QualityKind.VEHICLE)
+            )
+        }
     }
 
     @Test

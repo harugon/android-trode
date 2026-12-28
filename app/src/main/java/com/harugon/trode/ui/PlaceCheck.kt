@@ -4,16 +4,16 @@ import com.harugon.trode.data.local.ConfirmationEntity
 import com.harugon.trode.timeline.PlaceFeedback
 
 /**
- * 滞在の場所に付けた「正しい」「正しくない」
+ * 滞在の場所に付けた「合っている」「現在の候補ではない」
  *
- * @property confirmed 今の場所を「正しい」とした（1日まとめての確認も含む。「今は設定しない」は含まない）
+ * @property confirmed 今の場所で「合っている」とした（1日まとめての確認も含む。「今回は保留する」は含まない）
  * @property named この滞在でできた場所に、ユーザーが名前（店）を付けた（自動で当てはめた場所とは扱わず、正しいかを聞かない）
  * @property reasons 今の場所を自動で選んだ理由（短い文）
- * @property denied この滞在について「正しくない」とした場所（元に戻せるように残す。あとで選び直した今の場所は入れない）
+ * @property denied この滞在について「現在の候補ではない」とした場所（元に戻せるように残す。あとで選び直した今の場所は入れない）
  */
 data class PlaceCheck(val confirmed: Boolean = false, val named: Boolean = false, val denied: List<Denied> = emptyList(), val reasons: List<String> = emptyList()) {
 
-    /** @property markIds 「正しくない」の印（消すと元に戻る） */
+    /** @property markIds 「現在の候補ではない」の印（消すと元に戻る） */
     data class Denied(val name: String, val markIds: List<Long>)
 
     companion object {

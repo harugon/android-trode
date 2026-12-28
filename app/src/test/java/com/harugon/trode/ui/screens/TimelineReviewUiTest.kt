@@ -143,18 +143,19 @@ class TimelineReviewUiTest {
     }
 
     @Test
-    fun 場所編集の復元には滞在の開始と場所を使い終了時刻の更新を許す() {
+    fun 編集画面の復元には画面の種類と滞在の開始と場所を使い終了時刻の更新を許す() {
         val visit = TimelineItem(TimelineItem.Kind.VISIT, 100L, 200L, placeId = 42)
         val restoration = StateRestorationTester(compose)
         var restored: TimelineDialog? = null
         restoration.setContent {
-            val dialog = rememberSaveable(stateSaver = TimelineDialog.placeSaver) {
-                mutableStateOf<TimelineDialog?>(TimelineDialog.EditPlace(visit))
+            val dialog = rememberSaveable(stateSaver = TimelineDialog.visitSaver) {
+                mutableStateOf<TimelineDialog?>(TimelineDialog.EditVisit(VisitScreen.TIME, visit, nested = true))
             }
             restored = dialog.value
         }
         restoration.emulateSavedInstanceStateRestore()
-        val key = (restored as TimelineDialog.RestorePlace).key
+        val (screen, nested, key) = restored as TimelineDialog.RestoreVisit
+        assertEquals(VisitScreen.TIME to true, screen to nested)
         assertEquals(visit.copy(endTime = 300L).visitKey, key)
         assertNotEquals(visit.copy(placeId = 99).visitKey, key)
         assertNotEquals(visit.copy(startTime = 10L).visitKey, key)

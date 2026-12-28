@@ -6,9 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -19,7 +18,6 @@ import kotlinx.serialization.json.Json
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.PlaceEntity
@@ -35,6 +33,7 @@ import com.harugon.trode.ui.NearbyPoiState
 import com.harugon.trode.ui.OpenPlacesSearch
 import com.harugon.trode.ui.OpenPlacesState
 import com.harugon.trode.ui.TimelineItem
+import com.harugon.trode.ui.VisitSave
 import kotlin.math.roundToInt
 
 private val pickSaver = Saver<PlacePick?, List<String>>(
@@ -47,31 +46,42 @@ private val querySaver = Saver<NearbyPoiQuery, List<String>>(
     restore = { NearbyPoiQuery(PoiSource.valueOf(it[0]), it[1].toInt()) }
 )
 
-// 場所の編集ダイアログ（名前・種別・近くの施設から選ぶ）
+// 場所の名前・種別の編集（同じ場所への訪問すべてに反映する）
+
+private val categories = listOf(
+    PlaceEntity.CATEGORY_NONE to "自動",
+    PlaceEntity.CATEGORY_HOME to "自宅",
+    PlaceEntity.CATEGORY_WORK to "職場",
+    PlaceEntity.CATEGORY_OTHER to "その他"
+)
 
 /**
- * 場所の名前・種別を編集するダイアログ
+ * 場所の名前・種別を編集
  *
  * 名前を検索の候補から選んだときは、その施設の出どころ（検索先と ID）も一緒に保存する。
  * 選んだ後に名前を書き換えた・空にしたときは自由入力として扱い、出どころは保存しない（onSave の external が null）。
  *
  * 自動取得の施設名が合っていないときは「使わない」にできる（onSave の autoPoiDismissed）。
  * 施設名と画像を消して住所で表示し、その場所は以後自動で調べない。
+ *
+ * @param searchOnOpen 「施設から名前を選ぶ」を開いたら、すぐ近くの施設を探してよいか（自動取得の設定。前に位置を送った場所だけ）
+ * @param onAssignPlace この滞在だけ場所が違うときに、「滞在先を変更」へ移る
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlaceEditDialog(
+internal fun PlaceEditScreen(
     item: TimelineItem,
     nearbyPoi: NearbyPoiState,
     searchOnOpen: Boolean,
     onSearchNearby: (NearbyPoiQuery) -> Unit,
-    onDismiss: () -> Unit,
+    onClose: () -> Unit,
     onSave: (name: String?, category: String, external: ExternalPlaceRef?, autoPoiDismissed: Boolean) -> Unit,
-    showNearby: Boolean = true,
+    onAssignPlace: () -> Unit,
     openPlaces: OpenPlacesState? = null,
     onOpenOpenPlaces: () -> Unit = {},
     onSearchOpenPlaces: (category: String) -> Unit = {},
-    defaultNearbyQuery: NearbyPoiQuery = NearbyPoiQuery(PoiSource.DEFAULT, PlacePoiNamer.NEARBY_RADII_M.first())
+    defaultNearbyQuery: NearbyPoiQuery = NearbyPoiQuery(PoiSource.DEFAULT, PlacePoiNamer.NEARBY_RADII_M.first()),
+    save: VisitSave = VisitSave.Idle,
+    nested: Boolean = false
 ) {
     // 表示名が種別ラベル（自宅/職場）や住所の場合は、ユーザー命名ではないので空欄から始める
     val initialName = item.placeName?.takeIf {
@@ -79,19 +89,18 @@ fun PlaceEditDialog(
                 it != PlaceEntity.categoryLabel(item.placeCategory ?: "") &&
                 it != item.addressShort
     }
+    val initialCategory = item.placeUserCategory ?: PlaceEntity.CATEGORY_NONE
+    val initialPick = initialName?.let { n -> item.placeExternal?.let { PlacePick(n, it) } }
     var name by rememberSaveable(item.placeId) { mutableStateOf(initialName ?: "") }
-    var category by rememberSaveable(item.placeId) {
-        mutableStateOf(item.placeUserCategory ?: PlaceEntity.CATEGORY_NONE)
-    }
+    var category by rememberSaveable(item.placeId) { mutableStateOf(initialCategory) }
     // 候補から選んだ施設（前に選んで保存した名前なら、その出どころから始める）
-    var picked by rememberSaveable(item.placeId, stateSaver = pickSaver) {
-        mutableStateOf(initialName?.let { n -> item.placeExternal?.let { PlacePick(n, it) } })
-    }
+    var picked by rememberSaveable(item.placeId, stateSaver = pickSaver) { mutableStateOf(initialPick) }
     // 名前の欄が選んだときのままなら、その施設として保存する
     val selected = picked?.takeIf { it.refFor(name) != null }
     var autoPoiDismissed by rememberSaveable(item.placeId) { mutableStateOf(item.isAutoPoiDismissed) }
     // 「近くの施設」で選んでいる検索先と半径（この画面だけの切り替え。自動取得の設定は変えない）
     var nearbyQuery by rememberSaveable(item.placeId, stateSaver = querySaver) { mutableStateOf(defaultNearbyQuery) }
+    var searching by rememberSaveable(item.placeId) { mutableStateOf(false) }
 
     // 自動で付いた名前（施設名など）は、空欄のときのヒントとして見せる
     val autoName = item.placeName?.takeIf {
@@ -99,121 +108,118 @@ fun PlaceEditDialog(
                 it != PlaceEntity.categoryLabel(item.placeCategory ?: "") &&
                 it != item.addressShort
     }
-
+    val nearby = nearbyPoi.takeIf { it.placeIdOrNull() == item.placeId } ?: NearbyPoiState.Idle
     // 自動取得で施設名が付いた場所（すでに位置を送った場所）だけ、開いたときに近くの施設を探す。
     // 自宅やその候補は位置を送らないよう、ボタンを押すまで探さない
-    LaunchedEffect(item.placeId) {
-        if (showNearby && searchOnOpen && item.hasPoiName && item.placeCategory != PlaceEntity.CATEGORY_HOME) onSearchNearby(nearbyQuery)
+    val searchAtOnce = searchOnOpen && item.hasPoiName && item.placeCategory != PlaceEntity.CATEGORY_HOME
+    val changed = name.trim() != initialName.orEmpty() || category != initialCategory ||
+            autoPoiDismissed != item.isAutoPoiDismissed || selected?.ref != initialPick?.ref
+    fun pick(choice: PlacePick) {
+        name = choice.name
+        picked = choice
     }
 
-    val categories = listOf(
-        PlaceEntity.CATEGORY_NONE to "自動",
-        PlaceEntity.CATEGORY_HOME to "自宅",
-        PlaceEntity.CATEGORY_WORK to "職場",
-        PlaceEntity.CATEGORY_OTHER to "その他"
-    )
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(placeIcon(item.placeCategory), contentDescription = null) },
-        title = { Text("この場所を編集") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                item.address?.let {
+    EditorScaffold(
+        title = "場所の名前・種別", subtitle = "同じ場所への訪問すべてに反映します", onClose = onClose, nested = nested, changed = changed, save = save,
+        action = EditorAction(if (changed) "すべての訪問に反映" else "変更はありません", enabled = changed) {
+            onSave(name.ifBlank { null }, category, selected?.ref, autoPoiDismissed)
+        }
+    ) {
+        item(key = "place") {
+            SegmentedListItem(
+                shapes = ListItemDefaults.segmentedShapes(0, 1), colors = editorItemColors(),
+                leadingContent = { Icon(placeIcon(item.placeCategory), contentDescription = null, tint = activityStyle(item).contentColor()) },
+                overlineContent = { Text(nameOrigin(item, initialName)) },
+                supportingContent = item.address?.let { { Text(it) } }
+            ) { Text(detailTitle(item)) }
+        }
+        item(key = "name") {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("名前") },
+                placeholder = { SingleLinePlaceholder(autoName.takeUnless { autoPoiDismissed } ?: "例: 駅前のカフェ") },
+                supportingText = {
                     Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        selected?.let { "${externalSourceLabel(it.ref.source)}の施設として保存します。書き換えると自由入力になります" }
+                            ?: "空欄にすると、施設名か住所で表示します"
                     )
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+            )
+        }
+        editorSection("種別", "「自動」にすると、滞在の履歴から自宅と職場を推定します")
+        item(key = "category") {
+            ChoiceButtons(categories.map { it.second }, categories.indexOfFirst { it.first == category }, { category = categories[it].first })
+        }
+        editorSection("施設から名前を選ぶ")
+        if (!searching) item(key = "search") {
+            EditorItem(
+                0, 1, Icons.Default.Search, "近くの施設を検索",
+                if (searchAtOnce) "${nearbyQuery.source.label}で探します" else "検索先と範囲を選んで、施設の名前から選べます",
+                onClick = {
+                    searching = true
+                    if (searchAtOnce && nearby == NearbyPoiState.Idle) onSearchNearby(nearbyQuery)
                 }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("名前") },
-                    placeholder = { SingleLinePlaceholder(autoName.takeUnless { autoPoiDismissed } ?: "例: 駅前のカフェ") },
-                    supportingText = selected?.let { pick ->
-                        { Text("${externalSourceLabel(pick.ref.source)}の施設として保存します。書き換えると自由入力になります") }
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                // 自動取得の施設名がある（または使わないにした）場所だけ出す
-                if (item.autoPoiName != null || item.isAutoPoiDismissed) {
-                    AutoPoiDismissRow(
-                        autoPoiName = item.autoPoiName,
-                        dismissed = autoPoiDismissed,
-                        onChange = { autoPoiDismissed = it }
-                    )
-                }
-                if (showNearby) {
-                    val state = nearbyPoi.takeIf { it.placeIdOrNull() == item.placeId } ?: NearbyPoiState.Idle
-                    NearbyPoiSection(
-                        state = state,
-                        query = nearbyQuery,
-                        selected = selected,
-                        onQueryChange = {
-                            nearbyQuery = it
-                            // 探し始めた後なら、切り替えたらすぐ探し直す（探す前は、ボタンを押すまで位置を送らない）
-                            if (state != NearbyPoiState.Idle) onSearchNearby(it)
-                        },
-                        onSearch = { onSearchNearby(nearbyQuery) },
-                        onPick = {
-                            name = it.name
-                            picked = it
-                        }
-                    )
-                }
-                // Open Places API での手動検索（APIキーがあるときだけ。押すまで位置は送らない）
-                if (openPlaces != null) {
-                    OpenPlacesSection(
-                        state = openPlaces.takeIf { it.placeId == item.placeId } ?: OpenPlacesState(),
-                        selected = selected,
-                        onOpen = onOpenOpenPlaces,
-                        onSearch = onSearchOpenPlaces,
-                        onPick = {
-                            name = it.name
-                            picked = it
-                        }
-                    )
-                }
-                Text(
-                    text = "種別",
-                    style = MaterialTheme.typography.labelMedium
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    categories.forEach { (value, label) ->
-                        FilterChip(
-                            selected = category == value,
-                            onClick = { category = value },
-                            label = { Text(label) }
+            )
+        } else {
+            item(key = "nearby") {
+                StatsCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        NearbyPoiSection(
+                            state = nearby,
+                            query = nearbyQuery,
+                            selected = selected,
+                            onQueryChange = {
+                                nearbyQuery = it
+                                // 探し始めた後なら、切り替えたらすぐ探し直す（探す前は、ボタンを押すまで位置を送らない）
+                                if (nearby != NearbyPoiState.Idle) onSearchNearby(it)
+                            },
+                            onSearch = { onSearchNearby(nearbyQuery) },
+                            onPick = ::pick
                         )
+                        // Open Places API での手動検索（APIキーがあるときだけ。押すまで位置は送らない）
+                        if (openPlaces != null) {
+                            OpenPlacesSection(
+                                state = openPlaces.takeIf { it.placeId == item.placeId } ?: OpenPlacesState(),
+                                selected = selected,
+                                onOpen = onOpenOpenPlaces,
+                                onSearch = onSearchOpenPlaces,
+                                onPick = ::pick
+                            )
+                        }
                     }
                 }
-                Text(
-                    text = "「自動」にすると、滞在履歴から自宅・職場を推定します",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(name.ifBlank { null }, category, selected?.ref, autoPoiDismissed) }) {
-                Text("保存")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("キャンセル")
             }
         }
-    )
+        // 自動取得の施設名がある（または使わないにした）場所だけ出す
+        if (item.autoPoiName != null || item.isAutoPoiDismissed) {
+            editorSection("自動取得の施設名")
+            item(key = "auto") { AutoPoiDismissRow(item.autoPoiName, autoPoiDismissed) { autoPoiDismissed = it } }
+        }
+        editorSection("この滞在だけ場所が違うとき")
+        item(key = "assign") {
+            EditorItem(
+                0, 1, Icons.Default.AddLocationAlt, "滞在先を変更",
+                if (changed) "先に、この画面の変更を反映するか元に戻してください" else "この場所の名前はそのまま、この滞在の場所だけを選び直します",
+                onAssignPlace.takeUnless { changed }
+            )
+        }
+    }
+}
+
+/** いま出ている名前の決まり方 */
+private fun nameOrigin(item: TimelineItem, userName: String?): String = when {
+    userName != null -> "自分で付けた名前"
+    item.isPlaceNamed -> "種別で表示しています"
+    item.hasPoiName -> "自動取得の施設名"
+    item.placeCategory == PlaceEntity.CATEGORY_HOME || item.placeCategory == PlaceEntity.CATEGORY_WORK -> "滞在の履歴からの推定"
+    else -> "名前がないので、住所で表示しています"
 }
 
 /**
- * 編集ダイアログの「近くの施設」: 検索先（FSQ OS Places / OpenPOI API / OpenStreetMap / Wikipedia）と半径を選び、その候補から名前を選ぶ
+ * 編集画面の「近くの施設」: 検索先（FSQ OS Places / OpenPOI API / OpenStreetMap / Wikipedia）と半径を選び、その候補から名前を選ぶ
  *
  * 検索先は設定の自動取得の検索先から始め、この画面の中で切り替えられる（設定は変えない）。
  *
@@ -232,7 +238,6 @@ private fun NearbyPoiSection(
 ) {
     val dimmed = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(text = "近くの施設から選ぶ", style = MaterialTheme.typography.labelMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PoiSource.entries.forEach { source ->
                 FilterChip(
@@ -274,34 +279,7 @@ private fun NearbyPoiSection(
                     color = dimmed
                 )
             } else {
-                // 候補が多いときは、この中だけをスクロールする（ダイアログ全体の高さを抑える）
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-                    items(state.candidates, key = { "${it.name}/${it.externalId}" }) { candidate ->
-                        val pick = PlacePick(candidate.name, candidate.externalRef(state.source))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onPick(pick) }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = selected == pick, onClick = { onPick(pick) })
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = candidate.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = poiDetail(candidate),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = dimmed
-                                )
-                            }
-                        }
-                    }
-                }
+                PickList(state.candidates.map { PlacePick(it.name, it.externalRef(state.source)) to poiDetail(it) }, selected, onPick)
                 if (state.source == PoiSource.WIKIPEDIA) {
                     Text(
                         text = "記事の座標は施設の代表点で、入口とは限りません（距離は目安）",
@@ -341,7 +319,7 @@ private fun radiusLabel(radiusM: Int): String =
     if (radiusM >= 1_000 && radiusM % 1_000 == 0) "${radiusM / 1_000}km" else "${radiusM}m"
 
 /**
- * 編集ダイアログの「Open Placesで検索」: 大カテゴリを選んで、滞在場所の中心から100m以内の施設を近い順に出す
+ * 編集画面の「Open Placesで検索」: 大カテゴリを選んで、滞在場所の中心から100m以内の施設を近い順に出す
  *
  * 候補から選ぶと名前の欄に入る（確定は「保存」。施設の place_id も一緒に保存する）。
  * 見つからなくても名前の欄に自由に入力できる。
@@ -431,31 +409,7 @@ private fun OpenPlacesSection(
                     color = dimmed
                 )
             } else {
-                search.places.forEach { place ->
-                    val pick = PlacePick(place.name, place.externalRef())
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(pick) }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = selected == pick, onClick = { onPick(pick) })
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = place.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${place.categoryLabel} ・ ${place.distanceM.roundToInt()}m",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = dimmed
-                            )
-                        }
-                    }
-                }
+                PickList(search.places.map { PlacePick(it.name, it.externalRef()) to "${it.categoryLabel} ・ ${it.distanceM.roundToInt()}m" }, selected, onPick)
                 val uriHandler = LocalUriHandler.current
                 Text(
                     text = "施設データ ${OpenPlacesApi.CREDIT}",
@@ -483,33 +437,37 @@ private fun OpenPlacesSection(
     }
 }
 
+/** 施設の候補から1つを選ぶ、つながった項目（多いときは、この中だけをスクロールする） */
+@Composable
+private fun PickList(picks: List<Pair<PlacePick, String>>, selected: PlacePick?, onPick: (PlacePick) -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxWidth().heightIn(max = 360.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+    ) {
+        itemsIndexed(picks) { i, (pick, detail) -> ChoiceItem(i, picks.size, selected == pick, pick.name, detail) { onPick(pick) } }
+    }
+}
+
 /**
- * 編集ダイアログの「自動取得の施設名を使わない」
+ * 編集画面の「自動取得の施設名を使わない」
  *
  * @param autoPoiName いま付いている自動取得の施設名（使わないにした後は null）
  */
 @Composable
 private fun AutoPoiDismissRow(autoPoiName: String?, dismissed: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onChange(!dismissed) },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Checkbox(checked = dismissed, onCheckedChange = onChange)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = "自動取得の施設名を使わない", style = MaterialTheme.typography.bodyMedium)
+    SegmentedListItem(
+        checked = dismissed, onCheckedChange = onChange,
+        shapes = ListItemDefaults.segmentedShapes(0, 1), colors = editorItemColors(),
+        supportingContent = {
             Text(
-                text = when {
-                    autoPoiName != null -> "「$autoPoiName」を消して住所で表示し、この場所は自動で調べません"
-                    dismissed -> "住所で表示しています。外すと、名前がないときに施設名を自動で調べ直します"
-                    else -> "名前がないときに施設名を自動で調べ直します"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                when {
+                    autoPoiName != null -> "「$autoPoiName」を消して住所で表示します。この場所は、今後も施設名を自動で調べません"
+                    dismissed -> "住所で表示しています。オフにすると、名前がないときに施設名を自動で調べ直します"
+                    else -> "名前がないときに、施設名を自動で調べ直します"
+                }
             )
-        }
-    }
+        },
+        trailingContent = { Switch(dismissed, onCheckedChange = null) }
+    ) { Text("自動取得の施設名を使わない") }
 }
 
 @Composable

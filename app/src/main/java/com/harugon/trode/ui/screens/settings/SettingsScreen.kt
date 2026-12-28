@@ -92,7 +92,7 @@ internal fun SettingsScreen(
                 WEBHOOK -> WebhookSettingsScreen(back, section == SettingsSection.WEBHOOK_OPTIONS)
                 PRIVACY -> PrivacySettingsScreen(back, onNavigate)
                 QUALITY -> DiagnosticsScreen(
-                    onBack = back, onOpenQuality = { onNavigate(Routes.quality()) }, onOpenProblems = { onNavigate(Routes.RECORD_PROBLEMS) },
+                    onBack = back, onOpenQuality = { onNavigate(Routes.quality()) }, onOpenProblems = { onNavigate(Routes.recordProblems()) },
                     section = section
                 )
                 ADVANCED -> AdvancedSettingsScreen(onBack = back, onNavigate = onNavigate, section = section)
@@ -107,7 +107,7 @@ internal fun SettingsScreen(
  *
  * 左右に並べているときは、一覧を残したまま右の詳細に出す（一覧では [parent] を選んだままにする）。
  *
- * @param home 設定のトップ。設定から開いたのでなければ null（タイムラインから開いた記録の品質など。画面いっぱいに出す）
+ * @param home 設定のトップ。設定から開いたのでなければ null（タイムラインから開いた記録の確認など。画面いっぱいに出す）
  */
 @Composable
 internal fun SettingsSubScreen(

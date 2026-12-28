@@ -819,6 +819,35 @@ class TimelineMaterializerTest {
     }
 
     @Test
+    fun `編集の見通しは保存した結果と同じになり、見通すだけでは何も書かない`() = runBlocking {
+        val date = LocalDate.now(zone).minusDays(3)
+        recordDay(date)
+        val day = TimelineDay.of(date, zone)
+        materializer.catchUp(maxDays = 31)
+        fun shape(entries: List<TimelineEntry>) = entries.map { listOf(it.segment.javaClass.simpleName, it.segment.startTime, it.segment.endTime, it.place?.placeId) }
+        fun span(entry: TimelineEntry) = (entry.segment as VisitSegment).let { VisitSpan(it.startTime, it.endTime, entry.place?.placeId, it.isOngoing) }
+
+        // 確定した日の滞在を、前の修正が残っているところへ続けて直す（時刻 → 分割 → 結合）
+        val edits = listOf<(List<TimelineEntry>) -> VisitEdit>(
+            { visits -> span(visits[1]).let { VisitEdits.retime(it, it.start + 5 * 60_000, it.end + 3 * 60_000)!! } },
+            { visits -> span(visits[1]).let { VisitEdits.split(it, VisitEdits.splitDefault(it)!!) } },
+            { visits -> VisitEdits.join(span(visits[2]), span(visits[3]), visits[3].place?.placeId) }
+        )
+        for ((i, make) in edits.withIndex()) {
+            val edit = make(visitsOf(day))
+            val before = db.timelineSnapshotDao().getVisitCorrections(day.start, day.end)
+            val preview = repository.visitPreviewer(date, zone).preview(edit)
+            assertEquals("見通すだけでは修正を残さない", before, db.timelineSnapshotDao().getVisitCorrections(day.start, day.end))
+            assertFalse("作り直し待ちにもしない", db.timelineSnapshotDao().getDay(day.start)!!.stale)
+
+            repository.correctVisits(edit, "編集$i")
+            assertEquals("保存した直後の表示", shape(preview), shape(repository.buildDay(date, db.placeDao().getPlaces(), zone)))
+            materializer.catchUp(maxDays = 31)
+            assertEquals("作り直した日", shape(preview), shape(repository.buildDay(date, db.placeDao().getPlaces(), zone)))
+        }
+    }
+
+    @Test
     fun `進行中に直した滞在の修正は、別の日の編集で切り詰められない`() = runBlocking {
         val date = LocalDate.now(zone).minusDays(3)
         recordDay(date)

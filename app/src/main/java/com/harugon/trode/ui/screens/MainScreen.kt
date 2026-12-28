@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.ui.theme.AppMotion
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -89,6 +90,7 @@ fun MainScreen(
     onOpenSearch: () -> Unit = {},
     onOpenHere: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
     onOpenQuality: (java.time.LocalDate) -> Unit = {},
+    onOpenEditHistory: () -> Unit = {},
     // リプレイの再生専用画面を出しているか（出している間は、下のナビゲーションを隠す）
     onReplayFullscreenChanged: (Boolean) -> Unit = {}
 ) {
@@ -103,6 +105,7 @@ fun MainScreen(
     val recordingStatus by viewModel.recordingStatus.collectAsStateWithLifecycle()
     val daySummary by viewModel.daySummary.collectAsStateWithLifecycle()
     val qualityCounts by viewModel.qualityCounts.collectAsStateWithLifecycle()
+    val itemChecks by viewModel.itemChecks.collectAsStateWithLifecycle()
     val showWifiNotice by viewModel.showWifiNotice.collectAsStateWithLifecycle()
     val qualityTime by viewModel.qualityTime.collectAsStateWithLifecycle()
     val dayNote by viewModel.dayNote.collectAsStateWithLifecycle()
@@ -123,16 +126,16 @@ fun MainScreen(
     val mapMarkers = remember(timelineItems, activityColors) { buildMapMarkers(timelineItems, activityColors) }
 
     // 開いているダイアログ・シート（同時に開くのは1つだけ。中身は MainScreenDialogs）
-    var dialog by rememberSaveable(stateSaver = TimelineDialog.placeSaver) { mutableStateOf<TimelineDialog?>(null) }
+    var dialog by rememberSaveable(stateSaver = TimelineDialog.visitSaver) { mutableStateOf<TimelineDialog?>(null) }
 
-    // 自動で決めた場所・路線の「正しい」「正しくない」
+    // 一覧と詳細の編集アイコン（滞在は編集メニュー、移動は移動手段。手段が決まっていない移動も選んで直せる）
+    val edit = { item: TimelineItem -> dialog = if (item.isVisit) TimelineDialog.EditVisit(VisitScreen.MENU, item) else TimelineDialog.EditTrip(item) }
+
+    // 自動で決めた場所・路線の「合っている」「修正する」
     val verdicts = remember(viewModel) {
         VerdictActions(
             onPlaceCorrect = viewModel::markPlaceCorrect,
-            onPlaceWrong = {
-                viewModel.loadPlaceChoices(it)
-                dialog = TimelineDialog.AssignPlace(it)
-            },
+            onPlaceWrong = { dialog = TimelineDialog.EditVisit(VisitScreen.PLACE, it) },
             onPlaceRestore = viewModel::restorePlace,
             onRailCorrect = viewModel::markRailCorrect,
             onRailFix = { dialog = TimelineDialog.RailFix(it) },
@@ -140,7 +143,7 @@ fun MainScreen(
             onQuestionCorrect = viewModel::markQuestionCorrect,
             onTripWrong = { dialog = TimelineDialog.EditTrip(it) },
             onVehicle = { item, kind -> viewModel.correctTripMode(item, TripModeChoice(MovementMode.VEHICLE, kind)) },
-            onSkip = viewModel::skipQuestion
+            onHold = viewModel::holdQuestion
         )
     }
     // 編集のお知らせ（「元に戻す」付き）
@@ -330,7 +333,7 @@ fun MainScreen(
         onDialog = { dialog = it },
         viewModel = viewModel,
         timelineItems = timelineItems,
-        onOpenPlace = onOpenPlace
+        onOpenEditHistory = onOpenEditHistory
     )
 
     Scaffold(
@@ -414,7 +417,8 @@ fun MainScreen(
                         }
                     } else null,
                     onDayNote = { viewModel.editDayNote() },
-                    onReview = { onOpenQuality(shownDate) }
+                    onReview = { onOpenQuality(shownDate) },
+                    onEditHistory = onOpenEditHistory
                 )
 
                 // リプレイ中は、今の区間を一覧で目立たせ、見えていなければそこまで送る
@@ -442,6 +446,15 @@ fun MainScreen(
                     onOpenDetail = viewModel::openDetail,
                     onPhotoClick = { dialog = TimelineDialog.ViewPhoto(it) },
                     onNoteClick = viewModel::editItemNote,
+                    onEdit = edit,
+                    checks = itemChecks,
+                    onCheck = { item, kind ->
+                        dialog = when {
+                            item.isVisit -> TimelineDialog.EditVisit(VisitScreen.PLACE, item)
+                            kind == QualityKind.RAIL -> item.rail?.let { TimelineDialog.RailFix(it) } ?: TimelineDialog.EditTrip(item)
+                            else -> TimelineDialog.EditTrip(item)
+                        }
+                    },
                     locationIsCurrent = recordingStatus.status.locationIsCurrent,
                     state = listState,
                     highlightedKey = replayKey ?: highlightedKey
@@ -575,9 +588,9 @@ fun MainScreen(
                             onBack = leave ?: { closeDetail() },
                             onShowDay = if (leave != null) { { closeDetail() } } else null,
                             // 移動手段が決まっていない移動も、ダイアログで手段を選んで直せる
-                            onEdit = { item -> dialog = if (item.isVisit) TimelineDialog.VisitActions(item) else TimelineDialog.EditTrip(item) },
+                            onEdit = edit,
                             onRetry = viewModel::pullToRefresh,
-                            onNamePlace = { dialog = TimelineDialog.EditPlace(it) },
+                            onNamePlace = { dialog = TimelineDialog.EditVisit(VisitScreen.PLACE_DETAILS, it) },
                             onOpenPlace = onOpenPlace,
                             onPhotoClick = { dialog = TimelineDialog.ViewPhoto(it) },
                             locationIsCurrent = recordingStatus.status.locationIsCurrent,

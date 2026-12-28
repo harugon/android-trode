@@ -61,7 +61,7 @@ class SettingsCategoryTest {
         assertEquals(Routes.PRIVACY, searchSettings("ポリシー").single().destination)
         assertEquals(Routes.BACKUP, searchSettings("復元").single().destination)
         assertEquals(Routes.quality(), searchSettings("誤判定").single().destination)
-        assertEquals(Routes.RECORD_PROBLEMS, searchSettings("記録漏れ").single().destination)
+        assertEquals(Routes.recordProblems(), searchSettings("記録漏れ").single().destination)
         assertEquals(Routes.DIAGNOSTICS, searchSettings("技術診断").single().destination)
         assertEquals("settings/places/TRIP", searchSettings("電車").single().destination)
         assertTrue(SettingsCategory.entries.all { category ->

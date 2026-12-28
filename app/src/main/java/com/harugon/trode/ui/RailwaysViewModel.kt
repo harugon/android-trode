@@ -155,13 +155,13 @@ class RailwaysViewModel @Inject constructor(
         decide(question.rides.first(), RailRides.correct(network, option), "${name(network, option)}を塗りました")
     }
 
-    /** 自動で塗った路線は正しい、と決める（次からの選び方にも生かす） */
+    /** 自動で塗った路線で合っている、と決める（次からの選び方にも生かす） */
     fun markCorrect(ride: RailRide) {
         val network = uiState.value.network ?: return
-        decide(ride, RailRides.correct(network, RailOption(ride.legs)), "正しい路線として覚えました")
+        decide(ride, RailRides.correct(network, RailOption(ride.legs)), "合っている路線として記録しました")
     }
 
-    /** この路線は正しくない、と決める（[instead] は本当に乗った路線。分からなければ null で、確かめてほしい移動に戻す） */
+    /** この路線ではない、と決める（[instead] は本当に乗った路線。分からなければ null で、確かめてほしい移動に戻す） */
     fun markWrong(ride: RailRide, instead: RailOption?) {
         val network = uiState.value.network ?: return
         decide(
@@ -184,7 +184,7 @@ class RailwaysViewModel @Inject constructor(
         viewModelScope.launch { _messages.emit(RailMessage(text, timeline.decideRail(ride.start, ride.end, verdicts))) }
     }
 
-    /** 「正しい」を消して、自動の判定に戻す（同じ区間に付けた「正しい」もまとめて消す） */
+    /** 「合っている」を消して、自動の判定に戻す（同じ区間に付けた「合っている」もまとめて消す） */
     fun askAgain(ride: RailRide) = clear(ride.decisionIds)
 
     fun restore(rejection: RailRejection) = clear(rejection.decisionIds)

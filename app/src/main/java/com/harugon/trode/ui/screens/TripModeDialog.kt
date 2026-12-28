@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +91,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
  * 直した手段は時刻の範囲で保存し、タイムラインが組み直されても同じ移動に当てはめる。
  *
  * @param onSelect 選んだ手段（null なら修正を消して自動判定に戻す）
+ * @param onCorrect 自動判定の手段で合っている（まだ確かめていない移動だけ。それ以外は null）
  * @param onRelookup 電車か車かと経由を地図で調べ直す（調べられない移動・設定がオフなら null）
  */
 @Composable
@@ -96,7 +100,8 @@ fun TripModeDialog(
     onDismiss: () -> Unit,
     onSelect: (TripModeChoice?) -> Unit,
     onMakeStay: (() -> Unit)? = null,
-    onRelookup: (() -> Unit)? = null
+    onRelookup: (() -> Unit)? = null,
+    onCorrect: (() -> Unit)? = null
 ) {
     val current = TripModeChoice.of(item)
     var selected by remember(item.startTime) { mutableStateOf(current) }
@@ -107,7 +112,10 @@ fun TripModeDialog(
         icon = { Icon(Icons.Default.Route, contentDescription = null) },
         title = { Text("移動手段を直す") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onCorrect != null) {
+                    FilledTonalButton(onClick = onCorrect, modifier = Modifier.fillMaxWidth()) { Text("「${item.tripTitle}」で合っている") }
+                }
                 TripModeChoice.all.forEach { choice ->
                     Row(
                         modifier = Modifier
@@ -145,7 +153,7 @@ fun TripModeDialog(
                     TextButton(onClick = onMakeStay, contentPadding = PaddingValues(0.dp)) {
                         Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("移動ではなかった（前後の滞在とつなげる）")
+                        Text("移動ではなかった（前後の滞在と結合）")
                     }
                 }
             }

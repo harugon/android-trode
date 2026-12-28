@@ -42,46 +42,35 @@ internal sealed interface TimelineDialog {
     /** 記録が止まったときの復旧 */
     data object RecoverService : TimelineDialog
 
-    /** 場所の名前・種別の編集 */
-    data class EditPlace(val item: TimelineItem) : TimelineDialog
-    data class RestorePlace(val key: String) : TimelineDialog
+    /**
+     * 滞在の編集画面（全画面）
+     *
+     * @property nested 編集メニューから開いたか（閉じると編集メニューに戻る）
+     */
+    data class EditVisit(val screen: VisitScreen, val item: TimelineItem, val nested: Boolean = false) : TimelineDialog
+
+    /** 作り直された画面で、開いていた編集画面を開き直す（[key] は滞在の [visitKey]） */
+    data class RestoreVisit(val screen: VisitScreen, val nested: Boolean, val key: String) : TimelineDialog
 
     companion object {
-        val placeSaver = Saver<TimelineDialog?, String>(
+        /** 滞在の編集画面だけを覚える（入力した内容は、それぞれの画面が覚える） */
+        val visitSaver = Saver<TimelineDialog?, List<String>>(
             save = { dialog ->
                 when (dialog) {
-                    is EditPlace -> dialog.item.visitKey
-                    is RestorePlace -> dialog.key
+                    is EditVisit -> listOf(dialog.screen.name, dialog.nested.toString(), dialog.item.visitKey)
+                    is RestoreVisit -> listOf(dialog.screen.name, dialog.nested.toString(), dialog.key)
                     else -> null
                 }
             },
-            restore = { RestorePlace(it) }
+            restore = { (screen, nested, key) -> RestoreVisit(VisitScreen.valueOf(screen), nested.toBoolean(), key) }
         )
     }
 
     /** 移動手段の修正 */
     data class EditTrip(val item: TimelineItem) : TimelineDialog
 
-    /** 滞在の操作（シート） */
-    data class VisitActions(val item: TimelineItem) : TimelineDialog
-
-    /** 滞在の時刻を直す */
-    data class RetimeVisit(val item: TimelineItem) : TimelineDialog
-
-    /** 滞在をここで分ける */
-    data class SplitVisit(val item: TimelineItem) : TimelineDialog
-
-    /** 滞在の場所を選び直す（自動で決めた滞在先の「正しくない」からも、同じものを開く） */
-    data class AssignPlace(val item: TimelineItem) : TimelineDialog
-
-    /** 自動で決めた路線が正しくないとき・決めきれないとき、乗った路線を選ぶ */
+    /** 自動で決めた路線が違うとき・決めきれないとき、乗った路線を選ぶ */
     data class RailFix(val check: RailCheck) : TimelineDialog
-
-    /** 2つの滞在をつなげる前の確認（[first] が古い方。押すとすぐ直すので、結果を先に見せる） */
-    data class JoinVisits(val first: TimelineItem, val second: TimelineItem) : TimelineDialog
-
-    /** 自動判定に戻す前の確認 */
-    data class ResetVisit(val item: TimelineItem) : TimelineDialog
 
     /** 付け先がなくなったメモを付け直す */
     data class LooseNote(val note: NoteEntity) : TimelineDialog
@@ -98,7 +87,7 @@ internal sealed interface TimelineDialog {
  *
  * @param onDialog 開くダイアログを変える（閉じるときは null）
  * @param timelineItems 表示中の日の区間（滞在の前後を探すのに使う）
- * @param onOpenPlace 場所の詳細（訪問履歴）を開く
+ * @param onOpenEditHistory 編集の履歴を開く
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,7 +96,7 @@ internal fun MainScreenDialogs(
     onDialog: (TimelineDialog?) -> Unit,
     viewModel: MainViewModel,
     timelineItems: List<TimelineItem>,
-    onOpenPlace: (placeId: Long) -> Unit
+    onOpenEditHistory: () -> Unit
 ) {
     val close = { onDialog(null) }
     val track = LocalAnalytics.current
@@ -164,36 +153,28 @@ internal fun MainScreenDialogs(
             )
         }
 
-        is TimelineDialog.RestorePlace -> LaunchedEffect(dialog.key) {
-            onDialog(viewModel.resolveVisit(dialog.key)?.let { TimelineDialog.EditPlace(it) })
+        is TimelineDialog.RestoreVisit -> LaunchedEffect(dialog) {
+            onDialog(viewModel.resolveVisit(dialog.key)?.let { TimelineDialog.EditVisit(dialog.screen, it, dialog.nested) })
         }
 
-        is TimelineDialog.EditPlace -> {
-            val item = dialog.item
-            val nearbyPoi by viewModel.nearbyPoi.collectAsStateWithLifecycle()
-            val openPlaces by viewModel.openPlaces.collectAsStateWithLifecycle()
-            val poiLookupEnabled by viewModel.poiLookupEnabled.collectAsStateWithLifecycle()
-            PlaceEditDialog(
-                item = item,
-                nearbyPoi = nearbyPoi,
-                searchOnOpen = poiLookupEnabled,
-                onSearchNearby = { query -> item.placeId?.let { viewModel.searchNearbyPoi(it, query) } },
-                defaultNearbyQuery = remember(item.placeId) { viewModel.defaultNearbyPoiQuery() },
-                onDismiss = {
-                    viewModel.clearNearbyPoi()
-                    close()
-                },
-                onSave = { name, category, external, autoPoiDismissed ->
-                    item.placeId?.let {
-                        viewModel.renamePlace(item, name, category, external, autoPoiDismissed)
-                        track(FeatureUse(Feature.CORRECT_PLACE, UseResult.OK))
-                    }
-                    viewModel.clearNearbyPoi()
-                    close()
-                },
-                openPlaces = openPlaces.takeIf { viewModel.openPlacesAvailable && item.placeId != null },
-                onOpenOpenPlaces = { item.placeId?.let(viewModel::openOpenPlaces) },
-                onSearchOpenPlaces = { category -> item.placeId?.let { viewModel.searchOpenPlaces(it, category) } }
+        is TimelineDialog.EditVisit -> {
+            val photosEnabled by viewModel.photosEnabled.collectAsStateWithLifecycle()
+            VisitEditor(
+                dialog = dialog,
+                onDialog = onDialog,
+                viewModel = viewModel,
+                timelineItems = timelineItems,
+                links = VisitEditorLinks(
+                    history = onOpenEditHistory,
+                    note = { viewModel.editItemNote(it, it.notes.firstOrNull()) },
+                    photos = if (photosEnabled) {
+                        {
+                            attachingTo = it.visitKey
+                            pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                    } else null,
+                    restorePhotos = if (photosEnabled) viewModel::restoreExcludedPhotos else null
+                )
             )
         }
 
@@ -219,48 +200,14 @@ internal fun MainScreenDialogs(
                     }
                 } else {
                     null
-                }
-            )
-        }
-
-        is TimelineDialog.VisitActions -> {
-            val item = dialog.item
-            val photosEnabled by viewModel.photosEnabled.collectAsStateWithLifecycle()
-            VisitActionsSheet(
-                item = item,
-                neighbors = remember(item, timelineItems) { viewModel.neighborsOf(item) },
-                onDismiss = close,
-                onEditPlace = { onDialog(TimelineDialog.EditPlace(item)) },
-                onOpenPlace = {
-                    close()
-                    item.placeId?.let(onOpenPlace)
                 },
-                onAssignPlace = {
-                    viewModel.loadPlaceChoices(item)
-                    onDialog(TimelineDialog.AssignPlace(item))
-                },
-                onRetime = { onDialog(TimelineDialog.RetimeVisit(item)) },
-                onSplit = { onDialog(TimelineDialog.SplitVisit(item)) },
-                // 前（次）の滞在がなければ何も開かない
-                onJoinPrevious = { onDialog(viewModel.neighborsOf(item).previous?.let { TimelineDialog.JoinVisits(it, item) }) },
-                onJoinNext = { onDialog(viewModel.neighborsOf(item).next?.let { TimelineDialog.JoinVisits(item, it) }) },
-                onReset = { onDialog(TimelineDialog.ResetVisit(item)) },
-                onAddPhotos = if (photosEnabled) {
+                onCorrect = if (viewModel.isModeAsked(item)) {
                     {
+                        viewModel.markModeCorrect(item)
                         close()
-                        attachingTo = item.visitKey
-                        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
-                } else null,
-                onRestorePhotos = if (photosEnabled) {
-                    {
-                        close()
-                        viewModel.restoreExcludedPhotos(item)
-                    }
-                } else null,
-                onEditNote = {
-                    close()
-                    viewModel.editItemNote(item, item.notes.firstOrNull())
+                } else {
+                    null
                 }
             )
         }
@@ -282,47 +229,6 @@ internal fun MainScreenDialogs(
             )
         }
 
-        is TimelineDialog.RetimeVisit -> VisitTimeDialog(
-            item = dialog.item,
-            onDismiss = close,
-            onSave = { start, end ->
-                viewModel.retimeVisit(dialog.item, start, end)
-                close()
-            }
-        )
-
-        is TimelineDialog.SplitVisit -> SplitVisitDialog(
-            item = dialog.item,
-            onDismiss = close,
-            onSplit = { at ->
-                viewModel.splitVisit(dialog.item, at)
-                close()
-            }
-        )
-
-        is TimelineDialog.AssignPlace -> {
-            val placeChoices by viewModel.placeChoices.collectAsStateWithLifecycle()
-            val facilities by viewModel.facilityChoices.collectAsStateWithLifecycle()
-            AssignPlaceDialog(
-                item = dialog.item,
-                candidates = placeChoices,
-                onDismiss = close,
-                onPick = { placeId ->
-                    viewModel.assignPlace(dialog.item, placeId)
-                    close()
-                },
-                facilities = facilities,
-                onPickFacility = {
-                    viewModel.assignFacility(dialog.item, it)
-                    close()
-                },
-                // 自動で決めた場所だけは、「ここではない」とだけ答えられる（自分で選んだ場所は、選び直すか自動判定に戻す）
-                onUnknown = if (dialog.item.placeId == null || dialog.item.isPlaceChosen) null else {
-                    { viewModel.markPlaceWrong(dialog.item); close() }
-                }
-            )
-        }
-
         is TimelineDialog.RailFix -> RailFixDialog(
             current = dialog.check.current,
             choices = dialog.check.choices.map { it.first },
@@ -330,25 +236,6 @@ internal fun MainScreenDialogs(
             onUnknown = { viewModel.markRailWrong(dialog.check, null); close() },
             onNotRail = { viewModel.markNotRail(dialog.check); close() },
             onDismiss = close
-        )
-
-        is TimelineDialog.JoinVisits -> JoinVisitsDialog(
-            first = dialog.first,
-            second = dialog.second,
-            onDismiss = close,
-            onJoin = {
-                viewModel.joinVisits(dialog.first, dialog.second)
-                close()
-            }
-        )
-
-        is TimelineDialog.ResetVisit -> ResetVisitDialog(
-            item = dialog.item,
-            onDismiss = close,
-            onReset = {
-                viewModel.resetVisit(dialog.item)
-                close()
-            }
         )
 
         is TimelineDialog.ViewPhoto -> PhotoViewerDialog(

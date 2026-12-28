@@ -13,7 +13,7 @@ enum class SettingsCategory(val route: String, val title: String, val group: Set
     DATA("settings/data", "バックアップとデータ", SettingsGroup.DATA),
     WEBHOOK("settings/webhook", "外部連携", SettingsGroup.DATA),
     PRIVACY("settings/privacy", "プライバシー", SettingsGroup.DATA),
-    QUALITY("settings/quality", "記録の品質と診断", SettingsGroup.MAINTENANCE),
+    QUALITY("settings/quality", "記録の確認と診断", SettingsGroup.MAINTENANCE),
     ADVANCED("settings/advanced", "詳細設定", SettingsGroup.MAINTENANCE),
     ABOUT("settings/about", "アプリについて", SettingsGroup.MAINTENANCE);
 

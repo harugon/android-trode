@@ -62,7 +62,7 @@ data class TimelineItem(
     val isCarLinked: Boolean = false,       // Android Auto につながっていたので車とみなしたか（手で直していないときだけ）
     val vehicleEstimate: SectionEstimate? = null, // 乗り物を同じ区間の移動から推定したか（じかに確かめていないときだけ。[vehicleKind] は推定した乗り物）
     val routeVia: String? = null,           // 経由した道路・路線（例: 国道246号 → 首都高速3号渋谷線 経由）
-    val rail: RailCheck? = null,            // 鉄道の路線と、「正しい」「正しくない」を付けるための選択肢（鉄道に乗っていなさそうなら null）
+    val rail: RailCheck? = null,            // 鉄道の路線と、「合っている」「修正する」と答えるための選択肢（鉄道に乗っていなさそうなら null）
     val routeUndecidedReason: String? = null, // 地図と照らし合わせても電車か車か決めきれなかったわけ（RouteEvidence.undecidedReason）
     val isImported: Boolean = false,        // 他のアプリ（Google タイムライン）から取り込んだ区間か
     val importedDetail: ImportedTripTypes.Detail? = null, // 取り込んだ移動の、移動手段より細かい種類（飛行機・バスなど。手で直したら null）

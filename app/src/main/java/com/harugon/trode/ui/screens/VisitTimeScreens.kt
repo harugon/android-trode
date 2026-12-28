@@ -1,0 +1,344 @@
+package com.harugon.trode.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EventBusy
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.harugon.trode.time.LocalAppClock
+import com.harugon.trode.timeline.TimeRange
+import com.harugon.trode.timeline.VisitEdit
+import com.harugon.trode.timeline.VisitEdits
+import com.harugon.trode.timeline.VisitEdits.RetimeProblem
+import com.harugon.trode.ui.TimelineItem
+import com.harugon.trode.ui.VisitSave
+import com.harugon.trode.ui.span
+import kotlinx.coroutines.delay
+import java.time.ZoneId
+import kotlin.math.max
+import kotlin.math.min
+
+// 滞在の時刻を変更・滞在を分割（時刻の欄と時間軸で決め、変わったあとを先に見せる）
+
+/** 編集を保存せずに当ててみて、その日の区間（時刻順）を返す（計算できなければ null） */
+internal typealias VisitPreview = suspend (VisitEdit) -> List<TimelineItem>?
+
+/** 直した滞在と、その直前・直後の区間 */
+internal data class VisitSurroundings(val before: TimelineItem?, val visit: TimelineItem, val after: TimelineItem?) {
+    companion object {
+        /** 時刻順の [items] から、[start]〜[end] といちばん長く重なる滞在と、その前後を探す（なければ null） */
+        fun of(items: List<TimelineItem>, start: Long, end: Long): VisitSurroundings? {
+            val index = items.indices.filter { items[it].isVisit }
+                .maxByOrNull { min(end, items[it].endTime) - max(start, items[it].startTime) } ?: return null
+            return VisitSurroundings(items.getOrNull(index - 1), items[index], items.getOrNull(index + 1))
+        }
+    }
+}
+
+/** [edit] を当てた見通し（つまみを動かしている間は計算を間引き、終わるまで前の見通しを出しておく） */
+@Composable
+private fun rememberPreview(edit: VisitEdit?, now: List<TimelineItem>, preview: VisitPreview): State<List<TimelineItem>?> =
+    produceState<List<TimelineItem>?>(now, edit, now) {
+        if (edit == null) value = now
+        else {
+            delay(PREVIEW_DELAY_MS)
+            value = preview(edit)
+        }
+    }
+
+private const val PREVIEW_DELAY_MS = 60L
+
+/** 時刻の欄を横に並べられる幅と文字の大きさ */
+private val SIDE_BY_SIDE_WIDTH = 320.dp
+private const val SIDE_BY_SIDE_FONT_SCALE = 1.3f
+
+/**
+ * 到着・出発の時刻を変更
+ *
+ * @param items 表示中の日の区間（時刻順）
+ * @param allowed 到着・出発を置ける範囲（[VisitEdits.retimeRange]）
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun RetimeVisitScreen(
+    item: TimelineItem,
+    items: List<TimelineItem>,
+    allowed: TimeRange,
+    preview: VisitPreview,
+    onClose: () -> Unit,
+    onSave: (start: Long, end: Long) -> Unit,
+    save: VisitSave = VisitSave.Idle,
+    onReload: () -> Unit = {},
+    nested: Boolean = false
+) {
+    val zone = LocalAppClock.current.zone()
+    var start by rememberSaveable(item.startTime, item.endTime) { mutableLongStateOf(item.startTime) }
+    var end by rememberSaveable(item.startTime, item.endTime) { mutableLongStateOf(item.endTime) }
+    // 最後に触った欄（長さが足りないときに、わけを出す側）と、時刻を入力している欄
+    var touchedEnd by rememberSaveable { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
+    val problem = VisitEdits.retimeProblem(item.span, start, end, allowed)
+    val edit = remember(item, start, end) { VisitEdits.retime(item.span, start, end) }
+    val shown by rememberPreview(edit.takeIf { problem == null }, items, preview)
+    val problemText = problem?.let { retimeProblemText(it, item, allowed, zone) }
+    val onEnd = problem == RetimeProblem.AFTER_RANGE || (problem == RetimeProblem.TOO_SHORT && touchedEnd)
+    fun moveStart(time: Long) { start = time; touchedEnd = false }
+    fun moveEnd(time: Long) { end = time; touchedEnd = true }
+
+    EditorScaffold(
+        title = "時刻を変更", subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, changed = edit != null, save = save, onReload = onReload,
+        action = EditorAction(if (edit == null) "変更はありません" else "この時刻に変更", enabled = edit != null && problem == null) { onSave(start, end) }
+    ) {
+        item(key = "fields") {
+            val arrival: @Composable (Modifier) -> Unit = {
+                TimeField("到着", start, allowed, ::moveStart, { picking = START }, it, error = problemText.takeIf { !onEnd })
+            }
+            val departure: @Composable (Modifier) -> Unit = {
+                TimeField("出発", end, allowed, ::moveEnd, { picking = END }, it, error = problemText.takeIf { onEnd }, fixed = "滞在中".takeIf { item.isOngoing })
+            }
+            BoxWithConstraints {
+                if (maxWidth < SIDE_BY_SIDE_WIDTH || LocalDensity.current.fontScale > SIDE_BY_SIDE_FONT_SCALE) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { arrival(Modifier); departure(Modifier) }
+                } else {
+                    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        arrival(Modifier.weight(1f).fillMaxHeight())
+                        departure(Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+        }
+        item(key = "axis") {
+            Column(Modifier.padding(top = 8.dp)) {
+                val axis = TimeAxis.around(min(start, item.startTime), max(end, item.endTime), allowed)
+                val ongoing = item.isOngoing
+                TimeAxisSlider(
+                    axis = axis, items = shown ?: items,
+                    thumbs = if (ongoing) listOf(start) else listOf(start, end),
+                    originals = if (ongoing) listOf(item.startTime) else listOf(item.startTime, item.endTime),
+                    names = if (ongoing) listOf("到着") else listOf("到着", "出発"),
+                    description = "到着 ${clockText(start, zone)}、出発 ${if (ongoing) "滞在中" else clockText(end, zone)}",
+                    allowed = allowed
+                ) { times ->
+                    if (times[0] != start) moveStart(times[0])
+                    times.getOrNull(1)?.let { if (it != end) moveEnd(it) }
+                }
+                EditorNote("変更できるのは ${allowedText(allowed, zone)} です")
+            }
+        }
+        if (edit != null && problem == null) {
+            editorSection("変更した後")
+            item(key = "result") {
+                DurationCard(spanDuration(start, end), timeRangeText(start, end, item.isOngoing, zone), spanDuration(item.startTime, item.endTime), timeRangeText(item, zone))
+            }
+            neighborChanges(items, shown, item, start, end, zone)
+        }
+    }
+    picking?.let { field ->
+        val isStart = field == START
+        ClockDialog(if (isStart) "到着" else "出発", if (isStart) start else end, onDismiss = { picking = null }) { hour, minute ->
+            picking = null
+            if (isStart) moveStart(VisitEdits.withClock(item.startTime, hour, minute, zone, allowed))
+            else moveEnd(VisitEdits.withClock(item.endTime, hour, minute, zone, allowed))
+        }
+    }
+}
+
+private const val START = "start"
+private const val END = "end"
+
+private fun allowedText(allowed: TimeRange, zone: ZoneId) =
+    "${dateText(allowed.start, zone)} ${clockText(allowed.start, zone)}〜" +
+            (if (dateText(allowed.start, zone) == dateText(allowed.end, zone)) "" else "${dateText(allowed.end, zone)} ") + clockText(allowed.end, zone)
+
+/** 直せないわけ（どうすれば直せるかが分かる、具体的な時刻で） */
+private fun retimeProblemText(problem: RetimeProblem, item: TimelineItem, allowed: TimeRange, zone: ZoneId) = when (problem) {
+    RetimeProblem.TOO_SHORT -> if (item.isOngoing) "到着は、現在の1分以上前にしてください" else "到着から出発まで、1分以上あけてください"
+    RetimeProblem.BEFORE_RANGE -> "${dateText(allowed.start, zone)} ${clockText(allowed.start, zone)} 以降にしてください"
+    RetimeProblem.AFTER_RANGE -> "${dateText(allowed.end, zone)} ${clockText(allowed.end, zone)} までにしてください"
+}
+
+/** 直した滞在の長さ（変更前との差も） */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DurationCard(duration: Long, range: String, before: Long, beforeRange: String) {
+    val change = duration / 60_000 - before / 60_000
+    StatsHeroCard(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(detailDuration(duration), style = MaterialTheme.typography.displaySmallEmphasized)
+            Text(range, style = MaterialTheme.typography.titleMedium)
+            Text(
+                "変更前 $beforeRange・${detailDuration(before)}" + when {
+                    change > 0 -> "（${change}分長くなります）"
+                    change < 0 -> "（${-change}分短くなります）"
+                    else -> ""
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+}
+
+/** 直前・直後の区間がどう変わるか */
+private fun LazyListScope.neighborChanges(now: List<TimelineItem>, shown: List<TimelineItem>?, item: TimelineItem, start: Long, end: Long, zone: ZoneId) {
+    editorSection("前後の区間")
+    val old = VisitSurroundings.of(now, item.startTime, item.endTime)
+    val new = shown?.let { VisitSurroundings.of(it, start, end) }
+    listOf(Triple("直前", old?.before, new?.before), Triple("直後", old?.after, new?.after)).forEachIndexed { i, (label, before, after) ->
+        item(key = label) { ChangeItem(i, 2, label, before, after, known = new != null, now = now, zone = zone) }
+    }
+}
+
+/** 変わる区間の1つ（[known] が false なら、まだ計算できていない） */
+@Composable
+private fun ChangeItem(
+    index: Int, count: Int, label: String, before: TimelineItem?, after: TimelineItem?, known: Boolean, now: List<TimelineItem>, zone: ZoneId
+) {
+    fun describe(item: TimelineItem) = "${timeRangeText(item, zone)}・${detailDuration(item.dayDurationMs)}"
+    val same = before != null && after != null && before.kind == after.kind && before.startTime == after.startTime && before.endTime == after.endTime
+    val icon = (after ?: before)?.let { activityStyle(it) }
+    SegmentedListItem(
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = editorItemColors(),
+        overlineContent = { Text(label) },
+        leadingContent = {
+            if (icon == null) Icon(Icons.Default.EventBusy, contentDescription = null) else Icon(icon.icon, contentDescription = null, tint = icon.contentColor())
+        },
+        supportingContent = {
+            Text(
+                when {
+                    !known -> "保存した後に再判定します"
+                    after == null -> before?.let { "${detailTitle(it)} ${describe(it)} はなくなります" } ?: "この日の記録はありません"
+                    same -> "${describe(after)}（変わりません）"
+                    before == null -> describe(after)
+                    before.kind == after.kind -> "${describe(after)}\n変更前 ${describe(before)}"
+                    else -> "${describe(after)}\n変更前 ${detailTitle(before)} ${describe(before)}"
+                }
+            )
+        }
+    ) { Text(if (!known) before?.let(::detailTitle) ?: "再判定予定" else after?.let { knownTitle(it, now) } ?: "なし") }
+}
+
+/** 区間の名前（地図で見分けた電車・車などの名前は見通しに含まれないので、同じ移動手段で重なる今の区間から取る） */
+private fun knownTitle(item: TimelineItem, now: List<TimelineItem>): String = detailTitle(
+    now.firstOrNull { it.kind == item.kind && it.mode == item.mode && !it.isVisit && it.startTime < item.endTime && it.endTime > item.startTime } ?: item
+)
+
+/**
+ * 滞在を2件に分割（前半はいまの場所のまま、後半は位置から場所を決め直す）
+ *
+ * @param onSplit 分ける時刻と、保存したら続けて後半の滞在先を選ぶか
+ */
+@Composable
+internal fun SplitVisitScreen(
+    item: TimelineItem,
+    items: List<TimelineItem>,
+    preview: VisitPreview,
+    onClose: () -> Unit,
+    onSplit: (at: Long, chooseSecond: Boolean) -> Unit,
+    save: VisitSave = VisitSave.Idle,
+    onReload: () -> Unit = {},
+    nested: Boolean = false
+) {
+    val zone = LocalAppClock.current.zone()
+    val range = VisitEdits.splitRange(item.span)
+    val initial = VisitEdits.splitDefault(item.span) ?: item.startTime
+    var at by rememberSaveable(item.startTime) { mutableLongStateOf(initial) }
+    var chooseSecond by rememberSaveable(item.startTime) { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val valid = range != null && at in range.start..range.end
+    val edit = remember(item, at) { VisitEdits.split(item.span, at) }
+    val shown by rememberPreview(edit.takeIf { valid }, items, preview)
+    val second = shown?.firstOrNull { it.isVisit && it.startTime == at }
+
+    EditorScaffold(
+        title = "滞在を分割", subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, changed = at != initial || chooseSecond,
+        save = save, onReload = onReload,
+        action = EditorAction(if (valid) "${clockText(at, zone)} で2件に分割" else "分割", enabled = valid) { onSplit(at, chooseSecond) }
+    ) {
+        if (range == null) {
+            item { EditorNote("2分に満たない滞在は分割できません。") }
+            return@EditorScaffold
+        }
+        item(key = "field") {
+            TimeField(
+                "分ける時刻", at, range, { at = it }, { picking = true },
+                error = if (valid) null else "${clockText((range.start + 59_999).coerceAtMost(range.end), zone)}〜${clockText(range.end, zone)} の間にしてください（前半と後半がそれぞれ1分以上）"
+            )
+        }
+        item(key = "axis") {
+            Column(Modifier.padding(top = 8.dp)) {
+                TimeAxisSlider(
+                    axis = remember(item) { TimeAxis(item.startTime - Math.floorMod(item.startTime, 60_000L), item.endTime) },
+                    items = shown ?: items, thumbs = listOf(at), originals = listOf(initial), names = listOf("分ける時刻"),
+                    description = "分ける時刻 ${clockText(at, zone)}", allowed = range
+                ) { at = it.single() }
+            }
+        }
+        editorSection("分割した後")
+        item(key = "first") {
+            HalfItem(0, "前半", detailTitle(item), "${timeRangeText(item.startTime, at, false, zone)}・${detailDuration(spanDuration(item.startTime, at))}", item)
+        }
+        item(key = "second") {
+            val title = when {
+                second != null -> detailTitle(second)
+                else -> "再判定予定"
+            }
+            HalfItem(1, "後半", title, "${timeRangeText(at, item.endTime, item.isOngoing, zone)}・${detailDuration(spanDuration(at, item.endTime))}", second ?: item)
+        }
+        item(key = "note") {
+            EditorNote("前半はいまの滞在先のまま、後半は位置から滞在先を決め直します。後半も同じ場所になることがあります。")
+        }
+        item(key = "next") {
+            SegmentedListItem(
+                checked = chooseSecond, onCheckedChange = { chooseSecond = it },
+                shapes = ListItemDefaults.segmentedShapes(0, 1), colors = editorItemColors(),
+                supportingContent = { Text("保存した後に、滞在先を変更する画面を開きます") },
+                trailingContent = { Switch(chooseSecond, onCheckedChange = null) }
+            ) { Text("続けて後半の滞在先を選ぶ") }
+        }
+    }
+    if (picking) ClockDialog("分ける", at, onDismiss = { picking = false }) { hour, minute ->
+        picking = false
+        at = VisitEdits.withClock(initial, hour, minute, zone, TimeRange(item.startTime, item.endTime))
+    }
+}
+
+/** 分けた片方 */
+@Composable
+private fun HalfItem(index: Int, label: String, title: String, detail: String, item: TimelineItem) {
+    SegmentedListItem(
+        shapes = ListItemDefaults.segmentedShapes(index, 2),
+        colors = editorItemColors(),
+        overlineContent = { Text(label) },
+        leadingContent = { Icon(placeIcon(item.placeCategory), contentDescription = null, tint = activityStyle(item).contentColor()) },
+        supportingContent = { Text(detail) }
+    ) { Text(title) }
+}

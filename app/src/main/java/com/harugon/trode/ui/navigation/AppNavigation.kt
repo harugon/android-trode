@@ -143,8 +143,10 @@ object Routes {
     const val DIAGNOSTICS = "diagnostics"
     const val QUALITY = "quality/{qualityDate}"
     fun quality(day: Long? = null) = "quality/${day ?: "today"}"
+
     /** 記録の途切れ・測位の問題 */
-    const val RECORD_PROBLEMS = "record_problems"
+    const val RECORD_PROBLEMS = "record_problems/{qualityDate}/{qualityPeriod}"
+    fun recordProblems(day: Long? = null, days: Int = 7) = "record_problems/${day ?: "today"}/$days"
     const val PRIVACY = "privacy"
     const val ONBOARDING = "onboarding"
     const val YEAR_RECAP = "recap/{${YearRecapViewModel.ARG_YEAR}}"
@@ -409,6 +411,7 @@ private fun AppNavHost(
             MainScreen(
                 onBack = onBack,
                 onOpenQuality = { navController.navigate(Routes.quality(it.toEpochDay())) },
+                onOpenEditHistory = { navController.navigate(Routes.EDIT_HISTORY) },
                 onOpenPlace = { navController.navigate(Routes.place(it)) },
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
                 onOpenHere = openHere,
@@ -464,8 +467,12 @@ private fun AppNavHost(
         settingsSubScreen(navController, Routes.BACKUP) { BackupScreen(onBack = back) }
         settingsSubScreen(navController, Routes.IMPORT) { ImportScreen(onBack = back) }
         settingsSubScreen(navController, Routes.DIAGNOSTICS) { DiagnosticsScreen(onBack = back) }
-        settingsSubScreen(navController, Routes.QUALITY) { QualityScreen(onBack = back, onOpenDay = openDay) }
-        settingsSubScreen(navController, Routes.RECORD_PROBLEMS) { QualityScreen(onBack = back, onOpenDay = openDay, problems = true) }
+        settingsSubScreen(navController, Routes.QUALITY) {
+            QualityScreen(onBack = back, onOpenDay = openDay, onOpenProblems = { day, days -> navController.navigate(Routes.recordProblems(day?.toEpochDay(), days)) })
+        }
+        settingsSubScreen(navController, Routes.RECORD_PROBLEMS) {
+            QualityScreen(onBack = back, onOpenDay = openDay, problems = true, onOpenSettings = { navController.navigate(it.route) })
+        }
         composable(Screen.Places.route) {
             PlacesScreen(
                 onOpenPlace = { navController.navigate(Routes.place(it)) },
@@ -510,7 +517,7 @@ private fun AppNavHost(
 /**
  * 設定のカテゴリから開く個別の画面と、開いている間に一覧で選んだままにするカテゴリ
  *
- * 記録の品質だけは、タイムラインからも開く。
+ * 記録の確認だけは、タイムラインからも開く。
  */
 internal val settingsSubScreens: Map<String, SettingsCategory> = mapOf(
     SettingsCategory.MAP_STYLE_ROUTE to SettingsCategory.DISPLAY,

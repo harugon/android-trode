@@ -6,13 +6,13 @@ import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
 
 /**
- * 滞在・移動の詳細で確かめてほしいこと（「記録の品質」の候補と同じもの）
+ * 滞在・移動の詳細で確かめてほしいこと（「記録の確認」の候補と同じもの）
  *
- * @property confirmed 「正しい」と答えた
- * @property skipped 「今は設定しない」とした（ここでは、まだ答えられる）
+ * @property confirmed 「合っている」と答えた
+ * @property held 「今回は保留する」とした（ここでは、まだ答えられる）
  */
-data class DetailQuestion(val issue: QualityIssue, val confirmed: Boolean = false, val skipped: Boolean = false) {
-    val isOpen: Boolean get() = !confirmed && !skipped
+data class DetailQuestion(val issue: QualityIssue, val confirmed: Boolean = false, val held: Boolean = false) {
+    val isOpen: Boolean get() = !confirmed && !held
 
     companion object {
         private val VISIT = setOf(QualityKind.VISIT, QualityKind.PLACE)

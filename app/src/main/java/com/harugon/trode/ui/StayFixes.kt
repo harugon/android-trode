@@ -9,7 +9,7 @@ import com.harugon.trode.timeline.TimeRange
 import com.harugon.trode.timeline.TimelineRepository
 
 /**
- * 滞在先の選び直し（タイムラインと「記録の品質」の、どちらから直しても同じ動きにする）
+ * 滞在先の選び直し（タイムラインと「記録の確認」の、どちらから直しても同じ動きにする）
  *
  * 滞在は [TimelineItem] で受け取る。お知らせと元に戻す操作の見せ方は、画面ごとの ViewModel が決める。
  */

@@ -400,6 +400,23 @@ class TimelineRepository @Inject constructor(
     }
 
     /**
+     * [date] の滞在の編集を、保存せずに当ててみるもの（編集画面の見通し用。[VisitPreviewer]）
+     *
+     * 確定して保存した日も、記録から判定し直した区間に重ねる。編集を保存すると、その日は作ったときの設定で作り直すので、
+     * 見通しと保存した結果が同じになる。記録を読むのは初めの1回だけで、時刻を動かしている間は計算だけをする。
+     */
+    suspend fun visitPreviewer(date: LocalDate, zone: ZoneId): VisitPreviewer {
+        val resolved = snapshotDao.resolveDay(date, zone)
+        val day = TimeRange(resolved.day.start, resolved.day.end)
+        val modes = snapshotDao.getCorrections(day.start, day.end)
+        val visits = snapshotDao.getVisitCorrections(day.start, day.end)
+        val places = placeDao.getPlaces()
+        val priors = PlacePriors.load(placeDao, clock.millis(), zone, day.start, day.end)
+        val base = computeSegments(resolved, Corrections(modes, emptyList()))
+        return VisitPreviewer(base, visits, day) { segments -> ModeCorrections.apply(matchPlaces(segments, places, priors), modes) }
+    }
+
+    /**
      * その日の滞在をつないだ・分けた理由（1件1行。不具合の報告用。[StayDecisions]）
      *
      * 確定して保存した日も、残っている記録から今の決まりで判定し直した理由を返す（前の版で確定した日は、保存した判定と違うことがある）。
@@ -622,6 +639,9 @@ class TimelineRepository @Inject constructor(
      */
     suspend fun correctVisits(range: TimeRange, corrections: List<VisitCorrectionEntity>, summary: String): Long =
         materializer.correctVisits(range, corrections, summary)
+
+    /** [VisitEdits] で作った編集を保存する */
+    suspend fun correctVisits(edit: VisitEdit, summary: String): Long = correctVisits(edit.range, edit.corrections, summary)
 
     /**
      * 写真の紐付けを直す（外す・戻す・追加する）

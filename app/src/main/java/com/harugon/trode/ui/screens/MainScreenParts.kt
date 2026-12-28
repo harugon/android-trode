@@ -141,7 +141,8 @@ fun ModernDateSelector(
     // この日のメモを書く
     onDayNote: (() -> Unit)? = null,
     // この日の確認候補を見て、まとめて確かめる
-    onReview: (() -> Unit)? = null
+    onReview: (() -> Unit)? = null,
+    onEditHistory: (() -> Unit)? = null
 ) {
     // 日付（LocalDate）をそのまま書くので、タイムゾーンが変わっても表示する日付はずれない
     val clockToday = LocalAppClock.current.today()
@@ -160,7 +161,7 @@ fun ModernDateSelector(
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp)) {
         val scale = LocalDensity.current.fontScale
         // 前日・翌日・検索の3つに、過去日なら今日、メモ・再生があればその他が加わる。
-        val hasMenu = onReplay != null || onDayNote != null || onReview != null
+        val hasMenu = onReplay != null || onDayNote != null || onReview != null || onEditHistory != null
         val buttons = 3 + (if (isToday) 0 else 1) + (if (hasMenu) 1 else 0) + (if (onBack != null) 1 else 0)
         val available = maxWidth - DATE_BAR_START - DATE_BAR_END - 48.dp * buttons
         // 曜日つきの短い日付（12/22(火)）も読みやすい大きさで入らないときだけ移す
@@ -331,6 +332,16 @@ fun ModernDateSelector(
                                     review()
                                 },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null) }
+                            )
+                        }
+                        onEditHistory?.let { history ->
+                            DropdownMenuItem(
+                                text = { Text("編集の履歴") },
+                                onClick = {
+                                    onMoreMenuToggle()
+                                    history()
+                                },
+                                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
                             )
                         }
                         onReplay?.let { replay ->

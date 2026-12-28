@@ -86,7 +86,7 @@ object Judgements {
         }
     }
 
-    /** 場所を自動で選んだ理由（強いものから [MAX_REASONS] つ。タイムラインの詳細と記録の品質で同じものを出す） */
+    /** 場所を自動で選んだ理由（強いものから [MAX_REASONS] つ。タイムラインの詳細と記録の確認で同じものを出す） */
     fun placeReasons(decision: PlaceDecision): List<String> {
         val chosen = decision.chosen
         val rival = decision.rival
@@ -127,7 +127,7 @@ object Judgements {
             )
             kind == VehicleKind.TRAIN && rail != null && rail.current == null && rail.choices.size >= 2 -> issue(
                 QualityKind.RAIL, VehicleKind.TRAIN.label,
-                if (rail.wrongBefore) "前に「正しくない」とした路線の区間なので、自動では決めませんでした"
+                if (rail.wrongBefore) "前に「この路線ではない」とした区間なので、自動では決めませんでした"
                 else "「${rail.choices[0].first}」と「${rail.choices[1].first}」のどちらも通った道に合い、路線を決めきれませんでした", rail
             )
             else -> null

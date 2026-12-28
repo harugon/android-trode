@@ -480,7 +480,7 @@ private fun RideRow(network: RailNetwork, ride: RailRide, line: Int, today: Loca
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(RailRides.span(ride.legs, line).ifEmpty { "駅の間" }, style = MaterialTheme.typography.bodyLarge)
             Text(
-                "${dateText(ride.date, today)}・${if (ride.confirmed) "正しいと確かめた路線" else "自動"}",
+                "${dateText(ride.date, today)}・${if (ride.confirmed) "合っていると確かめた路線" else "自動"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -488,8 +488,8 @@ private fun RideRow(network: RailNetwork, ride: RailRide, line: Int, today: Loca
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "この移動の操作") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (!ride.confirmed) DropdownMenuItem(text = { Text("この路線で正しい") }, onClick = { menu = false; actions.onCorrect(ride) })
-                DropdownMenuItem(text = { Text(if (ride.confirmed) "正しくないに変える" else "正しくない") }, onClick = { menu = false; fixing = true })
+                if (!ride.confirmed) DropdownMenuItem(text = { Text("この路線で合っている") }, onClick = { menu = false; actions.onCorrect(ride) })
+                DropdownMenuItem(text = { Text("修正する") }, onClick = { menu = false; fixing = true })
                 if (ride.confirmed) DropdownMenuItem(text = { Text("自動の判定に戻す") }, onClick = { menu = false; actions.onAskAgain(ride) })
                 DropdownMenuItem(text = { Text("この移動を外す") }, onClick = { menu = false; actions.onRemove(ride) })
             }
