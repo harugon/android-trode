@@ -149,6 +149,7 @@ class TimelineRepository @Inject constructor(
     private val settingsStore: TimelineSettingsStore,
     private val materializer: TimelineMaterializer,
     private val clock: AppClock,
+    private val placeMatching: PlaceMatching,
     private val openPlacesClient: OpenPlacesClient = OpenPlacesClient(clock)
 ) {
     /**
@@ -224,6 +225,12 @@ class TimelineRepository @Inject constructor(
     }
 
     private companion object {
+        /** 滞在先の候補に出す近くの施設の数 */
+        const val MAX_FACILITIES = 4
+
+        /** 同じ施設の場所を探す広さ（メートル） */
+        const val SAME_FACILITY_M = 200.0
+
         /** まだ保存していない日で、続けて届いた更新をまとめる間（記録の間隔の5秒より十分短く） */
         const val LIVE_COALESCE_MS = 300L
 
@@ -279,6 +286,12 @@ class TimelineRepository @Inject constructor(
             .distinctUntilChanged()
             .map { }
 
+    /** 滞在の場所に付けた「正しい」「正しくない」が変わったことの知らせ（中身は使わない） */
+    private fun observePlaceMarks(): Flow<Unit> =
+        placeDao.observePlaceMarks(clock.millis() - PlacePriors.HISTORY_MS)
+            .distinctUntilChanged()
+            .map { }
+
     /** ユーザーの修正（移動手段・滞在） */
     private fun observeCorrections(dayStart: Long, dayEnd: Long): Flow<Corrections> =
         combine(
@@ -326,7 +339,7 @@ class TimelineRepository @Inject constructor(
             ) { corrections, imported -> corrections to imported },
             observeStepChanges(loadStart, loadEnd),
             observePressureChanges(loadStart, loadEnd),
-            observeVisitHistory(dayStart, dayEnd)
+            combine(observeVisitHistory(dayStart, dayEnd), observePlaceMarks()) { _, _ -> }
         ) { input, (corrections, imported), _, _, _ -> Triple(input, corrections, imported) }
             .coalesceAfterFirst(LIVE_COALESCE_MS)
             .mapLatest { (input, corrections, imported) ->
@@ -334,6 +347,7 @@ class TimelineRepository @Inject constructor(
                 // 歩数・気圧は計算し直すたびに DB から読む（範囲の前後の値も要るので、監視した値は使わない）
                 val steps = StepEvidence.load(diagnosticsDao, loadStart, loadEnd)
                 val pressure = PressureEvidence.load(pressureSampleStore, loadStart, loadEnd)
+                val wifi = placeMatching.wifi.held(TimeRange(dayStart, dayEnd))
                 val segments = VisitCorrections.apply(
                     // 取り込んだ日は、取り込んだ区間から組み立てる（確定処理と同じ）
                     if (imported.isNotEmpty()) ImportedTimeline.build(imported, input.locations, dayStart, dayEnd) else TimelineEngine.build(
@@ -346,7 +360,8 @@ class TimelineRepository @Inject constructor(
                         coarseLocations = input.coarse,
                         steps = steps,
                         modeCorrections = corrections.modes,
-                        pressure = pressure
+                        pressure = pressure,
+                        wifi = wifi
                     ),
                     corrections.visits, dayStart, dayEnd
                 )
@@ -377,6 +392,33 @@ class TimelineRepository @Inject constructor(
         )
         val saved = resolved.saved?.takeIf { resolved.usable }
         if (saved != null) return renderSavedDay(saved, snapshotDao.getItems(dayStart), places, corrections)
+        val priors = PlacePriors.load(placeDao, clock.millis(), zone, dayStart, dayEnd)
+        val segments = computeSegments(resolved, corrections)
+        return withContext(Dispatchers.Default) {
+            ModeCorrections.apply(matchPlaces(segments, places, priors), corrections.modes)
+        }
+    }
+
+    /**
+     * その日の滞在をつないだ・分けた理由（1件1行。不具合の報告用。[StayDecisions]）
+     *
+     * 確定して保存した日も、残っている記録から今の決まりで判定し直した理由を返す（前の版で確定した日は、保存した判定と違うことがある）。
+     * 取り込んだ日には判定がないので空。
+     */
+    suspend fun explainDay(date: LocalDate, zone: ZoneId): List<String> {
+        val resolved = snapshotDao.resolveDay(date, zone)
+        val day = resolved.day
+        val decisions = StayDecisions()
+        computeSegments(resolved, Corrections(snapshotDao.getCorrections(day.start, day.end), emptyList()), decisions)
+        // 時刻は、その日を記録したときのタイムゾーンで書く
+        val dayZone = resolved.saved?.let { runCatching { ZoneId.of(it.zoneId) }.getOrNull() } ?: zone
+        return StayDecisions.describe(decisions.within(day.start..day.end), dayZone)
+    }
+
+    /** 1日分の滞在・移動を、記録から計算する（ユーザーの滞在の修正を重ねる） */
+    private suspend fun computeSegments(resolved: ResolvedDay, corrections: Corrections, decisions: StayDecisions? = null): List<TimelineSegment> {
+        val dayStart = resolved.day.start
+        val dayEnd = resolved.day.end
         val params = resolved.fixedParams ?: settingsStore.params.value
 
         val loadStart = dayStart - TimelineConfig.DAY_LOOKBACK_MS
@@ -387,9 +429,9 @@ class TimelineRepository @Inject constructor(
         val coarse = locationDao.getCoarseLocations(loadStart, loadEnd, TimelineConfig.COARSE_MAX_ACCURACY_M)
         val steps = StepEvidence.load(diagnosticsDao, loadStart, loadEnd)
         val pressure = PressureEvidence.load(pressureSampleStore, loadStart, loadEnd)
-        val priors = PlacePriors.load(placeDao, clock.millis(), zone, dayStart, dayEnd)
+        val wifi = placeMatching.wifi.held(TimeRange(dayStart, dayEnd))
         return withContext(Dispatchers.Default) {
-            val segments = VisitCorrections.apply(
+            VisitCorrections.apply(
                 if (imported.isNotEmpty()) ImportedTimeline.build(imported, locations, dayStart, dayEnd) else TimelineEngine.build(
                     locations = locations.recorded(),
                     activities = activities,
@@ -400,11 +442,12 @@ class TimelineRepository @Inject constructor(
                     coarseLocations = coarse,
                     steps = steps,
                     modeCorrections = corrections.modes,
-                    pressure = pressure
+                    pressure = pressure,
+                    decisions = decisions,
+                    wifi = wifi
                 ),
                 corrections.visits, dayStart, dayEnd
             )
-            ModeCorrections.apply(matchPlaces(segments, places, priors), corrections.modes)
         }
     }
 
@@ -589,10 +632,10 @@ class TimelineRepository @Inject constructor(
         materializer.editPhotos(uris, add, summary)
 
     /**
-     * 鉄道の乗りつぶしで、この路線に乗った・鉄道ではない、を決める（[route] が空なら、この移動だけを外す）
+     * この路線に乗った・この路線ではない・鉄道ではない、を決める（残した決定の ID を返す）
      */
-    suspend fun decideRail(startTime: Long, endTime: Long, accepted: Boolean, route: String): Long =
-        materializer.decideRail(startTime, endTime, accepted, route)
+    suspend fun decideRail(startTime: Long, endTime: Long, verdicts: List<RailVerdict>): List<Long> =
+        materializer.decideRail(startTime, endTime, verdicts)
 
     /**
      * 鉄道の乗りつぶしで決めたことを消して、自動の判定に戻す
@@ -601,6 +644,16 @@ class TimelineRepository @Inject constructor(
 
     /** 確認の候補を「正しい」と確かめる（場所が消されていれば null） */
     suspend fun confirm(date: LocalDate, target: Confirmations.Target): Long? = materializer.confirm(date, target)
+
+    /** 滞在 [start]〜[end] の場所 [placeId] が、その滞在でユーザーが名前か種別を決めたものか（自動で当てはめたのではない） */
+    suspend fun isNamedVisit(placeId: Long, start: Long, end: Long): Boolean =
+        placeDao.getNamedSingleVisits(start).any { it.placeId == placeId && it.startTime < end && it.endTime > start }
+
+    /** 滞在 [range] の場所は [placeId] ではない、と決めて当てはめ直す（場所が消されていれば null） */
+    suspend fun rejectPlace(date: LocalDate, range: TimeRange, placeId: Long): PlaceRejection? = materializer.rejectPlace(date, range, placeId)
+
+    /** 滞在の場所の「正しくない」を取り消す */
+    suspend fun undoRejection(rejection: PlaceRejection) = materializer.undoRejection(rejection)
 
     /** 1日をまとめて「正しい」と確かめる */
     suspend fun confirmDay(day: TimelineDay, targets: List<Confirmations.Target>) = materializer.confirmDay(day, targets)
@@ -785,6 +838,32 @@ class TimelineRepository @Inject constructor(
         return placePoiNamer.searchNearby(place.latitude, place.longitude, source, radiusM)
     }
 
+    /**
+     * 滞在先の候補にする近くの施設（近い順に [MAX_FACILITIES] 件）
+     *
+     * 端末内のデータ（FSQ OS Places）だけを調べ、位置を外へ送らない。データがなければ空。
+     */
+    suspend fun nearbyFacilities(latitude: Double, longitude: Double): List<PoiCandidate> {
+        if (!placePoiNamer.canNameOffline) return emptyList()
+        val found = placePoiNamer.searchNearby(latitude, longitude, PoiSource.FSQ_OS_PLACES, PlacePoiNamer.NEARBY_RADII_M.first())
+        return (found as? PoiSearchResult.Found)?.candidates.orEmpty().distinctBy { it.name }.take(MAX_FACILITIES)
+    }
+
+    /**
+     * 施設 [facility] を滞在先に選ぶための場所（同じ施設の場所が近くにあればそれを、なければ滞在の位置に名前を付けて作る）
+     *
+     * @return 場所と、名前を付けた編集の ID（もとからある場所なら null）
+     */
+    suspend fun placeForFacility(latitude: Double, longitude: Double, stayStart: Long, facility: PoiCandidate): Pair<PlaceEntity, Long?> {
+        val external = facility.externalRef(PoiSource.FSQ_OS_PLACES)
+        placesNear(latitude, longitude, SAME_FACILITY_M).firstOrNull { (place, _) ->
+            place.name == facility.name || external.id != null && place.externalPlace?.let { it.source == external.source && it.id == external.id } == true
+        }?.let { return it.first to null }
+        val place = createPlaceAt(latitude, longitude, stayStart)
+        val editId = renamePlace(place.placeId, facility.name, PlaceEntity.CATEGORY_NONE, external)
+        return (getPlace(place.placeId) ?: place) to editId
+    }
+
     /** Open Places API の手動検索が使えるか（APIキーが設定されているか） */
     val isOpenPlacesAvailable: Boolean get() = openPlacesClient.isConfigured
 
@@ -831,21 +910,26 @@ class TimelineRepository @Inject constructor(
      *
      * 確定処理（TimelineMaterializer.writeDay）と同じ選び方にするため、同じ訪問の履歴（[PlacePriors.load]）を使う。
      */
-    private fun matchPlaces(
+    private suspend fun matchPlaces(
         segments: List<TimelineSegment>,
         places: List<PlaceEntity>,
         priors: PlacePriors
-    ): List<TimelineEntry> =
-        segments.map { segment ->
+    ): List<TimelineEntry> {
+        val context = placeMatching.context(segments.filterIsInstance<VisitSegment>(), places, priors)
+        return segments.map { segment ->
             val place = (segment as? VisitSegment)?.let { visit ->
                 visit.placeId?.let { id -> places.firstOrNull { it.placeId == id } }
                     ?: PlaceMatcher.findPlace(
                         visit.latitude, visit.longitude, places,
                         visitRadius = visit.radiusMeters,
                         time = visit.startTime + (visit.endTime - visit.startTime) / 2,
-                        priors = priors
+                        priors = priors,
+                        range = TimeRange(visit.startTime, visit.endTime),
+                        context = context,
+                        ongoing = visit.isOngoing
                     )
             }
             TimelineEntry(segment, place)
         }
+    }
 }

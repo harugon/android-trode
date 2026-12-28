@@ -66,6 +66,8 @@ import com.harugon.trode.ui.components.ReplayMapSource
 import com.harugon.trode.ui.replay.ReplayInsets
 import com.harugon.trode.ui.replay.ReplayCinemaPlaces
 import com.harugon.trode.ui.replay.ReplayCinemaPlacesFrame
+import com.harugon.trode.ui.replay.ReplayNavigation
+import com.harugon.trode.ui.replay.ReplaySmoothPath
 import com.harugon.trode.ui.replay.ReplayViewMode
 import com.harugon.trode.ui.screens.replay.ReplayMapContent
 import androidx.activity.compose.LocalActivity
@@ -98,10 +100,12 @@ fun MainScreen(
     val recordingStatus by viewModel.recordingStatus.collectAsStateWithLifecycle()
     val daySummary by viewModel.daySummary.collectAsStateWithLifecycle()
     val qualityCounts by viewModel.qualityCounts.collectAsStateWithLifecycle()
+    val showWifiNotice by viewModel.showWifiNotice.collectAsStateWithLifecycle()
     val qualityTime by viewModel.qualityTime.collectAsStateWithLifecycle()
     val dayNote by viewModel.dayNote.collectAsStateWithLifecycle()
     val looseNotes by viewModel.looseNotes.collectAsStateWithLifecycle()
     val detailPlaceNote by viewModel.detailPlaceNote.collectAsStateWithLifecycle()
+    val detailPlaceCheck by viewModel.detailPlaceCheck.collectAsStateWithLifecycle()
     // 区間の詳細（開いていなければ Hidden。一覧の代わりに出し、地図はその区間に寄せる）
     val detail by viewModel.detail.collectAsStateWithLifecycle()
     val detailItem = (detail as? TimelineDetail.Shown)?.item
@@ -114,6 +118,20 @@ fun MainScreen(
     // 開いているダイアログ・シート（同時に開くのは1つだけ。中身は MainScreenDialogs）
     var dialog by rememberSaveable(stateSaver = TimelineDialog.placeSaver) { mutableStateOf<TimelineDialog?>(null) }
 
+    // 自動で決めた場所・路線の「正しい」「正しくない」
+    val verdicts = remember(viewModel) {
+        VerdictActions(
+            onPlaceCorrect = viewModel::markPlaceCorrect,
+            onPlaceWrong = {
+                viewModel.loadPlaceChoices(it)
+                dialog = TimelineDialog.AssignPlace(it)
+            },
+            onPlaceRestore = viewModel::restorePlace,
+            onRailCorrect = viewModel::markRailCorrect,
+            onRailFix = { dialog = TimelineDialog.RailFix(it) },
+            onRailReset = viewModel::resetRail
+        )
+    }
     // 編集のお知らせ（「元に戻す」付き）
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) {
@@ -175,14 +193,25 @@ fun MainScreen(
     // 1日のリプレイ。再生している時刻は毎フレーム変わるので、ここでは読まず、操作バーと地図の中で読む。
     // 画面を回しても続けられるよう、状態は ViewModel が持つ
     val replayState = viewModel.replay
-    val replay = remember(timelineItems, replayState.speed) { DayReplay.of(timelineItems, replayState.speed) }
+    // ナビでは、点の間を曲線でつないだ写しの上を進み、曲がり角でゆっくりにする（ほかの見せ方は記録のまま）。
+    // 印・カメラ・経路はどれも、この DayReplay の区間から作る。時刻は実際の時刻で持つので、見せ方を変えても同じ瞬間から続く
+    val replayNavigating = replayState.active && replayState.viewMode == ReplayViewMode.NAVIGATION
+    val replayItems = remember(timelineItems, replayNavigating) { if (replayNavigating) ReplaySmoothPath.of(timelineItems) else timelineItems }
+    val replay = remember(replayItems, replayState.speed) { DayReplay.of(replayItems, replayState.speed, paced = replayNavigating) }
     DayReplayTicker(replayState, replay)
     val mapCursor: () -> MapCursor? = remember(detailItem, tripCursor, activityColors, replay, replayState) {
         {
             if (replayState.active) {
                 // シネマは鑑賞を優先し、乗り物のアイコンを出さず光る点だけにする（手段は再生の操作カードで分かる）
-                buildReplayCursor(replayState.frame(replay), activityColors)?.let { c ->
-                    if (replayState.viewMode == ReplayViewMode.CINEMATIC) c.copy(icon = null, bearing = null, heading = null) else c
+                val frame = replayState.frame(replay)
+                buildReplayCursor(frame, activityColors)?.let { c ->
+                    when (replayState.viewMode) {
+                        ReplayViewMode.CINEMATIC -> c.copy(icon = null, bearing = null, heading = null)
+                        // ナビの矢印は、カメラと同じ測り方の向きにする
+                        ReplayViewMode.NAVIGATION ->
+                            if (replay != null && frame != null) c.copy(heading = ReplayNavigation.arrowHeading(replay, frame)) else c
+                        else -> c
+                    }
                 }
             }
             else buildMapCursor(detailItem, tripCursor.time, activityColors)
@@ -463,6 +492,12 @@ fun MainScreen(
                         }
                     }
 
+                    if (showWifiNotice) {
+                        item(key = "header:wifi") {
+                            WifiNoticeCard(viewModel::dismissWifiNotice, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                        }
+                    }
+
                     // 1日のサマリー。高さが足りないときは1行にする
                     item(key = "header:summary") {
                         DaySummaryCard(
@@ -472,7 +507,7 @@ fun MainScreen(
                         )
                     }
 
-                    // 記録の途切れも含めた確認候補（途切れはサマリーのカードには出さず、ここにまとめる）
+                    // 自動の判定のうち、確かめてほしいもの（記録の途切れは、一覧のその時刻に理由つきで出る）
                     val quality = qualityCounts?.takeIf { it.first == shownDate }?.second.orEmpty()
                     if (quality.isNotEmpty()) {
                         item(key = "header:quality") {
@@ -536,7 +571,9 @@ fun MainScreen(
                             tripCursor = tripCursor,
                             onEditNote = viewModel::editItemNote,
                             placeNote = detailPlaceNote,
-                            onEditPlaceNote = viewModel::editPlaceNote
+                            onEditPlaceNote = viewModel::editPlaceNote,
+                            placeCheck = detailPlaceCheck,
+                            verdicts = verdicts
                         )
                     }
                 }

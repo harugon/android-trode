@@ -5,16 +5,33 @@ import com.harugon.trode.data.local.VehicleKindCorrectionEntity
 import com.harugon.trode.service.filter.RejectReason
 import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.RailCheck
 import com.harugon.trode.timeline.TimelineEntry
 import com.harugon.trode.timeline.TripRoutes
 import com.harugon.trode.timeline.TripSegment
 import com.harugon.trode.timeline.VisitSegment
 import kotlin.math.roundToInt
 
-/** @property summary タイムラインで件数を添えて出す短い言い方（何を確かめるのかが、開く前に分かるように） */
-enum class QualityKind(val label: String, val summary: String = label) {
-    GAP("記録の途切れ"), MODE("移動手段の確認", "確認したい移動"), ACCURACY("測位精度の低下"),
-    JUMP("位置の急変"), VISIT("滞在の確認", "確認したい滞在")
+/**
+ * @property summary タイムラインで件数を添えて出す短い言い方（何を確かめるのかが、開く前に分かるように）
+ * @property isJudgement アプリの判定（滞在・移動手段）で、合っているかを答えられるもの。途切れや測位の問題は起きたことの知らせなので、
+ *                       一覧に出すだけで、確認は求めない（印も付けない）
+ */
+enum class QualityKind(val label: String, val summary: String = label, val isJudgement: Boolean = false) {
+    GAP("記録の途切れ"), MODE("移動手段の確認", "確認したい移動", isJudgement = true), ACCURACY("測位精度の低下"),
+    JUMP("位置の急変"), VISIT("滞在の確認", "確認したい滞在", isJudgement = true),
+
+    /** 自動で当てはめた場所を、取り違えているかもしれない */
+    PLACE("場所の確認", "確認したい場所", isJudgement = true),
+
+    /** 電車か車かを決めきれなかった（「正しい」と答えるものがないので、選んでもらう） */
+    VEHICLE("電車か車かの確認", "電車か車か分からない移動", isJudgement = true),
+
+    /** 電車の路線を決めきれなかった（同じく選んでもらう） */
+    RAIL("路線の確認", "路線が分からない移動", isJudgement = true);
+
+    /** 自動で決めた答えがあり、「正しい」「正しくない」を付けられるか */
+    val hasAnswer: Boolean get() = this == MODE || this == VISIT || this == PLACE
 }
 
 data class QualityIssue(
@@ -24,7 +41,15 @@ data class QualityIssue(
     val reason: String,
     val placeId: Long? = null,
     /** 移動の候補の、判定した移動手段（MovementMode の名前） */
-    val mode: String? = null
+    val mode: String? = null,
+    /** 自動で決めたもの（場所の名前・移動手段など。画面の見出しにする） */
+    val title: String? = null,
+    /** そう判定した理由（短い文。[reason] は確かめてほしいわけ） */
+    val reasons: List<String> = emptyList(),
+    /** 滞在の位置（場所を選び直すのに使う） */
+    val position: Pair<Double, Double>? = null,
+    /** 選べる路線（路線の確認だけ） */
+    val rail: RailCheck? = null
 )
 
 /** 確認の手がかりだけを作る。判定・観測・手直しには書き込まない。 */

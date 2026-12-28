@@ -27,10 +27,15 @@ class DiagnosticsSettings @Inject constructor(
 ) {
     companion object {
         const val PREFS_NAME = "diagnostics_settings"
-        private const val KEY_REMOTE_ENABLED = "remote_crash_reports"
-        private const val KEY_RECORDING_DIAGNOSTICS = "remote_recording_diagnostics"
-        private const val KEY_GAPS_CONSENTED_AT = "remote_gaps_consented_at"
-        private const val KEY_GAPS_SENT_UNTIL = "remote_gaps_sent_until"
+        private const val KEY_REMOTE_ENABLED = "crashlytics_reports"
+        private const val KEY_RECORDING_DIAGNOSTICS = "crashlytics_recording_diagnostics"
+        private const val KEY_GAPS_CONSENTED_AT = "crashlytics_gaps_consented_at"
+        private const val KEY_GAPS_SENT_UNTIL = "crashlytics_gaps_sent_until"
+
+        /** 前の送り先（Sentry）への同意。送り先が変わったので引き継がず、消して初期値（送らない）に戻す */
+        private val OLD_KEYS = listOf(
+            "remote_crash_reports", "remote_recording_diagnostics", "remote_gaps_consented_at", "remote_gaps_sent_until"
+        )
     }
 
     /**
@@ -47,7 +52,9 @@ class DiagnosticsSettings @Inject constructor(
     /** 記録の途切れの診断の同意の世代（このプロセスの中で切り替えるたびに増える） */
     private var generation = 0L
 
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).also { prefs ->
+        if (OLD_KEYS.any(prefs::contains)) prefs.edit().apply { OLD_KEYS.forEach(::remove) }.apply()
+    }
 
     private val _remoteEnabled = MutableStateFlow(prefs.getBoolean(KEY_REMOTE_ENABLED, false))
     val remoteEnabled: StateFlow<Boolean> = _remoteEnabled.asStateFlow()
@@ -88,10 +95,10 @@ class DiagnosticsSettings @Inject constructor(
 
     val remoteServiceName: String get() = remote.serviceName
 
-    /** 起動時に、同意していれば送信を始める */
+    /** 起動時に、同意していれば送信を始める（していなければ、送信の仕組みが前のオンを覚えていても止める） */
     fun applyOnStart() {
         remote.setRecordingDiagnostics(_recordingDiagnostics.value)
-        if (_remoteEnabled.value) remote.setEnabled(context, true)
+        remote.setEnabled(context, _remoteEnabled.value)
     }
 
     fun setRemoteEnabled(enabled: Boolean) {

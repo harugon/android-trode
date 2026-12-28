@@ -1,0 +1,187 @@
+package com.harugon.trode.tracker
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Looper
+import androidx.car.app.connection.CarConnection
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.harugon.trode.data.local.AppDatabase
+import com.harugon.trode.data.local.CarLinkEntity
+import com.harugon.trode.diagnostics.RecordingEventType
+import com.harugon.trode.service.filter.StorageFilter
+import com.harugon.trode.time.FakeClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.time.LocalDateTime
+
+/** Android Auto の代わりに接続の状態を答える提供元を置き、本物の CarConnection を通して確かめる */
+@RunWith(RobolectricTestRunner::class)
+class CarLinkRecorderTest {
+    /** 状態を答える Android Auto の代わり（null なら答えない） */
+    class FakeHost : ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor? =
+            state?.let { MatrixCursor(arrayOf(CarConnection.CAR_CONNECTION_STATE)).apply { addRow(arrayOf(it)) } }
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
+
+        companion object {
+            @Volatile var state: Int? = null
+        }
+    }
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val clock = FakeClock.at(LocalDateTime.of(2026, 12, 14, 9, 0))
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var db: AppDatabase
+    private lateinit var recorder: CarLinkRecorder
+
+    @Before
+    fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        val controller = TrackerController(
+            StorageFilter(), PersistenceWriter(db.locationDao(), db.activityDao(), db.eventGeocodeDao()), TrackerStateStore(context),
+            db.locationDao(), TrackerTrace(db.diagnosticsDao(), scope, clock), MslAltitudeResolver(context), scope, clock
+        )
+        controller.onSensorEvent(SensorEvent.ServiceStart("event-1", "STILL"))
+        recorder = CarLinkRecorder(context, db.vehicleKindCorrectionDao(), controller, scope, clock)
+        FakeHost.state = CarConnection.CONNECTION_TYPE_NOT_CONNECTED
+        Robolectric.buildContentProvider(FakeHost::class.java).create("androidx.car.app.connection")
+    }
+
+    @After
+    fun tearDown() {
+        recorder.stop()
+        scope.cancel()
+        db.close()
+        TrackerStateStore(context).clear()
+    }
+
+    private fun links(): List<CarLinkEntity> = runBlocking { db.vehicleKindCorrectionDao().getCarLinks(0, Long.MAX_VALUE) }
+
+    private fun waitUntil(what: String, met: () -> Boolean) {
+        val limit = System.nanoTime() + 10_000_000_000
+        while (!met()) {
+            assertTrue(what, System.nanoTime() < limit)
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+    }
+
+    private fun settle() = repeat(30) {
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(10)
+    }
+
+    private fun change(state: Int?) {
+        FakeHost.state = state
+        context.sendBroadcast(Intent(CarConnection.ACTION_CAR_CONNECTION_UPDATED))
+    }
+
+    private fun triggers(): List<String> = runBlocking {
+        db.diagnosticsDao().getEventsBetween(0, Long.MAX_VALUE).filter { it.type == RecordingEventType.MOTION_TRIGGER.name }.map { it.detail.orEmpty() }
+    }
+
+    private fun rows(): Int = db.query("SELECT COUNT(*) FROM car_links", null).use { it.moveToFirst(); it.getInt(0) }
+
+    @Test
+    fun `つながってから切れるまでを残し、乗り降りを動き出しとして知らせる`() {
+        recorder.start()
+        settle()
+        assertEquals("つながっていない間は残さない", 0, rows())
+
+        val from = clock.millis()
+        change(CarConnection.CONNECTION_TYPE_PROJECTION)
+        waitUntil("つながった記録") { rows() == 1 }
+        clock.advance(25 * 60_000L)
+        // 同じ状態の知らせが重なっても増やさない
+        change(CarConnection.CONNECTION_TYPE_PROJECTION)
+        settle()
+        change(CarConnection.CONNECTION_TYPE_NOT_CONNECTED)
+        waitUntil("切れた記録") { links().singleOrNull()?.endTime == clock.millis() }
+        assertEquals(from, links().single().startTime)
+        waitUntil("動き出しの知らせ") { triggers().size == 2 }
+        assertTrue(triggers().any { it.startsWith("Android Auto の接続") })
+        assertTrue(triggers().any { it.startsWith("Android Auto の切断") })
+    }
+
+    @Test
+    fun `記録をやめたら終わりを残し、そのあとの接続は見ない`() {
+        recorder.start()
+        change(CarConnection.CONNECTION_TYPE_PROJECTION)
+        waitUntil("つながった記録") { rows() == 1 }
+        clock.advance(10 * 60_000L)
+        recorder.stop()
+        waitUntil("やめた時刻") { links().singleOrNull()?.endTime == clock.millis() }
+        change(CarConnection.CONNECTION_TYPE_NOT_CONNECTED)
+        change(CarConnection.CONNECTION_TYPE_PROJECTION)
+        settle()
+        assertEquals(1, rows())
+        // つながったまま記録を始め直した
+        recorder.start()
+        waitUntil("始め直した記録") { rows() == 2 }
+    }
+
+    @Test
+    fun `つながっている間に記録を消したら、消した時間は戻さない`() {
+        recorder.start()
+        change(CarConnection.CONNECTION_TYPE_PROJECTION)
+        waitUntil("つながった記録") { rows() == 1 }
+        clock.advance(10 * 60_000L)
+        runBlocking { db.vehicleKindCorrectionDao().deleteAllCarLinks() }
+        change(CarConnection.CONNECTION_TYPE_NOT_CONNECTED)
+        waitUntil("切れた記録") { rows() == 1 }
+        assertTrue(links().all { it.startTime == clock.millis() })
+    }
+
+    @Test
+    fun `つながっている間に途中だけを消しても、まだ延ばしていない時間を戻さない`() {
+        val dao = db.vehicleKindCorrectionDao()
+        val from = clock.millis()
+        // 前の日の接続（一部を消すと、残りの行の ID は今の接続より新しくなる）
+        val before = from - 24 * 60 * 60_000L
+        runBlocking { dao.insertCarLink(CarLinkEntity(startTime = before, endTime = before + 30 * 60_000L)) }
+        recorder.start()
+        change(CarConnection.CONNECTION_TYPE_PROJECTION)
+        waitUntil("つながった記録") { rows() == 2 }
+        runBlocking { dao.deleteCarLinksBetween(before + 10 * 60_000L, before + 20 * 60_000L) }
+        assertEquals(3, rows())
+
+        clock.advance(30_000L)
+        // 保存した終わり（つながった時刻）は、消す範囲の前にある
+        runBlocking { dao.deleteCarLinksBetween(from + 10_000L, from + 30_000L) }
+        clock.advance(30_000L)
+        change(CarConnection.CONNECTION_TYPE_NOT_CONNECTED)
+        waitUntil("切れた記録") { rows() == 4 }
+        assertEquals(listOf(from to from, from + 60_000L to from + 60_000L), links().filter { it.startTime >= from }.map { it.startTime to it.endTime })
+        assertEquals("前の日の残り", listOf(10L, 10L), links().filter { it.startTime < from }.map { (it.endTime - it.startTime) / 60_000L })
+    }
+
+    @Test
+    fun `状態を答えない端末では何も残さない`() {
+        FakeHost.state = null
+        recorder.start()
+        settle()
+        assertEquals(0, rows())
+    }
+}

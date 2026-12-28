@@ -40,10 +40,13 @@ sealed class SensorEvent {
      * 動き出しの兆候（モーションセンサー等）
      *
      * 静止中に受け取ったら、移動の確定を待たずにプローブ（一時的な高頻度測位）を始める。
+     *
+     * @property ignoresCooldown 直前のプローブが空振りでも抑制しない（車につながったなど、確かな兆候）
      */
     data class MotionTrigger(
         val reason: String,
-        val elapsedMs: Long
+        val elapsedMs: Long,
+        val ignoresCooldown: Boolean = false
     ) : SensorEvent()
 
     /**

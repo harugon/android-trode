@@ -33,6 +33,7 @@ class TrackerStateStore @Inject constructor(
 
         private const val KEY_LAST_EVENT_ID = "last_event_id"
         private const val KEY_LAST_ACTIVITY_TYPE = "last_activity_type"
+        private const val KEY_LAST_AR_RECEIVED_AT = "last_ar_received_at"
         private const val KEY_LAST_FIX_TIME = "last_fix_time"
         private const val KEY_LAST_LAT = "last_lat"
         private const val KEY_LAST_LON = "last_lon"
@@ -53,12 +54,19 @@ class TrackerStateStore @Inject constructor(
      *
      * BroadcastReceiverのonReceiveから呼ばれる。apply()で非同期書き込み。
      */
-    fun saveArState(eventId: String, activityType: String) {
+    fun saveArState(eventId: String, activityType: String, receivedAt: Long) {
         prefs.edit()
             .putString(KEY_LAST_EVENT_ID, eventId)
             .putString(KEY_LAST_ACTIVITY_TYPE, activityType)
+            .putLong(KEY_LAST_AR_RECEIVED_AT, receivedAt)
             .apply()
     }
+
+    /** 位置から静止に切り替えたとき、再起動しても静止から始める（行動認識が届いた時刻は変えない） */
+    fun saveActivityType(activityType: String) = prefs.edit().putString(KEY_LAST_ACTIVITY_TYPE, activityType).apply()
+
+    /** 最後に行動認識が届いた時刻（分からなければ null） */
+    fun loadLastArReceivedAt(): Long? = prefs.getLong(KEY_LAST_AR_RECEIVED_AT, 0L).takeIf { it > 0L }
 
     /**
      * AR状態を復元（プロセス再起動後の最初のARイベントで呼ぶ）

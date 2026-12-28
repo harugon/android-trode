@@ -67,6 +67,15 @@ class TimelineCardsUiTest {
     }
 
     @Test
+    fun `Wi-Fi のお知らせでは、使い続けるか使わないかを選ぶ`() {
+        val answers = mutableListOf<Boolean>()
+        compose.setContent { TrodeTheme { WifiNoticeCard({ answers += it }) } }
+        compose.onNodeWithText("使わない").performClick()
+        compose.onNodeWithText("わかりました").performClick()
+        assertEquals(listOf(false, true), answers)
+    }
+
+    @Test
     fun `滞在は「滞在、時刻」と場所名を1つの項目で読み、タップで詳細を開く`() {
         val visit = TimelineItem(
             kind = TimelineItem.Kind.VISIT,

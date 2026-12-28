@@ -15,6 +15,7 @@ room = "2.8.4"
 # AGP 9（Kotlin を内蔵した AGP）に対応した版
 hilt = "2.61"
 playServicesLocation = "21.3.0"
+carApp = "1.8.0"
 maplibre = "13.1.0"
 kotlinx-coroutines-play-services = "1.10.2"
 navigationCompose = "2.9.8"
@@ -27,10 +28,10 @@ robolectric = "4.16.1"
 androidxTestCore = "1.6.1"
 # Kotlin 2.3 系に対応する版
 kotlinxSerialization = "1.10.0"
-# 外部へのクラッシュ送信（任意。app/build.gradle.kts の trode.sentry）
-sentry = "8.58.0"
-# 利用状況の計測（Google アナリティクス。最初の画面で同意したときだけ）
-firebaseAnalytics = "24.0.0"
+# 利用状況の計測・クラッシュの送信など（同意したときだけ）。各ライブラリの版は BOM が決める
+# 35.2.0（Crashlytics 21.1.0）以降は、Android 17 以上でメモリ不足のときにヒープダンプ（メモリの中身。座標が入りうる）を
+# 自動で送り、それだけを止める設定がないので、35.1.0 にとどめる（CrashlyticsReporterTest で確かめている）
+firebaseBom = "35.1.0"
 # Firebase App Distribution のアプリ内更新（google-services.json を置いた配布版だけ）
 firebaseAppDistribution = "16.0.0-beta21"
 # ホーム画面のウィジェット
@@ -44,10 +45,14 @@ mlkitGenaiPrompt = "1.0.0"
 mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version.ref = "mlkitGenaiPrompt" }
 dropbox-android-sdk = { group = "com.dropbox.core", name = "dropbox-android-sdk", version.ref = "dropbox" }
 dropbox-core-sdk = { group = "com.dropbox.core", name = "dropbox-core-sdk", version.ref = "dropbox" }
-firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics", version.ref = "firebaseAnalytics" }
+firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
+firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
+firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
+firebase-config = { group = "com.google.firebase", name = "firebase-config" }
+firebase-perf = { group = "com.google.firebase", name = "firebase-perf" }
+firebase-inappmessaging-display = { group = "com.google.firebase", name = "firebase-inappmessaging-display" }
+firebase-installations = { group = "com.google.firebase", name = "firebase-installations" }
 firebase-appdistribution = { group = "com.google.firebase", name = "firebase-appdistribution", version.ref = "firebaseAppDistribution" }
-sentry-android-core = { group = "io.sentry", name = "sentry-android-core", version.ref = "sentry" }
-sentry-android-ndk = { group = "io.sentry", name = "sentry-android-ndk", version.ref = "sentry" }
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -82,6 +87,8 @@ hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref
 hilt-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" }
 hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "androidxHilt" }
 
+# Android Auto につながっているかを読む（CarConnection だけを使う。車の画面には出さない）
+androidx-car-app = { group = "androidx.car.app", name = "app", version.ref = "carApp" }
 play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
 maplibre = { group = "org.maplibre.gl", name = "android-sdk-opengl", version.ref = "maplibre" }
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "kotlinx-coroutines-play-services" }

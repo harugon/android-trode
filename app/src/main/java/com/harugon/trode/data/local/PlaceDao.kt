@@ -218,6 +218,32 @@ interface PlaceDao {
     @Query("SELECT * FROM visits WHERE endTime >= :since ORDER BY startTime ASC")
     suspend fun getVisitsSince(since: Long): List<VisitEntity>
 
+    /** 滞在の場所の「正しい」「正しくない」（場所の選び方の学習に使う） */
+    @Query("SELECT * FROM confirmations WHERE target IN ('VISIT', 'DAY_VISIT', 'VISIT_NOT') AND placeId IS NOT NULL AND endTime >= :since ORDER BY createdAt, confirmationId")
+    suspend fun getPlaceMarks(since: Long): List<ConfirmationEntity>
+
+    @Query("SELECT * FROM confirmations WHERE target IN ('VISIT', 'DAY_VISIT', 'VISIT_NOT') AND placeId IS NOT NULL AND endTime >= :since ORDER BY createdAt, confirmationId")
+    fun observePlaceMarks(since: Long): Flow<List<ConfirmationEntity>>
+
+    /**
+     * ユーザーが名前か種別を決めた場所の、ただ1つの訪問（名前を付けた滞在なので、滞在先もユーザーが決めたものとみなす）
+     *
+     * 訪問が2つ以上ある場所では、どの滞在を見て名前を付けたのか分からないので、どれも決めたものとみなさない。駅で待っていただけの
+     * 滞在から自動でできた場所に、あとの日に店の名前を付けると、駅の滞在まで「正しい」ことになってしまう。
+     * 「正しくない」とした滞在がある場所でも、残った訪問を代わりにしない。
+     */
+    @Query(
+        "SELECT v.* FROM visits v JOIN places p ON p.placeId = v.placeId " +
+                "WHERE (p.name IS NOT NULL OR p.category != 'NONE') AND v.endTime >= :since " +
+                "AND NOT EXISTS (SELECT 1 FROM visits o WHERE o.placeId = v.placeId AND o.visitId != v.visitId) " +
+                "AND NOT EXISTS (SELECT 1 FROM confirmations c WHERE c.target = 'VISIT_NOT' AND c.placeId = v.placeId)"
+    )
+    suspend fun getNamedSingleVisits(since: Long): List<VisitEntity>
+
+    /** ユーザーが滞在先を選んだ滞在（場所の選び方の学習に使う） */
+    @Query("SELECT * FROM visit_corrections WHERE placeId IS NOT NULL AND endTime >= :since ORDER BY createdAt, correctionId")
+    suspend fun getPlaceCorrections(since: Long): List<VisitCorrectionEntity>
+
     /** [since] より後に終わった訪問（場所タブ。訪問が変わったら流し直す） */
     @Query("SELECT * FROM visits WHERE endTime >= :since ORDER BY startTime ASC")
     fun observeVisitsSince(since: Long): Flow<List<VisitEntity>>

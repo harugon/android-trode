@@ -24,6 +24,8 @@ import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.OverpassClient
 import com.harugon.trode.timeline.PlaceGeocoder
 import com.harugon.trode.timeline.PlacePoiNamer
+import com.harugon.trode.timeline.placeMatching
+import com.harugon.trode.timeline.wifiTrial
 import com.harugon.trode.timeline.PlacesPeriod
 import com.harugon.trode.timeline.TimelineDay
 import com.harugon.trode.timeline.TimelineEntry
@@ -83,11 +85,11 @@ class TimelineImporterTest {
         materializer = TimelineMaterializer(
             context, db, db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.eventGeocodeDao(),
             db.editHistoryDao(), db.photoOverrideDao(), db.diagnosticsDao(), StepSampleStore(db.diagnosticsDao(), clock),
-            pressure, geocoder, namer, settings, scope, clock, CityImageFetcher(context, clock)
+            pressure, geocoder, namer, settings, scope, clock, CityImageFetcher(context, clock), placeMatching(db, clock), wifiTrial(clock)
         )
         repository = TimelineRepository(
             db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.importedSegmentDao(), db.editHistoryDao(),
-            db.diagnosticsDao(), pressure, namer, settings, materializer, clock
+            db.diagnosticsDao(), pressure, namer, settings, materializer, clock, placeMatching(db, clock)
         )
         importer = TimelineImporter(context, materializer, db.importedSegmentDao(), db.locationDao(), db.placeDao(), db.timelineSnapshotDao(), namer, geocoder, scope, clock)
     }

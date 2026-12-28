@@ -179,6 +179,18 @@ interface TimelineSnapshotDao {
     @Query("DELETE FROM mode_corrections WHERE startTime < :endTime AND endTime > :startTime")
     suspend fun deleteCorrections(startTime: Long, endTime: Long)
 
+    /** [startTime]〜[endTime] の分だけを消す（はみ出す部分は残す） */
+    @Transaction
+    suspend fun cutCorrections(startTime: Long, endTime: Long) {
+        val overlapping = getCorrections(startTime, endTime)
+        if (overlapping.isEmpty()) return
+        deleteCorrections(startTime, endTime)
+        for (row in overlapping) {
+            if (row.startTime < startTime) insertCorrection(row.copy(correctionId = 0, endTime = startTime))
+            if (row.endTime > endTime) insertCorrection(row.copy(correctionId = 0, startTime = endTime))
+        }
+    }
+
     /**
      * 修正を置き換える（同じ範囲に重なる古い修正は消す）
      */

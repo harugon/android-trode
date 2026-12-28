@@ -554,10 +554,30 @@ private fun GapContent(reason: String?, time: @Composable () -> Unit) = EntryCon
     }
 }
 
+/** Wi-Fi も判定に使うことのお知らせ（オン・オフのどちらかを選ぶまで、一覧の上に出す。[onAnswer] に使い続けるかを渡す） */
+@Composable
+internal fun WifiNoticeCard(onAnswer: (keep: Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
+            Text("Wi-Fi でも店と滞在を見分けます", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "まわりの Wi-Fi を端末の中にだけ残し、ビルや地下街の店の見分けに使います。Wi-Fi の名前は残さず、外へも送りません。設定 → 記録とセンサー でいつでも変えられます。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { onAnswer(false) }) { Text("使わない") }
+                TextButton(onClick = { onAnswer(true) }) { Text("わかりました") }
+            }
+        }
+    }
+}
+
 /** タイムラインで並べる確認候補の種類の数（これより多ければ「ほか○件」にまとめる） */
 private const val QUALITY_KINDS_SHOWN = 2
 
-/** 確認候補の種類ごとの件数（例: 記録の途切れ 1件、確認したい移動 1件） */
+/** 確認候補の種類ごとの件数（例: 確認したい移動 1件、確認したい場所 1件） */
 internal fun qualitySummaryParts(counts: Map<QualityKind, Int>): List<String> {
     val kinds = QualityKind.entries.filter { (counts[it] ?: 0) > 0 }
     val shown = kinds.take(QUALITY_KINDS_SHOWN).map { "${it.summary} ${counts[it]}件" }
@@ -601,8 +621,7 @@ internal fun QualitySummaryRow(counts: Map<QualityKind, Int>, onClick: () -> Uni
  *
  * タイムラインの一覧の先頭に置き、スクロールすると一覧と一緒に隠れる。
  * 縦向きでは、移動距離の下に移動手段ごとの距離の内訳（帯と凡例。地図の経路と同じ色）を添える。
- * 記録の途切れはこのカードには出さず、確認候補の件数（[QualitySummaryRow]）に含める
- * （途切れた区間そのものは、タイムラインの一覧に理由つきで出る）。
+ * 記録の途切れはここには出さない（途切れた区間は、タイムラインの一覧に理由つきで出る）。
  *
  * @param summary null なら何も出さない
  * @param items その日の区間（車/電車の距離を、分かっていれば電車と車に分けるために使う）

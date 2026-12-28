@@ -126,7 +126,7 @@ internal fun PrivacySettingsScreen(
             SettingsCard {
                 SettingsToggleItem(
                     Icons.Default.Analytics, "利用状況を送る",
-                    "使った画面や機能と、途切れ・手直しの数の範囲を開発者（Google アナリティクス）へ送ります。位置・場所・検索した言葉は送りません。" +
+                    "使った画面や機能、途切れ・手直しの数の範囲、動作と通信の速さを開発者（Google の Firebase）へ送り、お知らせを受け取ります。位置・場所・検索した言葉は送りません。" +
                         "オフにするとすぐに止まり、未送信の分と計測用の ID を消します",
                     checked = consent == AnalyticsConsent.GRANTED,
                     onCheckedChange = overview.analytics::answer

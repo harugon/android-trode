@@ -294,4 +294,20 @@ class ReplayMapContentUiTest {
         // 日付は省略せず、短い書き方にする
         compose.onNodeWithText("12/8(火)").assertExists()
     }
+
+    @Test
+    fun `ナビの移動中だけ、着く場所までの距離を案内する`() {
+        val state = started()
+        show(state)
+        compose.onNodeWithTag(REPLAY_GUIDANCE_TAG).assertExists()
+        compose.onNodeWithText("カフェまで", substring = true).assertExists()
+        // 滞在中と、ほかの見せ方では出さない
+        state.time = midnight + 9 * hour
+        compose.waitForIdle()
+        compose.onNodeWithTag(REPLAY_GUIDANCE_TAG).assertDoesNotExist()
+        state.time = midnight + 8 * hour + 15 * minute
+        state.selectMode(ReplayViewMode.FOLLOW_2D)
+        compose.waitForIdle()
+        compose.onNodeWithTag(REPLAY_GUIDANCE_TAG).assertDoesNotExist()
+    }
 }

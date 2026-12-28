@@ -45,7 +45,10 @@ class GnssStatusMonitor @Inject constructor(
                 GnssSatellite(
                     cn0DbHz = status.getCn0DbHz(i),
                     usedInFix = status.usedInFix(i),
-                    carrierFrequencyHz = if (status.hasCarrierFrequencyHz(i)) status.getCarrierFrequencyHz(i) else null
+                    carrierFrequencyHz = if (status.hasCarrierFrequencyHz(i)) status.getCarrierFrequencyHz(i) else null,
+                    constellation = status.getConstellationType(i),
+                    svid = status.getSvid(i),
+                    elevationDegrees = status.getElevationDegrees(i)
                 )
             }
             latest = GnssSnapshots.summarize(satellites, clock.elapsedRealtime())

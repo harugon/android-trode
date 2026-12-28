@@ -27,7 +27,7 @@ class OverpassClientTest {
         }
     }
 
-    private fun client(servers: FakeServers) = OverpassClient(clock, listOf(main, backup), servers::send)
+    private fun client(servers: FakeServers) = OverpassClient(clock, listOf(main, backup), transport = servers::send)
 
     @Test
     fun `本家が使えれば本家だけに送る`() = runBlocking {
@@ -105,5 +105,17 @@ class OverpassClientTest {
         assertTrue(OverpassClient.classifyBody(timedOut) is OverpassResponse.Unavailable)
         assertTrue(OverpassClient.classifyBody(memory) is OverpassResponse.Unavailable)
         assertEquals(OverpassResponse.Ok(fine), OverpassClient.classifyBody(fine))
+    }
+
+    @Test
+    fun `配信した設定で止めている間は送らない`() = runBlocking {
+        val flags = com.harugon.trode.analytics.RemoteFlags()
+        var calls = 0
+        val client = OverpassClient(clock, listOf(main), flags) { _, _ -> calls++; OverpassResponse.Ok("{}") }
+        flags.update { false }
+        assertEquals(OverpassResult.Busy, client.post("q"))
+        assertEquals(0, calls)
+        flags.reset()
+        assertEquals(OverpassResult.Success("{}"), client.post("q"))
     }
 }

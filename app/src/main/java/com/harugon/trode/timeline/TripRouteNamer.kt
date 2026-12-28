@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -97,6 +98,9 @@ class TripRouteNamer @Inject constructor(
     /** [start]〜[end] に重なる乗り物の手直し（照合の設定がオフでも出す） */
     fun observeCorrections(start: Long, end: Long): Flow<List<VehicleKindCorrectionEntity>> =
         correctionDao.observeOverlapping(start, end)
+
+    /** [start]〜[end] に Android Auto につながっていた時間（照合の設定がオフでも出す） */
+    fun observeCarLinks(start: Long, end: Long): Flow<CarLinks> = correctionDao.observeCarLinks(start, end).map(::CarLinks)
 
     /**
      * 調べた結果をすべて消す（設定の「調べた結果を消す」）

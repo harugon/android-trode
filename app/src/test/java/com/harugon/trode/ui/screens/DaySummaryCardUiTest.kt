@@ -45,7 +45,6 @@ class DaySummaryCardUiTest {
 
     @Test
     fun `記録の途切れはサマリーのカードに出さない`() {
-        // 途切れは「記録の品質を確認」の件数に含める
         compose.setContent {
             TrodeTheme(darkTheme = false) { DaySummaryCard(summary = summary, compact = false) }
         }

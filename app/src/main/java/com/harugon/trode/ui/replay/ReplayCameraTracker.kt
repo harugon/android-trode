@@ -148,7 +148,7 @@ class ReplayCameraTracker {
             val shot = ReplayNavigation.shot(input.replay, frame, input.speed, effective, viewport, maxZoom)
             val rawZoom = if (input.autoZoom) shot.zoom ?: smoothedZoom ?: current.zoom else current.zoom
             val heading = when (effective.bearing) {
-                ReplayViewMode.Bearing.HEADING -> ReplayCameraPolicy.headingAt(frame.item, frame.time, shot.headingLookaheadM)
+                ReplayViewMode.Bearing.HEADING -> ReplayNavigation.cameraHeading(frame, shot)
                 ReplayViewMode.Bearing.COURSE -> ReplayCinematic.bearing(input.replay, frame, input.speed)
                 ReplayViewMode.Bearing.NORTH -> 0.0
             }
@@ -268,7 +268,7 @@ class ReplayCameraTracker {
     }
 
     companion object {
-        /** 全体・2D・ナビのなめらかにする速さ */
+        /** 全体・2Dのなめらかにする速さ */
         val DEFAULT_MOTION = Motion(
             transitionMs = 300.0,
             zoomDeadband = 0.15,
@@ -280,6 +280,20 @@ class ReplayCameraTracker {
             fastBearingTauMs = 400.0,
             maxBearingDegPerS = 90.0,
             stoppedBearingDegPerS = 90.0
+        )
+
+        /**
+         * ナビのなめらかにする速さ
+         *
+         * 縮尺は落ち着かせ（小さな違いでは寄り引きしない）、向きは小さな揺れだけを無視してすぐに回す。
+         * 曲がる速さは再生の側で [ReplayPacing.TURN_DEG_PER_S] までに抑えるので、それより速く回せれば遅れない。
+         */
+        val NAVIGATION_MOTION = DEFAULT_MOTION.copy(
+            zoomDeadband = 0.25,
+            zoomOutTauMs = 900.0,
+            zoomInTauMs = 2_000.0,
+            bearingDeadband = 1.0,
+            maxBearingDegPerS = 120.0
         )
 
         /**
@@ -306,6 +320,7 @@ class ReplayCameraTracker {
 
         /** 見せ方ごとのなめらかにする速さ */
         fun motionFor(mode: ReplayViewMode, reduceMotion: Boolean): Motion = when {
+            mode == ReplayViewMode.NAVIGATION -> NAVIGATION_MOTION
             mode != ReplayViewMode.CINEMATIC -> DEFAULT_MOTION
             reduceMotion -> CINEMATIC_REDUCED_MOTION
             else -> CINEMATIC_MOTION

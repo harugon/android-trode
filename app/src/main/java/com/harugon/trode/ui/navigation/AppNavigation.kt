@@ -136,6 +136,8 @@ object Routes {
     const val DIAGNOSTICS = "diagnostics"
     const val QUALITY = "quality/{qualityDate}"
     fun quality(day: Long? = null) = "quality/${day ?: "today"}"
+    /** 記録の途切れ・測位の問題 */
+    const val RECORD_PROBLEMS = "record_problems"
     const val PRIVACY = "privacy"
     const val ONBOARDING = "onboarding"
     const val YEAR_RECAP = "recap/{${YearRecapViewModel.ARG_YEAR}}"
@@ -448,12 +450,9 @@ private fun AppNavHost(
         settingsSubScreen(navController, Routes.BACKUP) { BackupScreen(onBack = back) }
         settingsSubScreen(navController, Routes.IMPORT) { ImportScreen(onBack = back) }
         settingsSubScreen(navController, Routes.DIAGNOSTICS) { DiagnosticsScreen(onBack = back) }
-        settingsSubScreen(navController, Routes.QUALITY) {
-            QualityScreen(
-                onBack = back,
-                onOpenDay = { navController.popBackStack(Screen.Timeline.route, inclusive = false) }
-            )
-        }
+        val openDay: () -> Unit = { navController.popBackStack(Screen.Timeline.route, inclusive = false) }
+        settingsSubScreen(navController, Routes.QUALITY) { QualityScreen(onBack = back, onOpenDay = openDay) }
+        settingsSubScreen(navController, Routes.RECORD_PROBLEMS) { QualityScreen(onBack = back, onOpenDay = openDay, problems = true) }
         composable(Screen.Places.route) {
             PlacesScreen(
                 onOpenPlace = { navController.navigate(Routes.place(it)) },
@@ -509,6 +508,7 @@ internal val settingsSubScreens: Map<String, SettingsCategory> = mapOf(
     Routes.EDIT_HISTORY to SettingsCategory.DATA,
     Routes.PRIVACY to SettingsCategory.PRIVACY,
     Routes.QUALITY to SettingsCategory.QUALITY,
+    Routes.RECORD_PROBLEMS to SettingsCategory.QUALITY,
     Routes.DIAGNOSTICS to SettingsCategory.ADVANCED
 )
 

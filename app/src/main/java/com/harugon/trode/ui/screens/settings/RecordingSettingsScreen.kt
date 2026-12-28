@@ -6,8 +6,10 @@ import android.provider.Settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,12 +37,15 @@ fun RecordingSettingsScreen(
     onNavigate: (route: String) -> Unit
 ) {
     val stepSensorEnabled by viewModel.stepSensorEnabled.collectAsStateWithLifecycle()
+    val wifiTrialEnabled by viewModel.wifiTrialEnabled.collectAsStateWithLifecycle()
     // 歩数センサーを使えるか（権限は設定アプリで変えられるので、画面に戻るたびに読み直す）
     var stepAvailability by remember { mutableStateOf(viewModel.stepSensorAvailability()) }
     LifecycleResumeEffect(Unit) {
         stepAvailability = viewModel.stepSensorAvailability()
         onPauseOrDispose { }
     }
+    var confirmDeleteWifi by remember { mutableStateOf(false) }
+    if (confirmDeleteWifi) DeleteWifiDialog(onDelete = viewModel::deleteWifiRecords) { confirmDeleteWifi = false }
     var confirmStepSensor by remember { mutableStateOf(false) }
     if (confirmStepSensor) {
         StepSensorConfirmDialog(
@@ -82,6 +87,22 @@ fun RecordingSettingsScreen(
                         if (!enabled) viewModel.setStepSensorEnabled(false)
                         else confirmStepSensor = true
                     }
+                )
+                SettingsDivider()
+                SettingsToggleItem(
+                    icon = Icons.Default.Wifi,
+                    title = "Wi-Fi で店と滞在を見分ける",
+                    subtitle = "まわりの Wi-Fi を端末の中にだけ残し、ビルや地下街の店の見分けに使います。Wi-Fi の名前は残しません",
+                    checked = wifiTrialEnabled,
+                    onCheckedChange = viewModel::setWifiTrialEnabled
+                )
+                SettingsDivider()
+                SettingsClickableItem(
+                    icon = Icons.Default.DeleteSweep,
+                    title = "これまでの Wi-Fi の記録を消す",
+                    subtitle = "オフにしても、それまでの記録は残ります。位置の記録とタイムラインは消えません",
+                    showChevron = false,
+                    onClick = { confirmDeleteWifi = true }
                 )
             }
         }
@@ -133,6 +154,18 @@ fun NotificationSettingsScreen(
             )
         }
     }
+}
+
+@Composable
+private fun DeleteWifiDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
+        title = { Text("Wi-Fi の記録を消す") },
+        text = { Text("これまでに残した、まわりの Wi-Fi の一覧と、つないだ Wi-Fi の記録をすべて消します。位置の記録・タイムラインは消えません。") },
+        confirmButton = { TextButton(onClick = { onDelete(); onDismiss() }) { Text("消す") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } }
+    )
 }
 
 @Composable

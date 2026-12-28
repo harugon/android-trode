@@ -29,6 +29,7 @@ object DebugDatabaseExtract {
         "mode_corrections" to "endTime <= :from OR startTime >= :to",
         "visit_corrections" to "endTime <= :from OR startTime >= :to",
         "vehicle_kind_corrections" to "endTime <= :from OR startTime >= :to",
+        "car_links" to "endTime <= :from OR startTime >= :to",
         "rail_decisions" to "endTime <= :from OR startTime >= :to",
         "confirmations" to "endTime <= :from OR startTime >= :to",
         "trip_routes" to "endTime <= :from OR startTime >= :to",

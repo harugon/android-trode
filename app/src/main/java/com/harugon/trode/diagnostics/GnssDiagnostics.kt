@@ -44,12 +44,14 @@ enum class GnssBand(val label: String) {
  *
  * @property medianAccuracy 申告された精度の中央値（メートル）
  * @property rejected 保存時の判定で却下した点の数
+ * @property medianElevation 使った衛星の高さの中央値（度）
  */
 data class GnssBandStats(
     val band: GnssBand,
     val count: Int,
     val medianAccuracy: Float?,
-    val rejected: Int
+    val rejected: Int,
+    val medianElevation: Float? = null
 )
 
 /**
@@ -62,6 +64,8 @@ data class GnssBandStats(
  * @property medianUsed 位置の計算に使った衛星の数の中央値（衛星で測れた点だけ）
  * @property medianCn0 上位4機の平均 C/N0 の中央値（dB-Hz）
  * @property withL5 L5 帯の衛星を使った点の数
+ * @property withQzss みちびきを使った点の数
+ * @property medianElevation 使った衛星の高さの中央値（度）
  * @property bands 帯ごと（点のない帯は除く）
  */
 data class GnssDiagnostics(
@@ -71,7 +75,9 @@ data class GnssDiagnostics(
     val medianUsed: Int?,
     val medianCn0: Float?,
     val withL5: Int,
-    val bands: List<GnssBandStats>
+    val bands: List<GnssBandStats>,
+    val withQzss: Int = 0,
+    val medianElevation: Float? = null
 ) {
     companion object {
         /** 読み込みに失敗したとき */
@@ -91,9 +97,12 @@ data class GnssDiagnostics(
                         band = band,
                         count = ps.size,
                         medianAccuracy = median(ps.mapNotNull { it.accuracy }),
-                        rejected = ps.count { !it.isAdopted }
+                        rejected = ps.count { !it.isAdopted },
+                        medianElevation = median(ps.mapNotNull { it.gnssElevation })
                     )
-                }
+                },
+                withQzss = points.count { (it.gnssQzssUsed ?: 0) > 0 },
+                medianElevation = median(fixed.mapNotNull { it.gnssElevation })
             )
         }
 

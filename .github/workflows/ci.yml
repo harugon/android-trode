@@ -78,17 +78,21 @@ jobs:
         run: |
           ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath --console=plain > deps.txt
           grep -c 'androidx' deps.txt
-          if grep -E 'io\.sentry|firebase-analytics|firebase-appdistribution|play-services-measurement' deps.txt; then exit 1; fi
+          if grep -E 'com\.google\.firebase:firebase-(analytics|appdistribution|bom|config|crashlytics|inappmessaging|perf)|play-services-measurement|io\.sentry' deps.txt; then exit 1; fi
 
       - name: Release ビルド（署名なし）
         run: ./gradlew :app:assembleRelease --console=plain
 
-      # 送信の仕組みを入れたビルドもコンパイルできることを確かめる（送信先は渡さない）
-      - name: Sentry と計測を入れたビルド
-        run: ./gradlew :app:compileDebugKotlin -Ptrode.sentry=true -Ptrode.analytics=true --console=plain
+      # 送信の仕組みを入れたビルドも作れて、位置などを消してから渡すことを確かめる（送信先は渡さない）
+      - name: Firebase を入れたビルドのテスト
+        run: ./gradlew :app:testDebugUnitTest --tests '*CrashlyticsReporterTest' -Ptrode.firebase=true --console=plain
 
-      - name: アプリ内更新を入れたビルド
+      - name: アプリ内更新だけを入れたビルド
         run: ./gradlew :app:compileDebugKotlin -Ptrode.appdistribution=true --console=plain
+
+      # 配布版と同じ組み合わせ
+      - name: Firebase とアプリ内更新を入れた Release ビルド（署名なし）
+        run: ./gradlew :app:assembleRelease -Ptrode.firebase=true -Ptrode.appdistribution=true --console=plain
 
       - name: Lint
         run: ./gradlew :app:lintDebug --console=plain

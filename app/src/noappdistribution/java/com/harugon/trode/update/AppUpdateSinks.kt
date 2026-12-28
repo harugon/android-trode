@@ -5,7 +5,7 @@ import android.content.Context
 /** アプリ内更新を入れないビルド。確認もインストールもしない。 */
 object AppUpdateSinks {
     @Suppress("UNUSED_PARAMETER")
-    fun create(context: Context): AppUpdates = NoAppUpdates
+    fun create(context: Context, prepare: () -> Unit): AppUpdates = NoAppUpdates
 }
 
 private object NoAppUpdates : AppUpdates {

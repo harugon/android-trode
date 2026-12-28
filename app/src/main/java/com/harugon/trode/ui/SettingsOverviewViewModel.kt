@@ -51,7 +51,8 @@ class SettingsOverviewViewModel @Inject constructor(
     val todayCount = flow {
         while (true) {
             emit(countToday())
-            delay(60_000L)
+            // 1日分の判定を作り直すので、間を空ける（開き直せば、その場で数え直す）
+            delay(5 * 60_000L)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -59,7 +60,7 @@ class SettingsOverviewViewModel @Inject constructor(
         try {
             val zone = clock.zone()
             val today = timeline.today(zone)
-            quality.report(today, 1, zone)[today].orEmpty().size
+            quality.report(today, 1, zone)[today].orEmpty().count { it.kind.isJudgement }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

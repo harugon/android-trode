@@ -9,6 +9,7 @@ import com.harugon.trode.data.local.ActivityEntity
 import com.harugon.trode.data.local.AppDatabase
 import com.harugon.trode.diagnostics.RecordingEventType
 import com.harugon.trode.service.filter.StorageFilter
+import com.harugon.trode.time.AppClock
 import com.harugon.trode.time.SystemAppClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,8 +38,6 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 class TrackerMotionTest {
 
-    private val clock = SystemAppClock
-
     private lateinit var context: Context
     private lateinit var db: AppDatabase
     private lateinit var scope: CoroutineScope
@@ -60,7 +59,13 @@ class TrackerMotionTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        startProcess(SystemAppClock)
+    }
+
+    /** アプリのプロセスが始まる（DB と保存した状態は、前のものを引き継ぐ） */
+    private fun startProcess(clock: AppClock) {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        sent = 0
         controller = TrackerController(
             StorageFilter(),
             PersistenceWriter(db.locationDao(), db.activityDao(), db.eventGeocodeDao()),
@@ -115,7 +120,7 @@ class TrackerMotionTest {
     /** 静止中として記録を始める（前回の行動認識が静止で、空白が短い） */
     private fun startServiceInStill() {
         val store = TrackerStateStore(context)
-        store.saveArState(eventId = "event-1", activityType = ActivityEntity.TYPE_STILL)
+        store.saveArState(eventId = "event-1", activityType = ActivityEntity.TYPE_STILL, receivedAt = System.currentTimeMillis())
         store.saveLastLocation(
             fixTime = System.currentTimeMillis() - 60_000L,
             latitude = lat,
@@ -359,5 +364,116 @@ class TrackerMotionTest {
         activity(ActivityEntity.TYPE_ON_BICYCLE)
         assertEquals(ActivityEntity.TYPE_ON_BICYCLE, controller.state.value.activityType)
         assertEquals(3_000L, controller.state.value.intervalMs)
+    }
+
+    @Test
+    fun `空振りの抑制中でも、車につながったときはプローブを始める`() {
+        startServiceInStill()
+        location(lat)
+        send(SensorEvent.MotionTrigger("モーションセンサー", SystemClock.elapsedRealtime()))
+        advance(TrackingConfig.PROBE_DURATION_MS)
+        send(SensorEvent.HealthTick(SystemClock.elapsedRealtime()))
+        advance(5_000)
+        send(SensorEvent.MotionTrigger("モーションセンサー", SystemClock.elapsedRealtime()))
+        assertFalse(controller.state.value.isProbing(SystemClock.elapsedRealtime()))
+        send(SensorEvent.MotionTrigger("Android Auto の接続", SystemClock.elapsedRealtime(), ignoresCooldown = true))
+        assertTrue(controller.state.value.isProbing(SystemClock.elapsedRealtime()))
+    }
+
+    /** 店内を歩き回っている間に細かい測位を打ち切ると、店を出た直後の経路が2分近く欠ける（上限を付けて測って確かめた） */
+    @Test
+    fun `店内を歩き回ったあとに出ても、30秒ほどで移動に切り替わる`() {
+        startServiceInStill()
+        repeat(5) { location(lat); advance(5_000) }
+        fun fix(i: Int, meters: Double) {
+            if (i % 6 == 0) send(SensorEvent.MotionTrigger("モーションセンサー", SystemClock.elapsedRealtime()))
+            advance(5_000)
+            assertTrue("動きがある間は細かく測り続ける", controller.state.value.isProbing(SystemClock.elapsedRealtime()))
+            location(north(meters))
+        }
+        // 6分間、滞在の中心のまわりを行ったり来たりする
+        repeat(6 * 12) { i -> fix(i, if (i % 12 == 6) 45.0 else 0.0) }
+        assertEquals(ActivityEntity.TYPE_STILL, controller.state.value.activityType)
+        repeat(6) { i -> fix(i, 6.0 * i) }
+        assertEquals(ActivityEntity.TYPE_WALKING, controller.state.value.activityType)
+    }
+
+    // ============================================================
+    // 行動認識が止まったとき
+    // ============================================================
+
+    /** 車のまま行動認識が止まり、[minutes] 分の間、1分ごとに [fix] の位置が届く */
+    private fun parkedWithoutActivity(minutes: Int, fix: (Int) -> Unit) {
+        // 位置の時刻が未来にならないようにする
+        offset = -60 * 60_000L
+        startService()
+        activity(ActivityEntity.TYPE_IN_VEHICLE)
+        repeat(minutes) { i ->
+            fix(i)
+            advance(60_000)
+            send(SensorEvent.HealthTick(SystemClock.elapsedRealtime()))
+        }
+    }
+
+    @Test
+    fun `行動認識が30分届かず位置も動いていなければ静止にし、歩き出せばすぐ戻る`() {
+        // 屋内の測位のぶれ（20m）は、動いたとみなさない
+        parkedWithoutActivity(29) { i -> location(north(if (i % 2 == 0) 0.0 else 20.0)) }
+        assertEquals(TrackingConfig.INTERVAL_VEHICLE, controller.state.value.intervalMs)
+        parkedMore(3)
+        assertEquals(ActivityEntity.TYPE_STILL, controller.state.value.activityType)
+        assertEquals(TrackingConfig.INTERVAL_STILL, controller.state.value.intervalMs)
+        assertTrue(traces(RecordingEventType.GPS_SETTLED).single().startsWith("車"))
+
+        // 次の測位までに離れていれば、細かい測位を始める
+        location(north(90.0))
+        assertTrue(controller.state.value.isProbing(SystemClock.elapsedRealtime()))
+        repeat(8) { i -> advance(5_000); location(north(90.0 + 7 * (i + 1))) }
+        assertEquals(ActivityEntity.TYPE_WALKING, controller.state.value.activityType)
+    }
+
+    private fun parkedMore(minutes: Int) = repeat(minutes) {
+        location(lat)
+        advance(60_000)
+        send(SensorEvent.HealthTick(SystemClock.elapsedRealtime()))
+    }
+
+    @Test
+    fun `行動認識が届いている・動いている・位置で確かめられないときは、静止にしない`() {
+        fun stillVehicle(what: String) = assertEquals(what, TrackingConfig.INTERVAL_VEHICLE, controller.state.value.intervalMs)
+        fun again() { tearDown(); setUp(); sent = 0 }
+        parkedWithoutActivity(40) { i -> if (i == 25) activity(ActivityEntity.TYPE_IN_VEHICLE); location(lat) }
+        stillVehicle("途中で行動認識が届いた")
+        again()
+        parkedWithoutActivity(40) { i -> location(north(30.0 * i)) }
+        stillVehicle("渋滞でゆっくり進んでいる")
+        again()
+        parkedWithoutActivity(40) { location(lat, accuracy = 200f) }
+        stillVehicle("精度の良い位置がない")
+        again()
+        parkedWithoutActivity(40) { i -> if (i !in 10..20) location(lat) }
+        stillVehicle("位置が途切れていた")
+    }
+
+    @Test
+    fun `行動認識が止まったまま何度も再起動しても静止にし、切り替えたあとの再起動は静止から始める`() {
+        // 位置の時刻と同じように進む時計
+        val clock = object : AppClock by SystemAppClock { override fun millis() = t0 + offset }
+        fun restart() { scope.cancel(); startProcess(clock); startService() }
+        scope.cancel()
+        startProcess(clock)
+        parkedWithoutActivity(10) { location(lat) }
+        repeat(2) {
+            restart()
+            assertEquals(TrackingConfig.INTERVAL_VEHICLE, controller.state.value.intervalMs)
+            parkedMore(9)
+            assertEquals("まだ30分たっていない", ActivityEntity.TYPE_IN_VEHICLE, controller.state.value.activityType)
+        }
+        restart()
+        parkedMore(4)
+        assertEquals(ActivityEntity.TYPE_STILL, controller.state.value.activityType)
+        restart()
+        assertEquals(ActivityEntity.TYPE_STILL, controller.state.value.activityType)
+        assertEquals(TrackingConfig.INTERVAL_STILL, controller.state.value.intervalMs)
     }
 }

@@ -3,10 +3,12 @@ package com.harugon.trode.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.data.local.ActivityDao
 import com.harugon.trode.data.local.DiagnosticsDao
 import com.harugon.trode.data.local.LocationDao
 import com.harugon.trode.data.local.PressureSampleDao
 import com.harugon.trode.data.local.RecordingEventEntity
+import com.harugon.trode.data.local.VehicleKindCorrectionDao
 import com.harugon.trode.diagnostics.AltitudeDiagnostics
 import com.harugon.trode.diagnostics.BatterySampler
 import com.harugon.trode.diagnostics.BatteryStats
@@ -24,12 +26,16 @@ import com.harugon.trode.diagnostics.StepCounts
 import com.harugon.trode.diagnostics.StepIntervalRepository
 import com.harugon.trode.diagnostics.StepSampleStore
 import com.harugon.trode.diagnostics.StepSummary
+import com.harugon.trode.diagnostics.VehicleSignals
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.time.today
 import com.harugon.trode.timeline.TimelineDay
 import com.harugon.trode.timeline.TimelineRepository
 import com.harugon.trode.tracker.PressureRecorder
 import com.harugon.trode.tracker.PressureSensorStatus
+import com.harugon.trode.tracker.WifiTrialSettings
+import com.harugon.trode.diagnostics.WifiTrialReader
+import com.harugon.trode.diagnostics.WifiTrialReport
 import com.harugon.trode.tracker.StepCounterRecorder
 import com.harugon.trode.tracker.StepSensorSettings
 import com.harugon.trode.tracker.StepSensorStatus
@@ -94,8 +100,12 @@ class DiagnosticsViewModel @Inject constructor(
     private val stepSampleStore: StepSampleStore,
     private val powerStateReader: PowerStateReader,
     private val locationDao: LocationDao,
+    private val activityDao: ActivityDao,
+    private val vehicleKindDao: VehicleKindCorrectionDao,
     private val pressureSampleDao: PressureSampleDao,
     private val pressureRecorder: PressureRecorder,
+    private val wifiTrialReader: WifiTrialReader,
+    wifiTrialSettings: WifiTrialSettings,
     stepSensorSettings: StepSensorSettings,
     private val clock: AppClock
 ) : ViewModel() {
@@ -104,7 +114,8 @@ class DiagnosticsViewModel @Inject constructor(
         private const val TAG = "DiagnosticsViewModel"
         private const val BATTERY_DAYS = 14
         private const val EVENT_LIMIT = 100
-        private const val TRACE_LIMIT = 200
+        /** 続いた分はまとめて出すので、多めに読む（EventLog） */
+        private const val TRACE_LIMIT = 500
     }
 
     private val _crashes = MutableStateFlow<List<CrashStore.CrashLog>>(emptyList())
@@ -133,6 +144,13 @@ class DiagnosticsViewModel @Inject constructor(
     /** 歩数センサーを記録する設定か */
     val stepSensorEnabled: StateFlow<Boolean> = stepSensorSettings.enabled
 
+    val wifiTrialEnabled: StateFlow<Boolean> = wifiTrialSettings.enabled
+
+    private val _wifiTrial = MutableStateFlow<WifiTrialReport?>(null)
+
+    /** 滞在中の Wi-Fi の記録の集計（直近 90日。読み込み中は null） */
+    val wifiTrial: StateFlow<WifiTrialReport?> = _wifiTrial.asStateFlow()
+
     private val _steps = MutableStateFlow<StepDiagnostics?>(null)
 
     /** 歩数センサーの診断（読み込み中は null） */
@@ -149,6 +167,13 @@ class DiagnosticsViewModel @Inject constructor(
     val gnss: StateFlow<GnssDiagnostics?> = _gnss.asStateFlow()
 
     private var gnssJob: Job? = null
+
+    private val _vehicles = MutableStateFlow<VehicleSignals?>(null)
+
+    /** 車か電車かの手がかりの診断（読み込み中は null） */
+    val vehicles: StateFlow<VehicleSignals?> = _vehicles.asStateFlow()
+
+    private var vehiclesJob: Job? = null
 
     private val _altitude = MutableStateFlow<AltitudeDiagnostics?>(null)
 
@@ -195,6 +220,26 @@ class DiagnosticsViewModel @Inject constructor(
         loadSpeed(date)
         loadGnss(date)
         loadAltitude(date)
+        loadVehicles(date)
+    }
+
+    /** [date] の Android Auto の接続と、行動認識の乗り物の細かい種類を数える */
+    private fun loadVehicles(date: LocalDate) {
+        vehiclesJob?.cancel()
+        _vehicles.value = null
+        vehiclesJob = viewModelScope.launch {
+            _vehicles.value = try {
+                val day = TimelineDay.of(date, clock.zone())
+                val activities = activityDao.getActivitiesBetween(day.start, day.end)
+                val links = vehicleKindDao.getCarLinks(day.start, day.end)
+                withContext(Dispatchers.Default) { VehicleSignals.of(date, day, activities, links) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "車か電車かの手がかりを読めませんでした: ${e.message}")
+                VehicleSignals.failed(date)
+            }
+        }
     }
 
     /** [date] の位置の高さと、気圧の値を集計する */
@@ -274,6 +319,18 @@ class DiagnosticsViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.w(TAG, "歩数の診断を読めませんでした: ${e.message}")
                 StepDiagnostics(date, status, emptyList(), StepSummary(0.0, 0, 0), failed = true)
+            }
+        }
+    }
+
+    fun loadWifiTrial() {
+        viewModelScope.launch {
+            try {
+                _wifiTrial.value = withContext(Dispatchers.Default) { wifiTrialReader.load() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Wi-Fi の記録を読めませんでした: ${e.message}")
             }
         }
     }

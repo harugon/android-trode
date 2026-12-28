@@ -44,6 +44,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -105,11 +106,11 @@ class TimelineMaterializerTest {
             db.editHistoryDao(), db.photoOverrideDao(), db.diagnosticsDao(), com.harugon.trode.diagnostics.StepSampleStore(db.diagnosticsDao(), clock),
             com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock),
             PlaceGeocoder(context, db.placeDao(), db.eventGeocodeDao(), scope, clock),
-            poiNamer, settings, scope, clock, cityImages
+            poiNamer, settings, scope, clock, cityImages, placeMatching(db, clock), wifiTrial(clock)
         )
         val repository = TimelineRepository(
             db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.importedSegmentDao(), db.editHistoryDao(), db.diagnosticsDao(),
-            com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock), poiNamer, settings, materializer, clock
+            com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock), poiNamer, settings, materializer, clock, placeMatching(db, clock)
         )
         return Built(settings, materializer, repository)
     }
@@ -195,11 +196,25 @@ class TimelineMaterializerTest {
         assertEquals(date, ride.date)
 
         // この移動を外すと消え、決定を消すと元に戻る
-        val id = repository.decideRail(ride.start, ride.end, accepted = false, route = "")
+        val ids = repository.decideRail(ride.start, ride.end, RailRides.NOT_RAIL)
         assertTrue(records().lines.isEmpty())
-        assertEquals(listOf(id), records().rejections.single().decisionIds)
-        repository.clearRailDecisions(listOf(id))
+        assertEquals(ids, records().rejections.single().decisionIds)
+        repository.clearRailDecisions(ids)
         assertEquals(1, records().completed)
+
+        // タイムラインの移動の詳細でも同じ路線になり、「正しい」としたあとで「正しくない」に変えられ、消せば自動に戻る
+        val network = rails.network()
+        val route = RailOption(ride.legs)
+        suspend fun check() = rails.checks(repository.buildDay(date, repository.getPlaces(), zone), VehicleKinds(emptyList(), emptyList(), emptyList()), rails.observeDecisions().first())
+            .getValue(ride.start)
+        assertEquals("江ノ島電鉄線" to false, check().let { it.current to it.confirmed })
+        repository.decideRail(ride.start, ride.end, RailRides.correct(network, route))
+        assertTrue(check().confirmed && records().lines.single().rides.single().confirmed)
+        repository.decideRail(ride.start, ride.end, RailRides.wrong(network, route))
+        assertNull(check().current)
+        assertTrue(check().wrong && records().lines.isEmpty())
+        repository.clearRailDecisions(check().clearIds)
+        assertEquals("江ノ島電鉄線" to false, check().let { it.current to it.confirmed })
 
         // 車に直すと塗らない（日ごとの結果を使い回していても、直したことに気づく）
         val carId = repository.correctTrip(ride.start, ride.end, TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.ROAD_VEHICLE, changeKind = true))
@@ -208,12 +223,12 @@ class TimelineMaterializerTest {
         assertEquals(1, records().completed)
 
         // 記録を消すと、その移動について決めたことも残さない
-        repository.decideRail(ride.start, ride.end, accepted = false, route = "")
+        repository.decideRail(ride.start, ride.end, RailRides.NOT_RAIL)
         val day = TimelineDay.of(date, zone)
         repository.deleteRecords(day.start, day.end)
         assertTrue(records().lines.isEmpty())
         assertTrue(rails.observeDecisions().first().isEmpty())
-        repository.decideRail(ride.start, ride.end, accepted = false, route = "")
+        repository.decideRail(ride.start, ride.end, RailRides.NOT_RAIL)
         repository.deleteAllRecords()
         assertTrue(rails.observeDecisions().first().isEmpty())
     }
@@ -264,7 +279,12 @@ class TimelineMaterializerTest {
         val service = ServiceStateManager(context, TrackerStateStore(context), clock)
         val quality = QualityRepository(repository, db.locationDao(),
             RecordingGapRepository(db.locationDao(), diagnostics, service, clock),
-            StepIntervalRepository(diagnostics), db.vehicleKindCorrectionDao(), db.confirmationDao())
+            StepIntervalRepository(diagnostics), db.vehicleKindCorrectionDao(), db.confirmationDao(),
+            com.harugon.trode.diagnostics.JudgementRepository(
+                db.placeDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(),
+                SectionKindRepository(repository, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock),
+                RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), settings, clock, placeMatching(db, clock)
+            ))
         repeat(5) { i ->
             val time = day.start + i * 60_000L
             db.locationDao().insert(com.harugon.trode.data.local.LocationEntity(
@@ -278,11 +298,8 @@ class TimelineMaterializerTest {
         assertTrue(week.getValue(date).any { it.kind == QualityKind.ACCURACY })
         assertTrue(quality.report(end, 1, zone).isEmpty())
 
-        // 「正しい」とした候補は件数から外れ、印を外すと戻る
-        val issue = week.getValue(date).single { it.kind == QualityKind.ACCURACY }
-        val id = repository.confirm(date, Confirmations.of(issue))!!
-        assertTrue(quality.report(end, 7, zone)[date].orEmpty().none { it.kind == QualityKind.ACCURACY })
-        repository.clearConfirmations(listOf(id))
+        // 表示するだけのものは、前の版で付けた印があっても出す
+        repository.confirm(date, Confirmations.of(week.getValue(date).single { it.kind == QualityKind.ACCURACY }))
         assertEquals(week[date], quality.report(end, 7, zone)[date])
     }
 
@@ -521,6 +538,24 @@ class TimelineMaterializerTest {
         assertTrue(repository.undo(resetId) is UndoResult.Done)
         assertEquals(listOf("ROAD_VEHICLE"), db.vehicleKindCorrectionDao().getOverlapping(start, end).map { it.kind })
         assertEquals(listOf("VEHICLE"), db.timelineSnapshotDao().getCorrections(start, end).map { it.mode })
+    }
+
+    @Test
+    fun `記録を削除すると、その範囲の移動手段と乗り物の手直しも消し、はみ出す分は残す`() = runBlocking {
+        val start = LocalDate.now(zone).minusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        fun at(minutes: Int) = start + minutes * 60_000L
+        suspend fun left() = db.timelineSnapshotDao().getCorrections(0, Long.MAX_VALUE).map { it.startTime to it.endTime } to
+                db.vehicleKindCorrectionDao().getAll().map { it.startTime to it.endTime }
+        val edit = repository.correctTrip(at(0), at(60), TripCorrection(MovementMode.VEHICLE, changeMode = true, VehicleKind.TRAIN, changeKind = true))
+
+        repository.deleteRecords(at(20), at(30))
+        val rest = listOf(at(0) to at(20), at(30) to at(60))
+        assertEquals(rest to rest, left())
+        repository.deleteRecords(at(0), at(25))
+        assertEquals(listOf(at(30) to at(60)) to listOf(at(30) to at(60)), left())
+        repository.deleteRecords(at(0), at(60))
+        assertEquals(emptyList<Any>() to emptyList<Any>(), left())
+        assertTrue("消したあとに編集を取り消しても、手直しは戻らない", repository.undo(edit).let { left().first.isEmpty() && left().second.isEmpty() })
     }
 
     @Test
@@ -1592,8 +1627,13 @@ class TimelineMaterializerTest {
         repository.undo(edit)
         assertEquals(Confirmations.DayState.CONFIRMED, state())
 
+        // 1つずつ付けた答えは、まとめて確かめても、その確認を取り消しても残る
+        val own = repository.confirm(date, targets.first())!!
+        repository.confirmDay(day, targets)
+        assertEquals(Confirmations.DayState.CONFIRMED, state())
         repository.clearDayConfirmations(date)
-        assertTrue(marks().isEmpty())
+        assertEquals(listOf(own), marks().map { it.confirmationId })
+        assertEquals(Confirmations.DayState.NONE, state())
     }
 
     @Test
@@ -1610,7 +1650,7 @@ class TimelineMaterializerTest {
         repository.deletePlaceRecords(cafeId)
         assertTrue("消した場所の印は残さない", marks().none { it.placeId == cafeId })
         assertTrue("その日をまとめて確かめた印も外す", marks().none { it.target == ConfirmationEntity.DAY })
-        assertTrue("ほかの滞在の印は残す", marks().any { it.target == ConfirmationEntity.VISIT })
+        assertTrue("ほかの滞在の印は残す", marks().any { it.target == ConfirmationEntity.DAY_VISIT })
         // 開いたままの画面から、消した場所の滞在には付けられない
         assertNull(repository.confirm(date, targets.first { it.placeId == cafeId }))
         repository.confirmDay(day, targets)
@@ -1623,5 +1663,81 @@ class TimelineMaterializerTest {
         assertEquals(1, marks().size)
         repository.deleteAllRecords()
         assertTrue(marks().isEmpty())
+    }
+
+    @Test
+    fun `訪問が2つ以上ある場所に名前を付けても、古いほうの滞在を手動で決めたものとみなさない`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val dayMs = 24 * 60 * 60_000L
+        // 駅で待っていただけの滞在からできた場所に、あとの日に入った店の名前を付けた
+        val placeId = db.placeDao().insertPlace(
+            PlaceEntity(latitude = 35.0, longitude = 139.0, radiusMeters = 80.0, name = "駅の中の店", createdAt = now, updatedAt = now)
+        )
+        val waited = VisitEntity(placeId = placeId, startTime = now - 90 * dayMs, endTime = now - 90 * dayMs + 660_000, latitude = 35.0, longitude = 139.0)
+        val ate = waited.copy(startTime = now - dayMs, endTime = now - dayMs + 6_000_000)
+        db.placeDao().insertVisits(listOf(ate))
+        assertTrue("1つだけなら、その滞在を見て名前を付けた", repository.isNamedVisit(placeId, ate.startTime, ate.endTime))
+        db.placeDao().insertVisits(listOf(waited))
+        assertFalse(repository.isNamedVisit(placeId, waited.startTime, waited.endTime))
+        assertFalse(repository.isNamedVisit(placeId, ate.startTime, ate.endTime))
+        assertTrue(db.placeDao().getNamedSingleVisits(0).none { it.placeId == placeId })
+    }
+
+    @Test
+    fun `場所を正しくないとすると別の場所を当てはめ直し、取り消すと元の場所と「正しい」の印に戻る`() = runBlocking {
+        val date = LocalDate.now(zone).minusDays(3)
+        recordDay(date)
+        materializer.catchUp(maxDays = 31)
+        val day = TimelineDay.of(date, zone)
+        suspend fun marks() = db.confirmationDao().getBetween(day.start, day.end)
+        val cafe = visitsOf(day)[1]
+        val cafeId = cafe.place!!.placeId
+        val range = TimeRange(cafe.segment.startTime, cafe.segment.endTime)
+        suspend fun assigned() = visitsOf(day).first { it.segment.startTime == range.start }.place?.placeId
+
+        // この滞在でできた場所に名前（店）を付けると、自動で決めた場所とは扱わない
+        assertFalse(repository.isNamedVisit(cafeId, range.start, range.end))
+        repository.renamePlace(cafeId, "駅前の店", PlaceEntity.CATEGORY_NONE)
+        assertTrue(repository.isNamedVisit(cafeId, range.start, range.end))
+
+        // 「正しい」としたあとで、「正しくない」に変える
+        repository.confirm(date, Confirmations.Target(ConfirmationEntity.VISIT, range.start, range.end, placeId = cafeId))
+        val rejection = repository.rejectPlace(date, range, cafeId)!!
+        materializer.catchUp(maxDays = 31)
+
+        val other = assigned()
+        assertNotNull("近くにほかの場所がなければ、新しい場所を作る", other)
+        assertNotEquals(cafeId, other)
+        assertEquals(listOf(ConfirmationEntity.VISIT_NOT to cafeId), marks().map { it.target to it.placeId })
+        // 1日の確認を外しても、判定の手直しは残す
+        repository.clearDayConfirmations(date)
+        materializer.catchUp(maxDays = 31)
+        assertEquals(other, assigned())
+
+        repository.undoRejection(rejection)
+        materializer.catchUp(maxDays = 31)
+        assertEquals(cafeId, assigned())
+        assertEquals(listOf(ConfirmationEntity.VISIT to cafeId), marks().map { it.target to it.placeId })
+    }
+
+    @Test
+    fun `まとめて確かめた滞在を正しくないとすると、まとめて付けた印も外れ、取り消すと戻る`() = runBlocking {
+        val date = LocalDate.now(zone).minusDays(3)
+        recordDay(date)
+        materializer.catchUp(maxDays = 31)
+        val day = TimelineDay.of(date, zone)
+        suspend fun marks() = db.confirmationDao().getBetween(day.start, day.end).filter { it.target != ConfirmationEntity.DAY }.map { it.target to it.placeId }
+        val cafe = visitsOf(day)[1]
+        val cafeId = cafe.place!!.placeId
+        val range = TimeRange(cafe.segment.startTime, cafe.segment.endTime)
+
+        // 場所が決まる前にまとめて確かめた印（placeId が null）は、当てはめ直した先の場所も「正しい」としてしまう
+        for (marked in listOf(cafeId, null)) {
+            repository.confirmDay(day, listOf(Confirmations.Target(ConfirmationEntity.VISIT, range.start, range.end, placeId = marked)))
+            val rejection = repository.rejectPlace(date, range, cafeId)!!
+            assertEquals(listOf(ConfirmationEntity.VISIT_NOT to cafeId), marks())
+            repository.undoRejection(rejection)
+            assertEquals(listOf(ConfirmationEntity.DAY_VISIT to marked), marks())
+        }
     }
 }

@@ -1,8 +1,9 @@
 package com.harugon.trode.ui
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.harugon.trode.data.local.LocationEntity
-import com.harugon.trode.diagnostics.QualityRepository
+import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.RecordingGapRepository
 import com.harugon.trode.diagnostics.StepIntervalRepository
 import com.harugon.trode.map.ReplayPreferencesStore
@@ -14,14 +15,18 @@ import com.harugon.trode.timeline.CommuteFixture
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.NoteRepository
 import com.harugon.trode.timeline.OverpassClient
+import com.harugon.trode.timeline.RailRepository
 import com.harugon.trode.timeline.TripRouteNamer
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.tracker.TrackerStateStore
 import com.harugon.trode.ui.screens.TripModeChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -66,17 +71,21 @@ class MainViewModelSectionTest {
         val photos = PhotoSettingsStore(f.context)
         model = MainViewModel(
             service, f.timeline, f.settings, TimelineRequests(), SavedStateHandle(mapOf("timeline_epoch_day" to f.date(10).toEpochDay())), gaps,
-            QualityRepository(f.timeline, f.db.locationDao(), gaps, steps, f.db.vehicleKindCorrectionDao(), f.db.confirmationDao()), steps,
+            f.quality, steps,
             DevicePhotos(f.context, f.db.photoOverrideDao(), photos), photos,
             TripRouteNamer(f.context, f.db.tripRouteDao(), f.settings, f.scope, f.clock, OverpassClient(f.clock), f.db.vehicleKindCorrectionDao()),
             f.sections, f.clock, ReplayPreferencesStore(f.context), NoteRepository(f.db.noteDao(), f.materializer),
-            PlaceImageFetcher(f.db.placeDao(), f.clock)
+            PlaceImageFetcher(f.db.placeDao(), f.clock),
+            RailRepository(f.db.tripRouteDao(), f.db.vehicleKindCorrectionDao(), f.db.importedSegmentDao(), f.db.railDecisionDao(), f.clock),
+            com.harugon.trode.tracker.WifiTrialSettings(f.context)
         )
         Unit
     }
 
     @After
     fun tearDown() {
+        // 裏で計算している途中に Main を外すと、戻ってきた処理とぶつかって落ちるので、止まるまで待つ
+        runBlocking { model.viewModelScope.coroutineContext.job.cancelAndJoin() }
         f.close()
         Dispatchers.resetMain()
     }
@@ -190,5 +199,45 @@ class MainViewModelSectionTest {
         // 根拠の読み直しは裏で進むので、直した結果が届くまで待つ
         val other = trip { it.startTime == f.morning(8) && it.vehicleEstimate?.corrected == 1 }
         assertEquals(VehicleKind.ROAD_VEHICLE, other.vehicleKind)
+    }
+
+    @Test
+    fun `Android Auto につながっていた移動は、推定と自動判別の設定によらず車と出し、手直しには譲る`() = runBlocking<Unit> {
+        for (day in 7..9) f.db.tripRouteDao().insert(f.route(day, VehicleKind.TRAIN))
+        f.db.vehicleKindCorrectionDao().insertCarLink(
+            com.harugon.trode.data.local.CarLinkEntity(startTime = f.morning(10) + 60_000, endTime = f.morning(10) + 21 * 60_000)
+        )
+        open()
+        val item = trip { it.isCarLinked }
+        assertEquals(VehicleKind.ROAD_VEHICLE, item.vehicleKind)
+        assertNull(item.vehicleEstimate)
+        assertFalse(item.isVehicleKindCorrected)
+        f.settings.setRouteLookupEnabled(false)
+        delay(500)
+        assertEquals(VehicleKind.ROAD_VEHICLE, trip { true }.vehicleKind)
+        model.correctTripMode(item, TripModeChoice(MovementMode.VEHICLE, VehicleKind.TRAIN))
+        val fixed = trip { it.isVehicleKindCorrected }
+        assertEquals(VehicleKind.TRAIN, fixed.vehicleKind)
+        assertFalse(fixed.isCarLinked)
+    }
+
+    @Test
+    fun `滞在から付けた名前を元に戻すと、一緒に付けた「正しい」も外れる`() = runBlocking<Unit> {
+        val notices = Channel<EditNotice>(Channel.UNLIMITED)
+        f.scope.launch(Dispatchers.Unconfined) { model.notices.collect { notices.send(it) } }
+        open()
+        val visit = withTimeout(20_000) {
+            model.timelineItems.first { items -> items.any { it.kind == TimelineItem.Kind.VISIT && it.placeId != null } }.first { it.kind == TimelineItem.Kind.VISIT && it.placeId != null }
+        }
+        suspend fun marks() = f.db.confirmationDao().getBetween(0, Long.MAX_VALUE).map { it.target to it.placeId }
+        model.renamePlace(visit, "架空の店", PlaceEntity.CATEGORY_NONE, null, false)
+        val renamed = withTimeout(20_000) { notices.receive() }
+        assertEquals(listOf<Pair<String, Long?>>("VISIT" to visit.placeId), marks())
+        assertEquals("元に戻す", renamed.actionLabel)
+
+        renamed.perform(model::undo)
+        assertEquals("元に戻しました", withTimeout(20_000) { notices.receive() }.message)
+        assertNull(f.db.placeDao().getPlace(visit.placeId!!)!!.name)
+        assertTrue(marks().isEmpty())
     }
 }

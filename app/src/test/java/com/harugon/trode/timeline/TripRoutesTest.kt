@@ -397,6 +397,40 @@ class TripRoutesTest {
         assertEquals(listOf("JR東海道線"), TripRoutes.match(samples(139.01, 139.09, 30), ways).names)
     }
 
+    /** [name] の運行系統だけが走る線路（北へ [north] メートル） */
+    private fun rail(name: String, north: Double, from: Double = 139.0, to: Double = 139.1) =
+        RouteWay(isRail = true, name = name, geometry = line(north / 111_320, from, to), relations = listOf(RouteRelation("train", name = "JR$name")))
+
+    @Test
+    fun `別の路線が並んで走っていても、移動の途中で近づいただけの路線の名前を混ぜない`() {
+        // 乗った路線は 8m 北をずっと並んで走り、途中の2kmほどだけ、別の路線のほうが近い
+        val ways = listOf(rail("本線", 8.0), rail("別線", -4.0, 139.03, 139.052))
+
+        assertEquals(listOf("JR本線"), TripRoutes.match(samples(139.005, 139.095, 50), ways).names)
+    }
+
+    @Test
+    fun `並んで走る2つの路線のどちらとも言えなければ、名前を出さずに電車とだけ出す`() {
+        val route = TripRoutes.match(samples(139.005, 139.095, 50), listOf(rail("本線", 8.0), rail("別線", -10.0)))
+
+        assertEquals(VehicleKind.TRAIN, route.kind)
+        assertEquals(emptyList<String>(), route.names)
+    }
+
+    @Test
+    fun `並んで走っていても、はっきり近い路線の名前は出す`() {
+        val route = TripRoutes.match(samples(139.005, 139.095, 50), listOf(rail("本線", 3.0), rail("別線", -28.0)))
+
+        assertEquals(listOf("JR本線"), route.names)
+    }
+
+    @Test
+    fun `途中で別の路線へ直通したら、通った順に両方の名前を出す`() {
+        val ways = listOf(rail("本線", 1.0, 139.0, 139.05), rail("支線", 1.0, 139.05, 139.1))
+
+        assertEquals(listOf("JR本線", "JR支線"), TripRoutes.match(samples(139.005, 139.095, 50), ways).names)
+    }
+
     @Test
     fun `道路は国道の番号を通りの名前より優先し、高速道路は名前、名前のない県道は県道の名前を出す`() {
         val national = RouteRelation("road", "JP:national", "246", "国道246号")

@@ -17,6 +17,7 @@ import com.harugon.trode.timeline.RailRide
 import com.harugon.trode.timeline.RailRides
 import com.harugon.trode.timeline.RailSection
 import com.harugon.trode.timeline.RailTripMatch
+import com.harugon.trode.timeline.RailVerdict
 import com.harugon.trode.timeline.TimelineRepository
 import com.harugon.trode.ui.components.RailOverlay
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -147,26 +148,39 @@ class RailwaysViewModel @Inject constructor(
     /** この道のりに乗った、と決める（同じ区間のほかの移動にも当てはめる） */
     fun confirm(question: RailQuestion, option: RailOption) {
         val network = uiState.value.network ?: return
-        val name = RailRides.labels(network, listOf(option)).first()
-        decide(question.rides.first(), accepted = true, route = RailRides.key(network, option), text = "${name}を塗りました")
+        decide(question.rides.first(), RailRides.correct(network, option), "${name(network, option)}を塗りました")
     }
+
+    /** 自動で塗った路線は正しい、と決める（次からの選び方にも生かす） */
+    fun markCorrect(ride: RailRide) {
+        val network = uiState.value.network ?: return
+        decide(ride, RailRides.correct(network, RailOption(ride.legs)), "正しい路線として覚えました")
+    }
+
+    /** この路線は正しくない、と決める（[instead] は本当に乗った路線。分からなければ null で、確かめてほしい移動に戻す） */
+    fun markWrong(ride: RailRide, instead: RailOption?) {
+        val network = uiState.value.network ?: return
+        decide(
+            ride, RailRides.wrong(network, RailOption(ride.legs), instead),
+            if (instead == null) "この路線ではないと覚えました" else "${name(network, instead)}に直しました"
+        )
+    }
+
+    private fun name(network: RailNetwork, option: RailOption) = RailRides.labels(network, listOf(option)).first()
 
     /** 鉄道ではない（残りの区間には乗っていない）、と決める（同じ区間のほかの移動にも当てはめる） */
     fun reject(question: RailQuestion) {
-        decide(question.rides.first(), accepted = false, route = question.key, text = if (question.partial) "残りの区間は塗りません" else "鉄道ではない移動にしました")
+        decide(question.rides.first(), listOf(RailVerdict(false, question.key)), if (question.partial) "残りの区間は塗りません" else "鉄道ではない移動にしました")
     }
 
     /** この移動だけを外す */
-    fun remove(ride: RailRide) = decide(ride, accepted = false, route = "", text = "この移動を外しました")
+    fun remove(ride: RailRide) = decide(ride, RailRides.NOT_RAIL, "この移動を外しました")
 
-    private fun decide(ride: RailRide, accepted: Boolean, route: String, text: String) {
-        viewModelScope.launch {
-            val id = timeline.decideRail(ride.start, ride.end, accepted, route)
-            _messages.emit(RailMessage(text, listOf(id)))
-        }
+    private fun decide(ride: RailRide, verdicts: List<RailVerdict>, text: String) {
+        viewModelScope.launch { _messages.emit(RailMessage(text, timeline.decideRail(ride.start, ride.end, verdicts))) }
     }
 
-    /** 確かめた路線を、もう一度確かめ直せるようにする */
+    /** 「正しい」を消して、自動の判定に戻す（同じ区間に付けた「正しい」もまとめて消す） */
     fun askAgain(ride: RailRide) = clear(ride.decisionIds)
 
     fun restore(rejection: RailRejection) = clear(rejection.decisionIds)

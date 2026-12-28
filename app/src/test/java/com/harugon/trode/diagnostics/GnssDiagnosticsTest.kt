@@ -15,11 +15,13 @@ class GnssDiagnosticsTest {
         used: Int? = null,
         cn0: Float? = null,
         l5: Int? = null,
-        adopted: Boolean = true
+        adopted: Boolean = true,
+        qzss: Int? = null,
+        elevation: Float? = null
     ) = LocationEntity(
         fixTime = 0, receivedAt = 0, savedAt = 0, latitude = 35.0, longitude = 139.0, accuracy = accuracy,
         provider = LocationEntity.PROVIDER_FUSED, gnssUsed = used, gnssVisible = used?.let { it + 5 },
-        gnssCn0 = cn0, gnssL5Used = l5, isAdopted = adopted
+        gnssCn0 = cn0, gnssL5Used = l5, isAdopted = adopted, gnssQzssUsed = qzss, gnssElevation = elevation
     )
 
     @Test
@@ -53,6 +55,18 @@ class GnssDiagnosticsTest {
         assertEquals(20f, weak.medianAccuracy!!, 1e-6f)
         assertEquals(1, weak.rejected)
         assertEquals(4f, d.bands.single { it.band == GnssBand.STRONG }.medianAccuracy!!, 1e-6f)
+    }
+
+    @Test
+    fun `みちびきを使った点と衛星の高さをまとめる`() {
+        val d = GnssDiagnostics.of(
+            date,
+            listOf(point(5f, 12, 40f, qzss = 2, elevation = 60f), point(9f, 8, 40f, qzss = 0, elevation = 40f), point(20f, 5, 20f, elevation = 20f), point(30f))
+        )
+        assertEquals(1, d.withQzss)
+        assertEquals(40f, d.medianElevation!!, 1e-6f)
+        assertEquals(50f, d.bands.single { it.band == GnssBand.STRONG }.medianElevation!!, 1e-6f)
+        assertEquals(null, d.bands.single { it.band == GnssBand.NO_STATUS }.medianElevation)
     }
 
     @Test

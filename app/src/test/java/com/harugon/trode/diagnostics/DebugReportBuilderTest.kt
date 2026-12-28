@@ -7,6 +7,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.data.local.AppDatabase
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.data.local.VisitEntity
+import com.harugon.trode.data.local.WifiScanEntity
 import com.harugon.trode.export.TimelineExportManager
 import com.harugon.trode.photos.CityImageFetcher
 import com.harugon.trode.service.ServiceStateManager
@@ -17,6 +19,8 @@ import com.harugon.trode.timeline.FsqPlacesStore
 import com.harugon.trode.timeline.OverpassClient
 import com.harugon.trode.timeline.PlaceGeocoder
 import com.harugon.trode.timeline.PlacePoiNamer
+import com.harugon.trode.timeline.placeMatching
+import com.harugon.trode.timeline.wifiTrial
 import com.harugon.trode.timeline.TimelineMaterializer
 import com.harugon.trode.timeline.TimelineRepository
 import com.harugon.trode.timeline.TimelineSettingsStore
@@ -52,6 +56,7 @@ class DebugReportBuilderTest {
     private lateinit var db: AppDatabase
     private lateinit var scope: CoroutineScope
     private lateinit var builder: DebugReportBuilder
+    private lateinit var wifi: WifiTrialStore
 
     @Before
     fun setUp() {
@@ -60,20 +65,22 @@ class DebugReportBuilderTest {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val settings = TimelineSettingsStore(context, clock).apply { setPoiLookupEnabled(false) } // 通信しない
         val poiNamer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context))
+        wifi = wifiTrial(clock)
         val materializer = TimelineMaterializer(
             context, db, db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.eventGeocodeDao(),
             db.editHistoryDao(), db.photoOverrideDao(), db.diagnosticsDao(), StepSampleStore(db.diagnosticsDao(), clock),
             PressureSampleStore(db.pressureSampleDao(), clock),
             PlaceGeocoder(context, db.placeDao(), db.eventGeocodeDao(), scope, clock),
-            poiNamer, settings, scope, clock, CityImageFetcher(context, clock)
+            poiNamer, settings, scope, clock, CityImageFetcher(context, clock), placeMatching(db, clock), wifi
         )
         val repository = TimelineRepository(
             db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.importedSegmentDao(), db.editHistoryDao(), db.diagnosticsDao(),
-            PressureSampleStore(db.pressureSampleDao(), clock), poiNamer, settings, materializer, clock
+            PressureSampleStore(db.pressureSampleDao(), clock), poiNamer, settings, materializer, clock, placeMatching(db, clock)
         )
         val health = RecordingHealthMonitor(context, ServiceStateManager(context, TrackerStateStore(context), clock), clock)
         builder = DebugReportBuilder(
-            context, db, TimelineExportManager(context, repository, materializer, clock), repository, CrashStore(context, clock), health, clock
+            context, db, TimelineExportManager(context, repository, materializer, clock), repository, CrashStore(context, clock), health,
+            WifiTrialReader(wifi, db.placeDao(), clock), clock
         )
     }
 
@@ -98,11 +105,13 @@ class DebugReportBuilderTest {
 
         ZipFile(report.file).use { zip ->
             val names = zip.entries().toList().map { it.name }
-            assertTrue(names.containsAll(listOf("report.txt", "timeline.json", "database/trode.db", "prefs/timeline_settings.xml")))
+            assertTrue(names.containsAll(listOf("report.txt", "timeline.json", "decisions.txt", "database/trode.db", "prefs/timeline_settings.xml")))
             assertFalse("Webhook の設定は入れない", names.any { it.contains("webhook") })
             val text = zip.getInputStream(zip.getEntry("report.txt")).use { it.readBytes().decodeToString() }
             assertTrue(text.contains("電車が徒歩になった"))
             assertTrue(text.contains("raw_locations: 2"))
+            val decisions = zip.getInputStream(zip.getEntry("decisions.txt")).use { it.readBytes().decodeToString() }
+            assertTrue(decisions, decisions.contains("## $day"))
 
             val extracted = File(context.cacheDir, "check.db")
             zip.getInputStream(zip.getEntry("database/trode.db")).use { input -> extracted.outputStream().use { input.copyTo(it) } }
@@ -157,7 +166,7 @@ class DebugReportBuilderTest {
         ZipFile(report.file).use { zip ->
             val names = zip.entries().toList().map { it.name }
             assertTrue("report.txt" in names)
-            assertFalse(names.any { it == "timeline.json" || it.startsWith("database/") || it.startsWith("crashes/") || it == "logcat.txt" })
+            assertFalse(names.any { it == "timeline.json" || it == "decisions.txt" || it.startsWith("database/") || it.startsWith("crashes/") || it == "logcat.txt" })
         }
         Unit
     }
@@ -182,5 +191,23 @@ class DebugReportBuilderTest {
         // 送り先を決めていなければ、送り先は入れない
         val open = report.shareIntent(context, to = "").getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         assertEquals(null, open.getStringArrayExtra(Intent.EXTRA_EMAIL))
+    }
+
+    @Test
+    fun `Wi-Fi は似かたの数値だけを入れ、アクセスポイントの番号は DB にも入れない`() = runBlocking {
+        val day = today.minusDays(3)
+        db.placeDao().insertVisits(listOf(10, 14).map { VisitEntity(placeId = 7, startTime = at(day, it), endTime = at(day, it + 1), latitude = 35.0, longitude = 139.0) })
+        listOf(10, 14).forEach { wifi.insert(WifiScanEntity(time = at(day, it) + 1, accessPoints = "00:11:22:33:44:55/-50")) }
+
+        ZipFile(builder.build(DebugReportRequest(day, day, timelineJson = false, crashLogs = false, appLog = false)).file).use { zip ->
+            val text = zip.getInputStream(zip.getEntry("wifi.txt")).use { it.readBytes().decodeToString() }
+            assertTrue(text, text.contains("1.00 同じ"))
+            zip.entries().toList().forEach { entry ->
+                assertFalse(entry.name, zip.getInputStream(entry).use { it.readBytes().decodeToString() }.contains("44:55"))
+            }
+        }
+        // 端末から消すと、報告にも入らない
+        wifi.deleteAll()
+        ZipFile(builder.build(DebugReportRequest(day, day, timelineJson = false, crashLogs = false, appLog = false)).file).use { assertEquals(null, it.getEntry("wifi.txt")) }
     }
 }

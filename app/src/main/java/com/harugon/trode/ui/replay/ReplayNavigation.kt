@@ -19,15 +19,17 @@ import kotlin.math.min
  * @property zoom 縮尺（記録なし・地点の分からない瞬間は null。直前の縮尺を保つ）
  * @property tilt 傾き（度）
  * @property anchor 印を置く高さ（見えている範囲の上端を 0、下端を 1 とした割合）
- * @property headingLookaheadM 進む向きを測るため、経路を先へたどる距離
+ * @property headingSpanM 進む向きを測る、前後それぞれの距離（ナビ）
+ * @property headingLeadM カメラを回し始めるため、向きを先読みする距離（ナビ。矢印は先読みしない）
  * @property motion 動いている度合い（0 で止まっている、1 でその手段のふつうの速さ以上）
  */
 data class ReplayShot(
     val zoom: Double?,
     val tilt: Double,
     val anchor: Double,
-    val headingLookaheadM: Double,
-    val motion: Double
+    val headingSpanM: Double,
+    val motion: Double,
+    val headingLeadM: Double = 0.0
 )
 
 /**
@@ -39,7 +41,7 @@ data class ReplayShot(
  * @property movingTilt 動いているときの傾き（度。速い乗り物ほど寝かせて、先を遠くまで見せる）
  * @property closestZoom 寄る限度（止まっているとき）
  * @property farthestZoom 引く限度（実際の速さで引くとき。倍率で引くときはこれを超える）
- * @property minHeadingM 向きを測るため、少なくとも先へたどる距離
+ * @property minHeadingM 向きを測る経路の距離の目安
  * @property keepsStreetLevel ナビでふつうの倍率までは、街並み（建物）が見える縮尺 [ReplayNavigation.STREET_ZOOM] を保つか
  *   （地面を進む手段。電車は速く地図が流れすぎるので、飛行機は高いので保たない）
  */
@@ -55,10 +57,10 @@ enum class ReplayMotionProfile(
 ) {
     WALK(aheadSeconds = 50.0, minAheadM = 40.0, cruiseMps = 1.2, movingTilt = 50.0, closestZoom = 18.5, farthestZoom = 16.5, minHeadingM = 10.0),
     RUN(aheadSeconds = 40.0, minAheadM = 50.0, cruiseMps = 2.5, movingTilt = 52.0, closestZoom = 18.0, farthestZoom = 16.0, minHeadingM = 15.0),
-    BICYCLE(aheadSeconds = 35.0, minAheadM = 60.0, cruiseMps = 4.0, movingTilt = 54.0, closestZoom = 17.5, farthestZoom = 15.5, minHeadingM = 20.0),
-    ROAD(aheadSeconds = 40.0, minAheadM = 100.0, cruiseMps = 10.0, movingTilt = 58.0, closestZoom = 17.5, farthestZoom = 14.5, minHeadingM = 30.0),
+    BICYCLE(aheadSeconds = 25.0, minAheadM = 60.0, cruiseMps = 4.0, movingTilt = 54.0, closestZoom = 18.0, farthestZoom = 15.5, minHeadingM = 20.0),
+    ROAD(aheadSeconds = 20.0, minAheadM = 100.0, cruiseMps = 10.0, movingTilt = 58.0, closestZoom = 18.0, farthestZoom = 14.5, minHeadingM = 30.0),
     TRAIN(aheadSeconds = 45.0, minAheadM = 150.0, cruiseMps = 14.0, movingTilt = 55.0, closestZoom = 16.0, farthestZoom = 12.5, minHeadingM = 40.0, keepsStreetLevel = false),
-    VEHICLE(aheadSeconds = 40.0, minAheadM = 100.0, cruiseMps = 10.0, movingTilt = 56.0, closestZoom = 17.0, farthestZoom = 14.0, minHeadingM = 30.0),
+    VEHICLE(aheadSeconds = 22.0, minAheadM = 100.0, cruiseMps = 10.0, movingTilt = 56.0, closestZoom = 17.5, farthestZoom = 14.0, minHeadingM = 30.0),
     FLIGHT(aheadSeconds = 120.0, minAheadM = 3_000.0, cruiseMps = 120.0, movingTilt = 40.0, closestZoom = 11.0, farthestZoom = 7.0, minHeadingM = 2_000.0, keepsStreetLevel = false),
     UNKNOWN(aheadSeconds = 40.0, minAheadM = 60.0, cruiseMps = 3.0, movingTilt = 50.0, closestZoom = 17.5, farthestZoom = 14.5, minHeadingM = 20.0);
 
@@ -94,7 +96,8 @@ enum class ReplayMotionProfile(
  *   建物が見えなくなる）
  * - **傾き・印の高さ**: 動いているほど寝かせ、印を下へ置いて進む先を広く見せる。止まる・着くと起こして、周りを見せる
  * - **出発・到着**: 速さは前後の位置から測るので、走り出すと少しずつ引き、止まると寄る。着く前は、着く場所まで収まるよう寄せる
- * - **向き**: 見せる先の距離に合わせて遠くの点を狙う（引いているときは小さなカーブで振られず、カーブの手前から曲がり始める）
+ * - **向き**: 今の位置の前後の経路から測る（[ReplayTrack]）。カメラと矢印は同じ測り方をし、カメラだけが、なめらかに回す
+ *   遅れの分を先読みする（[HEADING_LEAD_PLAY_MS]）。まだ直進しているのに曲がった先を向くことはない
  */
 object ReplayNavigation {
     /** 止まっているときの傾き（真上からに近づけて、周りを見せる） */
@@ -134,9 +137,18 @@ object ReplayNavigation {
     /** 着く場所を、進む先のどこまでに収めるか（1.4 なら、着く場所の先にも少し余白） */
     const val ARRIVAL_MARGIN = 1.4
 
-    /** 向きを測るため先へたどる距離（見せる先の距離に対する割合と、上限） */
-    const val HEADING_LOOKAHEAD_FRACTION = 0.2
-    const val MAX_HEADING_LOOKAHEAD_M = 3_000.0
+    /** ナビで速さを測る幅の最小（信号で止まる・走り出すたびに寄ったり引いたりしない） */
+    const val NAVIGATION_SPEED_WINDOW_MS = 60_000L
+
+    /** 向きを測る前後の距離の最小と、[ReplayMotionProfile.minHeadingM] に対する割合 */
+    const val MIN_HEADING_SPAN_M = 10.0
+    const val HEADING_SPAN_FRACTION = 0.7
+
+    /** これより速い倍率では、向きを測る範囲を倍率に比例して広げる（小さな曲がりで振り回さない） */
+    val HEADING_SPAN_RATE: Double = ReplaySpeed.X60.rate
+
+    /** カメラの向きを先読みする、再生の時間（なめらかに回す遅れ [ReplayCameraTracker.NAVIGATION_MOTION] と同じくらい） */
+    const val HEADING_LEAD_PLAY_MS = 250.0
 
     /**
      * このフレームのカメラの狙い
@@ -166,13 +178,14 @@ object ReplayNavigation {
                 zoom = zoom,
                 tilt = min(STOPPED_TILT, tiltLimit),
                 anchor = if (navigation) STOPPED_ANCHOR else ReplayCameraPolicy.CENTER_ANCHOR,
-                headingLookaheadM = ReplayMotionProfile.WALK.minHeadingM,
+                headingSpanM = MIN_HEADING_SPAN_M,
                 motion = 0.0
             )
         }
         val profile = ReplayMotionProfile.of(item)
         val rate = playRate(replay, item, speed)
-        val mps = groundSpeedMps(item, frame.time, speedWindowMs(rate)) ?: item.averageSpeedKmh?.let { it / 3.6 } ?: 0.0
+        val window = speedWindowMs(rate).let { if (navigation) max(it, NAVIGATION_SPEED_WINDOW_MS) else it }
+        val mps = groundSpeedMps(item, frame.time, window) ?: item.averageSpeedKmh?.let { it / 3.6 } ?: 0.0
         val motion = smoothstep((mps / profile.cruiseMps).coerceIn(0.0, 1.0))
         val tilt = if (navigation) min(lerp(STOPPED_TILT, profile.movingTilt, motion), tiltLimit) else 0.0
         val anchor = if (navigation) lerp(STOPPED_ANCHOR, MOVING_ANCHOR, motion) else ReplayCameraPolicy.CENTER_ANCHOR
@@ -182,7 +195,8 @@ object ReplayNavigation {
         val ahead = if (navigation) viewport.visibleHeight * anchor else ReplayCameraPolicy.aheadDp(viewport, anchor)
         val room = ahead * AHEAD_VISIBLE_FRACTION * tiltStretch(tilt)
         var aheadM = max(profile.minAheadM, mps * profile.aheadSeconds)
-        arrivalAheadM(replay, frame, rate)?.let { aheadM = min(aheadM, it) }
+        val arrival = arrivalAheadM(replay, frame)
+        if (arrival != null) aheadM = min(aheadM, arrival)
         val latitude = position.latitude
         var zoom = if (room > 1.0) {
             ReplayCameraPolicy.zoomFor(latitude, aheadM, room).coerceIn(profile.farthestZoom, profile.closestZoom)
@@ -190,7 +204,8 @@ object ReplayNavigation {
             profile.closestZoom
         }
         // 速い倍率では地図が速く流れすぎないよう引く（手段の引く限度を超えてもよい）
-        val scrollMps = mps * rate
+        // 着く前は、ゆっくりにした倍率（[ReplayPacing]）で流れるので、その分寄せてよい（曲がり角では、寄り引きを繰り返さないよう変えない）
+        val scrollMps = mps * if (arrival != null) min(rate, replay.rateAt(frame.time)) else rate
         if (scrollMps > 0.0) {
             var limit = ReplayCameraPolicy.zoomFor(latitude, scrollMps, MAX_SCROLL_DP_PER_S)
             // ナビのふつうの倍率では、流れるのを少し許して街並みを保つ（許す速さを超えるほど速ければ、そこまで引く）
@@ -201,22 +216,49 @@ object ReplayNavigation {
         }
         zoom = ReplayCameraPolicy.clampZoom(zoom, maxZoom)
 
-        // 向きは、見せている先の距離に合わせて遠くを狙う
-        val shownAheadM = room * ReplayCameraPolicy.metersPerDp(latitude, zoom)
-        val headingM = (shownAheadM * HEADING_LOOKAHEAD_FRACTION).coerceIn(profile.minHeadingM, max(profile.minHeadingM, MAX_HEADING_LOOKAHEAD_M))
-        return ReplayShot(zoom = zoom, tilt = tilt, anchor = anchor, headingLookaheadM = headingM, motion = motion)
+        val span = headingSpanM(profile, rate)
+        return ReplayShot(
+            zoom = zoom,
+            tilt = tilt,
+            anchor = anchor,
+            headingSpanM = span,
+            motion = motion,
+            headingLeadM = min(span, mps * replay.rateAt(frame.time) * HEADING_LEAD_PLAY_MS / 1000)
+        )
+    }
+
+    /** 進む向きを測る、前後それぞれの距離 */
+    fun headingSpanM(profile: ReplayMotionProfile, rate: Double): Double =
+        max(MIN_HEADING_SPAN_M, profile.minHeadingM * HEADING_SPAN_FRACTION) * max(1.0, rate / HEADING_SPAN_RATE)
+
+    /** ナビのカメラを向ける方角（度。滞在・記録なし・動いていない移動では null で、直前の向きを保つ） */
+    fun cameraHeading(frame: ReplayFrame, shot: ReplayShot): Double? =
+        if (frame.item.kind != TimelineItem.Kind.TRIP) null
+        else ReplayTrack.of(frame.item).headingAt(frame.time, shot.headingSpanM, shot.headingLeadM)
+
+    /**
+     * ナビの矢印を向ける方角（度。決められなければ null）
+     *
+     * カメラと同じ測り方で、先読みだけをしない。滞在では、着いたときの向きのままにする。
+     */
+    fun arrowHeading(replay: DayReplay, frame: ReplayFrame): Double? {
+        val item = when (frame.item.kind) {
+            TimelineItem.Kind.TRIP -> frame.item
+            TimelineItem.Kind.VISIT -> replay.items.lastOrNull { it.endTime <= frame.item.startTime }?.takeIf { it.kind == TimelineItem.Kind.TRIP }
+            TimelineItem.Kind.GAP -> null
+        } ?: return null
+        val time = min(frame.time, item.endTime)
+        return ReplayTrack.of(item).headingAt(time, headingSpanM(ReplayMotionProfile.of(item), replay.cruiseRateAt(item.startTime)))
     }
 
     /**
      * この移動を再生している倍率（実際の時間 ÷ 再生する時間）
      *
      * ふつうは [ReplaySpeed.rate] だが、短い移動は最短の長さまで延ばして再生するので、それより遅い。
+     * ナビの曲がり角などで一時的に遅くする分は含めない（[DayReplay.rateAt]。含めると、曲がるたびに縮尺が変わる）。
      */
     fun playRate(replay: DayReplay, item: TimelineItem, speed: ReplaySpeed): Double {
-        val playMs = replay.progressOf(item.endTime) - replay.progressOf(item.startTime)
-        val realMs = (item.endTime - item.startTime).toDouble()
-        if (playMs <= 0.0 || realMs <= 0.0) return speed.rate
-        return (realMs / playMs).coerceIn(1.0, speed.rate)
+        return replay.cruiseRateAt(item.startTime).coerceIn(1.0, speed.rate)
     }
 
     /** 速さを測る、前後の実際の時間の幅（再生で [SPEED_WINDOW_PLAY_MS] ぶん。短くても [MIN_SPEED_WINDOW_MS]） */
@@ -267,11 +309,11 @@ object ReplayNavigation {
      *
      * 残りの再生時間が [ARRIVAL_PLAY_MS] より短くなったら、着く場所（移動の最後の点）までの距離に合わせて寄せていく。
      */
-    fun arrivalAheadM(replay: DayReplay, frame: ReplayFrame, rate: Double): Double? {
+    fun arrivalAheadM(replay: DayReplay, frame: ReplayFrame): Double? {
         val item = frame.item
         val position = frame.position ?: return null
         if (item.kind != TimelineItem.Kind.TRIP) return null
-        val remainingPlayMs = (item.endTime - frame.time) / rate
+        val remainingPlayMs = replay.progressOf(item.endTime) - replay.progressOf(frame.time)
         if (remainingPlayMs >= ARRIVAL_PLAY_MS) return null
         val end = item.locations.lastOrNull() ?: return null
         val meters = GeoMath.distance(position.latitude, position.longitude, end.latitude, end.longitude)

@@ -17,18 +17,12 @@ val localProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
-// クラッシュの送信（任意。Sentry）の送信先（DSN）: local.properties の sentry.dsn か環境変数 SENTRY_DSN
-val sentryDsn: String = localProperties.getProperty("sentry.dsn") ?: System.getenv("SENTRY_DSN") ?: ""
-
-// Sentry をアプリに入れるか。送信先を渡したときだけ入れる（-Ptrode.sentry=true / false でも選べる）。
-// 入れなくても端末内のクラッシュログ（設定 → 診断情報）は残る。入れても、送るのはユーザーが設定で同意したときだけ
-val sentryEnabled = (findProperty("trode.sentry") as String?)?.toBoolean() ?: sentryDsn.isNotBlank()
-
 val googleServicesPresent = layout.projectDirectory.file("google-services.json").asFile.exists()
 
-// 利用状況の計測（Google アナリティクス）をアプリに入れるか。app/google-services.json を置いたときだけ入れる
-// （-Ptrode.analytics=true / false でも選べる）
-val analyticsEnabled = (findProperty("trode.analytics") as String?)?.toBoolean()
+// Firebase（利用状況の計測・クラッシュの送信など）をアプリに入れるか。app/google-services.json を置いたときだけ入れる
+// （-Ptrode.firebase=true / false でも選べる）。入れなくても端末内のクラッシュログ（設定 → 記録の品質と診断）は残る。
+// 入れても、送るのはユーザーが同意したときだけ
+val firebaseEnabled = (findProperty("trode.firebase") as String?)?.toBoolean()
     ?: googleServicesPresent
 
 // Firebase App Distribution のアプリ内更新を入れるか。google-services.json を置いたときだけ入れる
@@ -68,11 +62,11 @@ abstract class BuildHourVersionCode : ValueSource<Int, ValueSourceParameters.Non
 }
 
 /**
- * 利用状況の計測（Google アナリティクス）の送り先。Firebase の画面で取った google-services.json を app/ に置くと有効になる
+ * Firebase（利用状況の計測・クラッシュの送信など）の送り先。Firebase の画面で取った google-services.json を app/ に置くと有効になる
  * （送り先につながる値なので Git には入れない。.gitignore 済み）。
  *
  * 公式の Gradle プラグインはファイルがないとビルドを止めるので、使わずに同じ値だけを読む。
- * ファイルがなければ計測なしのアプリになる（同意の画面も出ない）。中の API キーは送り先を示すもので、APK にも入る
+ * ファイルがなければ Firebase を使わないアプリになる（同意の画面も、クラッシュの送信の設定も出ない）。中の API キーは送り先を示すもので、APK にも入る
  */
 fun firebaseValues(applicationId: String): Map<String, String>? {
     val text = providers.fileContents(layout.projectDirectory.file("google-services.json")).asText.orNull ?: return null
@@ -111,14 +105,13 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "SENTRY_DSN", "\"${sentryDsn.replace("\"", "")}\"")
         buildConfigField("String", "OPEN_PLACES_API_KEY", "\"${openPlacesApiKey.replace("\"", "")}\"")
         buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
         buildConfigField("String", "SUPPORT_EMAIL", "\"${supportEmail.replace("\"", "")}\"")
         // Dropbox の認可から戻ってくる URL（db-<App key>://）を受ける画面（AndroidManifest の AuthActivity）
         manifestPlaceholders["dropboxScheme"] = "db-" + dropboxAppKey.ifEmpty { "disabled" }
-        // 利用状況の計測。配布版（Release）で、送り先の設定があるときだけ true にする
-        buildConfigField("boolean", "ANALYTICS_AVAILABLE", "false")
+        // Firebase を使えるか。配布版（Release）で、送り先の設定があるときだけ true にする
+        buildConfigField("boolean", "FIREBASE_AVAILABLE", "false")
         // アプリ内更新。配布版（Release）で、google-services.json があるときだけ true にする
         buildConfigField("boolean", "IN_APP_UPDATE", "false")
     }
@@ -127,11 +120,13 @@ android {
     androidResources { noCompress += "fsqp" }
 
     sourceSets {
-        // 外部へのクラッシュ送信の実装を選ぶ（diagnostics/RemoteCrashReporters）。
+        // Firebase（利用状況の計測・クラッシュの送信など）の実装を選ぶ（analytics/RemoteServicesFactory）。
         // 中身は Kotlin なので、Kotlin のソースとして足す（AGP 9 の内蔵 Kotlin は java に足したフォルダの .kt を読まない）
-        getByName("main").kotlin.directories.add(if (sentryEnabled) "src/sentry/java" else "src/nosentry/java")
-        // 利用状況の送り先の実装を選ぶ（analytics/AnalyticsSinks）
-        getByName("main").kotlin.directories.add(if (analyticsEnabled) "src/analytics/java" else "src/noanalytics/java")
+        getByName("main").kotlin.directories.add(if (firebaseEnabled) "src/firebase/java" else "src/nofirebase/java")
+        if (firebaseEnabled) {
+            getByName("main").res.directories.add("src/firebase/res")
+            getByName("test").kotlin.directories.add("src/testFirebase/java")
+        }
         // アプリ内更新の実装を選ぶ（update/AppUpdateSinks）
         getByName("main").kotlin.directories.add(if (appDistributionEnabled) "src/appdistribution/java" else "src/noappdistribution/java")
     }
@@ -154,14 +149,14 @@ android {
     buildTypes {
         debug {
             // 計測は配布版だけ。Firebase の値は、アプリ内更新を入れたデバッグでも初期化に要る
-            if (analyticsEnabled || appDistributionEnabled) firebaseValues("com.harugon.trode")?.forEach { (name, value) ->
+            if (firebaseEnabled || appDistributionEnabled) firebaseValues("com.harugon.trode")?.forEach { (name, value) ->
                 resValue("string", name, value)
             }
         }
         release {
-            // 手元のデバッグ版の操作が数字に混ざらないよう、配布版だけで計測する
-            if (analyticsEnabled || appDistributionEnabled) firebaseValues("com.harugon.trode")?.let { values ->
-                if (analyticsEnabled) buildConfigField("boolean", "ANALYTICS_AVAILABLE", "true")
+            // 手元のデバッグ版の操作が数字に混ざらないよう、配布版だけで使う
+            if (firebaseEnabled || appDistributionEnabled) firebaseValues("com.harugon.trode")?.let { values ->
+                if (firebaseEnabled) buildConfigField("boolean", "FIREBASE_AVAILABLE", "true")
                 values.forEach { (name, value) -> resValue("string", name, value) }
             }
             if (appDistributionEnabled) buildConfigField("boolean", "IN_APP_UPDATE", "true")
@@ -236,6 +231,7 @@ dependencies {
 
     // --- Google Play Services (Location only) ---
     implementation(libs.play.services.location)
+    implementation(libs.androidx.car.app)
 
     // --- MapLibre (Vector Map) ---
     implementation(libs.maplibre)
@@ -248,14 +244,18 @@ dependencies {
     // --- Material Components for Android (XML Theme support) ---
     implementation(libs.material)
 
-    // --- 外部へのクラッシュ送信（任意。送信先を渡したときだけ入れる） ---
-    if (sentryEnabled) {
-        implementation(libs.sentry.android.core)
-        implementation(libs.sentry.android.ndk)
+    // --- Firebase（任意。google-services.json を置いたときだけ入れる。どれも同意したときだけ動く。analytics/FirebaseStarter） ---
+    // Performance の Gradle プラグイン（すべての通信の URL を自動で集める）と、
+    // firebase-crashlytics-ndk（落ちたときのメモリの一部を送ることがある）は、位置を送らないために入れない
+    if (firebaseEnabled) {
+        implementation(platform(libs.firebase.bom))
+        implementation(libs.firebase.analytics)
+        implementation(libs.firebase.crashlytics)
+        implementation(libs.firebase.config)
+        implementation(libs.firebase.perf)
+        implementation(libs.firebase.inappmessaging.display)
+        implementation(libs.firebase.installations)
     }
-
-    // --- 利用状況の計測（任意。google-services.json を置いたときだけ入れる。送るのは最初の画面で同意したときだけ） ---
-    if (analyticsEnabled) implementation(libs.firebase.analytics)
 
     // --- アプリ内更新（任意。google-services.json を置いたときだけ入れる。配布版で起動時と設定から確かめる） ---
     if (appDistributionEnabled) implementation(libs.firebase.appdistribution)

@@ -31,6 +31,22 @@ class GnssSnapshotTest {
     }
 
     @Test
+    fun `みちびきは衛星ごとに数え、高さは使った衛星の中央値にする`() {
+        fun sat(constellation: Int, svid: Int, elevation: Float, used: Boolean = true, hz: Float = l1) =
+            GnssSatellite(30f, used, hz, constellation, svid, elevation)
+        val s = GnssSnapshots.summarize(
+            listOf(
+                sat(GnssSnapshots.QZSS, 194, 80f), sat(GnssSnapshots.QZSS, 194, 80f, hz = l5), sat(GnssSnapshots.QZSS, 195, 60f, used = false),
+                sat(1, 194, 20f), sat(1, 7, 40f), sat(1, 8, 0f)
+            ), elapsedMs = 0
+        )
+        assertEquals("2つの周波数で受けた1機と、使っていない1機", 1, s.qzssUsed)
+        assertEquals("高さが分からない衛星は除く", 40f, s.elevation!!, 1e-6f)
+        assertEquals(android.location.GnssStatus.CONSTELLATION_QZSS, GnssSnapshots.QZSS)
+        assertNull(GnssSnapshots.summarize(listOf(GnssSatellite(30f, usedInFix = true)), elapsedMs = 0).elevation)
+    }
+
+    @Test
     fun `使った衛星がなければ電波の強さは null`() {
         val s = GnssSnapshots.summarize(listOf(GnssSatellite(25f, usedInFix = false)), elapsedMs = 0)
         assertEquals(0, s.used)

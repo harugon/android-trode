@@ -178,6 +178,9 @@ class AnalyticsTest {
         val meta = pm.getApplicationInfo(context.packageName, PackageManager.ApplicationInfoFlags.of(PackageManager.GET_META_DATA.toLong())).metaData
         listOf(
             "firebase_analytics_collection_enabled",
+            "firebase_crashlytics_collection_enabled",
+            "firebase_performance_collection_enabled",
+            "firebase_inapp_messaging_auto_data_collection_enabled",
             "google_analytics_adid_collection_enabled",
             "google_analytics_automatic_screen_reporting_enabled",
             "google_analytics_default_allow_analytics_storage",

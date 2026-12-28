@@ -92,6 +92,20 @@ class DiagnosticsSettingsTest {
     }
 
     @Test
+    fun `前の送り先への同意は引き継がず消す`() {
+        val prefs = context.getSharedPreferences(DiagnosticsSettings.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("remote_crash_reports", true)
+            .putBoolean("remote_recording_diagnostics", true)
+            .putLong("remote_gaps_sent_until", 777L)
+            .commit()
+        val settings = DiagnosticsSettings(context, RecordingReporter(), clock)
+        assertFalse(settings.remoteEnabled.value)
+        assertFalse(settings.recordingDiagnostics.value)
+        assertTrue(prefs.all.isEmpty())
+    }
+
+    @Test
     fun `クラッシュの送信をオフにすると記録の途切れの診断もオフになる`() {
         val reporter = RecordingReporter()
         val settings = DiagnosticsSettings(context, reporter, clock)

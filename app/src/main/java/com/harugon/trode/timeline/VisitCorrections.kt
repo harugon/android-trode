@@ -53,18 +53,18 @@ object VisitCorrections {
     }
 
     /**
-     * 保存した日を読むとき、修正した滞在に印を付ける（保存した判定には修正が反映済み。印だけは保存しない）
+     * 保存した日を読むとき、修正した滞在に印を付ける（保存した判定には修正が反映済み。印と、ユーザーが選んだ滞在先かどうかは保存しない）
      */
     fun flag(entries: List<TimelineEntry>, corrections: List<VisitCorrectionEntity>): List<TimelineEntry> {
         if (corrections.isEmpty()) return entries
         return entries.map { entry ->
             val visit = entry.segment as? VisitSegment ?: return@map entry
-            val corrected = corrections.any { c ->
+            val correction = corrections.firstOrNull { c ->
                 val overlap = min(visit.endTime, c.endTime) - max(visit.startTime, c.startTime)
                 overlap > 0 && overlap >= min(visit.durationMs, c.endTime - c.startTime) * REPLACE_RATIO ||
                         (c.openEnd && visit.startTime == c.startTime)
             }
-            if (corrected) entry.copy(segment = visit.copy(isCorrected = true)) else entry
+            if (correction != null) entry.copy(segment = visit.copy(isCorrected = true, placeId = correction.placeId)) else entry
         }
     }
 

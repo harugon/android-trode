@@ -129,6 +129,9 @@ class RailNetwork internal constructor(
     /** 点が駅ならその名前 */
     fun stationName(node: Int): String? = nodeStation[node].takeIf { it >= 0 }?.let { stationNames[it] }
 
+    /** 点の数（駅と、線路の分かれ目） */
+    val nodeCount: Int get() = nodeStation.size
+
     fun isStation(node: Int): Boolean = nodeStation[node] >= 0
     fun latitude(node: Int): Double = nodeY[node] / SCALE
     fun longitude(node: Int): Double = nodeX[node] / SCALE

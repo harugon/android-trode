@@ -9,15 +9,18 @@ import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
 /**
- * ユーザーが「正しい」と確かめた印（記録の品質の候補と、1日まとめての確認）
+ * ユーザーが「正しい」「正しくない」とした印（記録の品質の候補・1日まとめての確認・滞在の詳細）
  *
  * 記録・判定・修正は変えず、確かめたことだけを残す。始まりの時刻だけで付け先を決めると、作り直しや境目の修正のあとに
  * 違う区間へ付いてしまうので、種類・時刻の範囲・場所や移動手段で持ち、表示のたびに同じ区間かを確かめる（Confirmations）。
  *
- * @property target [VISIT] / [TRIP] / [DAY]、または途切れなど区間ではない候補の種類（QualityKind の名前）
+ * 滞在の場所の「正しい」（[VISIT]）と「正しくない」（[VISIT_NOT]）は、次からの場所の選び方にも生かす（PlaceFeedback）。
+ * 1日まとめて確かめた滞在（[DAY_VISIT]）は、1つずつ見たとは限らないので、その滞在の場所を変えないことにだけ使う。
+ *
+ * @property target [VISIT] / [VISIT_NOT] / [TRIP] / [DAY] / [DAY_VISIT] / [DAY_TRIP] / [SKIP_VISIT] / [SKIP_TRIP]、または途切れなど区間ではない候補の種類（QualityKind の名前）
  * @property localDate 確かめたときの日付（EPOCH DAY。1日分をまとめて取り消すのに使う）
- * @property placeId 滞在の場所（[VISIT] だけ。場所が決まっていなければ null）
- * @property mode 移動手段（[TRIP] だけ。MovementMode の名前）
+ * @property placeId 滞在の場所（[VISIT]・[DAY_VISIT]・[VISIT_NOT] だけ。場所が決まっていなければ null）
+ * @property mode 移動手段（[TRIP]・[DAY_TRIP] だけ。MovementMode の名前）
  */
 @Entity(tableName = "confirmations", indices = [Index("startTime"), Index("localDate")])
 data class ConfirmationEntity(
@@ -33,10 +36,19 @@ data class ConfirmationEntity(
 ) {
     companion object {
         const val VISIT = "VISIT"
+
+        /** この滞在の場所は [placeId] ではない（この滞在には、その場所を当てはめない） */
+        const val VISIT_NOT = "VISIT_NOT"
         const val TRIP = "TRIP"
 
-        /** 1日まとめて確かめた印（中の滞在・移動も1行ずつ残し、判定が変わったら気づけるようにする） */
+        /** 1日まとめて確かめた印（中の滞在・移動も [DAY_VISIT]・[DAY_TRIP] で1行ずつ残し、判定が変わったら気づけるようにする） */
         const val DAY = "DAY"
+        const val DAY_VISIT = "DAY_VISIT"
+        const val DAY_TRIP = "DAY_TRIP"
+
+        /** 「今は設定しない」とした滞在・移動（正しいとも正しくないともしていないので、判定にも場所の選び方にも使わない） */
+        const val SKIP_VISIT = "SKIP_VISIT"
+        const val SKIP_TRIP = "SKIP_TRIP"
     }
 }
 
@@ -56,7 +68,8 @@ interface ConfirmationDao {
     @Query("DELETE FROM confirmations WHERE confirmationId IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
-    @Query("DELETE FROM confirmations WHERE localDate = :localDate")
+    /** 1日まとめて確かめた印を消す（1つずつ付けた「正しい」「正しくない」「今は設定しない」は残す） */
+    @Query("DELETE FROM confirmations WHERE localDate = :localDate AND target IN ('${ConfirmationEntity.DAY}', '${ConfirmationEntity.DAY_VISIT}', '${ConfirmationEntity.DAY_TRIP}')")
     suspend fun deleteForDate(localDate: Long)
 
     /** 記録を消した範囲に重なる印を消す（いつどこにいたかを表すため。その日をまとめて確かめた印も外れる） */

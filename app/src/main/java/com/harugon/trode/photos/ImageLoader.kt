@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
+import com.harugon.trode.analytics.NetworkTimer
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -51,12 +52,14 @@ object ImageLoader {
                 readTimeout = 20_000
                 setRequestProperty("User-Agent", PlaceImageFetcher.USER_AGENT)
             }
+            val timing = NetworkTimer.start(url)
             try {
-                if (conn.responseCode != 200) return null
+                if (conn.responseCode.also(timing::responseCode) != 200) return null
                 val tmp = File(dir, file.name + ".tmp")
                 conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
                 tmp.renameTo(file)
             } finally {
+                timing.stop()
                 conn.disconnect()
             }
             trim(dir, keep = file)

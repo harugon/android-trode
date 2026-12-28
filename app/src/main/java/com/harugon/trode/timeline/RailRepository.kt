@@ -33,24 +33,71 @@ class RailRepository @Inject constructor(
 ) {
     private class Cached(val known: List<RailMatcher.Known>, val matches: List<RailTripMatch>)
 
+    /**
+     * 線路と照らし合わせる材料（どれかが変われば調べ直す）
+     *
+     * @property path 経路の中身（平滑化の設定を変えて作り直すと、時刻と点の数は同じで位置だけが変わる。途中で止まった場所もここから決まる）
+     */
+    private data class TripKey(
+        val start: Long, val end: Long, val path: Int, val meters: Double, val inferred: Boolean, val known: RailMatcher.Known, val zone: ZoneId
+    )
+
     private val lock = Mutex()
+
+    // 全部の日を調べている間（[match]）も、タイムラインが線路を使えるように分ける
+    private val networkLock = Mutex()
+
+    /** タイムラインで開いた日の移動（新しく調べた順に少しだけ持つ。乗っていなければ値は null） */
+    private val trips = object : LinkedHashMap<TripKey, RailTripMatch?>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TripKey, RailTripMatch?>) = size > MAX_TRIPS
+    }
+    private val tripLock = Mutex()
     private var loaded: RailNetwork? = null
 
     // 経路は HeatmapRepository が日ごとに同じものを返す。経路が捨てられたら、ここからも消える
     private val cache = WeakHashMap<MovementLines.Day, Cached>()
     private var cacheZone: ZoneId? = null
 
-    suspend fun network(): RailNetwork = lock.withLock {
+    suspend fun network(): RailNetwork = networkLock.withLock {
         loaded ?: withContext(Dispatchers.Default) { RailNetwork.load() }.also { loaded = it }
     }
 
     fun observeDecisions(): Flow<List<RailDecisionEntity>> = decisions.observeAll()
 
+    /**
+     * 1日の移動の路線（移動の始まりの時刻ごと。鉄道に乗っていなさそうな移動は入らない）
+     *
+     * 場所タブの「鉄道」と同じ選び方・同じ決定を使うので、どちらの画面でも同じ路線になる。
+     */
+    suspend fun checks(entries: List<TimelineEntry>, kinds: VehicleKinds, decisions: List<RailDecisionEntity>): Map<Long, RailCheck> {
+        val vehicles = entries.filter { (it.segment as? TripSegment)?.mode == MovementMode.VEHICLE }
+        if (vehicles.isEmpty()) return emptyMap()
+        val network = network()
+        val zone = clock.zone()
+        return withContext(Dispatchers.Default) {
+            val matcher = RailMatcher(network)
+            val learning = RailLearning(network, decisions)
+            tripLock.withLock {
+                vehicles.mapNotNull { entry ->
+                    currentCoroutineContext().ensureActive()
+                    val trip = entry.segment as TripSegment
+                    val key = TripKey(
+                        trip.startTime, trip.endTime, pathHash(trip), trip.distanceMeters, trip.inference != null, kinds.of(trip.startTime, trip.endTime), zone
+                    )
+                    if (key !in trips) trips[key] = RailTripMatch.of(MovementLines.day(listOf(entry)), matcher, kinds, zone).firstOrNull()
+                    trips[key]?.let { trip.startTime to RailCheck.of(network, it, learning) }
+                }.toMap()
+            }
+        }
+    }
+
     /** 日ごとの移動を線路と照らし合わせる（[progress] は調べた日の数と全体） */
     suspend fun match(days: List<MovementLines.Day>, progress: (Int, Int) -> Unit): List<RailTripMatch> {
         val matcher = RailMatcher(network())
         val zone = clock.zone()
-        val kinds = VehicleKinds(routes.getAllNames(), corrections.getAll(), imported.getAllTrips())
+        val kinds = VehicleKinds(
+            routes.getAllNames(), corrections.getAll(), imported.getAllTrips(), CarLinks(corrections.getCarLinks(0, Long.MAX_VALUE))
+        )
         return lock.withLock {
             withContext(Dispatchers.Default) {
                 if (zone != cacheZone) cache.clear()
@@ -66,5 +113,14 @@ class RailRepository @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun pathHash(trip: TripSegment): Int = trip.points.fold(trip.points.size) { hash, p ->
+        ((hash * 31 + p.latitude.hashCode()) * 31 + p.longitude.hashCode()) * 31 + p.fixTime.hashCode()
+    }
+
+    private companion object {
+        /** タイムラインで開いた日の移動を持っておく数（数日分） */
+        const val MAX_TRIPS = 60
     }
 }

@@ -2,6 +2,7 @@ package com.harugon.trode.timeline
 
 import android.content.Context
 import android.util.Log
+import com.harugon.trode.analytics.NetworkTimer
 import com.harugon.trode.data.local.PlaceDao
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.time.AppClock
@@ -415,6 +416,7 @@ class PlacePoiNamer @Inject constructor(
      */
     private suspend fun fetch(source: PoiSource, url: String): FetchResult = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
+        val timing = NetworkTimer.start(url)
         try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -423,7 +425,7 @@ class PlacePoiNamer @Inject constructor(
                 setRequestProperty("User-Agent", USER_AGENT)
             }
 
-            when (val code = connection.responseCode) {
+            when (val code = connection.responseCode.also(timing::responseCode)) {
                 HttpURLConnection.HTTP_OK ->
                     FetchResult.Success(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
                 429, HttpURLConnection.HTTP_GATEWAY_TIMEOUT -> FetchResult.Busy
@@ -436,6 +438,7 @@ class PlacePoiNamer @Inject constructor(
             Log.w(TAG, "${source.label} への接続に失敗: ${e.message}")
             FetchResult.Failed
         } finally {
+            timing.stop()
             connection?.disconnect()
         }
     }

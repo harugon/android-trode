@@ -59,6 +59,35 @@ object TimelineConfig {
     /** GPS速度（ドップラー）が見かけの速度と一致するとみなす許容比率 */
     const val BURST_DOPPLER_TOLERANCE = 0.4
 
+    // ── 歩数では届かない跳び（歩いているとき。[TimelineEngine.removeStepJumps]） ──
+
+    /** 跳びとみなす、行き・帰りそれぞれの最小の距離（メートル） */
+    const val STEP_JUMP_MIN_DISTANCE_M = 60.0
+
+    /** 跳んでから戻るまでの時間の上限 */
+    const val STEP_JUMP_MAX_DURATION_MS = 3 * 60 * 1000L
+
+    /** 歩いていたとみなす、1分あたりの歩数（立ち止まりを含む街歩き） */
+    const val STEP_JUMP_MIN_CADENCE = 20.0
+
+    /** 1歩で進む距離の上限（メートル。速歩でも0.9mほど） */
+    const val MAX_STRIDE_M = 1.0
+
+    /** 2点の精度を合わせた値に掛けて、測位の誤差として見込む倍率 */
+    const val STEP_JUMP_ERROR_RATIO = 1.5
+
+    /** 歩ける距離と誤差を引いて、なお残っていなければならない距離（メートル） */
+    const val STEP_JUMP_MIN_EXCESS_M = 30.0
+
+    /** 歩数がまとめて届くことを見込んで広げる時間 */
+    const val STEP_JUMP_MARGIN_MS = 10 * 1000L
+
+    /** 乗り物での往復とみなすGPS速度（m/s。跳んだ点の半分以上にあれば残す） */
+    const val STEP_JUMP_RIDE_SPEED_MPS = 4f
+
+    /** 歩数が分からないとき、つながったままの跳びとみなす、誤差を引いた距離（メートル。[TimelineEngine.removeHeldJumps]） */
+    const val HELD_JUMP_MIN_EXCESS_M = 100.0
+
     // ============================================================
     // 滞在検出（Stay-point detection）
     // ============================================================
@@ -131,6 +160,24 @@ object TimelineConfig {
     /** 間の移動がこの時間以内なら距離に関係なく結合 */
     const val VISIT_MERGE_MAX_GAP_MS = 3 * 60 * 1000L
 
+    // ── 階の移動で滞在を分ける（[TimelineEngine.separateByHeight]） ──
+
+    /** 別の階にいた間、横にもこれ以上離れていれば別の場所とみなす（メートル。同じ建物の中の測位のずれより大きく取る） */
+    const val HEIGHT_MIN_DISTANCE_M = 60.0
+
+    /** 横の離れ方を測る点の精度上限（メートル）と、要る数 */
+    const val HEIGHT_MAX_ACCURACY_M = 50f
+    const val HEIGHT_MIN_POINTS = 3
+
+    /** 別の階へ移る前後に歩いた歩数の下限（歩数を数えていなければ分けない） */
+    const val HEIGHT_MIN_STEPS = 40.0
+
+    /** 階を移ったあとの滞在の候補を、歩き回っていただけとみなす1分あたりの歩数 */
+    const val STROLL_MIN_CADENCE = 40.0
+
+    /** 階を移る前から歩数を数え始める時間（エレベーターまで歩く分）。あとで歩数が途切れたときは、移ったあともこの時間だけを見る */
+    const val HEIGHT_APPROACH_MS = 2 * 60 * 1000L
+
     // ============================================================
     // 移動（Trip）
     // ============================================================
@@ -193,6 +240,12 @@ object TimelineConfig {
      * 自転車はペダルの動きも歩数に数えるので中央値 48歩あり、自転車の判定には使わない。
      */
     const val STEPLESS_WALK_MAX_STEPS_PER_MIN = 10.0
+
+    /** 乗り物と徒歩の境目を歩き始め・歩き終わりに合わせるとき、まだ歩いていないとみなす歩数（降りる動作・数えまちがいの分） */
+    const val STEP_EDGE_MAX_STEPS = 5.0
+
+    /** 境目を動かす最小の時間（これより短いずれは直さない） */
+    const val STEP_EDGE_MIN_DURATION_MS = 20 * 1000L
 
     /** 移動手段を推定する際の速度ウィンドウ（前後） */
     const val MODE_WINDOW_MS = 60 * 1000L

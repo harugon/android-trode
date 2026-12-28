@@ -9,6 +9,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
@@ -26,6 +28,9 @@ import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.photos.PlaceImage
 import com.harugon.trode.timeline.ContinuedStay
 import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.RailCheck
+import com.harugon.trode.timeline.RailRide
+import com.harugon.trode.ui.PlaceCheck
 import com.harugon.trode.ui.TimelineDetail
 import com.harugon.trode.ui.TimelineFocus
 import com.harugon.trode.ui.TimelineItem
@@ -305,5 +310,137 @@ class TimelineItemDetailUiTest {
         compose.onNode(hasText("通しの滞在") and hasText("37時間32分以上")).assertExists()
         compose.onNode(hasText("到着") and hasText("10/2 20:00")).assertExists()
         compose.onNode(hasText("出発")).assertDoesNotExist()
+    }
+
+    private fun scrollTo(text: String) = compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
+
+    private fun showVerdicts(item: () -> TimelineItem, check: () -> PlaceCheck?, actions: VerdictActions) = compose.setContent {
+        TrodeTheme(darkTheme = false) {
+            TimelineItemDetail(
+                detail = shown(item()), onBack = {}, onEdit = {}, onNamePlace = {}, onOpenPlace = {}, onPhotoClick = {},
+                placeCheck = check(), verdicts = actions
+            )
+        }
+    }
+
+    @Test
+    fun `自動で決めた場所に正しい・正しくないを付け、正しいとしたあとでも変えられる`() {
+        val log = mutableListOf<String>()
+        var item by mutableStateOf(visit)
+        var check by mutableStateOf(PlaceCheck(reasons = listOf("前に2回、ここだと答えた場所")))
+        showVerdicts({ item }, { check }, VerdictActions(
+            onPlaceCorrect = { log += "正しい" }, onPlaceWrong = { log += "正しくない" }, onPlaceRestore = { _, denied -> log += "取り消す${denied.markIds}" }
+        ))
+        scrollTo("正しくない")
+        compose.onNodeWithText("前に2回、ここだと答えた場所").assertExists()
+        compose.onNodeWithText("正しい").performClick()
+        compose.onNodeWithText("正しくない").performClick()
+
+        check = PlaceCheck(confirmed = true)
+        scrollTo("正しくないに変える")
+        compose.onNodeWithText("正しい").assertDoesNotExist()
+        compose.onNodeWithText("正しくないに変える").performClick()
+
+        check = PlaceCheck(denied = listOf(PlaceCheck.Denied("駅前の店", listOf(5))))
+        scrollTo("取り消す")
+        compose.onNodeWithText("「駅前の店」は正しくないとしました").assertExists()
+        compose.onNodeWithText("取り消す").performClick()
+        assertEquals(listOf("正しい", "正しくない", "正しくない", "取り消す[5]"), log)
+
+        // 手動で店を選んだ場所には、合っているかを聞かない（直すことはできる）
+        check = PlaceCheck(named = true)
+        scrollTo("手動で決めた場所です")
+        compose.onNodeWithText("正しい").assertDoesNotExist()
+        compose.onNodeWithText("正しくないに変える").assertExists()
+
+        // ユーザーが選んだ場所には聞かない
+        item = visit.copy(isPlaceChosen = true)
+        check = PlaceCheck()
+        compose.waitForIdle()
+        compose.onNodeWithText("正しくない").assertDoesNotExist()
+    }
+
+    @Test
+    fun `自動で決めた路線に正しい・正しくないを付け、決めきれないときは選べる`() {
+        val log = mutableListOf<String>()
+        val ride = RailRide(java.time.LocalDate.of(2026, 10, 3), trip.startTime, trip.endTime, emptyList())
+        var item by mutableStateOf(trip.copy(rail = RailCheck(ride, "東海道線", reasons = listOf("通った道がこの路線に沿っている"))))
+        showVerdicts({ item }, { null }, VerdictActions(onRailCorrect = { log += "正しい" }, onRailFix = { log += "選ぶ" }, onRailReset = { log += "戻す" }))
+        scrollTo("正しくない")
+        compose.onNodeWithText("「東海道線」と自動で決めました。合っていますか？").assertExists()
+        compose.onNodeWithText("通った道がこの路線に沿っている").assertExists()
+        compose.onNodeWithText("正しい").performClick()
+        compose.onNodeWithText("正しくない").performClick()
+
+        item = trip.copy(rail = RailCheck(ride, "東海道線", confirmed = true))
+        scrollTo("自動に戻す")
+        compose.onNodeWithText("正しくないに変える").performClick()
+        compose.onNodeWithText("自動に戻す").performClick()
+
+        item = trip.copy(rail = RailCheck(ride, null))
+        scrollTo("路線を選ぶ")
+        compose.onNodeWithText("路線を選ぶ").performClick()
+        assertEquals(listOf("正しい", "選ぶ", "選ぶ", "戻す", "選ぶ"), log)
+
+        // 鉄道に乗っていなさそうな移動には出さない
+        item = trip
+        compose.waitForIdle()
+        compose.onNodeWithText("路線を選ぶ").assertDoesNotExist()
+    }
+
+    @Test
+    fun `本当の路線と場所は、分からないとも答えられる`() {
+        val log = mutableListOf<String>()
+        var place by mutableStateOf(false)
+        compose.setContent {
+            TrodeTheme(darkTheme = false) {
+                if (place) AssignPlaceDialog(visit.copy(centerLatitude = 35.0, centerLongitude = 139.0), emptyList(), onDismiss = {}, onPick = { log += "場所$it" }, onUnknown = { log += "場所不明" })
+                else RailFixDialog("東海道線", listOf("京浜急行電鉄本線"), { log += "路線$it" }, { log += "路線不明" }, { log += "鉄道ではない" }, {})
+            }
+        }
+        compose.onNodeWithText("決定").assertIsNotEnabled()
+        compose.onNodeWithText("京浜急行電鉄本線").performClick()
+        compose.onNodeWithText("決定").performClick()
+        compose.onNodeWithText("分からない").performClick()
+        compose.onNodeWithText("決定").performClick()
+        compose.onNodeWithText("鉄道ではない").performClick()
+        compose.onNodeWithText("決定").performClick()
+
+        place = true
+        compose.onNodeWithText("本当はどこにいましたか？").assertExists()
+        compose.onNodeWithText("分からない").performClick()
+        compose.onNodeWithText("決定").performClick()
+        compose.onNodeWithText("新しい場所").performClick()
+        compose.onNodeWithText("決定").performClick()
+        assertEquals(listOf("路線0", "路線不明", "鉄道ではない", "場所不明", "場所null"), log)
+    }
+
+    @Test
+    fun `滞在先の候補は、前に行った店を先に、残りを近くの施設で4つまで出す`() {
+        fun place(id: Long, name: String?) = com.harugon.trode.data.local.PlaceEntity(
+            placeId = id, latitude = 35.0, longitude = 139.0, radiusMeters = 50.0, name = name, addressShort = "中央区", createdAt = 0, updatedAt = 0
+        )
+        fun facility(name: String) = com.harugon.trode.timeline.PoiCandidate(name, "fsq:shop", 35.0, 139.0, 20.0)
+        val log = mutableListOf<String>()
+        compose.setContent {
+            TrodeTheme(darkTheme = false) {
+                AssignPlaceDialog(
+                    visit.copy(centerLatitude = 35.0, centerLongitude = 139.0),
+                    listOf(place(1, "前の店") to 30.0, place(2, null) to 40.0, place(3, "遠い店") to 600.0),
+                    onDismiss = {}, onPick = { log += "場所$it" },
+                    facilities = listOf("前の店", "甲", "乙", "丙", "丁").map(::facility), onPickFacility = { log += it.name }
+                )
+            }
+        }
+        for (name in listOf("前の店", "甲", "乙", "丙")) compose.onNodeWithText(name).assertExists()
+        for (name in listOf("遠い店", "新しい場所")) compose.onNodeWithText(name).assertDoesNotExist()
+        compose.onNodeWithText("ほかの場所を探す").performScrollTo().performClick()
+        for (name in listOf("遠い店", "中央区", "新しい場所")) compose.onNodeWithText(name).assertExists()
+        compose.onNodeWithText("丁").assertDoesNotExist()
+        for (name in listOf("乙", "前の店")) {
+            compose.onNodeWithText(name).performScrollTo().performClick()
+            compose.onNodeWithText("決定").performClick()
+        }
+        assertEquals(listOf("乙", "場所1"), log)
     }
 }

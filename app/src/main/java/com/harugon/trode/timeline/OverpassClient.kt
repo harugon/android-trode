@@ -1,6 +1,8 @@
 package com.harugon.trode.timeline
 
 import android.util.Log
+import com.harugon.trode.analytics.NetworkTimer
+import com.harugon.trode.analytics.RemoteFlags
 import com.harugon.trode.time.AppClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -61,9 +63,10 @@ internal sealed interface OverpassResponse {
 class OverpassClient internal constructor(
     private val clock: AppClock,
     private val endpoints: List<OverpassEndpoint>,
+    private val flags: RemoteFlags = RemoteFlags(),
     private val transport: suspend (endpoint: OverpassEndpoint, postBody: String) -> OverpassResponse
 ) {
-    @Inject constructor(clock: AppClock) : this(clock, ENDPOINTS, ::httpPost)
+    @Inject constructor(clock: AppClock, flags: RemoteFlags = RemoteFlags()) : this(clock, ENDPOINTS, flags, ::httpPost)
 
     companion object {
         private const val TAG = "OverpassClient"
@@ -108,6 +111,7 @@ class OverpassClient internal constructor(
 
         private fun send(endpoint: OverpassEndpoint, postBody: String): OverpassResponse {
             var connection: HttpURLConnection? = null
+            val timing = NetworkTimer.start(endpoint.url, "POST")
             try {
                 connection = (URL(endpoint.url).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
@@ -118,7 +122,7 @@ class OverpassClient internal constructor(
                     setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                 }
                 connection.outputStream.use { it.write(postBody.toByteArray(Charsets.UTF_8)) }
-                return when (val code = connection.responseCode) {
+                return when (val code = connection.responseCode.also(timing::responseCode)) {
                     HttpURLConnection.HTTP_OK -> readLimited(connection)?.let(::classifyBody)
                         ?: OverpassResponse.Rejected("応答が大きすぎる")
                     429, 502, 503, 504 -> OverpassResponse.Unavailable("HTTP $code")
@@ -127,6 +131,7 @@ class OverpassClient internal constructor(
             } catch (e: IOException) {
                 return OverpassResponse.Unavailable("接続に失敗: ${e.message}")
             } finally {
+                timing.stop()
                 connection?.disconnect()
             }
         }
@@ -170,8 +175,9 @@ class OverpassClient internal constructor(
     /** サーバーごとの、送らずに休む終わりの時刻 */
     private val restingUntil = LongArray(endpoints.size)
 
-    /** どのサーバーも休んでいる間か（送っても [OverpassResult.Busy] になる） */
+    /** どのサーバーも休んでいる間か、問い合わせを止めているか（[RemoteFlags]）。送っても [OverpassResult.Busy] になる */
     fun isBusy(): Boolean {
+        if (!flags.overpassEnabled) return true
         val now = clock.millis()
         return restingUntil.all { now < it }
     }

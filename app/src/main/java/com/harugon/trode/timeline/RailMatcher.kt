@@ -14,16 +14,28 @@ import kotlin.math.max
  */
 data class RailLeg(val line: Int, val edges: List<Int>, val from: String?, val to: String?)
 
-/** 乗ったかもしれない道のり（確認を待つときの選択肢） */
-data class RailOption(val legs: List<RailLeg>)
+/**
+ * 乗ったかもしれない道のり（確認を待つときの選択肢）
+ *
+ * @property score もっともらしさ（対数。いちばんもっともらしい道のりを 0 とし、低いほどありそうにない）
+ */
+data class RailOption(val legs: List<RailLeg>, val score: Double = 0.0)
 
 /**
  * 移動の経路を線路と照らし合わせた結果
  *
  * @property legs 乗ったとみなせる区間（路線ごと）
  * @property options 乗ったかもしれないが、決めきれない道のり（ユーザーに確かめる。いちばんありそうな順）
+ * @property rivals 並んで走る、ほかの路線の道のり（[legs] や [options] よりありそうにないもの。ありそうな順）。
+ *                  自動で選んだ路線が違ったときの選び直しと、ユーザーが前に答えた路線を選ぶのに使う
+ * @property isRail 鉄道に乗ったことは確かで、迷っているのは路線だけか
  */
-class RailMatch(val legs: List<RailLeg>, val options: List<RailOption> = emptyList()) {
+class RailMatch(
+    val legs: List<RailLeg>,
+    val options: List<RailOption> = emptyList(),
+    val rivals: List<RailOption> = emptyList(),
+    val isRail: Boolean = legs.isNotEmpty()
+) {
     companion object {
         val NONE = RailMatch(emptyList())
     }
@@ -35,6 +47,11 @@ class RailMatch(val legs: List<RailLeg>, val options: List<RailOption> = emptyLi
  * 地図との照合（TripRoutes / RailPathMatcher）は OpenStreetMap へ問い合わせて線路の形を取るが、こちらは同梱した線路だけを使い、
  * 何も送らない。方法は同じ隠れマルコフモデル（近い線路ほど・線路をたどった距離が直線に近いほど、もっともらしい）で、
  * 結果は点の位置ではなく駅間で出す。
+ *
+ * 並んで走る路線（JR と私鉄など）は、点ごとの近さでは見分けられない。線路のデータと測位のずれは何 km も同じ向きに続くので、
+ * 隣の線路のほうがいつも少し近い、ということが起きる。そこで、いちばんもっともらしい道のりの路線を外してもう一度求め
+ * （[hypotheses]）、道のりどうしを移動全体で比べる（[score]）: 線路からのずれ・乗った駅と降りた駅・途中で止まった駅・乗り換えの数。
+ * 差が小さければ（[SURE_MARGIN]）、選ばずに両方を [RailMatch.options] に入れる。
  *
  * 間違って塗るより、塗らないほうがよい。電車だと分かっている移動（[Known.TRAIN]）のほかは、経路のほとんどが線路の上にあり、
  * 両端が駅のそばのときだけ決める。はっきりしないものは [RailMatch.options] に入れて、ユーザーに確かめる。
@@ -63,22 +80,113 @@ class RailMatcher(private val network: RailNetwork) {
         var after = -1
     }
 
+    /** 1つの道のり（[lines] を使わないとして求めたもの）と、そのもっともらしさ（[score]） */
+    private class Hypothesis(val runs: List<List<Step>>, val passed: List<List<Passed>>, val legs: List<RailLeg>, val score: Double) {
+        val lines: Set<Int> = legs.mapTo(LinkedHashSet()) { it.line }
+        val edges: Set<Int> = legs.flatMapTo(HashSet()) { it.edges }
+    }
+
     fun match(trip: RailTrip, known: Known): RailMatch {
         if (known == Known.NOT_TRAIN || trip.airborne) return RailMatch.NONE
         val points = observe(trip)
-        val runs = runs(points, trip.averageKmh)
-        val measured = runs.sumOf { it.size }
-        if (measured < MIN_STEPS) return RailMatch(emptyList(), hidden(trip, known))
+        val first = hypothesis(points, trip, emptySet())
+        if (first.runs.sumOf { it.size } < MIN_STEPS) return RailMatch(emptyList(), hidden(trip, known))
 
+        val found = hypotheses(points, trip, first)
+        val best = found.first()
+        val legs = best.legs
+        val others = found.drop(1).map { RailOption(it.legs, it.score - best.score) }
+        val certain = if (legs.isEmpty()) emptyList() else best.passed.flatMap { legs(confirmed(it.filter(::isRidden), points, trip)) }
+        return when (judge(trip, points, best.runs, best.passed.flatten(), known)) {
+            Verdict.YES -> {
+                val (close, rivals) = others.partition { it.score > -SURE_MARGIN }
+                when {
+                    // 並んで走る路線のどちらとも言えない。間違って塗らずに確かめる
+                    close.isNotEmpty() -> RailMatch(emptyList(), (listOf(RailOption(legs)) + close).take(MAX_OPTIONS), rivals, isRail = true)
+                    certain.sumOf { it.edges.size } < legs.sumOf { it.edges.size } -> RailMatch(certain, listOf(RailOption(legs)), rivals)
+                    else -> RailMatch(certain, rivals = rivals)
+                }
+            }
+            Verdict.MAYBE -> {
+                val (close, rivals) = others.partition { it.score > -SURE_MARGIN }
+                RailMatch(emptyList(), if (legs.isEmpty()) emptyList() else (listOf(RailOption(legs)) + close).take(MAX_OPTIONS), rivals)
+            }
+            Verdict.NO -> RailMatch.NONE
+        }
+    }
+
+    /** [without] の路線には乗っていないとして、いちばんもっともらしい道のりを求める */
+    private fun hypothesis(points: List<Point>, trip: RailTrip, without: Set<Int>): Hypothesis {
+        val runs = runs(points, trip.averageKmh, without)
         val passed = runs.map { passed(points, it) }
         passed.forEach(::findStations)
         val legs = passed.flatMap { legs(it.filter(::isRidden)) }
-        val certain = if (legs.isEmpty()) emptyList() else passed.flatMap { legs(confirmed(it.filter(::isRidden), points, trip)) }
-        return when (judge(trip, points, runs, passed.flatten(), known)) {
-            Verdict.YES -> RailMatch(certain, if (certain.sumOf { it.edges.size } < legs.sumOf { it.edges.size }) listOf(RailOption(legs)) else emptyList())
-            Verdict.MAYBE -> RailMatch(emptyList(), if (legs.isEmpty()) emptyList() else listOf(RailOption(legs)))
-            Verdict.NO -> RailMatch.NONE
+        return Hypothesis(runs, passed, legs, score(points, trip, runs, passed, legs))
+    }
+
+    /**
+     * もっともらしい順に並べた、違う線路を通る道のり（[first] を含む）
+     *
+     * 選ばれた路線を1つずつ外して求め直す。並んで走る路線がなければ、線路の候補がなくなるので増えない。
+     */
+    private fun hypotheses(points: List<Point>, trip: RailTrip, first: Hypothesis): List<Hypothesis> {
+        val found = mutableListOf(first)
+        val queue = ArrayDeque<Set<Int>>()
+        val tried = HashSet<Set<Int>>()
+        fun expand(h: Hypothesis, without: Set<Int>) = h.lines.forEach { line -> (without + line).let { if (tried.add(it)) queue += it } }
+        expand(first, emptySet())
+        var tries = 0
+        while (queue.isNotEmpty() && tries++ < MAX_TRIES) {
+            val without = queue.removeFirst()
+            val next = hypothesis(points, trip, without)
+            if (next.legs.isEmpty() || next.score < found.maxOf { it.score } - RIVAL_MARGIN) continue
+            if (found.none { it.edges == next.edges }) found += next
+            expand(next, without)
         }
+        val best = found.maxOf { it.score }
+        return found.filter { it.score >= best - RIVAL_MARGIN }.sortedByDescending { it.score }.take(MAX_RIVALS)
+    }
+
+    /**
+     * 道のりのもっともらしさ（対数。並んで走る路線どうしの差だけに意味がある）
+     *
+     * - 線路からのずれ: 平均を使う。線路のデータと測位のずれは [CORRELATION_METERS] くらいは同じ向きに続くので、点の数だけ重ねて数えない
+     * - 両端: 乗った駅・降りた駅が、移動の始まりと終わりに近いほどよい
+     * - 停車: 途中で止まった場所に、その路線の駅があるほどよい（並んで走る路線でも、駅の場所は違うことが多い）。
+     *   通過する列車もあるので、止まらなかった駅は数えない
+     * - 路線が替わる数: 並んで走る路線へ飛び移っては戻る道のりを選ばない
+     */
+    private fun score(points: List<Point>, trip: RailTrip, runs: List<List<Step>>, passed: List<List<Passed>>, legs: List<RailLeg>): Double {
+        val ridden = passed.flatten().filter(::isRidden)
+        if (ridden.isEmpty()) return Double.NEGATIVE_INFINITY
+        val offsets = HashMap<Int, Double>()
+        for (run in runs) for (step in run) offsets[step.index] = step.spot.distance
+        var total = 0.0
+        var squares = 0.0
+        for (i in 1 until points.size) {
+            if (points[i].gap) continue
+            val length = distance(points[i - 1], points[i])
+            for (k in intArrayOf(i - 1, i)) {
+                val offset = minOf(offsets[k] ?: MISSING_OFFSET, MISSING_OFFSET)
+                total += length / 2
+                squares += length / 2 * offset * offset
+            }
+        }
+        val independent = (total / CORRELATION_METERS).coerceIn(1.0, MAX_INDEPENDENT)
+        val fit = if (total == 0.0) 0.0 else -0.5 * independent * squares / total / (LINE_SIGMA * LINE_SIGMA)
+
+        val stations = ridden.flatMapTo(HashSet()) { listOf(network.startOf(it.edge), network.endOf(it.edge)) }.filter(network::isStation)
+        fun near(latitude: Double, longitude: Double, nodes: Collection<Int>, sigma: Double, cap: Double): Double {
+            val meters = nodes.minOfOrNull { GeoMath.distance(latitude, longitude, network.latitude(it), network.longitude(it)) } ?: return -cap
+            return -minOf(0.5 * (meters / sigma) * (meters / sigma), cap)
+        }
+        fun ends(p: Passed, outside: Int) = (listOf(p.enter, p.exit) + outside).filter(::isStation)
+        val ends = near(points.first().latitude, points.first().longitude, ends(ridden.first(), ridden.first().before), END_SIGMA, END_CAP) +
+            near(points.last().latitude, points.last().longitude, ends(ridden.last(), ridden.last().after), END_SIGMA, END_CAP)
+        val stops = trip.stops.sumOf { (latitude, longitude) -> near(latitude, longitude, stations, STOP_SIGMA, STOP_CAP) }.coerceAtLeast(-MAX_STOPS_PENALTY)
+        // 同じ線路を走る路線（どちらにも乗ったとみなす）は、乗り換えに数えない
+        val changes = legs.zipWithNext().count { (a, b) -> a.line != b.line && a.edges != b.edges }
+        return fit + ends + stops - changes * LINE_CHANGE
     }
 
     private enum class Verdict { YES, MAYBE, NO }
@@ -101,6 +209,10 @@ class RailMatcher(private val network: RailNetwork) {
         if (known == Known.TRAIN) return if (share >= TRAIN_SHARE) Verdict.YES else if (share >= TRAIN_SHARE / 2) Verdict.MAYBE else Verdict.NO
 
         val ridden = passed.filter(::isRidden)
+        // 線路沿いの道を車で走ると、駅ではないところ（信号）で何度も止まる
+        val stations = ridden.flatMap { listOf(network.startOf(it.edge), network.endOf(it.edge)) }.distinct().filter(network::isStation)
+            .map { network.latitude(it) to network.longitude(it) }
+        val stopped = TripRoutes.stopEvidence(trip.stops, stations)
         val offset = offsets.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
         // 路面電車や地下鉄は道路と重なる。地下鉄なら測れないはずのところを測れているなら、上の道路を車で走ったのかもしれない
         val ambiguous = ridden.none { it.guessed && network.isOnRoad(it.edge) } &&
@@ -111,7 +223,8 @@ class RailMatcher(private val network: RailNetwork) {
         return when {
             trip.meters < MIN_METERS || ends == 0 -> Verdict.NO
             ambiguous -> if (share >= SURE_SHARE && offset <= SURE_OFFSET && ends == 2) Verdict.MAYBE else Verdict.NO
-            share >= SURE_SHARE && offset <= (if (trip.meters < SHORT_METERS) SHORT_OFFSET else SURE_OFFSET) && ends == 2 -> Verdict.YES
+            share >= SURE_SHARE && offset <= (if (trip.meters < SHORT_METERS) SHORT_OFFSET else SURE_OFFSET) && ends == 2 ->
+                if (stopped == VehicleKind.ROAD_VEHICLE) Verdict.MAYBE else Verdict.YES
             share >= MAYBE_SHARE && offset <= MAYBE_OFFSET -> Verdict.MAYBE
             else -> Verdict.NO
         }
@@ -138,8 +251,8 @@ class RailMatcher(private val network: RailNetwork) {
         return points
     }
 
-    /** 線路の上の位置の、いちばんもっともらしい並び（線路をたどれないところで区切る） */
-    private fun runs(points: List<Point>, averageKmh: Double): List<List<Step>> {
+    /** 線路の上の位置の、いちばんもっともらしい並び（線路をたどれないところで区切る。[without] の路線だけが走る線路は使わない） */
+    private fun runs(points: List<Point>, averageKmh: Double, without: Set<Int>): List<List<Step>> {
         val runs = mutableListOf<List<Step>>()
         val indices = mutableListOf<Int>()
         val spots = mutableListOf<List<RailNetwork.Spot>>()
@@ -162,7 +275,8 @@ class RailMatcher(private val network: RailNetwork) {
         val fast = averageKmh >= SHINKANSEN_KMH
         for (i in points.indices) {
             val p = points[i]
-            val near = network.near(p.latitude, p.longitude, RADIUS, CANDIDATES)
+            val near = if (without.isEmpty()) network.near(p.latitude, p.longitude, RADIUS, CANDIDATES)
+            else network.near(p.latitude, p.longitude, RADIUS, Int.MAX_VALUE).filter { spot -> network.linesOf(spot.edge).any { it !in without } }.take(CANDIDATES)
             if (near.isEmpty()) continue
             val emission = DoubleArray(near.size) {
                 val spot = near[it]
@@ -421,6 +535,26 @@ class RailMatcher(private val network: RailNetwork) {
         const val SHORT_OFFSET = 15.0
         const val MAYBE_SHARE = 0.8
         const val MAYBE_OFFSET = 35.0
+
+        /** 道のりどうしを比べる重み（[score]）。[Bench 相当のテスト]: 全国の並走区間に乗った移動で決めた */
+        const val LINE_SIGMA = 20.0
+        const val MISSING_OFFSET = 100.0
+        const val CORRELATION_METERS = 2_000.0
+        const val MAX_INDEPENDENT = 8.0
+        const val END_SIGMA = 150.0
+        const val END_CAP = 3.0
+        const val STOP_SIGMA = 100.0
+        const val STOP_CAP = 2.0
+        const val MAX_STOPS_PENALTY = 10.0
+        const val LINE_CHANGE = 2.5
+
+        /** 次にもっともらしい道のりとの差がこれより小さければ、決めずに確かめる */
+        const val SURE_MARGIN = 2.0
+
+        /** ほかの路線の道のりとして残す差と数、求め直す回数の上限 */
+        const val RIVAL_MARGIN = 12.0
+        const val MAX_RIVALS = 4
+        const val MAX_TRIES = 6
 
         const val HIDDEN_DETOUR = 1.8
         const val WALK_COST = 3.0

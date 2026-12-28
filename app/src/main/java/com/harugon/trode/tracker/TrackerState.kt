@@ -82,6 +82,9 @@ data class TrackerState(
     // 抑制している理由（記録制御のログ用）
     val probeCooldownReason: String? = null,
 
+    // 精度の良い位置が動いていない間の、始まりの位置と時刻（行動認識が届かないときの静止の確認に使う）
+    val settled: SettledFix? = null,
+
     // 直前にワープとして却下した点（参照点の再設定の候補）
     val pendingWarp: PendingWarp? = null
 ) {
@@ -300,4 +303,27 @@ data class MotionSnapshot(
      */
     fun distanceTo(other: MotionSnapshot): Float =
         GeoMath.distance(latitude, longitude, other.latitude, other.longitude).toFloat()
+}
+
+/**
+ * 精度の良い位置が、出発の兆候（MotionPolicy.isDepartureSign）なしにとどまっている間
+ *
+ * @property sinceElapsedMs とどまり始めた時刻
+ * @property lastElapsedMs 最後に精度の良い位置で確かめた時刻
+ */
+data class SettledFix(val latitude: Double, val longitude: Double, val accuracy: Float, val sinceElapsedMs: Long, val lastElapsedMs: Long) {
+
+    /** [nowElapsedMs] まで [ms] 以上とどまっていると、位置で確かめられているか */
+    fun lasted(ms: Long, nowElapsedMs: Long): Boolean =
+        nowElapsedMs - sinceElapsedMs >= ms && nowElapsedMs - lastElapsedMs <= TrackingConfig.SETTLED_MAX_GAP_MS
+
+    companion object {
+        /** 採用した位置が1つ届いた後の状態（精度の粗い位置では変えない） */
+        fun next(previous: SettledFix?, latitude: Double, longitude: Double, accuracy: Float?, speed: Float?, nowElapsedMs: Long): SettledFix? {
+            if (accuracy == null || accuracy > TrackingConfig.DEPARTURE_MAX_ACCURACY_M) return previous
+            val moved = previous == null || nowElapsedMs - previous.lastElapsedMs > TrackingConfig.SETTLED_MAX_GAP_MS ||
+                    MotionPolicy.isDepartureSign(previous.latitude, previous.longitude, latitude, longitude, accuracy, speed)
+            return if (moved) SettledFix(latitude, longitude, accuracy, nowElapsedMs, nowElapsedMs) else previous.copy(lastElapsedMs = nowElapsedMs)
+        }
+    }
 }

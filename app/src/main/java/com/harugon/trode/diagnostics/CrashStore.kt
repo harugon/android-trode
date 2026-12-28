@@ -19,7 +19,7 @@ import javax.inject.Singleton
  *
  * アプリが例外で落ちたとき、その場でスタックトレースをファイル（files/crashes）に書き、
  * 設定の「診断情報」から見る・共有する・消すことができるようにする。外へは送らない
- * （外部への送信は RemoteCrashReporter。入れるかどうかはビルドで選び、送るかどうかはユーザーが選ぶ）。
+ * （外部への送信は RemoteCrashReporter。送るかどうかはユーザーが選ぶ）。
  *
  * 位置や秘密の情報になりうる文字列は CrashScrubber で消してから書く。
  */

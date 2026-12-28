@@ -10,6 +10,7 @@ import com.harugon.trode.data.local.DiagnosticsDao
 import com.harugon.trode.diagnostics.Confirmations
 import com.harugon.trode.diagnostics.PressureSampleStore
 import com.harugon.trode.diagnostics.StepSampleStore
+import com.harugon.trode.diagnostics.WifiTrialStore
 import com.harugon.trode.data.local.EditHistoryDao
 import com.harugon.trode.data.local.EditHistoryEntity
 import com.harugon.trode.data.local.EventGeocodeDao
@@ -118,7 +119,9 @@ class TimelineMaterializer @Inject constructor(
     private val settingsStore: TimelineSettingsStore,
     private val applicationScope: CoroutineScope,
     private val clock: AppClock,
-    private val cityImages: CityImageFetcher
+    private val cityImages: CityImageFetcher,
+    private val placeMatching: PlaceMatching,
+    private val wifiTrialStore: WifiTrialStore
 ) {
     companion object {
         private const val TAG = "TimelineMaterializer"
@@ -224,6 +227,7 @@ class TimelineMaterializer @Inject constructor(
         val modeCorrections = snapshotDao.getCorrections(dayStart, dayEnd)
         val steps = StepEvidence.load(diagnosticsDao, loadStart, loadEnd)
         val pressure = PressureEvidence.load(pressureSampleStore, loadStart, loadEnd)
+        val wifi = placeMatching.wifi.held(TimeRange(dayStart, dayEnd))
         val segments = withContext(Dispatchers.Default) {
             val built = if (imported.isNotEmpty()) ImportedTimeline.build(imported, locations, dayStart, dayEnd) else TimelineEngine.build(
                 locations = locations.recorded(),
@@ -235,7 +239,8 @@ class TimelineMaterializer @Inject constructor(
                 coarseLocations = coarse,
                 steps = steps,
                 modeCorrections = modeCorrections,
-                pressure = pressure
+                pressure = pressure,
+                wifi = wifi
             )
             VisitCorrections.apply(built, visitCorrections, dayStart, dayEnd)
         }
@@ -401,11 +406,7 @@ class TimelineMaterializer @Inject constructor(
         val before = if (correction.changeMode) snapshotDao.getCorrections(startTime, endTime) else emptyList()
         // 時間帯の外の修正は残す。取り消しで戻すのは内側だけ。
         val addedId = if (correction.changeMode) {
-            snapshotDao.deleteCorrections(startTime, endTime)
-            for (row in before) {
-                if (row.startTime < startTime) snapshotDao.insertCorrection(row.copy(correctionId = 0, endTime = startTime))
-                if (row.endTime > endTime) snapshotDao.insertCorrection(row.copy(correctionId = 0, startTime = endTime))
-            }
+            snapshotDao.cutCorrections(startTime, endTime)
             mode?.let {
                 snapshotDao.insertCorrection(ModeCorrectionEntity(startTime = startTime, endTime = endTime, mode = it.name, createdAt = now))
             }
@@ -489,15 +490,17 @@ class TimelineMaterializer @Inject constructor(
     }
 
     /**
-     * 鉄道の乗りつぶしで、この路線に乗った（[accepted]）・鉄道ではない、を決める
+     * この路線に乗った・この路線ではない・鉄道ではない、を決める
      *
      * 記録と判定した結果は変えないので、編集の記録には残さない（画面の「外した移動」から元に戻せる）。
      *
-     * @param route 路線と区間（RailRides.key）。この移動だけを外すときは空文字
+     * @param verdicts 路線ごとの答え（この路線ではない・こちらの路線だった、のように2つになることがある）
+     * @return 残した決定の ID（元に戻すときに使う）
      */
-    suspend fun decideRail(startTime: Long, endTime: Long, accepted: Boolean, route: String): Long = write {
-        db.railDecisionDao().insert(
-            RailDecisionEntity(startTime = startTime, endTime = endTime, accepted = accepted, route = route, createdAt = clock.millis())
+    suspend fun decideRail(startTime: Long, endTime: Long, verdicts: List<RailVerdict>): List<Long> = write {
+        val now = clock.millis()
+        db.railDecisionDao().insertAll(
+            verdicts.map { RailDecisionEntity(startTime = startTime, endTime = endTime, accepted = it.accepted, route = it.route, createdAt = now) }
         )
     }
 
@@ -515,13 +518,17 @@ class TimelineMaterializer @Inject constructor(
     suspend fun confirm(date: LocalDate, target: Confirmations.Target): Long? = write {
         val dao = db.confirmationDao()
         if (target.placeId?.let { placeDao.getPlace(it) == null } == true) return@write null
-        val replaced = Confirmations.replacedBy(target, dao.getBetween(target.start, target.end))
-        dao.deleteByIds(replaced.map { it.confirmationId })
+        val marks = dao.getBetween(target.start, target.end)
+        // 「正しくない」とした場所を「正しい」に変えたときは、前の答えを残さない
+        val denied = marks.filter { it.target == ConfirmationEntity.VISIT_NOT && target.target == ConfirmationEntity.VISIT && it.placeId == target.placeId && PlaceFeedback.covers(it, target.start, target.end) }
+        dao.deleteByIds((Confirmations.replacedBy(target, marks) + denied).map { it.confirmationId })
         dao.insertAll(listOf(Confirmations.mark(target, date, clock.millis()))).single()
     }
 
     /**
-     * [day] をまとめて「正しい」と確かめる（その日の印は [targets] に入れ替える）
+     * [day] をまとめて「正しい」と確かめる（まとめて付けた印は [targets] に入れ替え、1つずつ付けた答えは残す）
+     *
+     * 1つずつ見たとは限らないので、ほかの日の場所の選び方には使わない（ConfirmationEntity.DAY_VISIT）。
      *
      * @param targets 確かめたときに画面にあった滞在・移動・候補（あとで判定が変わったことに気づけるよう、1つずつ残す）
      */
@@ -532,18 +539,69 @@ class TimelineMaterializer @Inject constructor(
             dao.deleteForDate(day.date.toEpochDay())
             // 画面を開いたあとに消された場所の滞在には付けない
             val existing = targets.filter { t -> t.placeId?.let { placeDao.getPlace(it) != null } ?: true }
-            existing.forEach { t -> dao.deleteByIds(Confirmations.replacedBy(t, dao.getBetween(t.start, t.end)).map { it.confirmationId }) }
+            // 1つずつ付けた答えは、今の判定と食い違うものだけを外す
+            existing.forEach { t ->
+                val replaced = Confirmations.replacedBy(t, dao.getBetween(t.start, t.end)).filterNot { Confirmations.matches(it, t) }
+                dao.deleteByIds(replaced.map { it.confirmationId })
+            }
             dao.insertAll(
                 listOf(Confirmations.mark(Confirmations.Target(ConfirmationEntity.DAY, day.start, day.end), day.date, now)) +
-                        existing.map { Confirmations.mark(it, day.date, now) }
+                        existing.map { Confirmations.mark(Confirmations.ofDayMark(it), day.date, now) }
             )
         }
+    }
+
+    /**
+     * 滞在 [range] の場所は [placeId] ではない、と決める（同じ滞在に付けた「正しい」は、1日まとめて付けたものも外す）
+     *
+     * 位置の近いほかの場所（なければ新しく作る場所）を当てはめ直し、次からの場所の選び方にも生かす（PlaceFeedback）。
+     *
+     * @return 元に戻すための控え（場所が消されていて決められなければ null）
+     */
+    suspend fun rejectPlace(date: LocalDate, range: TimeRange, placeId: Long): PlaceRejection? {
+        val rejection = write {
+            placeDao.getPlace(placeId) ?: return@write null
+            val dao = db.confirmationDao()
+            val marks = dao.getBetween(range.start, range.end)
+            val target = Confirmations.Target(ConfirmationEntity.VISIT, range.start, range.end, placeId)
+            // 1日まとめて付けた「正しい」も外す（1つの滞在に、食い違う答えを残さない）
+            val replaced = (Confirmations.replacedBy(target, marks) + marks.filter { Confirmations.matches(it, target) }).distinct()
+            // 同じ滞在に2つ付けない
+            val same = marks.filter { it.target == ConfirmationEntity.VISIT_NOT && it.placeId == placeId && PlaceFeedback.covers(it, range.start, range.end) }
+            dao.deleteByIds((replaced + same).map { it.confirmationId })
+            val id = dao.insertAll(
+                listOf(Confirmations.mark(Confirmations.Target(ConfirmationEntity.VISIT_NOT, range.start, range.end, placeId), date, clock.millis()))
+            ).single()
+            reassign(range)
+            PlaceRejection(range, listOf(id), replaced)
+        }
+        if (rejection != null) requestDays(listOf(range))
+        return rejection
+    }
+
+    /** 「正しくない」を取り消す（[rejection] で外した「正しい」も戻す） */
+    suspend fun undoRejection(rejection: PlaceRejection) {
+        write {
+            val dao = db.confirmationDao()
+            dao.deleteByIds(rejection.ids)
+            dao.insertAll(rejection.replaced.filter { mark -> mark.placeId?.let { placeDao.getPlace(it) != null } ?: true }.map { it.copy(confirmationId = 0) })
+            reassign(rejection.range)
+        }
+        requestDays(listOf(rejection.range))
+    }
+
+    /** 滞在の場所を当てはめ直させる（write の中で呼ぶ） */
+    private suspend fun reassign(range: TimeRange) {
+        snapshotDao.markStale(range.start, range.end)
+        // 決める前の印で計算中の確定処理に、古い結果を保存させない
+        generation++
+        persistedSignatures.clear()
     }
 
     /** 確認済みの印を外して、候補に戻す */
     suspend fun clearConfirmations(ids: List<Long>) = write { db.confirmationDao().deleteByIds(ids) }
 
-    /** [date] の確認済みの印をすべて外す */
+    /** [date] をまとめて確かめた印を外す（1つずつ付けた答えは残す） */
     suspend fun clearDayConfirmations(date: LocalDate) = write { db.confirmationDao().deleteForDate(date.toEpochDay()) }
 
     /**
@@ -749,7 +807,7 @@ class TimelineMaterializer @Inject constructor(
     /**
      * [startTime]〜[endTime] の記録（位置・行動認識）を削除する
      *
-     * 記録と、その範囲の訪問・住所キャッシュ・滞在の修正・追加した写真の紐付け・メモを一緒に消し、
+     * 記録と、その範囲の訪問・住所キャッシュ・滞在と移動の修正・追加した写真の紐付け・メモを一緒に消し、
      * 確定した日は作り直しが必要にする（作り直すまでは計算した結果を表示する）。
      * 記録だけが消えて確定した日が残ると、削除した滞在が画面・Webhook・自宅の推定に残り続けるため、
      * 1つのトランザクションで行う。
@@ -813,6 +871,10 @@ class TimelineMaterializer @Inject constructor(
         eventGeocodeDao.deleteBetween(startTime, endTime)
         // 経由した道の名前も、どこを通ったかを表すので一緒に消す
         db.tripRouteDao().deleteOverlapping(startTime, endTime)
+        db.vehicleKindCorrectionDao().deleteCarLinksBetween(startTime, endTime)
+        // 移動手段・乗り物の手直しも消す（残すと、同じ期間を取り込み直したときに当てはまる）
+        snapshotDao.cutCorrections(startTime, endTime)
+        db.vehicleKindCorrectionDao().cut(startTime, endTime)
         db.railDecisionDao().deleteOverlapping(startTime, endTime)
         db.confirmationDao().deleteOverlapping(startTime, endTime)
         placeDao.deleteVisitsOverlapping(startTime, endTime)
@@ -823,6 +885,7 @@ class TimelineMaterializer @Inject constructor(
         stepSampleStore.deleteBetween(startTime, endTime)
         // 気圧も、いつどこで上り下りしたかを表すので一緒に消す
         pressureSampleStore.deleteBetween(startTime, endTime)
+        wifiTrialStore.deleteBetween(startTime, endTime)
         snapshotDao.markStale(startTime, endTime)
     }
 
@@ -1044,6 +1107,7 @@ class TimelineMaterializer @Inject constructor(
             db.railDecisionDao().deleteAll()
             db.confirmationDao().deleteAll()
             db.vehicleKindCorrectionDao().deleteAll()
+            db.vehicleKindCorrectionDao().deleteAllCarLinks()
             placeDao.deleteAllVisits()
             placeDao.deleteAllPlaces()
             cityImages.clear()
@@ -1055,6 +1119,7 @@ class TimelineMaterializer @Inject constructor(
             diagnosticsDao.deleteAllBatterySamples()
             stepSampleStore.deleteAll()
             pressureSampleStore.deleteAll()
+            wifiTrialStore.deleteAll()
             persistedSignatures.clear()
             prefs.edit().remove(KEY_NEXT_DAY).apply()
         }
@@ -1293,6 +1358,7 @@ class TimelineMaterializer @Inject constructor(
             val places = placeDao.getPlaces().toMutableList()
             // 候補が重なるときの選び方に使う訪問の履歴（作り直すこの日の訪問は、自分自身の根拠にしない）
             val priors = PlacePriors.load(placeDao, now, zone, excludeStart = dayStart, excludeEnd = dayEnd)
+            val context = placeMatching.context(visits, places, priors)
             val found = visits.map { visit ->
                 // ユーザーが決めた滞在先 > 位置から当てはめた場所 > 新しく作る（位置の分からない滞在は作らない）
                 visit.placeId?.let { id -> places.firstOrNull { it.placeId == id } }
@@ -1300,7 +1366,10 @@ class TimelineMaterializer @Inject constructor(
                         visit.latitude, visit.longitude, places,
                         visitRadius = visit.radiusMeters,
                         time = visit.startTime + (visit.endTime - visit.startTime) / 2,
-                        priors = priors
+                        priors = priors,
+                        range = TimeRange(visit.startTime, visit.endTime),
+                        context = context,
+                        ongoing = visit.isOngoing
                     )
                     ?: if (visit.latitude.isNaN()) null else {
                         createPlace(

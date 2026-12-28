@@ -57,6 +57,7 @@ import com.harugon.trode.diagnostics.TripStepCount
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.inZone
+import com.harugon.trode.ui.PlaceCheck
 import com.harugon.trode.ui.TimelineDetail
 import com.harugon.trode.ui.TimelineFocus
 import com.harugon.trode.ui.TimelineItem
@@ -81,7 +82,7 @@ import java.util.Locale
  * @param tripCursor 移動のグラフで選んでいる時刻（地図の印と共有する。区間を開き直したら選び直す）
  */
 @Composable
-fun TimelineItemDetail(
+internal fun TimelineItemDetail(
     detail: TimelineDetail,
     onBack: () -> Unit,
     onEdit: ((TimelineItem) -> Unit)?,
@@ -97,6 +98,9 @@ fun TimelineItemDetail(
     // 滞在した場所のメモ（同じ場所のすべての訪問に共通）
     placeNote: NoteEntity? = null,
     onEditPlaceNote: (NoteEntity) -> Unit = {},
+    // 自動で決めた場所・路線の「正しい」「正しくない」（場所は、付けた印を読み終えるまで null）
+    placeCheck: PlaceCheck? = null,
+    verdicts: VerdictActions? = null,
     modifier: Modifier = Modifier
 ) {
     val focus = detail.focus
@@ -124,11 +128,11 @@ fun TimelineItemDetail(
                 if (showPoints) {
                     pointItems(detail.item, zone)
                 } else if (detail.item.isVisit) {
-                    visitItems(detail.item, onNamePlace, onOpenPlace, onPhotoClick, zone) {
+                    visitItems(detail.item, onNamePlace, onOpenPlace, onPhotoClick, zone, { placeCheck?.let { check -> verdicts?.let { PlaceVerdict(detail.item, check, it) } } }) {
                         noteItems(detail.item, onEditNote, placeNote, onEditPlaceNote)
                     }
                 } else {
-                    tripItems(detail.item, zone, onPhotoClick, tripCursor) { noteItems(detail.item, onEditNote, null, onEditPlaceNote) }
+                    tripItems(detail.item, zone, onPhotoClick, tripCursor, verdicts) { noteItems(detail.item, onEditNote, null, onEditPlaceNote) }
                 }
                 if (!showPoints && detail.item.isImported) importedNote()
             }
@@ -284,6 +288,7 @@ private fun LazyListScope.visitItems(
     onOpenPlace: (Long) -> Unit,
     onPhotoClick: (LinkedPhoto) -> Unit,
     zone: ZoneId,
+    verdict: @Composable () -> Unit,
     notes: LazyListScope.() -> Unit
 ) {
     // 場所の画像（出典つき）。自分の写真があれば下に出すので、重ねて出さない
@@ -311,6 +316,7 @@ private fun LazyListScope.visitItems(
             if (item.isVisitCorrected) "修正" to "手で直した滞在" else null
         )
     )
+    item(key = "visit:verdict") { verdict() }
     val placeId = item.placeId
     if (placeId != null) {
         item(key = "visit:actions") {
@@ -384,6 +390,7 @@ private fun LazyListScope.tripItems(
     zone: ZoneId,
     onPhotoClick: (LinkedPhoto) -> Unit,
     cursor: TripCursor,
+    verdicts: VerdictActions?,
     notes: LazyListScope.() -> Unit
 ) {
     val profile = TripProfiles.of(item.measuredLocations)
@@ -396,6 +403,7 @@ private fun LazyListScope.tripItems(
             item.routeVia?.let { "経由" to it.removeSuffix(" 経由") },
             item.routeUndecidedReason?.let { "電車か車か" to "地図で決めきれず" },
             item.vehicleEstimate?.let { "電車か車か" to "同じ区間の移動から推定" },
+            if (item.isCarLinked) "電車か車か" to "Android Auto の接続で車と判定" else null,
             item.steps?.let { "歩数" to formatTripSteps(it) },
             item.averageSpeedKmh?.takeIf { it > 0 }?.let { "平均速度" to formatSpeed(it) },
             profile.maxSpeedKmh?.let { "最高速度" to formatSpeed(it) },
@@ -403,14 +411,17 @@ private fun LazyListScope.tripItems(
             if (item.isModeCorrected) "移動手段" to "${item.mode?.label.orEmpty()}（手で直した）" else null
         )
     )
+    item.rail?.let { check -> verdicts?.let { item(key = "trip:verdict") { RailVerdictCard(check, it) } } }
     val inferredMinutes = item.inferredMs / 60_000
     val note = item.inferenceDescription?.let { "$it（位置が取れなかった区間の距離は直線距離）" }
         ?: if (inferredMinutes >= 1) "うち約${inferredMinutes}分は位置が取れず、前後の位置を直線で結んでいます" else null
     // 地図で見分けた乗り物・経由は、OpenStreetMap の線路と道路から求めたもの
-    if (!item.isImported && item.vehicleEstimate == null && (item.vehicleKind != null || item.routeVia != null)) {
+    if (!item.isImported && item.vehicleEstimate == null && (item.vehicleKind != null && !item.isCarLinked || item.routeVia != null)) {
         item(key = "trip:route-note") {
             Text(
-                text = "乗り物の種類と経由は、経路を OpenStreetMap の線路・道路と照らし合わせて求めています",
+                text = if (item.rail?.current != null) "乗り物の種類は OpenStreetMap の線路・道路と、路線は国土数値情報の線路と照らし合わせて求めています"
+                else if (item.isCarLinked) "経由は、経路を OpenStreetMap の道路と照らし合わせて求めています"
+                else "乗り物の種類と経由は、経路を OpenStreetMap の線路・道路と照らし合わせて求めています",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(top = 4.dp)
