@@ -182,4 +182,17 @@ class PressureEvidenceTest {
         val subway = gapWith { m -> if (m < 4) 0.0 else if (m < 5) 2.4 * (m - 4) else 2.4 }
         assertTrue(subway.suggestsUnderground(10 * minute, 30 * minute))
     }
+
+    @Test
+    fun `高いところにいた時間の割合は、区間の端も含めて数える`() {
+        // 4分の区間のうち、最初の90秒だけ約10m高い
+        val start = 20 * 60_000L
+        val evidence = PressureEvidence((0L..44 * 60_000L step 10_000).map { time ->
+            PressureSampleEntity(
+                time = time, elapsedMs = time, receivedAt = time, sampleCount = 1, sessionId = 1L,
+                pressure = if (time in start..start + 90_000) 1011.8f else 1013f
+            )
+        })
+        assertEquals(0.375, evidence.raisedFraction(start, start + 4 * 60_000L, 0.6)!!, 0.03)
+    }
 }

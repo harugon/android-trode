@@ -6,6 +6,7 @@ import com.harugon.trode.data.local.VehicleKindCorrectionEntity
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sqrt
 
@@ -50,6 +51,7 @@ data class TripRoute(val kind: VehicleKind?, val names: List<String>) {
  * @property stationStops そのうち駅で止まった回数
  * @property offStationStops そのうち駅ではないところで止まった回数
  * @property stations 経路の近くで見つかった駅の数
+ * @property conflicts 一般道と高速道路が重なっていた区間ごとの、見分けた手がかり（[RoadConflicts]。通った順）
  */
 data class RouteEvidence(
     val samples: Int,
@@ -59,13 +61,14 @@ data class RouteEvidence(
     val stops: Int = 0,
     val stationStops: Int = 0,
     val offStationStops: Int = 0,
-    val stations: Int = 0
+    val stations: Int = 0,
+    val conflicts: List<RoadConflict> = emptyList()
 ) {
     /** 保存する形（trip_routes.evidence） */
     fun encode(): String = String.format(
         Locale.US, "samples=%d;rail=%.3f;railOnly=%.3f;road=%.3f;stops=%d;stationStops=%d;offStationStops=%d;stations=%d",
         samples, railRatio, railOnlyRatio, roadRatio, stops, stationStops, offStationStops, stations
-    )
+    ) + if (conflicts.isEmpty()) "" else conflicts.joinToString(",", prefix = ";conflicts=") { it.encode() }
 
     /**
      * 決めきれなかったわけ（画面に出す文）
@@ -95,7 +98,8 @@ data class RouteEvidence(
                 stops = int("stops") ?: 0,
                 stationStops = int("stationStops") ?: 0,
                 offStationStops = int("offStationStops") ?: 0,
-                stations = int("stations") ?: 0
+                stations = int("stations") ?: 0,
+                conflicts = values["conflicts"].orEmpty().split(',').mapNotNull(RoadConflict::decode)
             )
         }
     }
@@ -107,8 +111,17 @@ data class RouteEvidence(
  * @property weightM この点が受け持つ経路の長さ（メートル。前後の点までの半分ずつ）。長い移動は点を間引くので、
  *                   1点の長さは一定ではない。乗り物の判定と経由の距離は、点の数ではなくこの長さで数える
  * @property part 位置が途切れずに測れたひと続きの番号。番号の違う点の間は線で結ばない（通っていない道を拾わない）
+ * @property time 測った時刻（端末の中の判定だけに使い、送らない）
+ * @property openSky 衛星をよく受信できていたか（[RoadConflicts.isOpenSky]。端末の中の判定だけに使い、送らない）
  */
-data class RouteSample(val latitude: Double, val longitude: Double, val weightM: Double, val part: Int) {
+data class RouteSample(
+    val latitude: Double,
+    val longitude: Double,
+    val weightM: Double,
+    val part: Int,
+    val time: Long = 0,
+    val openSky: Boolean = false
+) {
     val position: Pair<Double, Double> get() = latitude to longitude
 }
 
@@ -128,19 +141,28 @@ data class RouteRelation(
 )
 
 /**
+ * 道路の上下の重なり（OSM の layer・bridge・tunnel）
+ *
+ * [layer] は重なりの順番で、高さではない（同じ高架でも区間ごとに 1〜5 と変わる）。違うことだけを使い、大小は比べない。
+ */
+data class RoadLevel(val layer: Int = 0, val bridge: Boolean = false, val tunnel: Boolean = false)
+
+/**
  * 経路の近くの線路・道路（Overpass の way）
  *
  * @property name 線路・道路そのものの表示名（名前がなければ null。名前のない一般国道は番号から「国道246号」のように作る）
  * @property geometry 線の点（緯度・経度）
  * @property isMotorway 高速道路（motorway・motorway_link）か
  * @property relations この線路・道路を通る路線（鉄道の運行系統、国道・県道など）
+ * @property level 上下の重なり（重なって走る一般道と高速道路を見つけるのに使う。[RoadConflicts]）
  */
 data class RouteWay(
     val isRail: Boolean,
     val name: String?,
     val geometry: List<Pair<Double, Double>>,
     val isMotorway: Boolean = false,
-    val relations: List<RouteRelation> = emptyList()
+    val relations: List<RouteRelation> = emptyList(),
+    val level: RoadLevel = RoadLevel()
 )
 
 /**
@@ -169,7 +191,8 @@ data class RouteMap(
  *    線路と道路が並んで走っていて決めきれないときは、止まった場所（[findStops]。端末の記録だけで求める）が
  *    駅ばかりか、駅でないところが多いかで決める
  * 4. 決めた種類の名前を、通った距離の長い順に2つまで選び、通った順に並べる
- *    電車は線路の名前より運行系統（山手線など）を、道路は国道の番号・通りの名前・県道の名前の順に使う
+ *    電車は線路の名前より運行系統（山手線など）を、道路は国道の番号・通りの名前・県道の名前の順に使う。
+ *    一般道と高速道路が重なって走る区間は、近さではなく実際の走り方で見分ける（[RoadConflicts]）
  *
  * 間違えて「電車」と出すより「車/電車」のままにする方がよいので、決めきれないときは決めない。
  *
@@ -355,8 +378,10 @@ object TripRoutes {
      * - 隣り合う点が [MAX_BRIDGE_M] より離れたところで、ひと続き（[RouteSample.part]）を分ける
      * - [SAMPLE_SPACING_M] 以上の間隔で選び、長い移動は [MAX_SAMPLES] に収まるよう間引く
      * - 間引いた後の点の間隔から、各点が受け持つ長さ（[RouteSample.weightM]）を決める
+     *
+     * @param maxSamples 点の数の上限（間引かない点は、端末の中の判定だけに使い、送らない。[RoadConflicts]）
      */
-    fun samplePoints(points: List<LocationEntity>): List<RouteSample> {
+    fun samplePoints(points: List<LocationEntity>, maxSamples: Int = MAX_SAMPLES): List<RouteSample> {
         if (points.size < 2) return emptyList()
         val first = points.first()
         val last = points.last()
@@ -366,8 +391,8 @@ object TripRoutes {
                     GeoMath.distance(it.latitude, it.longitude, last.latitude, last.longitude) > END_TRIM_M
         }
 
-        // ひと続きごとに間隔を空けて選ぶ（位置 → ひと続きの番号）
-        val spaced = mutableListOf<Pair<Pair<Double, Double>, Int>>()
+        // ひと続きごとに間隔を空けて選ぶ（点 → ひと続きの番号）
+        val spaced = mutableListOf<Pair<LocationEntity, Int>>()
         var part = 0
         var previous: LocationEntity? = null
         for (p in usable) {
@@ -376,26 +401,28 @@ object TripRoutes {
             previous = p
             val kept = spaced.lastOrNull()
             if (kept == null || kept.second != part ||
-                GeoMath.distance(kept.first.first, kept.first.second, p.latitude, p.longitude) >= SAMPLE_SPACING_M
+                GeoMath.distance(kept.first.latitude, kept.first.longitude, p.latitude, p.longitude) >= SAMPLE_SPACING_M
             ) {
-                spaced += (p.latitude to p.longitude) to part
+                spaced += p to part
             }
         }
-        val thinned = if (spaced.size <= MAX_SAMPLES) spaced else {
-            val step = spaced.size.toDouble() / MAX_SAMPLES
-            (0 until MAX_SAMPLES).map { spaced[(it * step).toInt()] }
+        val thinned = if (spaced.size <= maxSamples) spaced else {
+            val step = spaced.size.toDouble() / maxSamples
+            (0 until maxSamples).map { spaced[(it * step).toInt()] }
         }
 
         // 各点が受け持つ長さ: 同じひと続きの前後の点までの距離の半分ずつ（端は間隔の半分）
-        return thinned.mapIndexed { index, (position, partNo) ->
-            fun halfTo(other: Pair<Pair<Double, Double>, Int>?): Double =
+        return thinned.mapIndexed { index, (point, partNo) ->
+            fun halfTo(other: Pair<LocationEntity, Int>?): Double =
                 if (other == null || other.second != partNo) SAMPLE_SPACING_M / 2
-                else GeoMath.distance(position.first, position.second, other.first.first, other.first.second) / 2
+                else GeoMath.distance(point.latitude, point.longitude, other.first.latitude, other.first.longitude) / 2
             RouteSample(
-                latitude = position.first,
-                longitude = position.second,
+                latitude = point.latitude,
+                longitude = point.longitude,
                 weightM = halfTo(thinned.getOrNull(index - 1)) + halfTo(thinned.getOrNull(index + 1)),
-                part = partNo
+                part = partNo,
+                time = point.fixTime,
+                openSky = RoadConflicts.isOpenSky(point)
             )
         }
     }
@@ -519,8 +546,14 @@ object TripRoutes {
             isRail = isRail,
             name = nameOf(tags, highway, geometry.first()),
             geometry = geometry,
-            isMotorway = !isRail && highway.startsWith("motorway")
+            isMotorway = !isRail && highway.startsWith("motorway"),
+            level = levelOf(tags)
         ) to (isRail && isUnderground(tags))
+    }
+
+    private fun levelOf(tags: JSONObject): RoadLevel {
+        fun has(key: String) = tags.optString(key).let { it.isNotEmpty() && it != "no" }
+        return RoadLevel(tags.optString("layer").trim().toIntOrNull() ?: 0, bridge = has("bridge"), tunnel = has("tunnel"))
     }
 
     /**
@@ -531,9 +564,8 @@ object TripRoutes {
      * （[RouteMap.undergroundRails] に分けておき、線路に乗せるときに線路をつなぐためだけに使う）。
      */
     private fun isUnderground(tags: JSONObject): Boolean {
-        val tunnel = tags.optString("tunnel")
-        val layer = tags.optString("layer").trim().toIntOrNull() ?: 0
-        return (tunnel.isNotEmpty() && tunnel != "no") || layer < 0 || tags.optString("location") == "underground"
+        val level = levelOf(tags)
+        return level.tunnel || level.layer < 0 || tags.optString("location") == "underground"
     }
 
     private fun relationOf(tags: JSONObject): RouteRelation? {
@@ -586,11 +618,18 @@ object TripRoutes {
     fun match(samples: List<RouteSample>, map: RouteMap, stops: List<Pair<Double, Double>> = emptyList()): TripRoute =
         evaluate(samples, map, stops).first
 
-    /** [match] と、決めた手がかり（[RouteEvidence]。決めきれなかったわけを見せるために残す） */
+    /**
+     * [match] と、決めた手がかり（[RouteEvidence]。決めきれなかったわけを見せるために残す）
+     *
+     * @param points 移動のすべての点（重なった一般道と高速道路を見分けるのに使う。[RoadConflicts]）
+     * @param pressure 移動とその前後の気圧（同上。記録がなければ null）
+     */
     fun evaluate(
         samples: List<RouteSample>,
         map: RouteMap,
-        stops: List<Pair<Double, Double>> = emptyList()
+        stops: List<Pair<Double, Double>> = emptyList(),
+        points: List<LocationEntity> = emptyList(),
+        pressure: PressureEvidence? = null
     ): Pair<TripRoute, RouteEvidence> {
         if (samples.size < MIN_SAMPLES) return TripRoute.UNKNOWN to RouteEvidence(samples.size)
         val total = samples.sumOf { it.weightM }
@@ -627,12 +666,10 @@ object TripRoutes {
             } ?: return TripRoute.UNKNOWN to evidence
             else -> return TripRoute.UNKNOWN to evidence
         }
-        val labels = if (kind == VehicleKind.TRAIN) {
-            railLabels(samples, rails)
-        } else {
-            nearRoad.map { it?.first?.let(::roadLabel) }
-        }
-        return TripRoute(kind, routeNames(samples.indices.map { labels[it] to samples[it].weightM })) to evidence
+        fun named(labels: List<String?>) = samples.indices.map { labels[it] to samples[it].weightM }
+        if (kind == VehicleKind.TRAIN) return TripRoute(kind, routeNames(named(railLabels(samples, rails)))) to evidence
+        val labels = RoadConflicts.label(samples, roads, points, pressure)
+        return TripRoute(kind, routeNames(named(labels.names), labels.undecidedM)) to evidence.copy(conflicts = labels.conflicts)
     }
 
     /**
@@ -818,7 +855,13 @@ object TripRoutes {
      *
      * @return 止まった場所（とどまった点の平均の位置。通った順）
      */
-    fun findStops(points: List<LocationEntity>): List<Pair<Double, Double>> {
+    fun findStops(points: List<LocationEntity>): List<Pair<Double, Double>> = stopsOf(points).map { it.position }
+
+    /** 止まった場所と、とどまっていた時刻 */
+    internal data class Stop(val position: Pair<Double, Double>, val start: Long, val end: Long)
+
+    /** [findStops] の、時刻の付いた版（[maxMs] より長い停止は含めない） */
+    internal fun stopsOf(points: List<LocationEntity>, maxMs: Long = STOP_MAX_MS): List<Stop> {
         if (points.size < 2) return emptyList()
         val first = points.first()
         val last = points.last()
@@ -827,7 +870,7 @@ object TripRoutes {
                     GeoMath.distance(it.latitude, it.longitude, first.latitude, first.longitude) > END_TRIM_M &&
                     GeoMath.distance(it.latitude, it.longitude, last.latitude, last.longitude) > END_TRIM_M
         }
-        val stops = mutableListOf<Pair<Double, Double>>()
+        val stops = mutableListOf<Stop>()
         var i = 0
         while (i < usable.size) {
             val anchor = usable[i]
@@ -837,9 +880,10 @@ object TripRoutes {
                 GeoMath.distance(anchor.latitude, anchor.longitude, usable[j + 1].latitude, usable[j + 1].longitude) <= STOP_RADIUS_M
             ) j++
             val duration = usable[j].fixTime - anchor.fixTime
-            if (duration in STOP_MIN_MS..STOP_MAX_MS) {
+            if (duration in STOP_MIN_MS..maxMs) {
                 val run = usable.subList(i, j + 1)
-                stops += run.sumOf { it.latitude } / run.size to run.sumOf { it.longitude } / run.size
+                val position = run.sumOf { it.latitude } / run.size to run.sumOf { it.longitude } / run.size
+                stops += Stop(position, anchor.fixTime, usable[j].fixTime)
             }
             i = if (j > i) j + 1 else i + 1
         }
@@ -851,11 +895,14 @@ object TripRoutes {
      *
      * 長く通った順に [MAX_NAMES] つまで選んで、最初に通った順に並べる。
      * 短く通っただけの道（交差点で隣の道に近づいたなど）は出さない。
+     *
+     * @param undecidedM 名前の候補はあるのに決めきれなかった長さ（[RoadConflicts]）。割合を数えるときに分母に入れ、
+     *                   長く走った道が分からないのに、少しだけ通った道を経由した道として出さない
      */
-    internal fun routeNames(names: List<Pair<String?, Double>>): List<String> {
+    internal fun routeNames(names: List<Pair<String?, Double>>, undecidedM: Double = 0.0): List<String> {
         val lengths = LinkedHashMap<String, Double>()
         names.forEach { (name, length) -> if (name != null) lengths[name] = (lengths[name] ?: 0.0) + length }
-        val named = lengths.values.sum()
+        val named = lengths.values.sum() + undecidedM
         if (named <= 0.0) return emptyList()
         return lengths.entries
             .filter { it.value >= MIN_NAME_DISTANCE_M && it.value / named >= MIN_NAME_SHARE }
@@ -919,16 +966,23 @@ object TripRoutes {
      *
      * 狭い範囲なので、点の緯度で経度を縮めた平面で計算する。
      */
-    internal fun distanceToLine(point: Pair<Double, Double>, line: List<Pair<Double, Double>>): Double {
+    internal fun distanceToLine(point: Pair<Double, Double>, line: List<Pair<Double, Double>>): Double = closest(point, line).meters
+
+    /** 線の一番近いところまでの距離と、そこでの線の向き（北から時計回りの度。逆向きは区別しない 0〜180。向きがなければ null） */
+    internal class Closest(val meters: Double, val direction: Double?)
+
+    internal fun closest(point: Pair<Double, Double>, line: List<Pair<Double, Double>>): Closest {
         val (lat0, lon0) = point
         val mPerDegLat = M_PER_DEG_LAT
         val mPerDegLon = M_PER_DEG_LAT * cos(Math.toRadians(lat0))
         fun project(p: Pair<Double, Double>) = (p.second - lon0) * mPerDegLon to (p.first - lat0) * mPerDegLat
         if (line.size == 1) {
             val (x, y) = project(line[0])
-            return sqrt(x * x + y * y)
+            return Closest(sqrt(x * x + y * y), null)
         }
         var best = Double.MAX_VALUE
+        var bestDx = 0.0
+        var bestDy = 0.0
         for ((a, b) in line.zipWithNext()) {
             val (ax, ay) = project(a)
             val (bx, by) = project(b)
@@ -939,8 +993,15 @@ object TripRoutes {
             val clamped = t.coerceIn(0.0, 1.0)
             val px = ax + clamped * dx
             val py = ay + clamped * dy
-            best = minOf(best, sqrt(px * px + py * py))
+            val meters = sqrt(px * px + py * py)
+            // 長さのない線（同じ点が続くところ）は向きがないので、同じ近さなら向きの分かる線を使う
+            if (meters < best || (meters == best && bestDx == 0.0 && bestDy == 0.0)) {
+                best = meters
+                bestDx = dx
+                bestDy = dy
+            }
         }
-        return best
+        val direction = if (bestDx == 0.0 && bestDy == 0.0) null else (Math.toDegrees(atan2(bestDx, bestDy)) + 180.0) % 180.0
+        return Closest(best, direction)
     }
 }

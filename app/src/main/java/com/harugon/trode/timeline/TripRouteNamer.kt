@@ -6,6 +6,7 @@ import com.harugon.trode.data.local.TripRouteDao
 import com.harugon.trode.data.local.TripRouteEntity
 import com.harugon.trode.data.local.VehicleKindCorrectionDao
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
+import com.harugon.trode.diagnostics.PressureSampleStore
 import com.harugon.trode.time.AppClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -46,7 +47,8 @@ class TripRouteNamer @Inject constructor(
     private val applicationScope: CoroutineScope,
     private val clock: AppClock,
     private val overpassClient: OverpassClient,
-    private val correctionDao: VehicleKindCorrectionDao
+    private val correctionDao: VehicleKindCorrectionDao,
+    private val pressureSampleStore: PressureSampleStore
 ) {
     companion object {
         private const val TAG = "TripRouteNamer"
@@ -215,10 +217,11 @@ class TripRouteNamer @Inject constructor(
 
         when (result) {
             is OverpassResult.Success -> try {
+                val pressure = PressureEvidence.load(pressureSampleStore, trip.startTime, trip.endTime)
                 val (matched, path) = withContext(Dispatchers.Default) {
                     val map = TripRoutes.parse(result.body)
-                    // 止まった場所・線路に乗せた経路は、端末の記録だけで求める（外へは送らない）
-                    val matched = TripRoutes.evaluate(samples, map, TripRoutes.findStops(trip.points))
+                    // 止まった場所・重なった道路の見分け・線路に乗せた経路は、端末の記録だけで求める（外へは送らない）
+                    val matched = TripRoutes.evaluate(samples, map, TripRoutes.findStops(trip.points), trip.points, pressure)
                     val route = matched.first
                     val lines = if (route.kind == VehicleKind.TRAIN) route.names else emptyList()
                     matched to RailPathMatcher.match(trip.points, map.ways.filter { it.isRail }, lines, map.undergroundRails)?.let(RailPaths::encode)

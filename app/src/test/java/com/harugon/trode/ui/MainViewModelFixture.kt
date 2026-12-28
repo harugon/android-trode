@@ -2,6 +2,7 @@ package com.harugon.trode.ui
 
 import androidx.lifecycle.SavedStateHandle
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.diagnostics.PressureSampleStore
 import com.harugon.trode.diagnostics.RecordingGapRepository
 import com.harugon.trode.diagnostics.StepIntervalRepository
 import com.harugon.trode.map.ReplayPreferencesStore
@@ -34,7 +35,7 @@ fun CommuteFixture.mainViewModel(saved: SavedStateHandle, requests: TimelineRequ
         service, timeline, settings, requests, saved,
         RecordingGapRepository(db.locationDao(), db.diagnosticsDao(), service, clock), quality, StepIntervalRepository(db.diagnosticsDao()),
         DevicePhotos(context, db.photoOverrideDao(), photos), photos,
-        TripRouteNamer(context, db.tripRouteDao(), settings, scope, clock, offlineOverpass(clock), db.vehicleKindCorrectionDao()),
+        TripRouteNamer(context, db.tripRouteDao(), settings, scope, clock, offlineOverpass(clock), db.vehicleKindCorrectionDao(), PressureSampleStore(db.pressureSampleDao(), clock)),
         sections, clock, ReplayPreferencesStore(context), NoteRepository(db.noteDao(), materializer), PlaceImageFetcher(db.placeDao(), clock),
         RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), WifiTrialSettings(context)
     )
