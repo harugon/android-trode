@@ -33,6 +33,10 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowPowerManager
 import java.time.LocalDateTime
 
 /** Android Auto の代わりに接続の状態を答える提供元を置き、本物の CarConnection を通して確かめる */
@@ -237,5 +241,29 @@ class CarLinkRecorderTest {
         shadowOf(context.getSystemService(PowerManager::class.java)).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_MODERATE)
         waitUntil("熱くてやめた") { !controller.state.value.fastFixes }
         waitUntil("ログ") { fastFixLogs().last().startsWith("1秒ごとにしない: 端末が熱い") }
+    }
+
+    /** 熱の段階は読めるが、変わったときの知らせを登録できない端末 */
+    @Implements(PowerManager::class)
+    class NoThermalListener : ShadowPowerManager() {
+        @Implementation
+        protected fun addThermalStatusListener(listener: PowerManager.OnThermalStatusChangedListener) {
+            throw RuntimeException("Listener failed to set: $listener")
+        }
+    }
+
+    @Test
+    @Config(shadows = [NoThermalListener::class])
+    fun `端末の熱を見張れなければ、有線で給電していても3秒のままにする`() {
+        battery(BatteryManager.BATTERY_PLUGGED_USB)
+        recorder.start()
+        change(CarConnection.CONNECTION_TYPE_PROJECTION)
+        waitUntil("つながった記録") { rows() == 1 }
+        settle()
+        clock.advance(TrackingConfig.FAST_FIX_HOLD_MS * 100)
+        battery(BatteryManager.BATTERY_PLUGGED_USB)
+        settle()
+        assertFalse(controller.state.value.fastFixes)
+        waitUntil("ログ") { fastFixLogs() == listOf("1秒ごとにしない: 端末の熱を見られない（給電 USB・熱の段階 不明・電池 31.5℃）") }
     }
 }

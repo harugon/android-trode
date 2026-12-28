@@ -49,11 +49,20 @@ internal object DenseFixes {
     /**
      * 判定に使う点（1秒ごとに測ったところを、3秒ほどの間隔に間引く。なければ [points] をそのまま返す）
      *
-     * 測位が途切れる直前の点は残す（トンネルの入口などで、途切れた位置を手前にずらさない）。
+     * 測位が途切れる直前の点と、記録の最後の点は残す（トンネルの入口や記録をやめた場所を、手前にずらさない）。
      *
      * @param points 時刻順の点
      */
-    fun thin(points: List<LocationEntity>): List<LocationEntity> {
+    fun thin(points: List<LocationEntity>): List<LocationEntity> = thin(points, keepsLast = true)
+
+    /**
+     * 記録中に、続きが届いても変わらない点（[thin] から、3秒たっていない最後の点を除いたもの）
+     *
+     * 最後の点は続きが届くたびに入れ替わるので、これが変わったときだけ計算し直せば、判定を1秒ごとにやり直さずに済む。
+     */
+    fun settled(points: List<LocationEntity>): List<LocationEntity> = thin(points, keepsLast = false)
+
+    private fun thin(points: List<LocationEntity>, keepsLast: Boolean): List<LocationEntity> {
         val runs = denseRuns(points)
         if (runs.isEmpty()) return points
         val result = ArrayList<LocationEntity>(points.size)
@@ -62,9 +71,8 @@ internal object DenseFixes {
             while (next <= run.first) result += points[next++]
             while (next <= run.last) {
                 val p = points[next]
-                // いま記録している最後の点は、続きが届くたびに入れ替わるので残さない（判定を1秒ごとにやり直さない）
-                val endsBeforeGap = next == run.last && next < points.lastIndex
-                if (endsBeforeGap || p.fixTime - result.last().fixTime >= KEEP_AFTER_MS) result += p
+                val ends = next == run.last && (keepsLast || next < points.lastIndex)
+                if (ends || p.fixTime - result.last().fixTime >= KEEP_AFTER_MS) result += p
                 next++
             }
         }

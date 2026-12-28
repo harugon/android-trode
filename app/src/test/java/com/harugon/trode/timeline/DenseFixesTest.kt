@@ -47,8 +47,8 @@ class DenseFixesTest {
     }
 
     @Test
-    fun `記録中は、3秒たつまで判定に使う点が変わらない`() {
-        fun thinned(last: Int) = DenseFixes.thin((0..last).map { point(it.toDouble(), it * 15.0) })
+    fun `記録中は、3秒たつまで計算し直すきっかけが変わらない`() {
+        fun thinned(last: Int) = DenseFixes.settled((0..last).map { point(it.toDouble(), it * 15.0) })
         assertEquals(thinned(30), thinned(31))
         assertEquals(thinned(30), thinned(32))
         assertEquals(thinned(30).size + 1, thinned(33).size)
@@ -138,5 +138,17 @@ class DenseFixesTest {
         )
         val drawn = TimelineSnapshot.render(listOf(item), points, TimelineParams(), emptyMap()).single().segment as TripSegment
         assertEquals(trip.points.map { Triple(it.fixTime, it.latitude, it.longitude) }, drawn.points.map { Triple(it.fixTime, it.latitude, it.longitude) })
+    }
+
+    @Test
+    fun `1秒ごとに測っている途中で記録が終わっても、最後の点まで経路に残る`() {
+        // 600〜1202秒を走り、そこで記録をやめた（3秒ごとに残すと 1200秒が最後になる）
+        val points = day(1).filter { it.fixTime < t0 + 1_200_000L } + (1200..1202).map { point(it.toDouble(), (it - 600) * 12.0) }
+        val judged = DenseFixes.thin(points)
+        assertEquals(points.last(), judged.last())
+        assertEquals(points, DenseFixes.restore(judged, points))
+        val trip = build(points).filterIsInstance<TripSegment>().single()
+        assertEquals(points.last().fixTime, trip.endTime)
+        assertEquals(points.takeLast(3).map { it.fixTime }, trip.points.takeLast(3).map { it.fixTime })
     }
 }

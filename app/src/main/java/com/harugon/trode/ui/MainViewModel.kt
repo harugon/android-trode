@@ -931,16 +931,23 @@ class MainViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    /** 詳細を開いている移動の間の気圧（高度のグラフをならす。移動を開いていない・読めなければ空で、GPS の高さだけを出す） */
+    /**
+     * 詳細を開いている移動の間の気圧（高度のグラフをならす。移動を開いていない・読めなければ空で、GPS の高さだけを出す）
+     *
+     * 気圧は位置より遅れて保存されるので、詳細を開いたままでも、届いた・消した気圧を反映する。
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
     val detailPressure: StateFlow<List<PressureSampleEntity>> = detail
         .map { (it as? TimelineDetail.Shown)?.item?.takeIf { item -> item.kind == TimelineItem.Kind.TRIP }?.let { item -> item.startTime to item.endTime } }
         .distinctUntilChanged()
-        .mapLatest { trip -> if (trip == null) emptyList() else pressureStore.getBetween(trip.first - PRESSURE_MARGIN_MS, trip.second + PRESSURE_MARGIN_MS) }
-        .catch { e ->
-            if (e is CancellationException) throw e
-            android.util.Log.w("MainViewModel", "気圧を読めませんでした", e)
-            emit(emptyList())
+        .flatMapLatest { trip ->
+            if (trip == null) return@flatMapLatest flowOf(emptyList())
+            // 読めなかったときも、次に開いた移動ではまた読む
+            pressureStore.observeBetween(trip.first - PRESSURE_MARGIN_MS, trip.second + PRESSURE_MARGIN_MS).catch { e ->
+                if (e is CancellationException) throw e
+                android.util.Log.w("MainViewModel", "気圧を読めませんでした", e)
+                emit(emptyList())
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

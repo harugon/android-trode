@@ -52,14 +52,28 @@ class FastFixGateTest {
         at(0)
         assertTrue("少し温かいだけなら続ける", at(hold, thermal = PowerManager.THERMAL_STATUS_LIGHT).enabled)
         assertEquals("端末が熱い", at(hold + 1, thermal = PowerManager.THERMAL_STATUS_MODERATE).reason)
-        val cooling = at(hold + 60_000, thermal = PowerManager.THERMAL_STATUS_LIGHT)
-        assertFalse(cooling.enabled)
-        assertFalse(at(hold + cool).enabled)
-        assertTrue(at(hold + 1 + cool).enabled)
-        // つなぎ直しても、熱くなったことは忘れない
-        at(hold + 2 + cool, thermal = PowerManager.THERMAL_STATUS_SEVERE)
-        at(hold + 3 + cool, linked = false)
-        at(hold + 4 + cool)
-        assertFalse(at(hold + 4 + cool + hold).enabled)
+        // 熱いまま10分たち（その間、知らせは届かない）、下がったと分かった時刻から数える
+        val cooledAt = hold + 1 + 10 * 60_000L
+        assertEquals(cool, at(cooledAt, thermal = PowerManager.THERMAL_STATUS_LIGHT).recheckAfterMs)
+        assertFalse(at(cooledAt + hold).enabled)
+        assertFalse(at(cooledAt + cool - 1).enabled)
+        assertTrue(at(cooledAt + cool).enabled)
+    }
+
+    @Test
+    fun `熱が下がる途中でまた熱くなったら・つなぎ直したら、5分を数え直す`() {
+        at(0, thermal = PowerManager.THERMAL_STATUS_SEVERE)
+        at(60_000)
+        at(120_000, thermal = PowerManager.THERMAL_STATUS_MODERATE)
+        at(180_000)
+        assertFalse(at(60_000 + cool).enabled)
+        assertTrue(at(180_000 + cool).enabled)
+        // 熱いまま切れたら、つなぎ直して下がっていると分かった時刻から数える
+        val hot = 180_000 + cool + 1
+        at(hot, thermal = PowerManager.THERMAL_STATUS_SEVERE)
+        at(hot + 1, thermal = PowerManager.THERMAL_STATUS_SEVERE, linked = false)
+        at(hot + 60_000)
+        assertFalse(at(hot + 60_000 + cool - 1).enabled)
+        assertTrue(at(hot + 60_000 + cool).enabled)
     }
 }
