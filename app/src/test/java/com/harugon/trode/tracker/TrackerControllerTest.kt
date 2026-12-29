@@ -242,7 +242,7 @@ class TrackerControllerTest {
         } as com.google.android.gms.location.FusedLocationProviderClient
         val trace = TrackerTrace(db.diagnosticsDao(), scope, clock)
         val steps = StepCounterRecorder(
-            context, StepSensorSettings(context), com.harugon.trode.diagnostics.StepSampleStore(db.diagnosticsDao(), clock),
+            context, com.harugon.trode.diagnostics.StepSampleStore(db.diagnosticsDao(), clock),
             trace, scope, clock
         )
         val collector = SensorCollector(

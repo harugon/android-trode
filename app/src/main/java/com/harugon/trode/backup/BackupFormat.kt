@@ -42,7 +42,6 @@ object BackupFormat {
         "poi_lookup",
         "map_settings",
         "photo_settings",
-        "step_sensor_settings",
         "app_appearance"
     )
 

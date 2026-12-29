@@ -14,13 +14,13 @@ class GnssSnapshotTest {
     @Test
     fun `使った衛星の上位4機の電波の強さを平均する`() {
         val satellites = listOf(
-            GnssSatellite(45f, usedInFix = true, carrierFrequencyHz = l1),
-            GnssSatellite(40f, usedInFix = true, carrierFrequencyHz = l5),
-            GnssSatellite(35f, usedInFix = true, carrierFrequencyHz = l1),
-            GnssSatellite(30f, usedInFix = true, carrierFrequencyHz = l5),
-            GnssSatellite(20f, usedInFix = true, carrierFrequencyHz = l1), // 上位4機に入らない
-            GnssSatellite(50f, usedInFix = false, carrierFrequencyHz = l1), // 使っていない
-            GnssSatellite(0f, usedInFix = false) // 受信していない
+            GnssSatellite(45f, usedInFix = true, carrierFrequencyHz = l1, svid = 1),
+            GnssSatellite(40f, usedInFix = true, carrierFrequencyHz = l5, svid = 2),
+            GnssSatellite(35f, usedInFix = true, carrierFrequencyHz = l1, svid = 3),
+            GnssSatellite(30f, usedInFix = true, carrierFrequencyHz = l5, svid = 4),
+            GnssSatellite(20f, usedInFix = true, carrierFrequencyHz = l1, svid = 5), // 上位4機に入らない
+            GnssSatellite(50f, usedInFix = false, carrierFrequencyHz = l1, svid = 6), // 使っていない
+            GnssSatellite(0f, usedInFix = false, svid = 7) // 受信していない
         )
         val s = GnssSnapshots.summarize(satellites, elapsedMs = 1_000)
         assertEquals(5, s.used)
@@ -47,6 +47,39 @@ class GnssSnapshotTest {
     }
 
     @Test
+    fun `2つの周波数で受けた衛星は1機と数え、電波の強さは強いほうを使う`() {
+        val gps = 1
+        val galileo = 6
+        val s = GnssSnapshots.summarize(
+            listOf(
+                GnssSatellite(40f, usedInFix = true, carrierFrequencyHz = l1, constellation = gps, svid = 3),
+                GnssSatellite(36f, usedInFix = true, carrierFrequencyHz = l5, constellation = gps, svid = 3),
+                GnssSatellite(20f, usedInFix = true, carrierFrequencyHz = l1, constellation = gps, svid = 8),
+                GnssSatellite(30f, usedInFix = true, carrierFrequencyHz = l5, constellation = gps, svid = 8),
+                // 番号が同じでも、種類が違えば別の衛星
+                GnssSatellite(26f, usedInFix = true, carrierFrequencyHz = l1, constellation = galileo, svid = 3),
+                // L1 は受けているが、測位に使ったのは L5 だけ
+                GnssSatellite(50f, usedInFix = false, carrierFrequencyHz = l1, constellation = galileo, svid = 5),
+                GnssSatellite(24f, usedInFix = true, carrierFrequencyHz = l5, constellation = galileo, svid = 5),
+                GnssSatellite(28f, usedInFix = false, carrierFrequencyHz = l1, constellation = galileo, svid = 9),
+                GnssSatellite(22f, usedInFix = false, carrierFrequencyHz = l5, constellation = galileo, svid = 9)
+            ), elapsedMs = 0
+        )
+        assertEquals(4, s.used)
+        assertEquals(5, s.visible)
+        assertEquals("40・30・26・24 の平均", 30f, s.cn0Top4!!, 1e-6f)
+        assertEquals(3, s.l5Used)
+    }
+
+    @Test
+    fun `周波数が分からなければ、L5 の数は 0 ではなく null`() {
+        fun l5Used(vararg hz: Float?) = GnssSnapshots.summarize(hz.mapIndexed { i, it -> GnssSatellite(30f, usedInFix = true, carrierFrequencyHz = it, svid = i) }, elapsedMs = 0).l5Used
+        assertNull(l5Used(null, null))
+        assertEquals("L1 だけの端末", 0, l5Used(l1, l1))
+        assertEquals("一部だけ分かる", 1, l5Used(null, l5))
+    }
+
+    @Test
     fun `使った衛星がなければ電波の強さは null`() {
         val s = GnssSnapshots.summarize(listOf(GnssSatellite(25f, usedInFix = false)), elapsedMs = 0)
         assertEquals(0, s.used)
@@ -58,7 +91,7 @@ class GnssSnapshotTest {
     @Test
     fun `数値でない電波の強さは数えない`() {
         val s = GnssSnapshots.summarize(
-            listOf(GnssSatellite(Float.NaN, usedInFix = true), GnssSatellite(33f, usedInFix = true)),
+            listOf(GnssSatellite(Float.NaN, usedInFix = true, svid = 1), GnssSatellite(33f, usedInFix = true, svid = 2)),
             elapsedMs = 0
         )
         assertEquals(33f, s.cn0Top4!!, 1e-6f)

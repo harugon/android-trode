@@ -279,9 +279,9 @@ fun ModernTimelineCard(
         if (check != null) {
             AssistChip(
                 onClick = { onCheck(item, check) },
-                label = { Text(checkLabel(check)) },
+                label = { Text(checkLabel(check, item.isPlaceUnknown)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
-                modifier = Modifier.padding(start = railWidth + RAIL_CONTENT_GAP, bottom = 4.dp).semantics { contentDescription = "${checkLabel(check)}（$spokenKind、$spokenTime）" }
+                modifier = Modifier.padding(start = railWidth + RAIL_CONTENT_GAP, bottom = 4.dp).semantics { contentDescription = "${checkLabel(check, item.isPlaceUnknown)}（$spokenKind、$spokenTime）" }
             )
         }
 
@@ -298,10 +298,10 @@ fun ModernTimelineCard(
     }
 }
 
-/** まだ確かめていない区間に出す、確かめることの名前 */
-internal fun checkLabel(kind: QualityKind): String = when (kind) {
+/** まだ確かめていない区間に出す、確かめることの名前（[placeUnknown] は、滞在先を特定できていないか） */
+internal fun checkLabel(kind: QualityKind, placeUnknown: Boolean = false): String = when (kind) {
     QualityKind.VISIT -> "滞在を確認"
-    QualityKind.PLACE -> "滞在先を確認"
+    QualityKind.PLACE -> if (placeUnknown) "滞在先を選ぶ" else "滞在先を確認"
     QualityKind.VEHICLE -> "電車か車かを確認"
     QualityKind.RAIL -> "路線を確認"
     else -> "移動手段を確認"

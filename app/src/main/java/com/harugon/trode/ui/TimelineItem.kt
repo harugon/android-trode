@@ -43,6 +43,7 @@ data class TimelineItem(
     val placeKind: PlaceKind? = null,       // 滞在先の施設の種類（自宅・職場・分からない場所は null。色を決める）
     val placeLabel: String? = null,         // 滞在先の種類のラベル（例: カフェ・職場。分からない場所・名前と同じなら null）
     val placeImage: PlaceImage? = null,     // 滞在先の画像（施設の写真・チェーン店のロゴ。自宅・職場には出さない）
+    val isPlaceUnknown: Boolean = false,    // 滞在先を特定できず、placeName は住所などか（PlaceEntity.isIdentified）
     val isPlaceNamed: Boolean = false,      // ユーザーが名前または種別を設定済みか
     val hasPoiName: Boolean = false,        // 周辺施設の名前を自動取得済みか（位置を送信済みの場所）
     val placeExternal: ExternalPlaceRef? = null, // ユーザーが名前を候補から選んだ施設の出どころ（自由入力なら null）

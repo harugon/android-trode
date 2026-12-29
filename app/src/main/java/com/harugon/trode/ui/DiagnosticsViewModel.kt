@@ -39,7 +39,6 @@ import com.harugon.trode.tracker.WifiTrialSettings
 import com.harugon.trode.diagnostics.WifiTrialReader
 import com.harugon.trode.diagnostics.WifiTrialReport
 import com.harugon.trode.tracker.StepCounterRecorder
-import com.harugon.trode.tracker.StepSensorSettings
 import com.harugon.trode.tracker.StepSensorStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -119,7 +118,6 @@ class DiagnosticsViewModel @Inject constructor(
     private val wifiTrialReader: WifiTrialReader,
     private val answerCheckReader: AnswerCheckReader,
     wifiTrialSettings: WifiTrialSettings,
-    stepSensorSettings: StepSensorSettings,
     private val clock: AppClock
 ) : ViewModel() {
 
@@ -153,9 +151,6 @@ class DiagnosticsViewModel @Inject constructor(
     val traceEvents: StateFlow<List<RecordingEventEntity>> =
         diagnosticsDao.observeRecentEventsOfTypes(RecordingEventType.TRACE_NAMES, TRACE_LIMIT)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    /** 歩数センサーを記録する設定か */
-    val stepSensorEnabled: StateFlow<Boolean> = stepSensorSettings.enabled
 
     val wifiTrialEnabled: StateFlow<Boolean> = wifiTrialSettings.enabled
 

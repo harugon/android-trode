@@ -30,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - 診断（端末の中にだけ残す）
  *   - recording_events: 記録の開始・停止、端末の起動、アプリの終了理由など
  *   - battery_samples: 電池残量の推移
- *   - step_samples: 端末本体の歩数センサーの値（設定でオフにしていなければ。移動の詳細に出す。移動手段の判定の補助）
+ *   - step_samples: 端末本体の歩数センサーの値（移動の詳細に出す。移動手段の判定の補助）
  *
  * 設計思想:
  * - 観測は Raw として保存し、意味付け（滞在・移動・場所）は後段の TimelineEngine が時刻の範囲で

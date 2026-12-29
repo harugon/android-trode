@@ -88,6 +88,9 @@ data class QualityState(
     private fun unanswered(shown: (QualityIssue) -> Boolean) = issues.orEmpty().mapValues { (_, found) -> found.filter(shown) }.filterValues { it.isNotEmpty() }
 }
 
+/** 特定できていない滞在先を「このままでよい」としたときの知らせ */
+internal const val KEPT_UNKNOWN_PLACE = "滞在先を決めずに、確認済みにしました"
+
 /** 画面の下に出す知らせ（[undo] があれば、元に戻せる） */
 class QualityMessage(val text: String, val undo: (() -> Unit)? = null)
 
@@ -128,7 +131,7 @@ internal fun QualityState.reviewed(
 /** 直すダイアログに渡す滞在・移動 */
 internal fun QualityIssue.toItem() = TimelineItem(
     kind = if (mode == null) TimelineItem.Kind.VISIT else TimelineItem.Kind.TRIP, startTime = start, endTime = end,
-    placeId = placeId, placeName = title.takeIf { mode == null }, centerLatitude = position?.first, centerLongitude = position?.second,
+    placeId = placeId, placeName = title.takeIf { mode == null }, isPlaceUnknown = isPlaceUnknown, centerLatitude = position?.first, centerLongitude = position?.second,
     mode = mode?.let { name -> MovementMode.entries.firstOrNull { it.name == name } }
 )
 
@@ -231,25 +234,30 @@ class QualityViewModel @Inject constructor(
         reloadQuietly()
     }
 
-    /** 候補をまとめて「合っている」と確かめる（記録も判定も変えない）。電車か車か・路線のように答えを選んでもらうものは、そのまま残す */
+    /** 候補をまとめて「合っている」と確かめる（記録も判定も変えない）。電車か車か・路線・特定できていない場所のように答えを選んでもらうものは、そのまま残す */
     fun confirm(picked: List<Picked>) = edit { confirmed(picked) }
+
+    /** 特定できていない滞在先を、決めないままでよいとする */
+    fun keepUnknown(one: Picked) = edit { keptUnknown(one) }
 
     /** 合っているとも違うとも決めずに、「未確認」から外す（次に開いたときも出さない。判定が変わればまた出る） */
     fun hold(picked: List<Picked>) = edit { held(picked) }
 
     private suspend fun confirmed(picked: List<Picked>): QualityMessage {
-        val (answered, left) = picked.partition { it.issue.kind.hasAnswer }
+        val (answered, left) = picked.partition { it.issue.hasAnswer }
         return mark(answered, Confirmations::of) { count ->
             (if (count == 1) "合っていると記録しました" else "${count}件を確認済みにしました") + if (left.isEmpty()) "" else "（選んで決める${left.size}件は残しました）"
         }
     }
+
+    private suspend fun keptUnknown(one: Picked) = mark(listOf(one), Confirmations::of) { KEPT_UNKNOWN_PLACE }
 
     private suspend fun held(picked: List<Picked>) = mark(picked, Confirmations::skipOf) { count -> if (count == 1) "保留にしました" else "${count}件を保留にしました" }
 
     private suspend fun mark(picked: List<Picked>, target: (QualityIssue) -> Confirmations.Target, message: (Int) -> String): QualityMessage {
         val ids = picked.mapNotNull { timeline.confirm(it.date, target(it.issue)) }
         return when {
-            picked.isEmpty() -> QualityMessage("電車か車か・路線は、1件ずつ選んでください")
+            picked.isEmpty() -> QualityMessage("選んで決めるものは、1件ずつ答えてください")
             ids.isEmpty() -> DELETED
             else -> QualityMessage(message(ids.size), undoMarks(ids))
         }
@@ -283,7 +291,7 @@ class QualityViewModel @Inject constructor(
                     is PlaceAnswer.Facility -> assignFacility(one.issue, answer.poi)
                     PlaceAnswer.New -> assignPlace(one.issue, null)
                     PlaceAnswer.NotHere -> rejectPlace(one)
-                    PlaceAnswer.Correct -> confirmed(listOf(one))
+                    PlaceAnswer.Correct -> if (one.issue.isPlaceUnknown) keptUnknown(one) else confirmed(listOf(one))
                     PlaceAnswer.Hold -> held(listOf(one))
                 }
                 if (message == null || message === DELETED) VisitSave.Failed("場所が見つかりません。選び直してください")

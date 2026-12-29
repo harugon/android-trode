@@ -30,6 +30,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -419,7 +420,7 @@ fun MainScreen(
                     showMoreMenu = showMoreMenu,
                     onMoreMenuToggle = { showMoreMenu = !showMoreMenu },
                     onSearch = onOpenSearch,
-                    // 地図のアイコンだけでは分かりにくいときや、地図を隠しているときにも使える入口
+                    // 1日の再生の入口はここだけ（地図には置かない）
                     onReplay = if (canStartReplay && !replayState.active) {
                         {
                             showMoreMenu = false
@@ -635,7 +636,7 @@ fun MainScreen(
                         defaultLongitude = currentLocation?.longitude,
                         routes = shownRoutes,
                         markers = shownMarkers,
-                        // 地図の高さは境界のつまみで変える。経路全体と再生の操作だけを地図に置く
+                        // 地図の高さは境界のつまみで変える。経路全体に戻す操作だけを地図に置く
                         timelineActions = true,
                         topInset = topPadding,
                         // 再生専用画面では、ロゴと出典を操作カードの上に置く
@@ -650,9 +651,7 @@ fun MainScreen(
                         fitKey = mapFitKey,
                         // 移動のグラフで選んだ時刻・リプレイで再生している時刻にいた地点
                         cursor = mapCursor,
-                        replay = replaySource,
-                        // 記録を見ているときだけ、地図の右下に再生への入口を出す
-                        onReplayClick = if (canStartReplay && !replayState.active && detailItem == null) ::startReplay else null
+                        replay = replaySource
                     )
                     if (replayFullscreen && replay != null) {
                         StatusBarScrim(height = topPadding, modifier = Modifier.align(Alignment.TopCenter))
@@ -800,6 +799,7 @@ fun MainScreen(
                     bottomStart = CornerSize(0.dp),
                     bottomEnd = CornerSize(0.dp)
                 )
+                val splitInteraction = remember { MutableInteractionSource() }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -808,6 +808,7 @@ fun MainScreen(
                                 Modifier
                                     .shadow(elevation = SHEET_ELEVATION, shape = sheetShape)
                                     .background(MaterialTheme.colorScheme.background, sheetShape)
+                                    .mapSplitDrag(splitState, splitInteraction)
                             } else Modifier
                         )
                         // 下のバーがないとき（ほかの画面から開いた日）も、シートは画面の下端まで伸ばす
@@ -815,7 +816,7 @@ fun MainScreen(
                 ) {
                     // 地図とタイムラインの境界のつまみ（シートの上端に置く）
                     if (showMap) {
-                        MapSplitHandle(state = splitState, current = mapSplit, tapTarget = mapSplit.toggled(previousSplit))
+                        MapSplitHandle(state = splitState, current = mapSplit, tapTarget = mapSplit.toggled(previousSplit), interactionSource = splitInteraction)
                     }
                     TimelineColumnContent()
                 }

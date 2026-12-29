@@ -126,7 +126,6 @@ internal fun DiagnosticsScreen(
     val altitude by viewModel.altitude.collectAsStateWithLifecycle()
     val pressureSensor by viewModel.pressureSensor.collectAsStateWithLifecycle()
     val date by viewModel.date.collectAsStateWithLifecycle()
-    val stepSensorEnabled by viewModel.stepSensorEnabled.collectAsStateWithLifecycle()
     val wifiTrial by viewModel.wifiTrial.collectAsStateWithLifecycle()
     val wifiTrialEnabled by viewModel.wifiTrialEnabled.collectAsStateWithLifecycle()
     var showTrace by remember { mutableStateOf(false) }
@@ -265,7 +264,6 @@ internal fun DiagnosticsScreen(
                 item {
                     StepSensorCard(
                         steps = steps?.takeIf { it.date == date },
-                        enabled = stepSensorEnabled,
                         onDelete = viewModel::deleteStepSamples
                     )
                 }
@@ -529,7 +527,6 @@ internal fun WifiTrialCard(report: WifiTrialReport?, enabled: Boolean) {
 @Composable
 private fun StepSensorCard(
     steps: StepDiagnostics?,
-    enabled: Boolean,
     onDelete: () -> Unit
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -568,13 +565,11 @@ private fun StepSensorCard(
             "センサー",
             when {
                 status.availability != StepSensorAvailability.AVAILABLE -> status.availability.label
-                !enabled -> "オフ"
                 status.recording -> "記録中"
                 else -> "待機中"
             },
             when {
                 status.availability != StepSensorAvailability.AVAILABLE -> null
-                !enabled -> "設定 → 記録とセンサー でオンにできます"
                 status.recording -> status.sensorName
                 else -> "位置の記録中だけ記録します"
             }
@@ -685,7 +680,7 @@ private fun GnssCard(gnss: GnssDiagnostics?) {
             gnss.total == 0 -> DiagnosticsMessage("この日の位置はありません")
             gnss.withStatus == 0 -> DiagnosticsMessage("この日は衛星の状態が付いた位置がありません")
             else -> {
-                DiagnosticsRow("衛星の状態が付いた位置", "${gnss.withStatus}点", "位置は全部で ${gnss.total}点・L5 帯を使った点 ${gnss.withL5}点・みちびきを使った点 ${gnss.withQzss}点")
+                DiagnosticsRow("衛星の状態が付いた位置", "${gnss.withStatus}点", "位置は全部で ${gnss.total}点・L5 帯を使った点 ${gnss.withL5?.let { "${it}点" } ?: "不明"}・みちびきを使った点 ${gnss.withQzss}点")
                 DiagnosticsRow("使った衛星の数", gnss.medianUsed?.let { "${it}機" } ?: "—", "中央値")
                 DiagnosticsRow("電波の強さ", gnss.medianCn0?.let { "%.1fdB-Hz".format(it) } ?: "—", "中央値")
                 DiagnosticsRow("使った衛星の高さ", gnss.medianElevation?.let { "%.0f°".format(it) } ?: "—", "地平線が0°、真上が90°。中央値")

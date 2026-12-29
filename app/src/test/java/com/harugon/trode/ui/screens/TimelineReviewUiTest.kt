@@ -89,10 +89,8 @@ class TimelineReviewUiTest {
                     dateNode.fetchSemanticsNode().boundsInRoot.left,
                     1f
                 )
-                // 標準の文字の大きさでは曜日を残す。ボタンが多くて狭いときだけ、文字を小さくせずに短い書き方にする
-                val buttons = 3 + (if (isToday) 0 else 1) + (if (canReplay) 1 else 0)
-                val crowded = (w == 320 && buttons >= 4) || (w == 360 && buttons == 5)
-                if (fontScale == 1f) assertEquals(if (crowded) "12/23(水)" else "12月23日(水)", text)
+                // 標準の文字の大きさでは、狭い幅でボタンが多くても省略しない
+                if (fontScale == 1f) assertEquals("12月23日(水)", text)
                 else assertTrue(text in listOf("12月23日(水)", "12/23(水)", "12/23"))
                 val layout = mutableListOf<TextLayoutResult>()
                 dateNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }

@@ -165,10 +165,8 @@ fun MiniMapView(
     cursor: () -> MapCursor? = { null },
     // 1日のリプレイの再生専用画面（再生している間はカメラをリプレイに任せ、ふだんの寄せ方と「全体」を止める）
     replay: ReplayMapSource? = null,
-    // タイムラインでは、地図の広さを境界のつまみで変える。再生と経路の全体表示を右下にまとめる
-    timelineActions: Boolean = false,
-    // タイムラインの1日の再生（再生できない日は null）
-    onReplayClick: (() -> Unit)? = null
+    // タイムラインでは、地図の広さを境界のつまみで変える。地図には経路の全体表示だけを右下に置く
+    timelineActions: Boolean = false
 ) {
     // locationsが空でもデフォルト位置があれば表示
     val hasDefaultLocation = defaultLatitude != null && defaultLongitude != null
@@ -259,11 +257,10 @@ fun MiniMapView(
             }
 
             if (timelineActions) {
-                if (replay?.isActive() != true) {
-                    // 全体に収まっているときは「全体」を出さない。地図を動かしたら再生の左に添える
-                    MapActionDock(
-                        onFitClick = if (canFit) fitAll else null,
-                        onReplayClick = onReplayClick,
+                // 全体に収まっているときは出さない
+                if (canFit) {
+                    MapFitButton(
+                        onClick = fitAll,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(bottom = bottomInset + creditHeight)

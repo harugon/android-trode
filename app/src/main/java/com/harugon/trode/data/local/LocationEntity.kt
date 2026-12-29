@@ -93,6 +93,7 @@ data class LocationEntity(
     val mslAltitudeAccuracy: Float? = null,
 
     // === 衛星の受信の状態（GnssStatus。測位のときに GNSS が動いていた点だけ。それ以外は null） ===
+    // 前の版で記録した点の gnssUsed・gnssVisible・gnssCn0 は、2つの周波数で受けた衛星を2機と数えている（どの点かは見分けられないので、直さずに残す）
     /**
      * 位置の計算に使った衛星の数
      *
@@ -110,7 +111,7 @@ data class LocationEntity(
      */
     val gnssCn0: Float? = null,
 
-    /** 位置の計算に使った衛星のうち、L5 帯で受信したものの数（ビルの反射に強い。周波数が取れない端末では 0） */
+    /** 位置の計算に使った衛星のうち、L5 帯で受信したものの数（ビルの反射に強い。周波数が取れなければ null。前の版で記録した点では 0） */
     val gnssL5Used: Int? = null,
 
     /** 位置の計算に使ったみちびき（QZSS）の数（DB の v2 から。それより前の点は null。今は判定に使わない） */

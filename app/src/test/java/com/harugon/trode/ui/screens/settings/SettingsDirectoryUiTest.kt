@@ -3,6 +3,7 @@ package com.harugon.trode.ui.screens.settings
 import androidx.compose.material3.Text
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.harugon.trode.ui.navigation.Screen
 import com.harugon.trode.ui.navigation.selectSetting
@@ -120,7 +121,7 @@ class SettingsDirectoryUiTest {
             nav = rememberNavController()
             NavHost(nav, startDestination = Screen.Settings.route) {
                 settingsDestinations(nav) { home, category, section ->
-                    Text("${category?.title} / ${section?.name} / ${home.savedStateHandle.get<String>("settingsQuery")}")
+                    Text("${category?.title} / ${section?.name} / ${home?.savedStateHandle?.get<String>("settingsQuery")}")
                 }
             }
         }
@@ -133,6 +134,25 @@ class SettingsDirectoryUiTest {
         compose.onNodeWithText("地図と表示 / PHOTOS / 写真").assertExists()
         compose.runOnIdle { assertTrue(nav.popBackStack()) }
         compose.onNodeWithText("null / null / 写真").assertExists()
+    }
+
+    @Test
+    fun 設定のトップを通らずに開いたカテゴリも表示でき戻ると元の画面になる() {
+        lateinit var nav: NavHostController
+        compose.setContent {
+            nav = rememberNavController()
+            NavHost(nav, startDestination = Screen.Timeline.route) {
+                composable(Screen.Timeline.route) { Text("タイムライン") }
+                settingsDestinations(nav) { home, category, _ -> Text("${category?.title} / ${home != null}") }
+            }
+        }
+        // タイムラインから開いた「記録の問題」は、設定のトップを通らずにここを開く
+        SettingsCategory.entries.forEach { category ->
+            compose.runOnIdle { nav.navigate(category.route) }
+            compose.onNodeWithText("${category.title} / false").assertExists()
+            compose.runOnIdle { assertTrue(nav.popBackStack()) }
+            compose.onNodeWithText("タイムライン").assertExists()
+        }
     }
 
     @Test

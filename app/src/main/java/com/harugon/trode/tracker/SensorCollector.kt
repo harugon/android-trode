@@ -33,7 +33,7 @@ import javax.inject.Singleton
  * 責務:
  * - OSコールバックを受信
  * - モーションセンサー（Significant Motion）で動き出しの兆候を検知
- * - 歩数センサーの記録（StepCounterRecorder。設定でオフにしていなければ。移動手段の判定の補助）を記録中だけ動かす
+ * - 歩数センサーの記録（StepCounterRecorder。移動手段の判定の補助）を記録中だけ動かす
  * - 衛星の受信の状態（GnssStatusMonitor）を記録中だけ受け取り、位置に添える
  * - TrackerControllerにSensorEventを送信
  * - 気圧センサーの記録（PressureRecorder。気圧センサーのある端末だけ。判定では地下鉄の推定の証拠にだけ使う）を記録中だけ動かす

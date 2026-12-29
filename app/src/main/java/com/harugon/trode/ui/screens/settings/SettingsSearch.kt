@@ -27,7 +27,6 @@ private const val ANALYTICS_TITLE = "利用状況を送る"
 
 private val settingsIndex = listOf(
     SettingsResult("記録の権限とバッテリー", RECORDING, "GPS 電池 位置情報 最適化 省電力 身体活動 バックグラウンド 常に許可", Routes.ONBOARDING),
-    SettingsResult("歩数を記録", RECORDING, "歩数計 センサー ウォーキング"),
     SettingsResult("Wi-Fi で店と滞在を見分ける", RECORDING, "wifi 判定 記録を消す ワイファイ 無線 アクセスポイント ビル 地下街 店"),
     SettingsResult("画面の明るさ", SettingsSection.THEME, "テーマ ダークモード ライトモード 外観"),
     SettingsResult("壁紙の色を使う", DISPLAY, "カラー 配色 ダイナミックカラー"),

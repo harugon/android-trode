@@ -1333,13 +1333,15 @@ class MainViewModel @Inject constructor(
     private fun revertible(message: String, revert: suspend () -> Unit) =
         EditNotice(message, revert = { viewModelScope.launch { _notices.guardEdit(retry = null) { revert() } } })
 
+    private fun correctMessage(item: TimelineItem) = if (item.isPlaceUnknown) KEPT_UNKNOWN_PLACE else "「${label(item)}」で合っていると記録しました"
+
     private fun placeTarget(item: TimelineItem) =
         Confirmations.Target(ConfirmationEntity.VISIT, item.startTime, item.endTime, placeId = item.placeId)
 
     /** 自動で当てはめた滞在先で合っている、と記録する（次からの場所の選び方にも生かす） */
     fun markPlaceCorrect(item: TimelineItem) {
         if (item.placeId == null) return
-        judge("「${label(item)}」で合っていると記録しました", { id: Long -> timelineRepository.clearConfirmations(listOf(id)) }) {
+        judge(correctMessage(item), { id: Long -> timelineRepository.clearConfirmations(listOf(id)) }) {
             timelineRepository.confirm(shownDateNow(), placeTarget(item))
         }
     }
@@ -1357,7 +1359,7 @@ class MainViewModel @Inject constructor(
     /** [markPlaceCorrect] と同じことを、「滞在先を変更」の画面から行う（画面は [visitSave] で閉じる） */
     fun confirmPlace(item: TimelineItem) = saveVisit(listOf(item)) { (current) ->
         val id = timelineRepository.confirm(shownDateNow(), placeTarget(current))
-        id?.let { revertible("「${label(current)}」で合っていると記録しました") { timelineRepository.clearConfirmations(listOf(it)) } }
+        id?.let { revertible(correctMessage(current)) { timelineRepository.clearConfirmations(listOf(it)) } }
     }
 
     /** 自動で判定した移動手段で合っている、と記録する */
@@ -1909,6 +1911,7 @@ class MainViewModel @Inject constructor(
                 placeKind = place?.let(PlaceKinds::of),
                 placeLabel = place?.let(::placeLabel),
                 placeImage = place?.image,
+                isPlaceUnknown = place?.isIdentified == false,
                 isPlaceNamed = place != null &&
                         (place.name != null || place.category != PlaceEntity.CATEGORY_NONE),
                 hasPoiName = place?.poiName != null,

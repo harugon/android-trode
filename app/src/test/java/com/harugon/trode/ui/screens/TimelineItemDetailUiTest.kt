@@ -440,6 +440,40 @@ class TimelineItemDetailUiTest {
     }
 
     @Test
+    fun `住所しか分からない場所には、合っているかを聞かない`() {
+        val log = mutableListOf<String>()
+        val item = visit.copy(placeName = "見本市見本町", isPlaceUnknown = true)
+        val issue = QualityIssue(QualityKind.PLACE, visit.startTime, visit.endTime, "近くに「カフェ」があります", placeId = visit.placeId, isPlaceUnknown = true)
+        var check by mutableStateOf(PlaceCheck())
+        var question by mutableStateOf<DetailQuestion?>(null)
+        compose.setContent {
+            TrodeTheme(darkTheme = false) {
+                TimelineItemDetail(
+                    detail = shown(item), onBack = {}, onEdit = {}, onNamePlace = {}, onOpenPlace = {}, onPhotoClick = {}, placeCheck = check, question = question,
+                    verdicts = VerdictActions(onPlaceCorrect = { log += "このまま" }, onPlaceWrong = { log += "選ぶ" }, onHold = { log += "保留" })
+                )
+            }
+        }
+        // 候補がなければ、答えは求めずに選べるようにだけする
+        scrollTo("場所を選ぶ")
+        compose.onNodeWithText("滞在先を特定できていません").assertExists()
+        for (text in listOf("合っています", "合っている", "修正する", "このままでよい", "今回は保留する")) compose.onNodeWithText(text, substring = true).assertDoesNotExist()
+
+        question = DetailQuestion(issue)
+        scrollTo("場所を選ぶ")
+        compose.onNodeWithText("近くに「カフェ」があります").assertExists()
+        compose.onNodeWithText("合っている", substring = true).assertDoesNotExist()
+        for (label in listOf("場所を選ぶ", "このままでよい", "今回は保留する")) compose.onNodeWithText(label).performClick()
+        assertEquals(listOf("選ぶ", "このまま", "保留"), log)
+
+        check = PlaceCheck(confirmed = true)
+        question = DetailQuestion(issue, confirmed = true)
+        scrollTo("場所を選ぶ")
+        compose.onNodeWithText("このままでよい").assertDoesNotExist()
+        compose.onNodeWithText("合っている", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `自動で決めた路線が合っているか答え、決めきれないときは選べる`() {
         val log = mutableListOf<String>()
         val ride = RailRide(java.time.LocalDate.of(2026, 10, 3), trip.startTime, trip.endTime, emptyList())

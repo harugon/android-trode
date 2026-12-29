@@ -82,6 +82,7 @@ private val periods = listOf(1, 7, 30)
  * 確認の操作
  *
  * @property confirm 「合っている」と確かめる（1件でも、まとめてでも）
+ * @property keepUnknown 特定できていない滞在先を、決めないままでよいとする
  * @property hold 合っているとも違うとも決めずに、「保留」に移す
  * @property fix 自動の判定が違う・決めきれなかったので、選んでもらう
  * @property vehicle 電車か車かを決める
@@ -93,6 +94,7 @@ private val periods = listOf(1, 7, 30)
  */
 internal class QualityActions(
     val confirm: (List<Picked>) -> Unit = {},
+    val keepUnknown: (Picked) -> Unit = {},
     val hold: (List<Picked>) -> Unit = {},
     val fix: (LocalDate, QualityIssue) -> Unit = { _, _ -> },
     val vehicle: (QualityIssue, VehicleKind) -> Unit = { _, _ -> },
@@ -170,6 +172,7 @@ fun QualityScreen(
     val actions = remember(viewModel, onOpenDay, onOpenProblems, onOpenSettings) {
         QualityActions(
             confirm = { viewModel.confirm(it) },
+            keepUnknown = { viewModel.keepUnknown(it) },
             hold = { viewModel.hold(it) },
             fix = { date, issue ->
                 // 滞在していたかの確認は、時刻や区切りも直せるよう、その日のタイムラインで滞在の確認を開く
@@ -383,8 +386,8 @@ private fun SelectionToolbar(picked: List<Picked>, filter: QualityFilter, action
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             if (filter == QualityFilter.OPEN) {
-                // 電車か車か・路線は、選んで決めるものなので、まとめて「合っている」とはしない
-                val answered = picked.count { it.issue.kind.hasAnswer }
+                // 電車か車か・路線・特定できていない場所は、選んで決めるものなので、まとめて「合っている」とはしない
+                val answered = picked.count { it.issue.hasAnswer }
                 Button(onClick = { actions.confirm(picked); close() }, enabled = answered > 0) { Text("${answered}件は合っている") }
                 FilledTonalButton(onClick = { actions.hold(picked); close() }, enabled = picked.isNotEmpty()) { Text("${picked.size}件を保留") }
             } else {
@@ -415,7 +418,11 @@ private fun IssueButtons(one: Picked, spoken: String, filter: QualityFilter, act
         }
         QualityFilter.OPEN -> {
             when {
-                issue.kind.hasAnswer -> AnswerButtons(spoken, onCorrect = { actions.confirm(listOf(one)) }, onFix = { actions.fix(date, issue) })
+                issue.isPlaceUnknown -> {
+                    choose(CHOOSE_PLACE) { actions.fix(date, issue) }
+                    quiet(KEEP_UNKNOWN) { actions.keepUnknown(one) }
+                }
+                issue.hasAnswer -> AnswerButtons(spoken, onCorrect = { actions.confirm(listOf(one)) }, onFix = { actions.fix(date, issue) })
                 issue.kind == QualityKind.VEHICLE -> VehicleKind.entries.forEach { kind -> choose(kind.label) { actions.vehicle(issue, kind) } }
                 else -> {
                     val choices = issue.rail?.choices.orEmpty()
@@ -470,7 +477,7 @@ private fun IssueCard(
             else Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = onCheck),
             colors = ListItemDefaults.colors(containerColor = color),
             leadingContent = { Icon(style.icon, contentDescription = null, tint = style.contentColor()) },
-            overlineContent = { Text(questionText(issue.kind)) },
+            overlineContent = { Text(if (issue.isPlaceUnknown) "どこにいましたか？" else questionText(issue.kind)) },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${times(issue, zone)} ・ ${UiFormats.duration(issue.end - issue.start)}")

@@ -73,6 +73,8 @@ class GnssDiagnosticsTest {
     fun `衛星の状態がない日`() {
         val d = GnssDiagnostics.of(date, listOf(point(20f), point(30f)))
         assertEquals(0, d.withStatus)
+        assertEquals("衛星で測れなかった点の 0 だけでは、L5 を受けられる端末か分からない", null, GnssDiagnostics.of(date, listOf(point(20f, used = 0, l5 = 0), point(5f, used = 9, cn0 = 40f))).withL5)
+        assertEquals("L5 を受けなかった", 0, GnssDiagnostics.of(date, listOf(point(5f, used = 9, cn0 = 40f, l5 = 0))).withL5)
         assertEquals(null, d.medianCn0)
         assertTrue(d.bands.all { it.band == GnssBand.NO_STATUS })
     }

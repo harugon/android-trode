@@ -15,7 +15,7 @@ enum class StepSensorAvailability(val label: String) {
          *
          * 後から接続した機器のセンサー（dynamic sensor。Bluetooth の歩数計など）は端末本体のものではないので使わない。
          * ただし dynamic でないことは「本体由来」の証明にはならない（メーカーが接続したウォッチの歩数を
-         * 本体のセンサーに混ぜる可能性は否定できない）ので、設定でオフにできるようにしている。
+         * 本体のセンサーに混ぜる可能性は否定できない）ので、技術診断にセンサーの名前とメーカーを出している。
          */
         fun of(hasSensor: Boolean, isDynamicSensor: Boolean, hasPermission: Boolean): StepSensorAvailability = when {
             !hasSensor -> NO_SENSOR
