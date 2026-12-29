@@ -1,0 +1,27 @@
+[
+  {
+    "name": "1_timeline", "theme": "tape", "width": 864, "map": true,
+    "ja-JP": ["1日が、地図になる。", "通った道といた場所を、自動でタイムラインに"],
+    "en-US": ["Your day becomes a map", "Routes and stops, turned into a timeline"]
+  },
+  {
+    "name": "2_route", "theme": "paper", "width": 806, "map": true,
+    "ja-JP": ["遠出の道のりも、ひと目で。", "移動した距離と時間を、地図と一緒に"],
+    "en-US": ["See the whole trip", "Distance and travel time, right on the map"]
+  },
+  {
+    "name": "3_replay", "theme": "soil", "width": 702, "map": true,
+    "ja-JP": ["あの道を、もう一度走る。", "ナビの視点で、移動をリプレイ"],
+    "en-US": ["Drive that road again", "Replay your trip from the driver’s view"]
+  },
+  {
+    "name": "4_cinema", "theme": "soil", "width": 702, "map": true,
+    "ja-JP": ["移動が、映像になる。", "「シネマ」で、旅を空から振り返る"],
+    "en-US": ["Your trip, as a movie", "Look back on it from above in Cinema mode"]
+  },
+  {
+    "name": "5_municipalities", "theme": "tape", "width": 806, "map": false,
+    "ja-JP": ["行った街が、塗られていく。", "立ち寄った街も、通過した街も"],
+    "en-US": ["Color in the towns you visit", "Every place you stopped at or passed through"]
+  }
+]

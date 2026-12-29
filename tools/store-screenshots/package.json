@@ -1,0 +1,9 @@
+{
+  "name": "store-screenshots",
+  "private": true,
+  "description": "アプリの画面に見出しと端末の枠を付けて、Google Play の掲載用の画像にする",
+  "dependencies": {
+    "@fontsource-variable/noto-sans-jp": "6.0.1",
+    "playwright-core": "1.63.0"
+  }
+}

@@ -92,13 +92,19 @@ jobs:
       - name: Release ビルド（署名なし）
         run: ./gradlew :app:assembleRelease --console=plain
 
+      # Google Play に出す形（アプリ内更新なし）の AAB が作れて、更新の処理と権限が残っていないことを確かめる
+      - name: Google Play 用の AAB（署名なし）
+        run: |
+          ./gradlew :app:bundleRelease -Ptrode.updater=false --console=plain
+          python3 .github/ci/check_play.py app/build/outputs/bundle/release/app-release.aab
+
       # 送信の仕組みを入れたビルドも作れて、位置などを消してから渡すことを確かめる（送信先は渡さない）
       - name: Firebase を入れたビルドのテスト
         run: ./gradlew :app:testDebugUnitTest --tests '*CrashlyticsReporterTest' -Ptrode.firebase=true --console=plain
 
-      # 配布版と同じ組み合わせ（Firebase あり。更新の配信先は渡さない）
-      - name: Firebase を入れた Release ビルド（署名なし）
-        run: ./gradlew :app:assembleRelease -Ptrode.firebase=true --console=plain
+      # 配布版と同じ組み合わせ（Firebase とアプリ内更新あり。更新の配信先は渡さない）
+      - name: Firebase とアプリ内更新を入れた Release ビルド（署名なし）
+        run: ./gradlew :app:assembleRelease -Ptrode.firebase=true -Ptrode.updater=true --console=plain
 
       - name: Lint
         run: ./gradlew :app:lintDebug :updater:lintDebug --console=plain

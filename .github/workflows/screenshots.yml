@@ -1,0 +1,70 @@
+# Google Play の掲載用のスクリーンショットを撮る（docs/store.md の「スクリーンショット」）
+#
+# 手で動かしたときだけ撮る。撮った画像は実行のページの Artifacts に残し、リポジトリにはコミットしない
+name: Store screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      ORG_GRADLE_PROJECT_trode.versionCode: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: アプリを作る
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+
+      - name: エミュレーターを起動する
+        run: .github/ci/emulator.sh
+
+      - name: 画面を撮る
+        run: .github/ci/capture.sh "$RUNNER_TEMP/raw"
+
+      - name: 見出しと枠を付ける
+        run: |
+          npm ci --prefix tools/store-screenshots
+          node tools/store-screenshots/frame.js "$RUNNER_TEMP/raw" "$RUNNER_TEMP/store"
+
+      - name: 掲載用の画像を残す
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-screenshots
+          path: ${{ runner.temp }}/store
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 枠を付ける前の画面と記録を残す
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raw-screens
+          path: |
+            ${{ runner.temp }}/raw
+            emulator.log
+          retention-days: 7

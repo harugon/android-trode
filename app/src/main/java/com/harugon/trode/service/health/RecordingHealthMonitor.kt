@@ -16,6 +16,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.harugon.trode.onboarding.OnboardingStore
 import com.harugon.trode.service.RecordingPermissions
 import com.harugon.trode.service.ServiceStateManager
 import com.harugon.trode.time.AppClock
@@ -41,7 +42,8 @@ class RecordingHealthMonitor @Inject constructor(
     private val serviceStateManager: ServiceStateManager,
     private val clock: AppClock,
     private val pendingRecords: PendingRecords = PendingRecords(),
-    private val storage: StorageReserve = StorageReserve(context)
+    private val storage: StorageReserve = StorageReserve(context),
+    private val onboardingStore: OnboardingStore = OnboardingStore(context)
 ) {
     companion object {
         private const val PREFS_NAME = "recording_health_prefs"
@@ -71,13 +73,19 @@ class RecordingHealthMonitor @Inject constructor(
      *   （設定画面から戻ったときに、直した項目を消すため）
      */
     fun warningsToShow(showing: Boolean, now: Long = clock.millis()): List<HealthIssue> {
-        val issues = HealthWarningPolicy.detect(readState(), prefs.getBoolean(KEY_SAMSUNG_ADVICE_SEEN, false))
+        val issues = detectIssues()
         if (showing) return issues
         val show = HealthWarningPolicy.shouldShow(
             issues, prefs.getLong(KEY_ACKNOWLEDGED_AT, 0L), issueSet(KEY_ACKNOWLEDGED_ISSUES), now
         )
         return if (show) issues else emptyList()
     }
+
+    private fun detectIssues(): List<HealthIssue> = HealthWarningPolicy.detect(
+        readState(),
+        samsungAdviceSeen = prefs.getBoolean(KEY_SAMSUNG_ADVICE_SEEN, false),
+        samsungConfirmed = onboardingStore.makerConfirmed
+    )
 
     /**
      * 今見つかっている設定の問題（Galaxy の案内は除く。記録の途切れの理由として残す）
@@ -95,7 +103,7 @@ class RecordingHealthMonitor @Inject constructor(
      * 問題がなくなっていれば、出したままの通知を消す。
      */
     fun notifyIfNeeded(now: Long = clock.millis()) {
-        val issues = HealthWarningPolicy.detect(readState(), prefs.getBoolean(KEY_SAMSUNG_ADVICE_SEEN, false))
+        val issues = detectIssues()
         if (issues.isEmpty()) {
             cancelNotification()
             return

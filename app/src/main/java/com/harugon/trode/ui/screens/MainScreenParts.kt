@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.service.RecordingPermissions
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import com.harugon.trode.service.RecordingStatus
 import com.harugon.trode.ui.components.icon
@@ -412,6 +413,11 @@ fun PermissionCard(
                 },
                 style = MaterialTheme.typography.bodyMedium, color = content
             )
+            // ここから位置情報の許可を求めるので、初回の案内を飛ばした人にも、先に同じ説明を出す
+            if (!hasLocationPermission) {
+                Spacer(Modifier.height(8.dp))
+                Text(RecordingPermissions.LOCATION_DISCLOSURE, style = MaterialTheme.typography.bodyMedium, color = content)
+            }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = if (missingPermission) onRequestPermission else onStartService,

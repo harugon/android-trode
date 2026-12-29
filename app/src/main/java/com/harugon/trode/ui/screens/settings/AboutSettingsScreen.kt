@@ -14,7 +14,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.harugon.trode.BuildConfig
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.components.LocalMapSettings
-import com.harugon.updater.Updater
+import com.harugon.trode.update.AppUpdates
 
 /**
  * 設定 → アプリについて（バージョン・アップデート・地図と施設データの出典）
@@ -30,10 +30,10 @@ internal fun AboutSettingsScreen(
 ) {
     val uriHandler = LocalUriHandler.current
     val appliedMap = LocalMapSettings.current.effective
-    val updater = Updater.getOrNull()
+    val updatesAvailable = AppUpdates.isAvailable
     val start = when (section) {
-        SettingsSection.UPDATE -> if (updater != null) 1 else 0
-        SettingsSection.CREDITS -> if (updater != null) 3 else 1
+        SettingsSection.UPDATE -> if (updatesAvailable) 1 else 0
+        SettingsSection.CREDITS -> if (updatesAvailable) 3 else 1
         else -> 0
     }
 
@@ -58,9 +58,9 @@ internal fun AboutSettingsScreen(
                 )
             }
         }
-        if (updater != null) {
+        if (updatesAvailable) {
             item { SettingsSectionHeader("アップデート") }
-            item { UpdateSettingsCard(updater) }
+            item { AppUpdates.SettingsContent() }
         }
         item { SettingsSectionHeader("地図・施設データの出典") }
         item {

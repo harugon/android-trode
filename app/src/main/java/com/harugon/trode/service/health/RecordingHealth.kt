@@ -86,7 +86,8 @@ data class DeviceHealthState(
  * - 問題がある間は、OK を押してから24時間ごとに再表示する
  * - OK を押した後に新しい問題が増えたら、24時間を待たずに表示する
  * - Galaxy のスリープ設定はアプリから確認できないため、
- *   初回と、記録が途切れたとき・他の問題があるときだけ案内する
+ *   初回と、記録が途切れたとき・他の問題があるときだけ案内する。
+ *   初回の案内で「設定した」と答えた人には、記録が途切れたときだけ案内する
  * - アプリを開いていなくても気づけるよう通知も出す。通知も問題ごとに24時間に1回まで
  */
 object HealthWarningPolicy {
@@ -97,7 +98,7 @@ object HealthWarningPolicy {
     /** 空き容量がこれより少なければ、保存できなくなる前に知らせる */
     const val LOW_STORAGE_BYTES = 200L * 1024 * 1024
 
-    fun detect(state: DeviceHealthState, samsungAdviceSeen: Boolean): List<HealthIssue> {
+    fun detect(state: DeviceHealthState, samsungAdviceSeen: Boolean, samsungConfirmed: Boolean = false): List<HealthIssue> {
         if (!state.recordingEnabled) return emptyList()
         val issues = buildList {
             if (!state.recordingPermissionsGranted) add(HealthIssue.PERMISSION_MISSING)
@@ -114,7 +115,7 @@ object HealthWarningPolicy {
             if (state.locationLimitedWhenScreenOff) add(HealthIssue.LOCATION_POWER_SAVE)
         }
         val adviseSamsung = state.isSamsung &&
-                (!samsungAdviceSeen || issues.isNotEmpty() || state.recordingStalled)
+                (state.recordingStalled || (!samsungConfirmed && (!samsungAdviceSeen || issues.isNotEmpty())))
         return if (adviseSamsung) issues + HealthIssue.SAMSUNG_SLEEP else issues
     }
 
