@@ -110,7 +110,7 @@ android {
         // 版の名前は -Ptrode.versionName で指定できる
         versionName = (findProperty("trode.versionName") as String?) ?: "0.1.0"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.harugon.trode.screenshots.ScreenshotRunner"
 
         buildConfigField("String", "OPEN_PLACES_API_KEY", "\"${openPlacesApiKey.replace("\"", "")}\"")
         buildConfigField("String", "UPDATE_BASE_URL", "\"${updateBaseUrl.replace("\"", "")}\"")
@@ -138,6 +138,9 @@ android {
         // 自動アップデートの実装を選ぶ（update/AppUpdates）
         getByName("main").kotlin.directories.add(if (updaterEnabled) "src/updater/java" else "src/noupdater/java")
         if (updaterEnabled) getByName("main").res.directories.add("src/updater/res")
+        // ストアのスクリーンショットに写す見本の記録（アプリには入れない）
+        getByName("test").kotlin.directories.add("src/demo/java")
+        getByName("androidTest").kotlin.directories.add("src/demo/java")
     }
 
     // 配布版（Release）の署名鍵。鍵もパスワードもリポジトリには置かず、local.properties か環境変数で渡す。
