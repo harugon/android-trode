@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.harugon.trode.data.local.NoteEntity
+import com.harugon.trode.data.local.PressureSampleEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.TripStepCount
 import com.harugon.trode.photos.LinkedPhoto
@@ -64,6 +65,8 @@ import com.harugon.trode.ui.PlaceCheck
 import com.harugon.trode.ui.TimelineDetail
 import com.harugon.trode.ui.TimelineFocus
 import com.harugon.trode.ui.TimelineItem
+import com.harugon.trode.ui.ProfilePoint
+import com.harugon.trode.ui.TripProfile
 import com.harugon.trode.ui.TripProfiles
 import com.harugon.trode.ui.UiFormats
 import java.text.SimpleDateFormat
@@ -97,6 +100,8 @@ internal fun TimelineItemDetail(
     // その日を読めなかったときに読み直す
     onRetry: () -> Unit = {},
     tripCursor: TripCursor = remember(detail.focus) { TripCursor() },
+    // 移動の間の気圧（高度のグラフをならす。なければ GPS の高さだけ）
+    pressure: List<PressureSampleEntity> = emptyList(),
     // この訪問・移動のメモを書く・直す（メモが null なら新しく書く。書けなければ null）
     onEditNote: ((TimelineItem, NoteEntity?) -> Unit)? = null,
     // 滞在した場所のメモ（同じ場所のすべての訪問に共通）
@@ -115,6 +120,8 @@ internal fun TimelineItemDetail(
     val zone = LocalAppClock.current.zone()
     // 位置の記録の一覧を出しているか（別の区間を開いたら詳細に戻す）
     var showPoints by rememberSaveable(focus) { mutableStateOf(false) }
+    val measured = item?.measuredLocations.orEmpty()
+    val profile = remember(measured, pressure) { TripProfiles.of(measured, pressure) }
 
     Column(modifier = modifier.fillMaxSize()) {
         DetailHeader(
@@ -140,7 +147,7 @@ internal fun TimelineItemDetail(
                         noteItems(detail.item, onEditNote, placeNote, onEditPlaceNote)
                     }
                 } else {
-                    tripItems(detail.item, zone, onPhotoClick, tripCursor, question, verdicts) { noteItems(detail.item, onEditNote, null, onEditPlaceNote) }
+                    tripItems(detail.item, profile, zone, onPhotoClick, tripCursor, question, verdicts) { noteItems(detail.item, onEditNote, null, onEditPlaceNote) }
                 }
                 if (!showPoints && detail.item.isImported) importedNote()
             }
@@ -250,6 +257,12 @@ internal fun formatSpeed(kmh: Double): String = when {
 
 /** 高度（例: 12 m） */
 internal fun formatAltitude(meters: Double): String = "${Math.round(meters)} m"
+
+/** 高さと、そこにいた時刻（例: 1024 m（8:12）） */
+private fun heightAt(point: ProfilePoint, zone: ZoneId): String {
+    val time = Instant.ofEpochMilli(point.time).atZone(zone)
+    return "${formatAltitude(point.value)}（${time.hour}:${"%02d".format(time.minute)}）"
+}
 
 private fun LazyListScope.section(title: String) {
     item(key = "section:$title") {
@@ -401,6 +414,7 @@ private fun LazyListScope.noteItems(
  */
 private fun LazyListScope.tripItems(
     item: TimelineItem,
+    profile: TripProfile,
     zone: ZoneId,
     onPhotoClick: (LinkedPhoto) -> Unit,
     cursor: TripCursor,
@@ -411,7 +425,6 @@ private fun LazyListScope.tripItems(
     fun rail(asked: DetailQuestion?) = item.rail?.let { check -> verdicts?.let { item(key = "trip:rail") { RailVerdictCard(check, it, asked) } } }
     val askingRail = question?.issue?.kind == QualityKind.RAIL
     if (askingRail) rail(question) else if (question != null && verdicts != null) item(key = "trip:verdict") { TripVerdict(item, question, verdicts) }
-    val profile = TripProfiles.of(item.measuredLocations)
     section("移動の詳細")
     rows(
         "trip",
@@ -426,6 +439,9 @@ private fun LazyListScope.tripItems(
             item.averageSpeedKmh?.takeIf { it > 0 }?.let { "平均速度" to formatSpeed(it) },
             profile.maxSpeedKmh?.let { "最高速度" to formatSpeed(it) },
             profile.modalSpeedKmh?.let { "最頻速度" to formatSpeed(it) },
+            profile.climb?.let { "累積の上り下り" to "上り ${formatAltitude(it.up)}・下り ${formatAltitude(it.down)}" },
+            profile.climb?.let { "最高地点" to heightAt(it.highest, zone) },
+            profile.climb?.let { "最低地点" to heightAt(it.lowest, zone) },
             if (item.isModeCorrected) "移動手段" to "${item.mode?.label.orEmpty()}（手で直した）" else null,
             if (item.hasFormerStay) "修正" to "移動の一部にした滞在を含む" else null
         )

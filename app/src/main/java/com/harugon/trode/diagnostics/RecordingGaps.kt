@@ -57,6 +57,9 @@ enum class RecordingEventType {
     /** 位置の取得の依頼（間隔・優先度）を実際に変えた */
     LOCATION_REQUEST,
 
+    /** 車の移動を1秒ごとに測るか（Android Auto につながっている間だけ。給電の種類・端末の熱） */
+    FAST_FIXES,
+
     /** 歩数センサーの登録・解除（使えないときは理由） */
     STEP_SENSOR,
 
@@ -67,7 +70,7 @@ enum class RecordingEventType {
         /** 記録制御のログ（数が多いので、記録の出来事とは分けて表示し、短い期間だけ残す） */
         val TRACE: Set<RecordingEventType> = setOf(
             AR_REGISTERED, AR_FIRST_RESULT, AR_NO_RESULT, MOTION_TRIGGER,
-            PROBE_STARTED, PROBE_ENDED, GPS_PROMOTION, GPS_SETTLED, LOCATION_REQUEST, STEP_SENSOR, DEVICE_IDLE
+            PROBE_STARTED, PROBE_ENDED, GPS_PROMOTION, GPS_SETTLED, LOCATION_REQUEST, FAST_FIXES, STEP_SENSOR, DEVICE_IDLE
         )
 
         val TRACE_NAMES: List<String> = TRACE.map { it.name }

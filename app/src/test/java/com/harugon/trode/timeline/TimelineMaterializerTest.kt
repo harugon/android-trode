@@ -1316,6 +1316,22 @@ class TimelineMaterializerTest {
         assertEquals(listOf(0, 2, 3), values)
     }
 
+    @Test
+    fun `手がかりが同じ値は続けて届く間は流さず、止まったら最後の値を流す`() = runBlocking {
+        val values = kotlinx.coroutines.flow.flow {
+            // 0〜7 を続けて流し（3つごとに手がかりが変わる）、しばらく止めてから 8 を流す
+            for (i in 0..7) {
+                emit(i)
+                emit(i)
+                kotlinx.coroutines.delay(50)
+            }
+            kotlinx.coroutines.delay(1_000)
+            emit(8)
+        }.settleUnlessKeyChanges(400) { it / 3 }.toList()
+
+        assertEquals(listOf(0, 3, 6, 7, 8), values)
+    }
+
     /** 今日のタイムラインの計算し直しを確かめるときの「今」（実行した時刻によらないよう、決めた日の昼にする） */
     private val fixedToday = LocalDate.of(2026, 10, 19)
 
@@ -1868,5 +1884,31 @@ class TimelineMaterializerTest {
         materializer.catchUp(maxDays = 31)
         assertEquals("元の判定に戻る", original, TimelineSnapshot.signature(db.timelineSnapshotDao().getItems(day.start)))
         assertTrue(db.timelineSnapshotDao().getVisitCorrections(day.start, day.end).isEmpty())
+    }
+
+    @Test
+    fun `1秒ごとに測っている途中で記録が終わったら、今日のタイムラインも最後の点まで描く`() = runBlocking {
+        val clock = fixedClock()
+        val repository = createRepository(clock).repository
+        val leave = clock.millis() - 30 * 60_000L
+
+        // 20分いて、秒速12mで東へ走る（1秒ごとに測る）
+        fun fix(time: Long, eastM: Double) = LocationEntity(
+            fixTime = time, receivedAt = time, savedAt = time,
+            latitude = home.lat, longitude = home.lon + eastM / (111_320.0 * kotlin.math.cos(Math.toRadians(home.lat))),
+            accuracy = 5f, speed = if (eastM > 0) 12f else 0f, provider = LocationEntity.PROVIDER_FUSED
+        )
+        fun drive(second: Int) = fix(leave + second * 1_000L, second * 12.0)
+        (leave - 20 * 60_000L until leave step 60_000L).forEach { db.locationDao().insert(fix(it, 0.0)) }
+        (0..300).forEach { db.locationDao().insert(drive(it)) }
+        fun lastFix(entries: List<TimelineEntry>) = entries.mapNotNull { it.segment as? TripSegment }.lastOrNull()?.points?.last()?.fixTime
+
+        val updated = awaitRecompute(
+            repository, fixedToday,
+            before = { entries -> lastFix(entries)?.let { assertTrue(it <= drive(300).fixTime) } },
+            afterSettled = { (301..302).forEach { db.locationDao().insert(drive(it)) } },
+            until = { lastFix(it) == drive(302).fixTime }
+        )
+        assertEquals(drive(302).fixTime, lastFix(updated))
     }
 }

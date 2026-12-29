@@ -20,7 +20,7 @@ object TrackingConfig {
     // 自転車・車とも1〜2m減り、それより短くしても0.3〜0.4mずつしか減らなかったので3秒にした。
     // 歩行は5秒でも点の間隔が約7mで、短くしてもほとんど変わらない。
     // 保存する点は自転車・車で約1.7倍になる。電池への影響は実機で確かめていない。
-    // 3秒未満にしないのは、保存時の跳び判定（FilterConstants.MIN_TIME_FOR_SPEED_CALC）より短くなるため。
+    // 3秒未満にするのは、Android Auto につなぎ、有線で給電しているときだけ（INTERVAL_VEHICLE_FAST）。
     // 3秒ちょうどでも届く間隔は前後するので、跳び判定は3秒未満の間隔でも3秒として速度を測る（StorageFilter）。
     // ═══════════════════════════════════════════════════════════
 
@@ -29,6 +29,21 @@ object TrackingConfig {
     const val INTERVAL_RUNNING = 5 * 1000L      // 走行: 5秒
     const val INTERVAL_BICYCLE = 3 * 1000L      // 自転車: 3秒
     const val INTERVAL_VEHICLE = 3 * 1000L      // 車/電車: 3秒
+
+    /**
+     * Android Auto につなぎ、有線で給電している車の移動: 1秒（FastFixMonitor）
+     *
+     * 急カーブの続く道の形が残る。電池の心配がなく、車に乗っていると確かに分かるときだけにする。
+     * 滞在・移動手段の判定は3秒ほどに間引いた点で行う（DenseFixes）。
+     */
+    const val INTERVAL_VEHICLE_FAST = 1 * 1000L
+
+    /** 1秒ごとの測位を始めるまでに、条件がそろい続けている時間（接触不良・充電の切り替わりで何度も切り替えない） */
+    const val FAST_FIX_HOLD_MS = 30_000L
+
+    /** 端末が熱くなって3秒に戻したあと、熱が下がり続けていれば1秒に戻すまでの時間 */
+    const val FAST_FIX_COOL_MS = 5 * 60_000L
+
     const val INTERVAL_UNKNOWN = 45 * 1000L     // 不明: 45秒
 
     // ═══════════════════════════════════════════════════════════

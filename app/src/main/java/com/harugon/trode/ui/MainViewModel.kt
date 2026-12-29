@@ -10,6 +10,7 @@ import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.data.local.PressureSampleEntity
 import com.harugon.trode.data.local.TripRouteEntity
 import com.harugon.trode.service.LocationWarning
 import com.harugon.trode.service.RecordingSnapshot
@@ -77,6 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import com.harugon.trode.diagnostics.DaySteps
+import com.harugon.trode.diagnostics.PressureSampleStore
 import com.harugon.trode.diagnostics.StepIntervalRepository
 import com.harugon.trode.diagnostics.TripSteps
 import com.harugon.trode.data.local.PhotoOverrideEntity
@@ -253,7 +255,8 @@ class MainViewModel @Inject constructor(
     private val noteRepository: NoteRepository,
     private val placeImages: PlaceImageFetcher,
     private val rails: RailRepository,
-    private val wifiSettings: WifiTrialSettings
+    private val wifiSettings: WifiTrialSettings,
+    private val pressureStore: PressureSampleStore
 ) : ViewModel() {
     private val stayFixes = StayFixes(timelineRepository, clock)
 
@@ -927,6 +930,26 @@ class MainViewModel @Inject constructor(
             emit(null)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /**
+     * 詳細を開いている移動の間の気圧（高度のグラフをならす。移動を開いていない・読めなければ空で、GPS の高さだけを出す）
+     *
+     * 気圧は位置より遅れて保存されるので、詳細を開いたままでも、届いた・消した気圧を反映する。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val detailPressure: StateFlow<List<PressureSampleEntity>> = detail
+        .map { (it as? TimelineDetail.Shown)?.item?.takeIf { item -> item.kind == TimelineItem.Kind.TRIP }?.let { item -> item.startTime to item.endTime } }
+        .distinctUntilChanged()
+        .flatMapLatest { trip ->
+            if (trip == null) return@flatMapLatest flowOf(emptyList())
+            // 読めなかったときも、次に開いた移動ではまた読む
+            pressureStore.observeBetween(trip.first - PRESSURE_MARGIN_MS, trip.second + PRESSURE_MARGIN_MS).catch { e ->
+                if (e is CancellationException) throw e
+                android.util.Log.w("MainViewModel", "気圧を読めませんでした", e)
+                emit(emptyList())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 詳細を開いている滞在の場所に付けた「合っている」「現在の候補ではない」（滞在を開いていなければ null） */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -1747,6 +1770,9 @@ class MainViewModel @Inject constructor(
     private fun zone(): ZoneId = clock.zone()
 
     companion object {
+        /** 移動の気圧を、前後にこれだけ広げて読む（端の点の高さを求めるのに、その前後の値が要る） */
+        private const val PRESSURE_MARGIN_MS = 5 * 60_000L
+
         /** 画面の引数: ほかの画面から開いた日と区間（TimelineTarget.encode） */
         const val ARG_TARGET = "target"
 

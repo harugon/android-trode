@@ -327,7 +327,9 @@ class TimelineRepository @Inject constructor(
 
         return combine(
             combine(
-                locationDao.observeAdoptedLocationsBetween(loadStart, loadEnd).distinctUntilChanged(),
+                // 1秒ごとに測っている間も、計算し直すのは判定に使う点が増えたとき（3秒ほどごと）と、測位が止まったときだけにする
+                locationDao.observeAdoptedLocationsBetween(loadStart, loadEnd)
+                    .settleUnlessKeyChanges(DenseFixes.JUDGED_INTERVAL_MS, DenseFixes::settled),
                 activityDao.observeActivitiesBetween(loadStart, loadEnd).distinctUntilChanged(),
                 placeDao.observePlaces().distinctUntilChanged(),
                 settingsStore.params,

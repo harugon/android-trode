@@ -75,6 +75,7 @@ object EventLog {
             RecordingEventType.GPS_PROMOTION -> "位置から移動に切り替え" to detail
             RecordingEventType.GPS_SETTLED -> "位置から静止に切り替え" to detail
             RecordingEventType.LOCATION_REQUEST -> "測位の間隔を変更" to detail
+            RecordingEventType.FAST_FIXES -> "車の移動の1秒ごとの測位" to detail
             RecordingEventType.STEP_SENSOR -> "歩数センサー" to detail
             null -> event.type to detail
         }
@@ -82,7 +83,7 @@ object EventLog {
     }
 
     private fun filterOf(type: RecordingEventType?): TraceFilter = when (type) {
-        RecordingEventType.LOCATION_REQUEST, RecordingEventType.GPS_PROMOTION, RecordingEventType.GPS_SETTLED -> TraceFilter.LOCATION
+        RecordingEventType.LOCATION_REQUEST, RecordingEventType.FAST_FIXES, RecordingEventType.GPS_PROMOTION, RecordingEventType.GPS_SETTLED -> TraceFilter.LOCATION
         RecordingEventType.MOTION_TRIGGER, RecordingEventType.PROBE_STARTED, RecordingEventType.PROBE_ENDED -> TraceFilter.MOTION
         RecordingEventType.AR_REGISTERED, RecordingEventType.AR_FIRST_RESULT, RecordingEventType.AR_NO_RESULT -> TraceFilter.ACTIVITY
         else -> TraceFilter.OTHER

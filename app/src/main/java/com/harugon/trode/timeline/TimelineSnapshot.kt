@@ -69,6 +69,7 @@ object TimelineSnapshot {
         // 取り込んだ日の経路は、取り込んだ点をそのまま結ぶ（1日の中で、この端末の点とは混ざらない）
         val imported = locations.any { it.isImported && it.fixTime in rangeStart..rangeEnd }
         val points = if (imported) ImportedTimeline.points(locations) else TimelineEngine.preprocess(locations.recorded(), params.maxAccuracyM)
+        val path = if (imported) points else TimelineEngine.pathPoints(points, locations.recorded(), params.maxAccuracyM)
         return items.sortedBy { it.startTime }.mapNotNull { item ->
             when (item.kind) {
                 TimelineItemEntity.KIND_VISIT -> TimelineEntry(
@@ -93,7 +94,7 @@ object TimelineSnapshot {
                             mode = mode,
                             points = when {
                                 imported -> ImportedTimeline.path(points, item.startTime, item.endTime, rangeStart, rangeEnd)
-                                else -> TimelineEngine.tripPath(points, item.startTime, item.endTime, mode, params.smoothing)
+                                else -> TimelineEngine.tripPath(path, item.startTime, item.endTime, mode, params.smoothing)
                             },
                             distanceMeters = item.distanceMeters ?: 0.0,
                             medianSpeedMps = item.medianSpeedMps ?: 0.0,

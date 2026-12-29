@@ -126,6 +126,16 @@ object TrackSmoother {
     private const val MAX_ADAPTIVE_ACCELERATION = 5.0
 
     /**
+     * 加速度を見積もる時間の幅の下限（秒）
+     *
+     * 1秒ごとの点の間では、速度の変化が速度の誤差に埋もれて曲がり角を見落とす。前後の点まで広げて、3秒ごとの点の間と同じ幅で比べる。
+     */
+    private const val ADAPTIVE_MIN_SPAN_S = 2.4
+
+    /** 幅を広げるときに、そのステップからこれより離れた点は使わない（秒） */
+    private const val ADAPTIVE_MAX_REACH_S = 3.0
+
+    /**
      * 移動手段ごとの加速度のばらつき（m/s²）
      *
      * 小さいほど「速度が急に変わらない」と仮定して強く平滑化する。
@@ -217,16 +227,28 @@ object TrackSmoother {
      * [base] より大きければそのステップだけ広げる（曲がり角・急な加減速）。
      * 速度の観測自体の誤差で広がりすぎないよう、変化量から観測誤差の分を差し引く。
      * [result] の k 番目は k-1 → k のステップの値（0番目は使わない）。
+     *
+     * @param factors 1秒ごとに測った点の係数（[DenseFixes.varianceFactors]。1 より大きいところは [ADAPTIVE_MIN_SPAN_S] の幅で見積もる）
      */
     internal fun adaptiveNoise(
         times: DoubleArray,
         velocities: List<VelocityObservation?>,
-        base: Double
+        base: Double,
+        factors: DoubleArray? = null
     ): DoubleArray = DoubleArray(times.size) { k ->
         if (k == 0) return@DoubleArray base
-        val a = velocities[k - 1] ?: return@DoubleArray base
-        val b = velocities[k] ?: return@DoubleArray base
-        val dt = max(times[k] - times[k - 1], 0.001)
+        var from = k - 1
+        var to = k
+        // 1秒ごとに測ったところだけ、前後の点まで広げて見積もる
+        while (factors != null && factors[k] > 1.0 && times[to] - times[from] < ADAPTIVE_MIN_SPAN_S) {
+            val before = if (from > 0) times[k] - times[from - 1] else Double.MAX_VALUE
+            val after = if (to < times.lastIndex) times[to + 1] - times[k - 1] else Double.MAX_VALUE
+            if (min(before, after) > ADAPTIVE_MAX_REACH_S) break
+            if (before <= after) from-- else to++
+        }
+        val a = velocities[from] ?: return@DoubleArray base
+        val b = velocities[to] ?: return@DoubleArray base
+        val dt = max(times[to] - times[from], 0.001)
         val change = hypot(b.east - a.east, b.north - a.north)
         val noise = sqrt(a.variance + b.variance)
         val acceleration = max(change - noise, 0.0) / dt
@@ -246,16 +268,19 @@ object TrackSmoother {
         val metersPerDegLon = 111_320.0 * cos(Math.toRadians(originLat))
 
         val times = DoubleArray(points.size) { (points[it].fixTime - points.first().fixTime) / 1000.0 }
+        // 1秒ごとに測った点は、誤差が続けて同じ向きにずれるので、1点あたりの重みを下げる。角・急カーブの模擬走行で、
+        // 3秒ごとの点より経路のずれが平均 0〜1m 小さい（まっすぐな道では変わらない）
+        val factors = DenseFixes.varianceFactors(points)
         val variances = DoubleArray(points.size) {
             val sigma = measurementSigma(points[it])
-            sigma * sigma
+            sigma * sigma * (factors?.get(it) ?: 1.0)
         }
         val east = DoubleArray(points.size) { (points[it].longitude - originLon) * metersPerDegLon }
         val north = DoubleArray(points.size) { (points[it].latitude - originLat) * metersPerDegLat }
 
         val velocities = points.map { velocityObservation(it) }
-        val noise = adaptiveNoise(times, velocities, accelerationNoise)
-        val velocityVariances = DoubleArray(points.size) { velocities[it]?.variance ?: Double.NaN }
+        val noise = adaptiveNoise(times, velocities, accelerationNoise, factors)
+        val velocityVariances = DoubleArray(points.size) { velocities[it]?.variance?.times(factors?.get(it) ?: 1.0) ?: Double.NaN }
         val eastVelocities = DoubleArray(points.size) { velocities[it]?.east ?: Double.NaN }
         val northVelocities = DoubleArray(points.size) { velocities[it]?.north ?: Double.NaN }
 
