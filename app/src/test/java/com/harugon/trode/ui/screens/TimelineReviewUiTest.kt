@@ -76,7 +76,7 @@ class TimelineReviewUiTest {
                     replay.value = canReplay
                 }
                 val height = compose.onNodeWithTag("dateBar").fetchSemanticsNode().boundsInRoot.height
-                val limit = if (fontScale == 1f) 68.dp else 110.dp
+                val limit = if (fontScale == 1f) 68.dp else 100.dp
                 assertTrue("幅 ${w}dp・文字 ${fontScale}倍", height <= with(compose.density) { limit.toPx() })
                 val date = compose.onNodeWithContentDescription("2026年12月23日(水)")
                 date.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
@@ -89,10 +89,8 @@ class TimelineReviewUiTest {
                     dateNode.fetchSemanticsNode().boundsInRoot.left,
                     1f
                 )
-                // 標準の文字の大きさでは曜日を残す。ボタンが多くて狭いときだけ、文字を小さくせずに短い書き方にする
-                val buttons = 3 + (if (isToday) 0 else 1) + (if (canReplay) 1 else 0)
-                val crowded = (w == 320 && buttons >= 4) || (w == 360 && buttons == 5)
-                if (fontScale == 1f) assertEquals(if (crowded) "12/23(水)" else "12月23日(水)", text)
+                // 標準の文字の大きさでは、狭い幅でボタンが多くても省略しない
+                if (fontScale == 1f) assertEquals("12月23日(水)", text)
                 else assertTrue(text in listOf("12月23日(水)", "12/23(水)", "12/23"))
                 val layout = mutableListOf<TextLayoutResult>()
                 dateNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }

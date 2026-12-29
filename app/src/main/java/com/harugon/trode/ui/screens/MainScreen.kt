@@ -39,7 +39,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -420,7 +420,7 @@ fun MainScreen(
                     showMoreMenu = showMoreMenu,
                     onMoreMenuToggle = { showMoreMenu = !showMoreMenu },
                     onSearch = onOpenSearch,
-                    // 地図のアイコンだけでは分かりにくいときや、地図を隠しているときにも使える入口
+                    // 1日の再生の入口はここだけ（地図には置かない）
                     onReplay = if (canStartReplay && !replayState.active) {
                         {
                             showMoreMenu = false
@@ -636,7 +636,7 @@ fun MainScreen(
                         defaultLongitude = currentLocation?.longitude,
                         routes = shownRoutes,
                         markers = shownMarkers,
-                        // 地図の高さは境界のつまみで変える。経路全体と再生の操作だけを地図に置く
+                        // 地図の高さは境界のつまみで変える。経路全体に戻す操作だけを地図に置く
                         timelineActions = true,
                         topInset = topPadding,
                         // 再生専用画面では、ロゴと出典を操作カードの上に置く
@@ -651,9 +651,7 @@ fun MainScreen(
                         fitKey = mapFitKey,
                         // 移動のグラフで選んだ時刻・リプレイで再生している時刻にいた地点
                         cursor = mapCursor,
-                        replay = replaySource,
-                        // 記録を見ているときだけ、地図の右下に再生への入口を出す
-                        onReplayClick = if (canStartReplay && !replayState.active && detailItem == null) ::startReplay else null
+                        replay = replaySource
                     )
                     if (replayFullscreen && replay != null) {
                         StatusBarScrim(height = topPadding, modifier = Modifier.align(Alignment.TopCenter))
@@ -797,7 +795,10 @@ fun MainScreen(
             ) {
                 // 地図があるときは、タイムラインを上の角の丸いシートにして地図の下端に重ねる
                 // （分割の段階とドラッグはこれまでどおり。影で地図との境目を見せる）
-                val sheetShape = RoundedCornerShape(topStart = TIMELINE_SHEET_RADIUS, topEnd = TIMELINE_SHEET_RADIUS)
+                val sheetShape = MaterialTheme.shapes.extraLarge.copy(
+                    bottomStart = CornerSize(0.dp),
+                    bottomEnd = CornerSize(0.dp)
+                )
                 val splitInteraction = remember { MutableInteractionSource() }
                 Column(
                     modifier = Modifier

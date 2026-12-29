@@ -35,11 +35,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.filled.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -94,27 +94,17 @@ internal fun dateBarText(date: LocalDate, room: Float, readable: (String) -> Flo
 }
 
 /** 日付の帯の高さ（どの日でも同じにする。文字を大きくしているときだけ、これより高くなる） */
-private val DATE_BAR_HEIGHT = 64.dp
+private val DATE_BAR_HEIGHT = 56.dp
 
-/** 日付の帯の角の丸さ（端が半円になる） */
-private val DATE_BAR_RADIUS = DATE_BAR_HEIGHT / 2
-
-/** 日付の帯の左右の外側の余白 */
-private val DATE_BAR_MARGIN = 8.dp
-
-/**
- * 地図に重ねるタイムラインのシートの、上の角の丸さ
- *
- * すぐ内側に日付の帯があるので、帯の丸さに間の余白を足す（カーブに沿った間隔が、角で詰まったり空いたりしない）
- */
-internal val TIMELINE_SHEET_RADIUS = DATE_BAR_RADIUS + DATE_BAR_MARGIN
+/** 日付の行の上下の中心（右のボタンをそろえる線） */
+private val DateLineCenter = HorizontalAlignmentLine(::maxOf)
 
 /** 日付の上の小さな言葉を、日付の行に寄せる量（どちらの行にも上下に空きがあるので、並べるだけでは離れて見える） */
 private val DATE_LABEL_TUCK = 4.sp
 
-/** 日付の帯の内側の余白（端の丸みが大きいので、角のカーブに文字やアイコンが近づかないように広く取る） */
-private val DATE_BAR_START = 24.dp
-private val DATE_BAR_END = 8.dp
+/** 日付の帯の左右の余白。日付の左端も、右端のアイコンの絵（触れる範囲の内側 12dp）も、下のカードの端（16dp）にそろう */
+private val DATE_BAR_START = 16.dp
+private val DATE_BAR_END = 4.dp
 
 /** 日付の部分を左右にスワイプして前後の日へ移る距離 */
 private val DAY_SWIPE_THRESHOLD = 48.dp
@@ -139,7 +129,7 @@ internal object DaySwipe {
 /**
  * 小さな言葉（「今日」など）と、その下の日付
  *
- * 日付の下にも言葉と同じ高さを空けて、日付の行を全体の上下の真ん中に置く（言葉の分だけ日付が下がって、横のボタンとずれないように）。
+ * 右のボタンを日付の行にそろえられるよう、日付の上下の中心を [DateLineCenter] で知らせる。
  * [content] は、言葉・日付の順に2つ置く。
  */
 @Composable
@@ -147,9 +137,9 @@ private fun DateWithLabel(modifier: Modifier = Modifier, content: @Composable ()
     Layout(content = content, modifier = modifier) { measurables, constraints ->
         val (label, date) = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val above = label.height - DATE_LABEL_TUCK.roundToPx()
-        val height = constraints.constrainHeight(date.height + above * 2)
-        layout(constraints.constrainWidth(maxOf(label.width, date.width)), height) {
-            val dateTop = (height - date.height) / 2
+        val height = constraints.constrainHeight(date.height + above)
+        val dateTop = above + (height - date.height - above) / 2
+        layout(constraints.constrainWidth(maxOf(label.width, date.width)), height, mapOf(DateLineCenter to dateTop + date.height / 2)) {
             label.placeRelative(0, dateTop - above)
             date.placeRelative(0, dateTop)
         }
@@ -198,7 +188,8 @@ fun ModernDateSelector(
     val iconColors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
 
     // 左に日付を大きく、右にボタン（どれも 48dp）を並べる。狭い画面だけ、検索をメニューへ移して日付の幅を取る
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = DATE_BAR_MARGIN, end = DATE_BAR_MARGIN, bottom = 4.dp)) {
+    // 面は塗らない（丸いシートの中に丸い帯を重ねると、箱が二重になって重く見える）
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale
         // 前日・翌日・検索の3つに、過去日なら今日、メモ・再生があればその他が加わる。
         val hasMenu = onReplay != null || onDayNote != null || onReview != null || onEditHistory != null
@@ -209,180 +200,178 @@ fun ModernDateSelector(
         val room = with(LocalDensity.current) { (if (searchInMenu) available + 48.dp else available).toPx() }
         val textMeasurer = rememberTextMeasurer()
         val typography = MaterialTheme.typography
-        Surface(shape = RoundedCornerShape(DATE_BAR_RADIUS), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Row(
-                // 日付の行もボタンも、帯の上下の真ん中にそろえる（「今日」などの言葉は日付の上に添える。DateWithLabel）
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().heightIn(min = DATE_BAR_HEIGHT)
-                    .padding(start = if (onBack == null) DATE_BAR_START else DATE_BAR_END, end = DATE_BAR_END, top = 2.dp, bottom = 2.dp)
-            ) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
-                    }
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = DATE_BAR_HEIGHT)
+                .padding(start = if (onBack == null) DATE_BAR_START else DATE_BAR_END, end = DATE_BAR_END)
+        ) {
+            // ボタンの中心は、上の小さな言葉を含めた2行の真ん中ではなく、日付の行にそろえる
+            val onDateLine = Modifier.alignBy { it.measuredHeight / 2 }
+            if (onBack != null) {
+                IconButton(onClick = onBack, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
                 }
-                // スワイプ中の日付を隣のボタンに重ねない。
-                Box(Modifier.weight(1f).clipToBounds()) {
-                    AnimatedContent(
-                        targetState = selectedDate,
-                        transitionSpec = {
-                            val forward = targetState > initialState
-                            (slideInHorizontally { if (forward) it / 3 else -it / 3 } + fadeIn()) togetherWith
-                                    (slideOutHorizontally { if (forward) -it / 3 else it / 3 } + fadeOut())
-                        },
-                        contentKey = { it },
-                        label = "date",
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // 払っている間は日付が指について動き、移れる距離を越えたら手応えを返す。
-                            // 離したら（移っても移らなくても）ばねで元の位置へ戻る（移るときは、新しい日付が同じ向きから入ってくる）
-                            .graphicsLayer {
-                                translationX = dragOffset.value
-                                alpha = 1f - (abs(dragOffset.value) / (swipeThreshold * 4)).coerceIn(0f, 0.5f)
+            }
+            // スワイプ中の日付を隣のボタンに重ねない。
+            Box(Modifier.weight(1f).clipToBounds().alignBy(DateLineCenter)) {
+                AnimatedContent(
+                    targetState = selectedDate,
+                    transitionSpec = {
+                        val forward = targetState > initialState
+                        (slideInHorizontally { if (forward) it / 3 else -it / 3 } + fadeIn()) togetherWith
+                                (slideOutHorizontally { if (forward) -it / 3 else it / 3 } + fadeOut())
+                    },
+                    contentKey = { it },
+                    label = "date",
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // 払っている間は日付が指について動き、移れる距離を越えたら手応えを返す。
+                        // 離したら（移っても移らなくても）ばねで元の位置へ戻る（移るときは、新しい日付が同じ向きから入ってくる）
+                        .graphicsLayer {
+                            translationX = dragOffset.value
+                            alpha = 1f - (abs(dragOffset.value) / (swipeThreshold * 4)).coerceIn(0f, 0.5f)
+                        }
+                        .pointerInput(isToday) {
+                            var dragged = 0f
+                            var armed = false
+                            fun release() {
+                                scope.launch { dragOffset.animateTo(0f, releaseSpec) }
                             }
-                            .pointerInput(isToday) {
-                                var dragged = 0f
-                                var armed = false
-                                fun release() {
-                                    scope.launch { dragOffset.animateTo(0f, releaseSpec) }
-                                }
-                                detectHorizontalDragGestures(
-                                    onDragStart = {
-                                        dragged = 0f
-                                        armed = false
-                                    },
-                                    onDragEnd = {
-                                        when {
-                                            dragged > swipeThreshold -> currentOnPreviousDay()
-                                            dragged < -swipeThreshold && !isToday -> currentOnNextDay()
-                                        }
-                                        release()
-                                    },
-                                    onDragCancel = { release() }
-                                ) { change, amount ->
-                                    change.consume()
-                                    dragged += amount
-                                    // 今日より先へは進めないので、その向きは重くして少しだけ動かす
-                                    val movable = dragged > 0 || !isToday
-                                    val shown = DaySwipe.offsetFor(dragged, swipeThreshold, movable)
-                                    scope.launch { dragOffset.snapTo(shown) }
-                                    val nowArmed = movable && abs(dragged) > swipeThreshold
-                                    if (nowArmed && !armed) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                    armed = nowArmed
-                                }
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    dragged = 0f
+                                    armed = false
+                                },
+                                onDragEnd = {
+                                    when {
+                                        dragged > swipeThreshold -> currentOnPreviousDay()
+                                        dragged < -swipeThreshold && !isToday -> currentOnNextDay()
+                                    }
+                                    release()
+                                },
+                                onDragCancel = { release() }
+                            ) { change, amount ->
+                                change.consume()
+                                dragged += amount
+                                // 今日より先へは進めないので、その向きは重くして少しだけ動かす
+                                val movable = dragged > 0 || !isToday
+                                val shown = DaySwipe.offsetFor(dragged, swipeThreshold, movable)
+                                scope.launch { dragOffset.snapTo(shown) }
+                                val nowArmed = movable && abs(dragged) > swipeThreshold
+                                if (nowArmed && !armed) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                armed = nowArmed
                             }
-                            .clickable(onClickLabel = "日付を選ぶ", role = androidx.compose.ui.semantics.Role.Button) { onOpenDatePicker() }
-                    ) { date ->
-                        val label = dateBarLabel(date, isToday && date == selectedDate, clockToday)
-                        DateWithLabel(
-                            // 高さは中身の側で確保する（AnimatedContent に付けると、文字が上端に寄って左右の矢印とずれる）
-                            modifier = Modifier.heightIn(min = 48.dp).semantics {
-                                contentDescription = spokenDateFormat.format(date)
-                            }
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    label,
-                                    style = typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    // 端末の文字を大きくした狭い画面でも、「2026年」を2行に折り返さず「▼」も残す
-                                    autoSize = TextAutoSize.StepBased(
-                                        minFontSize = typography.labelMedium.fontSize * 0.7f,
-                                        maxFontSize = typography.labelMedium.fontSize
-                                    ),
-                                    maxLines = 1,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
-                            }
+                        }
+                        .clickable(onClickLabel = "日付を選ぶ", role = androidx.compose.ui.semantics.Role.Button) { onOpenDatePicker() }
+                ) { date ->
+                    val label = dateBarLabel(date, isToday && date == selectedDate, clockToday)
+                    DateWithLabel(
+                        // 高さは中身の側で確保する（AnimatedContent に付けると、文字が上端に寄って左右の矢印とずれる）
+                        modifier = Modifier.heightIn(min = 48.dp).semantics {
+                            contentDescription = spokenDateFormat.format(date)
+                        }
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = remember(date, room, typography, scale) {
-                                    fun width(text: String, style: TextStyle) =
-                                        textMeasurer.measure(text, style, maxLines = 1).size.width.toFloat()
-                                    dateBarText(date, room, { width(it, typography.titleMedium) }, { width(it, typography.titleSmall) })
-                                },
-                                style = typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                // ボタンが増えて幅が減ったときは、入る大きさまで縮める
+                                label,
+                                style = typography.labelMedium,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                // 端末の文字を大きくした狭い画面でも、「2026年」を2行に折り返さず「▼」も残す
                                 autoSize = TextAutoSize.StepBased(
-                                    minFontSize = typography.titleSmall.fontSize,
-                                    maxFontSize = typography.titleLarge.fontSize
+                                    minFontSize = typography.labelMedium.fontSize * 0.7f,
+                                    maxFontSize = typography.labelMedium.fontSize
                                 ),
-                                maxLines = 1
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
                         }
+                        Text(
+                            text = remember(date, room, typography, scale) {
+                                fun width(text: String, style: TextStyle) =
+                                    textMeasurer.measure(text, style, maxLines = 1).size.width.toFloat()
+                                dateBarText(date, room, { width(it, typography.titleMedium) }, { width(it, typography.titleSmall) })
+                            },
+                            style = typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            // ボタンが増えて幅が減ったときは、入る大きさまで縮める
+                            autoSize = TextAutoSize.StepBased(
+                                minFontSize = typography.titleSmall.fontSize,
+                                maxFontSize = typography.titleLarge.fontSize
+                            ),
+                            maxLines = 1
+                        )
                     }
                 }
-                // 今日に戻る（左端に出し入れするので、ほかのボタンは動かない）
-                if (!isToday) {
-                    IconButton(onClick = onToday, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Today, contentDescription = "今日に戻る")
+            }
+            // 今日に戻る（左端に出し入れするので、ほかのボタンは動かない）
+            if (!isToday) {
+                IconButton(onClick = onToday, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Default.Today, contentDescription = "今日に戻る")
+                }
+            }
+            IconButton(onClick = onPreviousDay, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "前日")
+            }
+            IconButton(onClick = onNextDay, modifier = onDateLine, enabled = !isToday, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "翌日")
+            }
+            if (!searchInMenu) {
+                IconButton(onClick = onSearch, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Default.Search, contentDescription = "場所を検索")
+                }
+            }
+            if (hasMenu) Box(onDateLine) {
+                IconButton(onClick = onMoreMenuToggle, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "その他")
+                }
+                DropdownMenu(expanded = showMoreMenu, onDismissRequest = onMoreMenuToggle) {
+                    if (searchInMenu) {
+                        DropdownMenuItem(
+                            text = { Text("場所を検索") },
+                            onClick = {
+                                onMoreMenuToggle()
+                                onSearch()
+                            },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
+                        )
                     }
-                }
-                IconButton(onClick = onPreviousDay, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "前日")
-                }
-                IconButton(onClick = onNextDay, enabled = !isToday, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "翌日")
-                }
-                if (!searchInMenu) {
-                    IconButton(onClick = onSearch, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Search, contentDescription = "場所を検索")
+                    onDayNote?.let { edit ->
+                        DropdownMenuItem(
+                            text = { Text("この日のメモ") },
+                            onClick = {
+                                onMoreMenuToggle()
+                                edit()
+                            },
+                            leadingIcon = { Icon(Icons.Default.EditNote, contentDescription = null) }
+                        )
                     }
-                }
-                if (hasMenu) Box {
-                    IconButton(onClick = onMoreMenuToggle, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "その他")
+                    onReview?.let { review ->
+                        DropdownMenuItem(
+                            text = { Text("この日の記録を確認") },
+                            onClick = {
+                                onMoreMenuToggle()
+                                review()
+                            },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null) }
+                        )
                     }
-                    DropdownMenu(expanded = showMoreMenu, onDismissRequest = onMoreMenuToggle) {
-                        if (searchInMenu) {
-                            DropdownMenuItem(
-                                text = { Text("場所を検索") },
-                                onClick = {
-                                    onMoreMenuToggle()
-                                    onSearch()
-                                },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
-                            )
-                        }
-                        onDayNote?.let { edit ->
-                            DropdownMenuItem(
-                                text = { Text("この日のメモ") },
-                                onClick = {
-                                    onMoreMenuToggle()
-                                    edit()
-                                },
-                                leadingIcon = { Icon(Icons.Default.EditNote, contentDescription = null) }
-                            )
-                        }
-                        onReview?.let { review ->
-                            DropdownMenuItem(
-                                text = { Text("この日の記録を確認") },
-                                onClick = {
-                                    onMoreMenuToggle()
-                                    review()
-                                },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null) }
-                            )
-                        }
-                        onEditHistory?.let { history ->
-                            DropdownMenuItem(
-                                text = { Text("編集の履歴") },
-                                onClick = {
-                                    onMoreMenuToggle()
-                                    history()
-                                },
-                                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
-                            )
-                        }
-                        onReplay?.let { replay ->
-                            DropdownMenuItem(
-                                text = { Text("この日を再生") },
-                                onClick = replay,
-                                leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null) }
-                            )
-                        }
+                    onEditHistory?.let { history ->
+                        DropdownMenuItem(
+                            text = { Text("編集の履歴") },
+                            onClick = {
+                                onMoreMenuToggle()
+                                history()
+                            },
+                            leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
+                        )
+                    }
+                    onReplay?.let { replay ->
+                        DropdownMenuItem(
+                            text = { Text("この日を再生") },
+                            onClick = replay,
+                            leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null) }
+                        )
                     }
                 }
             }

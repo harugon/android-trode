@@ -78,7 +78,7 @@ enum class MapSplit(val label: String) {
  */
 object MapSplitLayout {
     /** 標準の地図の高さ（スマートフォンの縦向き） */
-    const val STANDARD_DP = 212f
+    const val STANDARD_DP = 200f
 
     /** 幅の広い画面（縦向きのタブレットなど）で、標準の地図が占める割合（表示できる高さに対して） */
     const val STANDARD_WIDE_RATIO = 0.4f
@@ -92,8 +92,8 @@ object MapSplitLayout {
     /** マップ全画面のときにタイムラインに残す高さ（重なりと合わせて、境界のつまみと日付の切り替えが見える） */
     const val FULL_PEEK_DP = 52f
 
-    /** 地図の下端にタイムラインが重なる高さ（シートの角の丸いところの後ろまで地図を描く。[TIMELINE_SHEET_RADIUS] を大きくしたら合わせる） */
-    const val OVERLAP_DP = 32f
+    /** 地図の下端にタイムラインが重なる高さ */
+    const val OVERLAP_DP = 20f
 
     /** 地図をこの高さより縮めると、ステータスバーの裏の地図と重なりも一緒に消していく（0 で地図が隠れる） */
     const val COLLAPSE_RAMP_DP = 56f

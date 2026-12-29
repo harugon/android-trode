@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -160,14 +159,12 @@ class DateSelectorUiTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `日付の行と右のボタンは、どれも帯の上下の真ん中にそろう`() {
+    fun `右のボタンは、日付の行と上下の中心がそろう`() {
         show(SystemAppClock.today().minusDays(1), isToday = false)
-        // 帯の下には 4dp の余白がある
-        val bar = compose.onRoot().getUnclippedBoundsInRoot().run { (top + bottom - 4.dp) / 2 }
         val date = compose.onNodeWithText("(", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val buttons = listOf("今日に戻る", "前日", "翌日", "場所を検索").map { it to compose.onNodeWithContentDescription(it).getUnclippedBoundsInRoot() }
-        for ((name, bounds) in buttons + ("日付" to date)) {
-            val offset = (bounds.top + bounds.bottom) / 2 - bar
+        for (name in listOf("今日に戻る", "前日", "翌日", "場所を検索")) {
+            val button = compose.onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
+            val offset = (button.top + button.bottom) / 2 - (date.top + date.bottom) / 2
             assertTrue("$name のずれ $offset", offset.value in -1f..1f)
         }
     }
@@ -210,7 +207,7 @@ class DateSelectorUiTest {
 
     @Test
     fun `つまみでも日付の帯でも、上下に動かすと地図の広さが変わる`() {
-        // 標準 212dp から 230dp 下げると、マップ優先（760dp の6割 = 456dp）に止まる
+        // 標準 200dp から 230dp 下げると、マップ優先（760dp の6割 = 456dp）に止まる
         val settled = mutableListOf<MapSplit>()
         showSheet(settled)
         dragDown(compose.onNodeWithText("2日前"), 230f)
