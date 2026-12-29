@@ -163,7 +163,7 @@ fun ModernTimelineCard(
     // 言語の設定を変えたら作り直す（Locale.getDefault() は Compose が変化を追えない）
     val locale = LocalLocale.current.platformLocale
     val zone = LocalAppClock.current.zone()
-    val timeFormat = remember(locale, zone) { SimpleDateFormat("HH:mm", locale).inZone(zone) }
+    val timeFormat = remember(locale, zone) { SimpleDateFormat("H:mm", locale).inZone(zone) }
     val style = activityStyle(item)
 
     // 1分に満たない区間は時間を出さない
@@ -496,18 +496,23 @@ private fun VisitContent(item: TimelineItem, live: Boolean, time: @Composable ()
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = modifier
         )
     }
-    // 種類のラベルは名前の右に添える。文字を大きくした端末では、縦に並べる
+    // 種類のラベルは名前の右に添え、名前と並べて入らなければ次の行へ送る（ラベルのために名前を縮めない）。
+    // 文字を大きくした端末では、縦に並べる
     if (isLargeText()) {
         name(Modifier)
         item.placeLabel?.let { PlaceLabel(it) }
     } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            name(Modifier.weight(1f, fill = false))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            name(Modifier)
             item.placeLabel?.let { PlaceLabel(it) }
         }
     }
@@ -517,7 +522,7 @@ private fun VisitContent(item: TimelineItem, live: Boolean, time: @Composable ()
 
     if (item.isVisitCorrected) EntryNote(Icons.Default.EditCalendar, "手で直した滞在")
     // 未命名の場所には命名を促す
-    if (item.placeId != null && !item.isPlaceNamed) EntryNote(Icons.Default.Edit, "名前が付いていません", MaterialTheme.colorScheme.tertiary)
+    if (item.needsPlaceName) EntryNote(Icons.Default.Edit, "名前なし", MaterialTheme.colorScheme.tertiary)
 }
 
 /**

@@ -16,7 +16,7 @@ import kotlin.math.min
  *
  * 1. 前処理: 却下済み・低精度点の除外、同時刻重複の除去、衛星が途切れた間の古い位置（[StaleFixes]）と
  *    スパイク（行って即戻る外れ点）の除去
- * 2. 滞在検出: 精度で重み付けした重心から半径内に5分以上とどまった区間を検出。
+ * 2. 滞在検出: 精度で重み付けした重心から半径内に3分以上（設定で変えられる）とどまった区間を検出。
  *    屋内でのGPSの一時的な跳びは「はみ出し」として許容し、滞在を分断しない。
  *    半径内であれば記録の空白（Doze等）をまたいでも同じ滞在とみなす。
  * 3. 滞在の結合: 同じ場所の連続した滞在のうち、間の移動がドリフトにすぎないものを結合。
@@ -46,8 +46,9 @@ object TimelineEngine {
      *    置いてあると確かめられた Wi-Fi につながったままの間の、位置の跳びを除き、分かれた滞在をつなぐ（WifiEvidence）。
      * 3: 近くを歩いて同じ場所に戻った時間（犬の散歩など）を、滞在に含めず移動として残す（[separateWalks]）。
      * 4: 走っている途中で衛星が途切れた間（トンネルなど）に届く、前後の走りと合わない古い位置を除く（StaleFixes）。
+     * 5: 同じ場所の滞在にはさまれた、精度の悪い点だけの短い滞在を、位置のずれとみなす（[dropDriftStays]）。
      */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** 範囲クリップ後に残す滞在の最小時間 */
     private const val MIN_CLIPPED_VISIT_MS = 60 * 1000L
@@ -95,7 +96,7 @@ object TimelineEngine {
         val points = drift?.soften(held, steps, activities) ?: held
         if (points.isEmpty()) return emptyList()
 
-        val detected = detectStays(points, params.stayMinDurationMs)
+        val detected = dropDriftStays(points, detectStays(points, params.stayMinDurationMs), steps, decisions)
         val merged = mergeStays(points, if (wifi == null) detected else joinHeldStays(points, detected, wifi, steps, decisions), decisions)
         val byHeight = if (pressure == null) Separation(merged) else separateByHeight(points, merged, pressure, steps, params.stayMinDurationMs, decisions)
         val separated = if (walks) separateWalks(points, byHeight, steps, wifi, params.stayMinDurationMs, decisions) else byHeight
@@ -508,6 +509,37 @@ object TimelineEngine {
     // ============================================================
     // 3. 滞在の結合
     // ============================================================
+
+    /**
+     * 屋内の測位のずれが、近くの別の滞在に見えたものを除く（前後の滞在は [mergeStays] でつながる）
+     *
+     * 滞在とみなす時間を短くすると、部屋にいるままずれた数分の位置も、滞在の条件を満たす。次のすべてを満たすときだけ、ずれとみなす。
+     * - 短く（[C.DRIFT_STAY_MAX_MS] 未満）、前後が同じ場所の滞在で、そこから大きく離れていない
+     * - 精度のよい点が1つもない（近くの店に本当に行けば、行き来か店の前で、たいてい精度のよい点が残る）
+     * - 歩数で、往復できるだけ歩いたと確かめられない
+     */
+    internal fun dropDriftStays(
+        points: List<LocationEntity>, stays: List<Stay>, steps: StepEvidence? = null, decisions: StayDecisions? = null
+    ): List<Stay> {
+        if (stays.size < 3) return stays
+        val kept = mutableListOf(stays.first())
+        for (i in 1 until stays.lastIndex) {
+            val stay = stays[i]
+            val prev = kept.last()
+            val next = stays[i + 1]
+            val from = points[stay.startIdx].fixTime
+            val to = points[stay.endIdx].fixTime
+            val away = GeoMath.distance(prev.lat, prev.lon, stay.lat, stay.lon)
+            val drifted = to - from < C.DRIFT_STAY_MAX_MS &&
+                    (prev.endIdx + 1 until next.startIdx).all { accuracyOf(points[it]) > C.GPS_SPEED_MAX_ACCURACY_M } &&
+                    shouldMerge(points, prev, next) &&
+                    (steps?.countedSteps(points[prev.endIdx].fixTime, points[next.startIdx].fixTime) ?: 0.0) * C.MAX_STRIDE_M < away * 2
+            if (drifted) decisions?.add(from, to, "前後と同じ場所での位置のずれとみなし、滞在にしなかった（離れた距離 ${StayDecisions.meters(away)}）")
+            else kept.add(stay)
+        }
+        kept.add(stays.last())
+        return kept
+    }
 
     internal fun mergeStays(points: List<LocationEntity>, stays: List<Stay>, decisions: StayDecisions? = null): List<Stay> {
         if (stays.size < 2) return stays

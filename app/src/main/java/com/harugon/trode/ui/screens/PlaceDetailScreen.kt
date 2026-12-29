@@ -425,7 +425,7 @@ internal fun PlaceSummaryCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     StatItem(value = "${h.visitCount}回", label = "訪問", icon = Icons.Default.Repeat, modifier = Modifier.weight(1f))
                     StatItem(value = UiFormats.duration(h.totalDurationMs), label = "合計", icon = Icons.Default.Schedule, modifier = Modifier.weight(1f))
-                    StatItem(value = UiFormats.duration(h.averageDurationMs), label = "平均の滞在", icon = Icons.Default.Timelapse, modifier = Modifier.weight(1f))
+                    StatItem(value = UiFormats.duration(h.averageDurationMs), label = "平均", spokenLabel = "平均の滞在", icon = Icons.Default.Timelapse, modifier = Modifier.weight(1f))
                 }
                 h.firstVisitAt?.let {
                     Spacer(modifier = Modifier.height(12.dp))

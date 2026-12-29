@@ -196,6 +196,8 @@ object FsqOsPlaces {
         "movie_theater" to "映画館",
         "karaoke_box" to "カラオケ",
         "gas_station" to "ガソリンスタンド",
+        "fuel_station" to "ガソリンスタンド",
+        "electric_vehicle_charging_station" to "EV充電スタンド",
         "parking" to "駐車場"
     )
 }

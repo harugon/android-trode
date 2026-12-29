@@ -19,7 +19,7 @@ class PlaceColorsTest {
 
     private val light = activityColors(LightColorScheme, darkTheme = false, harmonize = false)
     private val dark = activityColors(DarkColorScheme, darkTheme = true, harmonize = false)
-    private val kinds = PlaceLook.entries - PlaceLook.PLACE
+    private val kinds = PlaceLook.entries - PlaceLook.PLACE - PlaceLook.FUEL // ガソリンスタンドは交通と同じ色
 
     private fun contrast(a: Color, b: Color): Float {
         val la = a.luminance()

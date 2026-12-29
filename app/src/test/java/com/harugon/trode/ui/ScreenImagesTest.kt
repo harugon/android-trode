@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.data.local.VisitEntity
 import com.harugon.trode.diagnostics.AnswerCheckReport
 import com.harugon.trode.diagnostics.AnswerScore
 import com.harugon.trode.diagnostics.Confirmations
@@ -35,9 +37,13 @@ import com.harugon.trode.diagnostics.JudgementVariant
 import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.diagnostics.SegmentOutline
+import com.harugon.trode.time.FakeClock
+import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.DaySummary
+import com.harugon.trode.timeline.FsqOsPlaces
 import com.harugon.trode.timeline.ModeTotal
 import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.PlaceHistories
 import com.harugon.trode.timeline.PlaceKind
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.TimeRange
@@ -47,13 +53,16 @@ import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.timeline.VisitEdit
 import com.harugon.trode.ui.navigation.AdaptiveAppScaffold
 import com.harugon.trode.ui.navigation.Screen
+import com.harugon.trode.ui.replay.DayReplayState
 import com.harugon.trode.ui.screens.AnswerCheckCard
 import com.harugon.trode.ui.screens.AssignPlaceScreen
+import com.harugon.trode.ui.screens.DayReplayControls
 import com.harugon.trode.ui.screens.DaySummaryCard
 import com.harugon.trode.ui.screens.JoinVisitsScreen
 import com.harugon.trode.ui.screens.ModernDateSelector
 import com.harugon.trode.ui.screens.PlaceEditScreen
 import com.harugon.trode.ui.screens.PlaceMap
+import com.harugon.trode.ui.screens.PlaceSummaryCard
 import com.harugon.trode.ui.screens.QualityContent
 import com.harugon.trode.ui.screens.QualitySelection
 import com.harugon.trode.ui.screens.RetimeVisitScreen
@@ -83,6 +92,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.Calendar
 
 /**
@@ -347,6 +358,68 @@ class ScreenImagesTest {
                 items = day, onEdit = {},
                 checks = mapOf((TimelineItem.Kind.VISIT to market.startTime) to QualityKind.PLACE, (TimelineItem.Kind.TRIP to at(8, 58)) to QualityKind.VEHICLE)
             )
+        }
+    }
+
+    private val clock = FakeClock.at(LocalDateTime.of(2026, 12, 26, 20, 0), ZoneId.systemDefault())
+
+    /** 家から給油に寄って戻った日（長い名前と、短い滞在） */
+    private val fuelStop = "見本石油 セルフ見本中央南SS"
+    private val errand = listOf(
+        visit(at(16, 57), at(19, 0), "自宅", 1, category = "HOME").copy(isPlaceNamed = false, address = "見本県見本市見本北１－２", centerLatitude = 35.0, centerLongitude = 139.0),
+        trip(at(16, 52), at(16, 57), MovementMode.VEHICLE, 2_100.0, 22.0, VehicleKind.ROAD_VEHICLE).copy(locations = drive(at(16, 52), at(16, 57), 35.02, 35.0)),
+        visit(at(16, 48), at(16, 52), fuelStop, 2, "ガソリンスタンド", PlaceKind.TRANSIT)
+            .copy(address = "見本県見本市見本南５丁目１－１", isVisitCorrected = true, isPlaceChosen = true, centerLatitude = 35.02, centerLongitude = 139.0),
+        trip(at(16, 44), at(16, 48), MovementMode.VEHICLE, 2_200.0, 30.0, VehicleKind.ROAD_VEHICLE).copy(locations = drive(at(16, 44), at(16, 48), 35.0, 35.02)),
+        visit(at(1, 12), at(16, 44), "自宅", 1, category = "HOME").copy(isPlaceNamed = false, address = "見本県見本市見本北１－２", centerLatitude = 35.0, centerLongitude = 139.0)
+    )
+
+    private fun drive(from: Long, to: Long, start: Double, end: Double) = (from..to step 5_000L).map {
+        val f = (it - from).toDouble() / (to - from)
+        // 出てすぐと着く前はゆっくり走る
+        fix(it, 0.0, 0.0, if (f < 0.15 || f > 0.85) 1.7f else 9.4f).copy(latitude = start + (end - start) * f, provider = "GPS")
+    }
+
+    /** 移動中（速い・遅い）・滞在中・記録なしの操作カードを縦に並べる（高さと、数字の位置がそろうか） */
+    private fun replayCards(name: String) = shoot(name, dark = false) {
+        val gap = TimelineItem(kind = TimelineItem.Kind.GAP, startTime = at(19, 0), endTime = at(20, 0))
+        val replay = DayReplay.of(errand + gap, ReplaySpeed.X60)!!
+        CompositionLocalProvider(LocalAppClock provides clock) {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim)) {
+                listOf(at(16, 46), at(16, 44) + 10_000, at(16, 49), at(19, 30)).forEach { time ->
+                    val state = remember { DayReplayState(initialSpeed = ReplaySpeed.X60).apply { start(replay); playing = false; this.time = time } }
+                    DayReplayControls(state, replay, onClose = null)
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h900dp-xhdpi")
+    fun `再生の操作カード`() = replayCards("replay-cards")
+
+    @Test
+    @Config(qualifiers = "w360dp-h1300dp-xhdpi", fontScale = 1.5f)
+    fun `大きな文字の再生の操作カード`() = replayCards("replay-cards-large")
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun `長い名前の滞在と、推定した自宅`() = shoot("timeline-errand", dark = false) {
+        Surface(Modifier.fillMaxSize()) { TimelineList(items = errand, onEdit = {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h400dp-xhdpi")
+    fun `場所のまとめ`() = shoot("place-summary", dark = false) {
+        val station = PlaceEntity(
+            placeId = 2, latitude = 35.02, longitude = 139.0, radiusMeters = 50.0, name = fuelStop, address = "見本県見本市見本南５丁目１－１",
+            externalPlaceSource = "fsq", externalPlaceType = FsqOsPlaces.typeOf("Travel and Transportation > Fuel Station"), createdAt = 0, updatedAt = 0
+        )
+        val visits = listOf(VisitEntity(placeId = 2, startTime = at(16, 48) - 86_400_000L, endTime = at(16, 52) - 86_400_000L, latitude = 35.02, longitude = 139.0))
+        CompositionLocalProvider(LocalAppClock provides clock) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
+                PlaceSummaryCard(PlaceHistories.of(station, visits, now = clock.millis(), zone = clock.zone()))
+            }
         }
     }
 

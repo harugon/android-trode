@@ -112,6 +112,9 @@ private val BESIDE_WIDTH = 840.dp
 private val PANE_HEIGHT = 200.dp
 private val PANE_MIN_WINDOW = 600.dp
 
+/** 見出しの下の説明と、固定するものの間 */
+private val PANE_TOP_GAP = 12.dp
+
 /**
  * 編集画面の枠（見出し・中身・確定のボタン）
  *
@@ -119,6 +122,7 @@ private val PANE_MIN_WINDOW = 600.dp
  * - 保存している間は、閉じる・もう一度確定するのどちらもできない（2重に保存しない）
  * - 保存できなかったら、入力を残したままわけを出す。対象が変わっていたら、確定の代わりに読み直してもらう
  *
+ * @param subtitle 見出しの下に書く、どの滞在を直しているか（中身で分かるなら null）
  * @param onClose 閉じる（[nested] なら1つ前の画面に戻る）
  * @param nested 編集メニューや滞在の確認から開いたか（左上の印を「戻る」にする）
  * @param changed 確定していない変更があるか
@@ -129,7 +133,7 @@ private val PANE_MIN_WINDOW = 600.dp
 @Composable
 internal fun EditorScaffold(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     nested: Boolean = false,
@@ -158,7 +162,7 @@ internal fun EditorScaffold(
         val showPane = if (beside) !(compact && typing) else maxHeight >= PANE_MIN_WINDOW && !typing
         val behavior = if (compact) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         val heading: @Composable () -> Unit = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        val details: @Composable () -> Unit = { Text(subtitle, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis) }
+        val details: (@Composable () -> Unit)? = subtitle?.let { { Text(it, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis) } }
         val icon: @Composable () -> Unit = {
             IconButton(onClick = close, enabled = !saving) {
                 if (nested) Icon(Icons.AutoMirrored.Filled.ArrowBack, "前の画面に戻る") else Icon(Icons.Default.Close, "閉じる")
@@ -168,8 +172,11 @@ internal fun EditorScaffold(
             modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
-                if (compact) TopAppBar(title = heading, subtitle = details, navigationIcon = icon, scrollBehavior = behavior)
-                else MediumFlexibleTopAppBar(title = heading, subtitle = details, navigationIcon = icon, scrollBehavior = behavior)
+                when {
+                    !compact -> MediumFlexibleTopAppBar(title = heading, subtitle = details, navigationIcon = icon, scrollBehavior = behavior)
+                    details == null -> TopAppBar(title = heading, navigationIcon = icon, scrollBehavior = behavior)
+                    else -> TopAppBar(title = heading, subtitle = details, navigationIcon = icon, scrollBehavior = behavior)
+                }
             },
             bottomBar = { EditorBottomBar(save, onReload, action) }
         ) { padding ->
@@ -188,7 +195,7 @@ internal fun EditorScaffold(
                 if (showPane) pane(Modifier.weight(1f).fillMaxHeight())
                 list(Modifier.weight(1f).fillMaxHeight())
             } else Column(Modifier.fillMaxSize().padding(padding)) {
-                if (showPane) pane(Modifier.fillMaxWidth().height(PANE_HEIGHT))
+                if (showPane) pane(Modifier.padding(top = PANE_TOP_GAP).fillMaxWidth().height(PANE_HEIGHT))
                 list(Modifier.weight(1f).fillMaxWidth())
             }
         }

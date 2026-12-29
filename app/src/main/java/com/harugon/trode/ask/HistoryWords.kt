@@ -77,7 +77,7 @@ object HistoryWords {
         noun("観光|遊び(?=に)", null, PlaceKind.OUTING),
         noun("空港", "空港", PlaceKind.TRANSIT, listOf("空港", "airport"), "airport"),
         noun("駅(?=[にでへをのは]|$)", "駅", PlaceKind.TRANSIT, listOf("駅", "station"), "station"),
-        noun("ガソリンスタンド|ガソリン|給油", "ガソリンスタンド", null, listOf("ガソリン", "エネオス", "eneos", "出光", "apollostation", "コスモ石油"), "gas_station", "fuel"),
+        noun("ガソリンスタンド|ガソリン|給油", "ガソリンスタンド", null, listOf("ガソリン", "エネオス", "eneos", "出光", "apollostation", "コスモ石油"), "gas_station", "fuel_station", "fuel"),
         noun("市役所|区役所|役場|役所", "役所", PlaceKind.PUBLIC, listOf("市役所", "区役所", "役場", "役所"), "city_hall", "townhall", "government"),
         noun("郵便局", "郵便局", PlaceKind.PUBLIC, listOf("郵便局"), "post_office"),
         noun("銀行", "銀行", PlaceKind.PUBLIC, listOf("銀行", "信用金庫"), "bank")

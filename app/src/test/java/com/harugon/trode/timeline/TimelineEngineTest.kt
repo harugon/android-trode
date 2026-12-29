@@ -286,6 +286,34 @@ class TimelineEngineTest {
     }
 
     @Test
+    fun 近くの店への4分の立ち寄りは滞在として残る() {
+        val t = Track(startTime = 0L)
+        t.stay(30 * minute)
+        t.move(3 * minute, 1.2, 10_000L, ActivityEntity.TYPE_WALKING)
+        t.stay(5 * minute, interval = 30_000L, jitterM = 5.0, accuracy = 15f)
+        t.move(3 * minute, -1.2, 10_000L, ActivityEntity.TYPE_WALKING)
+        t.stay(30 * minute)
+
+        val segments = build(t)
+        assertEquals(segments.describe(), 3, segments.count { it is VisitSegment })
+    }
+
+    @Test
+    fun 車を止めた4分は既定の設定で滞在になり_2分の停車はならない() {
+        fun visits(stop: Long): Int {
+            val t = Track(startTime = 0L)
+            t.stay(20 * minute)
+            t.move(8 * minute, 12.0, 10_000L, ActivityEntity.TYPE_IN_VEHICLE)
+            t.stay(stop, interval = 10_000L, jitterM = 3.0, accuracy = 8f)
+            t.move(8 * minute, 12.0, 10_000L, ActivityEntity.TYPE_IN_VEHICLE)
+            t.stay(20 * minute)
+            return build(t).count { it is VisitSegment }
+        }
+        assertEquals("給油・コンビニ", 3, visits(4 * minute))
+        assertEquals("信号待ち", 2, visits(2 * minute))
+    }
+
+    @Test
     fun 日付をまたぐ滞在は0時から始まる() {
         val dayStart = 24 * hour
         val t = Track(startTime = dayStart - 2 * hour)

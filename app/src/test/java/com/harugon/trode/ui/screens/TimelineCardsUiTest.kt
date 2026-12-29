@@ -3,6 +3,7 @@ package com.harugon.trode.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.timeline.ContinuedStay
 import com.harugon.trode.timeline.MovementMode
@@ -93,7 +95,7 @@ class TimelineCardsUiTest {
         }
 
         val card = compose.onNode(
-            hasText("滞在、09:00から12:00まで") and hasText("東京駅") and hasClickAction()
+            hasText("滞在、9:00から12:00まで") and hasText("東京駅") and hasClickAction()
         )
         card.assert(hasClickLabel("滞在の詳細を開く"))
         card.performClick()
@@ -168,6 +170,36 @@ class TimelineCardsUiTest {
         compose.setContent { TrodeTheme(darkTheme = false) { TimelineList(items = listOf(cafe, walk)) } }
         compose.onNode(hasText("見本珈琲店") and hasText("カフェ") and hasText("東京都千代田区見本1-2-3") and hasText("1時間")).assertExists()
         compose.onNode(hasText("歩行") and hasText("13分") and hasText("900m") and hasText("平均 4km/h")).assertExists()
+    }
+
+    @Test
+    fun `名前を付けるよう促すのは、自宅・職場と推定できていない場所だけ`() {
+        val home = TimelineItem(
+            kind = TimelineItem.Kind.VISIT, startTime = at(1, 12), endTime = at(9), placeId = 1, placeName = "自宅", placeCategory = PlaceEntity.CATEGORY_HOME
+        )
+        val unknown = home.copy(startTime = at(10), endTime = at(11), placeId = 2, placeName = "見本県見本市", placeCategory = null)
+        compose.setContent { TrodeTheme(darkTheme = false) { TimelineList(items = listOf(unknown, home)) } }
+        compose.onNode(hasText("自宅") and hasText("名前なし")).assertDoesNotExist()
+        compose.onNode(hasText("見本県見本市") and hasText("名前なし")).assertExists()
+        // 時刻は、ほかの画面と同じく頭に 0 を付けない
+        compose.onNode(hasText("自宅") and hasText("滞在、1:12から9:00まで")).assertExists()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `長い名前は種類のラベルに押されて切れず、2行まで出す`() {
+        val name = "見本石油 セルフ見本中央南SS"
+        val station = TimelineItem(
+            kind = TimelineItem.Kind.VISIT, startTime = at(9), endTime = at(9, 4), placeId = 1, placeName = name, isPlaceNamed = true, placeLabel = "ガソリンスタンド"
+        )
+        compose.setContent {
+            TrodeTheme(darkTheme = false) { Box(Modifier.width(360.dp)) { TimelineList(items = listOf(station), onEdit = {}) } }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        assertFalse((0 until layout.lineCount).any(layout::isLineEllipsized))
+        compose.onNodeWithText("ガソリンスタンド", useUnmergedTree = true).assertExists()
     }
 
     // ============================================================
@@ -321,7 +353,7 @@ class TimelineCardsUiTest {
                 ModernTimelineCard(item = gap)
             }
         }
-        compose.onNode(hasText("記録なし、01:00から05:00まで") and hasText("記録なし")).assertExists()
+        compose.onNode(hasText("記録なし、1:00から5:00まで") and hasText("記録なし")).assertExists()
     }
 
     private val ongoingVisit = TimelineItem(
@@ -341,7 +373,7 @@ class TimelineCardsUiTest {
                 ModernTimelineCard(item = ongoingVisit, locationIsCurrent = true)
             }
         }
-        compose.onNode(hasText("滞在、09:00から現在まで") and hasText("東京駅")).assertExists()
+        compose.onNode(hasText("滞在、9:00から現在まで") and hasText("東京駅")).assertExists()
         compose.onNode(hasText("滞在中", substring = true), useUnmergedTree = true).assertExists()
     }
 
@@ -352,7 +384,7 @@ class TimelineCardsUiTest {
                 ModernTimelineCard(item = ongoingVisit, locationIsCurrent = false)
             }
         }
-        compose.onNode(hasText("滞在、09:00から、終わりは不明") and hasText("東京駅")).assertExists()
+        compose.onNode(hasText("滞在、9:00から、終わりは不明") and hasText("東京駅")).assertExists()
         compose.onNode(hasText("滞在中", substring = true), useUnmergedTree = true).assertDoesNotExist()
         compose.onNode(hasText("現在まで", substring = true)).assertDoesNotExist()
     }
@@ -375,7 +407,7 @@ class TimelineCardsUiTest {
             continued = ContinuedStay(from = at(-4))
         )
         compose.setContent { TrodeTheme(darkTheme = false) { ModernTimelineCard(item = home) } }
-        compose.onNode(hasText("滞在、前日から07:30まで") and hasText("この日 7時間30分")).assertExists()
+        compose.onNode(hasText("滞在、前日から7:30まで") and hasText("この日 7時間30分")).assertExists()
     }
 
     @Test

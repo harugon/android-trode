@@ -2,9 +2,8 @@ package com.harugon.trode.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,16 +15,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Route
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -51,14 +46,22 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.times
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.inZone
 import com.harugon.trode.ui.DayReplay
@@ -187,12 +190,14 @@ fun DayReplayControls(
                         text = frame?.let { timeFormat.format(Date(it.time)) } ?: "",
                         style = MaterialTheme.typography.titleLargeEmphasized
                     )
+                    val labelStyle = MaterialTheme.typography.bodySmall
                     Text(
                         text = frame?.let { replayLabel(it.item) } ?: "",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = labelStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.steadyLine(labelStyle)
                     )
                 }
                 // 速さは段階が多いので、押すたびに回すのではなく一覧から選ぶ
@@ -316,90 +321,123 @@ internal fun replayLabel(item: TimelineItem): String = when (item.kind) {
 }
 
 /**
- * 再生中の数字の行（3つ並べる）
+ * 再生中の数字の行（いつも同じ3つの枠）
  *
- * - 移動中: 今の速さ・この移動で進んだ距離・今日ここまでに移動した距離
- * - 滞在中: 着いてからの時間・何か所目か・今日ここまでに移動した距離
- * - 記録なし: 今日ここまでに移動した距離だけ
+ * | | 左: 今の様子 | 中: この区間 | 右: この日の累計 |
+ * |---|---|---|---|
+ * | 移動中 | 速さ | この移動で進んだ距離 | ここまでに移動した距離 |
+ * | 滞在中 | 着いてからの時間 | 何番目の滞在か | 同じ |
+ * | 記録なし | — | — | 同じ |
  *
- * 数字は省略しない。幅の狭い画面・大きな文字で1行に収まらなければ、入らない分を次の行へ送る。
+ * 再生中は毎フレーム数字が変わるので、枠の数・幅・高さは中身で変えない。変えると、カードと、その高さに合わせている
+ * 地図（印の位置・ロゴ）が、区間の境目や数字の桁が変わるたびに動いて見える。
+ * 横に3つ並ばない画面（狭い・文字が大きい）では、縦に3行並べる。どちらにするかも、画面の幅と文字の大きさだけで決める。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReplayStatsRow(stats: ReplayStatsFrame, item: TimelineItem) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val cells = replayStatCells(stats, item.kind)
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .padding(end = CARD_PADDING - CARD_PADDING_END, top = 12.dp)
     ) {
-        when (item.kind) {
-            TimelineItem.Kind.TRIP -> {
-                ReplayStat(
-                    icon = Icons.Default.Speed,
-                    value = stats.speedKmh?.let { "${it.roundToInt()} km/h" } ?: "—",
-                    caption = "速さ"
-                )
-                ReplayStat(
-                    icon = Icons.Default.Route,
-                    value = progressText(stats.tripDoneMeters ?: 0.0, stats.tripTotalMeters ?: 0.0),
-                    caption = "この移動"
-                )
+        val columnWidth = (maxWidth - STAT_GAP * (cells.size - 1)) / cells.size
+        if (columnWidth / LocalDensity.current.fontScale >= STAT_MIN_WIDTH) {
+            Row(horizontalArrangement = Arrangement.spacedBy(STAT_GAP)) {
+                cells.forEach { cell ->
+                    Column(modifier = Modifier.weight(1f).statSemantics(cell)) {
+                        SteadyText(cell.value, MaterialTheme.typography.titleSmall, MaterialTheme.colorScheme.onSurface)
+                        SteadyText(cell.caption, MaterialTheme.typography.labelSmall, MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
-            TimelineItem.Kind.VISIT -> {
-                ReplayStat(
-                    icon = Icons.Default.Schedule,
-                    value = UiFormats.duration(stats.visitElapsedMs ?: 0L, underMinute = "0分"),
-                    caption = "${UiFormats.duration(stats.visitTotalMs ?: 0L, underMinute = "1分未満")}中"
-                )
-                ReplayStat(
-                    icon = Icons.Default.Place,
-                    value = stats.visitIndex?.let { "${it}か所目" } ?: "—",
-                    caption = "全${stats.visitCount}か所"
-                )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                cells.forEach { cell ->
+                    Row(modifier = Modifier.fillMaxWidth().statSemantics(cell), horizontalArrangement = Arrangement.SpaceBetween) {
+                        SteadyText(cell.caption, MaterialTheme.typography.labelSmall, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.alignByBaseline())
+                        SteadyText(cell.value, MaterialTheme.typography.titleSmall, MaterialTheme.colorScheme.onSurface, Modifier.alignByBaseline())
+                    }
+                }
             }
-            TimelineItem.Kind.GAP -> Unit
         }
-        ReplayStat(
-            icon = Icons.Default.Today,
-            value = progressText(stats.dayDoneMeters, stats.dayTotalMeters),
-            // 過去の日を再生していても読み違えないよう「今日」とは書かない
-            caption = "この日の移動"
-        )
     }
 }
+
+/** 数字の枠の間と、横に3つ並べるのに要る1つの幅（文字の大きさが標準のとき。「この日 12.3km中」が入る幅） */
+private val STAT_GAP = 8.dp
+private val STAT_MIN_WIDTH = 78.dp
+
+/** 数字の枠1つ（出す数字がなければ [NO_STAT]） */
+internal data class ReplayStatCell(val value: String, val caption: String)
+
+private const val NO_STAT = "—"
+
+/** 区間の種類ごとの3つの枠（左: 今の様子、中: この区間、右: この日の累計） */
+internal fun replayStatCells(stats: ReplayStatsFrame, kind: TimelineItem.Kind): List<ReplayStatCell> {
+    val now = when (kind) {
+        TimelineItem.Kind.TRIP -> ReplayStatCell(stats.speedKmh?.let { "${it.roundToInt()} km/h" } ?: NO_STAT, "速さ")
+        TimelineItem.Kind.VISIT -> ReplayStatCell(
+            UiFormats.duration(stats.visitElapsedMs ?: 0L, underMinute = "0分"),
+            "滞在 ${UiFormats.duration(stats.visitTotalMs ?: 0L)}中"
+        )
+        TimelineItem.Kind.GAP -> ReplayStatCell(NO_STAT, "速さ")
+    }
+    val section = when (kind) {
+        TimelineItem.Kind.TRIP -> distanceCell("移動", stats.tripDoneMeters ?: 0.0, stats.tripTotalMeters ?: 0.0)
+        // タイムラインの「訪問 2か所」は場所の数。ここは同じ場所に戻っても数えるので、「か所」とは書かない
+        TimelineItem.Kind.VISIT -> ReplayStatCell(stats.visitIndex?.let { "${it}番目" } ?: NO_STAT, "滞在 全${stats.visitCount}回")
+        TimelineItem.Kind.GAP -> ReplayStatCell(NO_STAT, "移動")
+    }
+    // 過去の日を再生していても読み違えないよう「今日」とは書かない
+    return listOf(now, section, distanceCell("この日", stats.dayDoneMeters, stats.dayTotalMeters))
+}
+
+private fun distanceCell(name: String, done: Double, total: Double) =
+    ReplayStatCell(doneDistance(done, total), "$name ${UiFormats.distance(total)}中")
 
 /**
- * 進んだ距離と全体（例: 1.2 / 3.4km。全体が 1km 未満なら 350 / 800m）
+ * 進んだ距離（例: 3.4km のうちの 1.2km、800m のうちの 350m）
  *
- * 分子は全体の表示と同じ丸め方にし、全体を超えないようにする（800.8m のとき「801 / 800m」にしない）
+ * 単位と丸め方は全体の表示と同じにする（途中で「999m」から「1.0km」に変えない）。全体は超えない（800.8m のとき「801m」にしない）。
  */
-internal fun progressText(done: Double, total: Double): String {
+internal fun doneDistance(done: Double, total: Double): String {
     val shown = done.coerceIn(0.0, total)
-    if (total < 1000) return "${shown.toInt()} / ${UiFormats.distance(total)}"
-    return String.format(Locale.US, "%.1f / %s", shown / 1000, UiFormats.distance(total))
+    return if (total < 1000) "${shown.toInt()}m" else String.format(Locale.US, "%.1fkm", shown / 1000)
 }
 
-/** 数字1つ（アイコン・値・説明）。値は省略せず、幅いっぱいなら折り返す */
+/** 枠を1つの項目として、値と説明を続けて読む（数字のない枠は読まない） */
+private fun Modifier.statSemantics(cell: ReplayStatCell): Modifier =
+    if (cell.value == NO_STAT) clearAndSetSemantics { } else semantics(mergeDescendants = true) { }
+
+/**
+ * 高さと文字の下端が、中身で変わらない1行の文字
+ *
+ * 日本語が混ざると端末の別の書体で描かれ、数字・英字だけの行より高くなる。行の高さではなく文字の下端の位置を決めておき、
+ * 「34 km/h」から「1分」に変わっても動かないようにする。幅に入らない長い値は、省略せずに少し小さくする。
+ */
 @Composable
-private fun ReplayStat(icon: ImageVector, value: String, caption: String, modifier: Modifier = Modifier) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.semantics(mergeDescendants = true) {}
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .padding(end = 6.dp)
-                .size(18.dp)
-        )
-        Column {
-            Text(value, style = MaterialTheme.typography.titleSmall)
-            Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+private fun SteadyText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) = Text(
+    text = text,
+    style = style,
+    color = color,
+    maxLines = 1,
+    softWrap = false,
+    autoSize = TextAutoSize.StepBased(minFontSize = STAT_MIN_FONT, maxFontSize = style.fontSize),
+    modifier = modifier.steadyLine(style)
+)
+
+/** 1行の文字を、書体によらず同じ高さ・同じ下端の位置に置く（paddingFromBaseline は足りない分を足すだけで、高い書体では伸びる） */
+private fun Modifier.steadyLine(style: TextStyle): Modifier = layout { measurable, constraints ->
+    val text = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    val above = (style.fontSize * ASCENT).roundToPx()
+    val below = (style.fontSize * DESCENT).roundToPx()
+    layout(text.width, above + below, mapOf(FirstBaseline to above)) { text.place(0, above - text[FirstBaseline]) }
 }
 
+/** 文字の下端から上・下に取る高さ（文字の大きさに対する割合。日本語の書体の高さが入る大きさ） */
+private const val ASCENT = 1.2f
+private const val DESCENT = 0.3f
+
+/** 数字の枠の文字を縮める下限 */
+private val STAT_MIN_FONT = 8.sp

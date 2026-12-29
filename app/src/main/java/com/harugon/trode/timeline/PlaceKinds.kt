@@ -75,6 +75,12 @@ object PlaceKinds {
         return !name.contains(poi, ignoreCase = true) && !poi.contains(name, ignoreCase = true)
     }
 
+    /** ガソリンスタンドか（種類は [PlaceKind.TRANSIT] だが、駅の絵では取り違えるので見分ける） */
+    fun isFuelStation(place: PlaceEntity): Boolean =
+        typeOf(place)?.substringAfterLast('/')?.substringAfterLast(':')?.substringAfterLast('=') in FUEL_TYPES
+
+    private val FUEL_TYPES = setOf("gas_station", "fuel_station", "fuel")
+
     /**
      * 記録してある施設の種類
      *
@@ -197,6 +203,7 @@ object PlaceKinds {
         "pharmacy" to PlaceKind.MEDICAL,
         "drugstore" to PlaceKind.SHOPPING,
         "gas_station" to PlaceKind.TRANSIT,
+        "fuel_station" to PlaceKind.TRANSIT,
         "library" to PlaceKind.LEARNING,
         "education" to PlaceKind.LEARNING
     )

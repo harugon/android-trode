@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.harugon.trode.data.local.LocationEntity
@@ -89,13 +91,13 @@ class DayReplayControlsUiTest {
         compose.onNodeWithText("歩行で移動中").assertExists()
         compose.onNodeWithText("滞在は早送り").assertExists()
         // この移動の半分（その日の移動はこれだけなので、この日の移動も同じ）
-        compose.onAllNodesWithText("0.6 / 1.1km").assertCountEquals(2)
-        compose.onNodeWithText("この移動").assertExists()
-        compose.onNodeWithText("この日の移動").assertExists()
+        compose.onAllNodesWithText("0.6km").assertCountEquals(2)
+        compose.onNodeWithText("移動 1.1km中").assertExists()
+        compose.onNodeWithText("この日 1.1km中").assertExists()
     }
 
     @Test
-    fun `滞在中は着いてからの時間と何か所目かを出す`() {
+    fun `滞在中は着いてからの時間と何番目の滞在かを出す`() {
         val state = DayReplayState(initialSpeed = ReplaySpeed.X300)
         state.start(DayReplay.of(items, ReplaySpeed.X300)!!)
         state.playing = false
@@ -103,11 +105,55 @@ class DayReplayControlsUiTest {
         show(state)
         compose.onNodeWithText("カフェ").assertExists()
         compose.onNodeWithText("30分").assertExists()
-        compose.onNodeWithText("2時間中").assertExists()
-        compose.onNodeWithText("2か所目").assertExists()
-        compose.onNodeWithText("全2か所").assertExists()
-        compose.onNodeWithText("1.1 / 1.1km").assertExists()
+        compose.onNodeWithText("滞在 2時間中").assertExists()
+        compose.onNodeWithText("2番目").assertExists()
+        compose.onNodeWithText("滞在 全2回").assertExists()
+        compose.onNodeWithText("1.1km").assertExists()
+        compose.onNodeWithText("この日 1.1km中").assertExists()
     }
+
+    /** 操作カードを、[width] の幅と [fontScale] の文字で出し、時刻を変えながら高さと数字の位置を集める */
+    private fun assertSteady(width: Int, fontScale: Float) {
+        val end = midnight + 10 * hour + 30 * minute
+        // 長い滞在・記録なしも通る1日（速さも桁が変わるように、途中で速くする）
+        val fast = items[1].copy(locations = (0..30).map { point(midnight + 8 * hour + it * minute, 35.0 + it * it * 0.0004) }, distanceMeters = 40_100.0)
+        val day = listOf(items[0], fast, items[2], TimelineItem(TimelineItem.Kind.GAP, end, end + hour))
+        val replay = DayReplay.of(day, ReplaySpeed.X300)!!
+        val state = DayReplayState(initialSpeed = ReplaySpeed.X300)
+        state.start(replay)
+        state.playing = false
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalAppClock provides clock,
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = fontScale)
+            ) {
+                TrodeTheme(darkTheme = false) {
+                    Box(Modifier.width(width.dp)) {
+                        DayReplayControls(state = state, replay = replay, onClose = null, modifier = Modifier.testTag("card"))
+                    }
+                }
+            }
+        }
+        val seen = mutableSetOf<String>()
+        val heights = (listOf(1L, 30, 470) + (480L..510L) + listOf(520L, 600, 629, 640, 680)).map { at ->
+            state.time = midnight + at * minute
+            compose.waitForIdle()
+            seen += replay.frameAt(state.time!!).item.kind.name
+            // 右の枠（この日の累計）は、どの区間でも同じ所にある
+            val caption = compose.onNodeWithText("この日 40.1km中", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            compose.onNodeWithTag("card").fetchSemanticsNode().size.height to (caption.top to caption.bottom)
+        }
+        assertEquals(setOf("VISIT", "TRIP", "GAP"), seen)
+        assertEquals("区間や数字が変わっても、高さと位置は変わらない", 1, heights.toSet().size)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `移動・滞在・記録なしと数字が変わっても、カードの高さは変わらない`() = assertSteady(360, 1f)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `狭い画面と大きな文字でも、カードの高さは変わらない`() = assertSteady(320, 1.5f)
 
     @Test
     fun `再生中はフレームごとに時刻が進み、一時停止で止まる`() {
@@ -232,7 +278,7 @@ class DayReplayControlsUiTest {
                 }
             }
         }
-        listOf("0.6 / 1.1km", "この日の移動", "この移動").forEach { text ->
+        listOf("0.6km", "この日 1.1km中", "移動 1.1km中", "速さ").forEach { text ->
             compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
                 val layouts = mutableListOf<TextLayoutResult>()
                 node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)

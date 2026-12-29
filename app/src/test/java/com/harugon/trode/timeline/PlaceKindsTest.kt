@@ -1,6 +1,7 @@
 package com.harugon.trode.timeline
 
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.ui.PlaceLook
 import com.harugon.trode.ui.placeKindText
 import com.harugon.trode.ui.placeLabel
 import org.junit.Assert.assertEquals
@@ -87,6 +88,27 @@ class PlaceKindsTest {
         assertEquals("職場", placeLabel(base.copy(name = "見本オフィス", category = PlaceEntity.CATEGORY_WORK, poiType = "amenity=cafe")))
         assertNull("名前が「自宅」の自宅", placeLabel(base.copy(category = PlaceEntity.CATEGORY_HOME)))
         assertNull("種類が分からない", placeLabel(base.copy(name = "いつもの場所")))
+    }
+
+    @Test
+    fun `大分類までしか分からない施設は、種類を言い換えて重ねない`() {
+        val transit = base.copy(name = "見本ターミナル", externalPlaceSource = "fsq", externalPlaceType = "fsq:travel_and_transportation")
+        assertEquals("駅・交通", placeKindText(transit))
+        assertEquals("駅・交通", placeLabel(transit))
+        assertEquals(PlaceLook.TRANSIT, PlaceLook.of(transit))
+        assertEquals("駅・交通", placeKindText(transit.copy(externalPlaceType = "openplaces:travel_and_transportation")))
+    }
+
+    @Test
+    fun `ガソリンスタンドは、どの検索先のものも駅とは書かず、給油の絵にする`() {
+        for (type in listOf("fsq:travel_and_transportation/fuel_station", "fsq:travel_and_transportation/gas_station", "openplaces:travel_and_transportation/gas_station", "amenity=fuel")) {
+            val station = base.copy(poiName = "見本石油", poiType = type)
+            assertEquals(type, "ガソリンスタンド", placeKindText(station))
+            assertEquals(type, "ガソリンスタンド", placeLabel(station))
+            assertEquals(type, PlaceLook.FUEL, PlaceLook.of(station))
+            assertEquals(type, PlaceKind.TRANSIT, PlaceKinds.of(station))
+        }
+        assertEquals("自宅の絵を優先する", PlaceLook.HOME, PlaceLook.of(base.copy(category = PlaceEntity.CATEGORY_HOME, poiType = "amenity=fuel")))
     }
 
     @Test

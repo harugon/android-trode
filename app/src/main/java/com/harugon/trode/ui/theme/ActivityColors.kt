@@ -76,6 +76,7 @@ private val PlaceBaseColors: Map<PlaceLook, Pair<Color, Color>> = mapOf(
     PlaceLook.FOOD to (Color(0xFFE8620A) to Color(0xFFFF9550)),      // オレンジ
     PlaceLook.SHOPPING to (Color(0xFFA8449B) to Color(0xFFF09AD9)),  // 赤紫（歩きのピンクから離す）
     PlaceLook.TRANSIT to (Color(0xFF3730A3) to Color(0xFF93A6F8)),   // 藍
+    PlaceLook.FUEL to (Color(0xFF3730A3) to Color(0xFF93A6F8)),      // 交通と同じ藍（絵で見分ける）
     PlaceLook.LEARNING to (Color(0xFF00695C) to Color(0xFF4FC3A1)),  // 深い緑青
     PlaceLook.MEDICAL to (Color(0xFFB3261E) to Color(0xFFFF7070)),   // 赤
     PlaceLook.SPORTS to (Color(0xFF6B7A00) to Color(0xFFBCCB4B)),    // 黄緑

@@ -131,7 +131,7 @@ class VisitEditorFlowTest {
     fun `変えずに戻ると編集メニューへ戻り、閉じても何も残さない`() {
         menu("時刻を変更")
         compose.onNodeWithContentDescription("前の画面に戻る").performClick()
-        compose.onNodeWithText("変わる範囲ごとに分けています").assertExists()
+        compose.onNodeWithText("この滞在だけを変更").assertExists()
         compose.onNodeWithContentDescription("閉じる").performClick()
         compose.waitForIdle()
         assertNull(dialog)
