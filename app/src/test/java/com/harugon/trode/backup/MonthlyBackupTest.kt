@@ -1,5 +1,6 @@
 package com.harugon.trode.backup
 
+import android.app.Application
 import android.content.Context
 import android.content.pm.ProviderInfo
 import android.database.Cursor
@@ -29,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -40,6 +42,8 @@ import java.util.zip.ZipOutputStream
 
 /** 月ごとのバックアップを実際の DB で作り、1つの DB に戻るまでを確かめる */
 @RunWith(RobolectricTestRunner::class)
+// アプリの起動の処理が、裏で同じ DB に記録を書かないようにする
+@Config(application = Application::class)
 class MonthlyBackupTest {
 
     /** 端末の中のフォルダに置く保存先（失敗を起こせる） */
@@ -407,6 +411,8 @@ class MonthlyBackupTest {
 
         /** 消せないとき、エラーを返さず消したことにする（消している途中で保存先のアプリが落ちると、こう見える） */
         var silent = false
+        var refuseRead: (String) -> Boolean = { false }
+        var refuseWrite: (String) -> Boolean = { false }
         private fun file(id: String) = File(base, id)
         override fun onCreate() = true
         override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(projection ?: emptyArray())
@@ -437,8 +443,11 @@ class MonthlyBackupTest {
             }
             file(documentId).delete()
         }
-        override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
-            ParcelFileDescriptor.open(file(documentId), ParcelFileDescriptor.parseMode(mode))
+        override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
+            val refuse = if (mode == "r") refuseRead else refuseWrite
+            if (refuse(file(documentId).name)) throw java.io.FileNotFoundException("今は開けません")
+            return ParcelFileDescriptor.open(file(documentId), ParcelFileDescriptor.parseMode(mode))
+        }
     }
 
     private val folderAuthority = "com.harugon.trode.test.documents"
@@ -462,6 +471,51 @@ class MonthlyBackupTest {
 
     @Test
     fun `消したことになっても本体が残っていれば、その本体が使う月を消さず、消せるようになったら整理する`() = undeletable(silent = true)
+
+    @Test
+    fun `前からある月のファイルは、一時的に読めなくても、書き直しに失敗しても消さない`() = runBlocking {
+        val provider = folderProvider()
+        val tree = DocumentsContract.buildTreeDocumentUri(folderAuthority, "root")
+        val folder = FolderMonthlyTarget(DocumentFolder.root(context.contentResolver, tree), "device")
+        val file = File(context.cacheDir, "month.zip").apply { writeText("正しい中身") }
+        val name = MonthlyFormat.monthFileName("2026-11", MonthlyFormat.sha256(file))
+        folder.list()
+        folder.put(name, file)
+        val placed = File(provider.base, "root/device/$name")
+
+        // 読めないだけなら、上書きせずに失敗とする
+        provider.refuseRead = { it == name }
+        folder.list()
+        assertTrue(runCatching { folder.put(name, file) }.exceptionOrNull() is IOException)
+        assertEquals("正しい中身", placed.readText())
+
+        // 壊れているとわかったものは書き直す。書けなくても、前からあったものは消さない
+        provider.refuseRead = { false }
+        placed.writeText("壊れた中身")
+        provider.refuseWrite = { it == name }
+        assertTrue(runCatching { folder.put(name, file) }.exceptionOrNull() is IOException)
+        assertTrue(placed.exists())
+        provider.refuseWrite = { false }
+        assertEquals(name, folder.put(name, file))
+        assertEquals("正しい中身", placed.readText())
+
+        // 今回作ったものは、確かめられなければ残さない
+        val other = MonthlyFormat.monthFileName("2026-12", MonthlyFormat.sha256(file))
+        provider.refuseRead = { it == other }
+        assertTrue(runCatching { folder.put(other, file) }.exceptionOrNull() is IOException)
+        assertFalse(File(provider.base, "root/device/$other").exists())
+    }
+
+    @Test
+    fun `中身が同じ月は、いつ作っても同じ名前になり、台帳をなくしても置き直さない`() = runBlocking {
+        fill()
+        backup()
+        val names = target.dir.list()!!.filter(MonthlyFormat::isMonthFile).toSet()
+        ledger = MonthlyLedger()
+        Thread.sleep(2100) // zip の時刻は2秒刻み
+        backup()
+        assertEquals(names, target.dir.list()!!.filter(MonthlyFormat::isMonthFile).toSet())
+    }
 
     private fun undeletable(silent: Boolean) = runBlocking {
         val provider = folderProvider()

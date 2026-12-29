@@ -144,6 +144,20 @@ class PersistenceWriterTest {
     }
 
     @Test
+    fun `DB が閉じている・処理が打ち切られたときも、記録を捨てずに待たせる`() = runBlocking {
+        for (error in listOf(IllegalStateException("closed"), kotlinx.coroutines.CancellationException("stopped"))) {
+            db.locationDao().deleteAll()
+            val dao = BreakableDao { error }
+            val writer = writer(dao)
+            val records = (1L..3L).map { writer.persistLocation(location(it)) }
+            assertTrue(error.toString(), records.none { it.isLost })
+            dao.error = { null }
+            writer.persistLocation(location(4))
+            assertEquals(listOf(1L, 2L, 3L, 4L), db.locationDao().getAdoptedLocationsBetween(0, 10).map { it.fixTime })
+        }
+    }
+
+    @Test
     fun `待っている間に採用へ戻した点は、採用として書く`() = runBlocking {
         val dao = BreakableDao { SQLiteFullException() }
         val writer = writer(dao)

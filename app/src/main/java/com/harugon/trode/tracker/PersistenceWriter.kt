@@ -131,9 +131,9 @@ class PersistenceWriter @Inject constructor(
                 writeAll(pending.locations) { locationDao.insertAll(it) }
                 writeAll(pending.activities) { activityDao.insertAll(it) }
                 pending.onSaved()
-            } catch (e: SQLiteException) {
+            } catch (e: Exception) {
                 Log.e(TAG, "保存できないため、メモリで待たせます: ${e.message}", e)
-                pending.onFailed(clock.millis(), storageFull = isStorageFull(e))
+                pending.onFailed(clock.millis(), storageFull = e is SQLiteException && isStorageFull(e))
             }
         }
     }
@@ -170,9 +170,13 @@ class PersistenceWriter @Inject constructor(
         write()
     }
 
-    /** 時間を置けば書けるかもしれない失敗か（空き容量・入出力・使用中など。記録の中身の問題は、書き直しても同じ） */
+    /**
+     * 時間を置けば書けるかもしれない失敗か（空き容量・入出力・使用中・DB が閉じているなど）
+     *
+     * 捨ててよいのは、記録の中身の問題で、書き直しても同じだとわかっているときだけにする。
+     */
     private fun isRetryable(e: Exception): Boolean =
-        e is SQLiteException && e !is SQLiteConstraintException && e !is SQLiteDatatypeMismatchException
+        e !is SQLiteConstraintException && e !is SQLiteDatatypeMismatchException
 
     /** 原因が空き容量か（空きがないと、入出力の失敗として届くこともある） */
     private fun isStorageFull(e: SQLiteException): Boolean =

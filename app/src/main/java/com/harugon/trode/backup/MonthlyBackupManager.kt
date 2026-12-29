@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.time.LocalDateTime
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -38,6 +39,8 @@ class MonthlyBackupManager @Inject constructor(
     companion object {
         private const val TAG = "MonthlyBackupManager"
         private const val BUFFER = 64 * 1024
+
+        private val ENTRY_TIME = LocalDateTime.of(1980, 1, 1, 0, 0)
 
         /** 作っている間に記録が消された・書き換わったとき、作り直す回数の上限 */
         private const val MAX_PASSES = 5
@@ -356,7 +359,9 @@ class MonthlyBackupManager @Inject constructor(
         ZipOutputStream(file.outputStream().buffered(BUFFER)).use(block)
 
     private fun ZipOutputStream.entry(name: String, write: (ZipOutputStream) -> Unit) {
-        putNextEntry(ZipEntry(name))
+        // 時刻を決めておき、中身が同じなら同じファイル（同じ名前）になるようにする。壊れた月を同じ名前で書き直せ、
+        // それを使う前の本体も直る
+        putNextEntry(ZipEntry(name).apply { timeLocal = ENTRY_TIME })
         write(this)
         closeEntry()
     }

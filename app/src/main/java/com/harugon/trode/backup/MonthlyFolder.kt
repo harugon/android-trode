@@ -79,15 +79,20 @@ internal class FolderMonthlyTarget(private val root: DocumentFolder, private val
     override suspend fun put(name: String, file: File): String {
         val folder = folder()
         val sha = MonthlyFormat.sha256(file)
-        // 同じ名前のものがあれば、同じ中身ならそのまま使い、途中で終わった書きかけなら書き直す
-        ids[name]?.let { if (hashOf(it) == sha) return name }
-        val id = ids[name] ?: folder.create("application/zip", name)
+        // 同じ名前のものがあれば、同じ中身ならそのまま使い、中身が違えば（書きかけ・壊れた）書き直す。
+        // 読めないだけのものは、中身が正しいかもしれないので上書きしない
+        val existing = ids[name]
+        if (existing != null) {
+            val before = hashOf(existing) ?: throw IOException("保存先に前からあるファイルを読めませんでした")
+            if (before == sha) return name
+        }
+        val id = existing ?: folder.create("application/zip", name)
         try {
             folder.write(id, file)
             if (hashOf(id) != sha) throw IOException("保存したファイルを読み直したら、中身が違いました")
         } catch (e: Exception) {
-            runCatching { folder.delete(id) }
-            ids.remove(name)
+            // 消すのは、今回作ったものだけ（前からあるものは、ほかの本体も使っている）
+            if (existing == null) runCatching { folder.delete(id) }
             throw e
         }
         val actual = folder.nameOf(id) ?: name
@@ -100,7 +105,7 @@ internal class FolderMonthlyTarget(private val root: DocumentFolder, private val
         return hashOf(id) == file.sha256
     }
 
-    /** 読めなければ null（置き直す） */
+    /** 読めなければ null */
     private fun hashOf(id: String): String? =
         try { folder().read(id).use(MonthlyFormat::sha256) } catch (e: Exception) { null }
 
