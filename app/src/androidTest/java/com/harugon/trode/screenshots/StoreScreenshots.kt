@@ -18,6 +18,7 @@ import org.junit.runner.Description
 import org.junit.runner.RunWith
 import java.io.File
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
@@ -32,7 +33,8 @@ class StoreScreenshots {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val screen = Screen(
         instrumentation.uiAutomation,
-        File(requireNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")) { "画像の保存先がありません" })
+        File(requireNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")) { "画像の保存先がありません" }),
+        Maps(instrumentation)
     )
 
     @get:Rule
@@ -57,18 +59,21 @@ class StoreScreenshots {
     @Test
     fun route() {
         back(days = 3)
-        screen.custom("地図とタイムラインの境界", "マップ優先にする")
+        screen.custom("マップ優先にする")
         screen.capture("2_route")
     }
 
     @Test
-    fun replay() = replay(ReplayViewMode.NAVIGATION, at = 0.022f, name = "3_replay")
+    fun replay() = replay(ReplayViewMode.NAVIGATION, at = NAVIGATION_AT, name = "3_replay")
 
     @Test
-    fun cinema() = replay(ReplayViewMode.CINEMATIC, at = 0.45f, name = "4_cinema")
+    fun cinema() = replay(ReplayViewMode.CINEMATIC, at = CINEMA_AT, name = "4_cinema")
 
     @Test
     fun municipalities() {
+        // 塗り分けは確定した日の滞在から作るので、先にその日まで開いておく
+        back(days = ChronoUnit.DAYS.between(DemoTrips.MIKAWA_DAY, DemoTrips.NOW.toLocalDate()).toInt())
+        screen.waitFor("豊橋駅")
         screen.click("場所")
         screen.click("市区町村")
         screen.waitFor("全国を見る")
@@ -100,7 +105,7 @@ class StoreScreenshots {
         // 途中まで入ったところで、アプリがタイムラインを作り始めないよう、まとめて入れる
         database.withTransaction {
             records.places.forEach { database.placeDao().insertPlace(it) }
-            database.timelineSnapshotDao().insertVisitCorrections(records.stays)
+            database.confirmationDao().insertAll(records.stays)
             database.locationDao().insertAll(records.locations)
             database.activityDao().insertAll(records.activities)
             records.routes.forEach { database.tripRouteDao().insert(it) }
@@ -108,6 +113,12 @@ class StoreScreenshots {
     }
 
     private companion object {
+        /** ナビを撮る位置（1日の再生の中での割合。道が大きく曲がり、まわりに街がある） */
+        const val NAVIGATION_AT = 0.022f
+
+        /** シネマを撮る位置（大山崎ジャンクションのまわり） */
+        const val CINEMA_AT = 0.555f
+
         /** 日付の見出しの読み上げと同じ書き方 */
         val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日(E)", Locale.JAPANESE)
     }

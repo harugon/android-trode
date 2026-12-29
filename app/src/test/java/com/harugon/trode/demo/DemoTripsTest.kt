@@ -1,6 +1,7 @@
 package com.harugon.trode.demo
 
 import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.PlaceFeedback
 import com.harugon.trode.timeline.TimelineEngine
 import com.harugon.trode.timeline.TimelineSegment
 import com.harugon.trode.timeline.TripSegment
@@ -47,6 +48,15 @@ class DemoTripsTest {
     @Test
     fun 三河の日は_2か所に立ち寄る() {
         assertEquals(listOf("車", "滞在", "車", "滞在"), shape(DemoTrips.MIKAWA_DAY))
+    }
+
+    @Test
+    fun 滞在には_付けた名前の場所が当てはまる() {
+        val feedback = PlaceFeedback(records.stays, emptyList(), emptyList())
+        val names = day(DemoTrips.CITY_DAY).filterIsInstance<VisitSegment>().map { visit ->
+            records.places.single { it.placeId == feedback.confirmedPlace(visit.startTime, visit.endTime) }.name
+        }
+        assertEquals(listOf("名駅でランチ", "名古屋駅", "名古屋駅前"), names)
     }
 
     @Test

@@ -1,10 +1,10 @@
 package com.harugon.trode.demo
 
 import com.harugon.trode.data.local.ActivityEntity
+import com.harugon.trode.data.local.ConfirmationEntity
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.TripRouteEntity
-import com.harugon.trode.data.local.VisitCorrectionEntity
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.GeoMath
 import java.time.LocalDate
@@ -42,7 +42,7 @@ object DemoTrips {
         val locations: List<LocationEntity>,
         val activities: List<ActivityEntity>,
         val places: List<PlaceEntity>,
-        val stays: List<VisitCorrectionEntity>,
+        val stays: List<ConfirmationEntity>,
         val routes: List<TripRouteEntity>
     )
 
@@ -102,7 +102,7 @@ object DemoTrips {
         val random = Random(26)
         val locations = mutableListOf<LocationEntity>()
         val activities = mutableListOf<ActivityEntity>()
-        val stays = mutableListOf<VisitCorrectionEntity>()
+        val stays = mutableListOf<ConfirmationEntity>()
         val routes = mutableListOf<TripRouteEntity>()
         DAYS.forEach { (date, legs) ->
             legs.forEach { leg ->
@@ -121,8 +121,11 @@ object DemoTrips {
                             locations += fix(time, leg.spot.latitude, leg.spot.longitude, 0.0, STAY_NOISE_M, random)
                         }
                         activities += samples(start, end, ActivityEntity.TYPE_STILL)
-                        // 駅のまわりでは、店の名前は自動では付かない。滞在先を選んだことにする
-                        stays += VisitCorrectionEntity(startTime = start, endTime = end, placeId = leg.spot.placeId, createdAt = end)
+                        // 駅のまわりでは、店の名前は自動では付かない。この場所で合っていると確かめたことにする
+                        stays += ConfirmationEntity(
+                            target = ConfirmationEntity.VISIT, localDate = date.toEpochDay(),
+                            startTime = start, endTime = end, placeId = leg.spot.placeId, createdAt = end
+                        )
                     }
                 }
             }

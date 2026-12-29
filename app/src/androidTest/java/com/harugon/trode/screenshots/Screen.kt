@@ -13,7 +13,7 @@ import java.io.File
  *
  * 指の動きではなく操作の名前で動かすので、部品の位置や大きさを変えても同じ画面になる。
  */
-internal class Screen(private val automation: UiAutomation, private val outputDir: File) {
+internal class Screen(private val automation: UiAutomation, private val outputDir: File, private val maps: Maps) {
 
     init {
         // メニューなど、別のウィンドウに出る部品も探す
@@ -32,21 +32,22 @@ internal class Screen(private val automation: UiAutomation, private val outputDi
         Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value) }
     )
 
-    /** 部品 [label] に付いている、[action] という名前の操作をする */
-    fun custom(label: String, action: String) {
-        val node = waitFor("「$label」の「$action」") { it.named(label) && it.actionList.any { a -> a.label == action } }
+    /** 部品に付いている、[action] という名前の操作をする */
+    fun custom(action: String) {
+        val node = waitFor("操作「$action」") { it.actionList.any { a -> a.label == action } }
         check(node.performAction(node.actionList.first { it.label == action }.id)) { "「$action」を操作できませんでした" }
     }
 
     fun waitFor(label: String): AccessibilityNodeInfo = waitFor("「$label」") { it.named(label) }
 
     /**
-     * 画面が動かなくなるまで待って撮る
+     * 地図を描き終え、画面が動かなくなるまで待って撮る
      *
-     * 地図のタイルは通信で届くので、しばらく変わらないことを確かめる。
+     * CI では地図を CPU で描くので、傾けた地図の1枚に十数秒かかる。画面が変わらないだけでは、描いている途中と見分けられない。
      */
     fun capture(name: String) {
         SystemClock.sleep(MIN_WAIT_MS)
+        maps.awaitIdle()
         val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
         var last = shot()
         var stable = 0
