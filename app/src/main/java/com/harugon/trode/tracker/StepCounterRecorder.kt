@@ -26,7 +26,7 @@ import android.hardware.SensorEvent as AndroidSensorEvent
  * 歩数センサーの状態（設定・診断情報の画面に出す）
  *
  * @property sensorName センサーの名前とメーカー（端末本体のものかをユーザーが確かめる手がかり）
- * @property recording いま記録しているか（位置の記録中で、設定がオンで、使えるとき）
+ * @property recording いま記録しているか（位置の記録中で、使えるとき）
  */
 data class StepSensorStatus(
     val availability: StepSensorAvailability,
@@ -38,7 +38,7 @@ data class StepSensorStatus(
  * StepCounterRecorder: 端末本体の歩数センサー（TYPE_STEP_COUNTER）の値を記録する
  *
  * 設計原則:
- * - 位置の記録中（SensorCollector が動いている間）で、設定でオフにしていなければセンサーを登録する（初期値はオン）
+ * - 位置の記録中（SensorCollector が動いている間）は、いつもセンサーを登録する（オン・オフの設定はない。使えない端末では登録しない）
  * - 端末本体の歩数センサーだけを使う。接続したウォッチ・歩数計の歩数や、Health Connect / Google Fit などに
  *   保存された歩数は読まない（新しい権限も要らない。「身体活動」の権限は行動認識と同じもの）
  * - 値は step_samples に残し、移動の詳細に歩数を出す（TripSteps）。タイムラインの判定には、乗り物に挟まった歩数のない短い徒歩を見直す補助にだけ使う（StepEvidence。診断情報の画面で滞在・移動とも比べる）
@@ -55,7 +55,6 @@ data class StepSensorStatus(
 @Singleton
 class StepCounterRecorder @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val settings: StepSensorSettings,
     private val stepSampleStore: StepSampleStore,
     private val trackerTrace: TrackerTrace,
     private val applicationScope: CoroutineScope,
@@ -81,7 +80,6 @@ class StepCounterRecorder @Inject constructor(
 
     /** 位置の記録中か（start〜stop） */
     private var listening = false
-    private var settingsJob: Job? = null
 
     /** 登録中のセンサー（登録していなければ null） */
     private var registered: Sensor? = null
@@ -151,21 +149,17 @@ class StepCounterRecorder @Inject constructor(
         hasPermission = RecordingPermissions.hasActivityRecognition(context)
     )
 
-    /** 位置の記録を始めたとき（メインスレッドから）。設定がオンの間だけセンサーを登録する */
+    /** 位置の記録を始めたとき（メインスレッドから）。使える端末ならセンサーを登録する */
     fun start() {
         if (listening) return
         listening = true
-        settingsJob = applicationScope.launch(Dispatchers.Main) {
-            settings.enabled.collect { enabled -> if (enabled) register() else unregister("設定でオフにした") }
-        }
+        register()
     }
 
     /** 位置の記録を止めたとき（メインスレッドから） */
     fun stop() {
         if (!listening) return
         listening = false
-        settingsJob?.cancel()
-        settingsJob = null
         unregister("位置の記録を止めた")
     }
 

@@ -293,7 +293,7 @@ private fun summary(m: BackupManifest, zone: ZoneId): String = buildString {
 private fun settingsSummary(m: BackupManifest, missing: Set<String>): String {
     val labels = mapOf(
         "timeline_settings" to "判定", "timeline_materializer" to "確定処理", "poi_lookup" to "施設名",
-        "map_settings" to "地図", "photo_settings" to "写真", "step_sensor_settings" to "歩数", "app_appearance" to "外観"
+        "map_settings" to "地図", "photo_settings" to "写真", "app_appearance" to "外観"
     )
     fun names(keys: Set<String>) = keys.joinToString("、") { labels[it] ?: it }.ifEmpty { "なし" }
     val included = labels.keys.intersect(m.prefs.toSet())

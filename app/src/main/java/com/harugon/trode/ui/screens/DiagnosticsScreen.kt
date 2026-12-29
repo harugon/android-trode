@@ -126,7 +126,6 @@ internal fun DiagnosticsScreen(
     val altitude by viewModel.altitude.collectAsStateWithLifecycle()
     val pressureSensor by viewModel.pressureSensor.collectAsStateWithLifecycle()
     val date by viewModel.date.collectAsStateWithLifecycle()
-    val stepSensorEnabled by viewModel.stepSensorEnabled.collectAsStateWithLifecycle()
     val wifiTrial by viewModel.wifiTrial.collectAsStateWithLifecycle()
     val wifiTrialEnabled by viewModel.wifiTrialEnabled.collectAsStateWithLifecycle()
     var showTrace by remember { mutableStateOf(false) }
@@ -265,7 +264,6 @@ internal fun DiagnosticsScreen(
                 item {
                     StepSensorCard(
                         steps = steps?.takeIf { it.date == date },
-                        enabled = stepSensorEnabled,
                         onDelete = viewModel::deleteStepSamples
                     )
                 }
@@ -529,7 +527,6 @@ internal fun WifiTrialCard(report: WifiTrialReport?, enabled: Boolean) {
 @Composable
 private fun StepSensorCard(
     steps: StepDiagnostics?,
-    enabled: Boolean,
     onDelete: () -> Unit
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -568,13 +565,11 @@ private fun StepSensorCard(
             "センサー",
             when {
                 status.availability != StepSensorAvailability.AVAILABLE -> status.availability.label
-                !enabled -> "オフ"
                 status.recording -> "記録中"
                 else -> "待機中"
             },
             when {
                 status.availability != StepSensorAvailability.AVAILABLE -> null
-                !enabled -> "設定 → 記録とセンサー でオンにできます"
                 status.recording -> status.sensorName
                 else -> "位置の記録中だけ記録します"
             }

@@ -34,7 +34,6 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.trode.BuildConfig
-import com.harugon.trode.tracker.StepSensorAvailability
 import com.harugon.trode.ui.LocalWindowLayout
 import com.harugon.trode.ui.SettingsOverviewViewModel
 import com.harugon.trode.ui.SettingsViewModel
@@ -153,7 +152,7 @@ private fun SettingsMenu(
     val recording by viewModel.isServiceEnabled.collectAsStateWithLifecycle()
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
     val map = LocalMapSettings.current.effective
-    val step by viewModel.stepSensorEnabled.collectAsStateWithLifecycle()
+    val wifi by viewModel.wifiTrialEnabled.collectAsStateWithLifecycle()
     val poi by viewModel.poiLookupEnabled.collectAsStateWithLifecycle()
     val widget by viewModel.showWidgetPlaceNames.collectAsStateWithLifecycle()
     val params by viewModel.timelineParams.collectAsStateWithLifecycle()
@@ -163,11 +162,9 @@ private fun SettingsMenu(
     val context = LocalContext.current
     var showIssues by remember { mutableStateOf(false) }
     var issues by remember { mutableStateOf(overview.health.currentIssues()) }
-    var stepAvailable by remember { mutableStateOf(viewModel.stepSensorAvailability()) }
     LifecycleResumeEffect(recording) {
         issues = overview.health.currentIssues()
         if (issues.isEmpty()) showIssues = false
-        stepAvailable = viewModel.stepSensorAvailability()
         onPauseOrDispose { }
     }
     if (showIssues && issues.isNotEmpty()) {
@@ -188,7 +185,7 @@ private fun SettingsMenu(
     }
     val count by overview.todayCount.collectAsStateWithLifecycle()
     val summaries = mapOf(
-        RECORDING to "権限・電池・歩数" + if (stepAvailable == StepSensorAvailability.AVAILABLE) " ${step.onOff()}" else " 利用不可",
+        RECORDING to "権限・電池・Wi-Fi での見分け ${wifi.onOff()}",
         DISPLAY to "${appearance.themeMode.label}・${map.label}",
         PLACES to "自宅・職場・施設名の自動取得 ${poi.onOff()}",
         NOTIFICATIONS to "ウィジェットの場所名 ${widget.onOff()}",

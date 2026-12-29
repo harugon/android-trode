@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Notifications
@@ -21,9 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.harugon.trode.tracker.StepSensorAvailability
 import com.harugon.trode.ui.SettingsViewModel
 import com.harugon.trode.ui.navigation.Routes
 
@@ -36,26 +33,9 @@ fun RecordingSettingsScreen(
     onBack: (() -> Unit)?,
     onNavigate: (route: String) -> Unit
 ) {
-    val stepSensorEnabled by viewModel.stepSensorEnabled.collectAsStateWithLifecycle()
     val wifiTrialEnabled by viewModel.wifiTrialEnabled.collectAsStateWithLifecycle()
-    // 歩数センサーを使えるか（権限は設定アプリで変えられるので、画面に戻るたびに読み直す）
-    var stepAvailability by remember { mutableStateOf(viewModel.stepSensorAvailability()) }
-    LifecycleResumeEffect(Unit) {
-        stepAvailability = viewModel.stepSensorAvailability()
-        onPauseOrDispose { }
-    }
     var confirmDeleteWifi by remember { mutableStateOf(false) }
     if (confirmDeleteWifi) DeleteWifiDialog(onDelete = viewModel::deleteWifiRecords) { confirmDeleteWifi = false }
-    var confirmStepSensor by remember { mutableStateOf(false) }
-    if (confirmStepSensor) {
-        StepSensorConfirmDialog(
-            onConfirm = {
-                viewModel.setStepSensorEnabled(true)
-                confirmStepSensor = false
-            },
-            onDismiss = { confirmStepSensor = false }
-        )
-    }
 
     val snackbarHostState = rememberSettingsSnackbar(viewModel.messages)
     SettingsScaffold(title = SettingsCategory.RECORDING.title, onBack = onBack, snackbarHostState = snackbarHostState) {
@@ -66,27 +46,6 @@ fun RecordingSettingsScreen(
                     title = "記録の権限とバッテリー",
                     subtitle = "位置情報・身体活動の許可と省電力設定を確認します",
                     onClick = { onNavigate(Routes.ONBOARDING) }
-                )
-                SettingsDivider()
-                // 初期値はオン。使えない端末（センサーがない・接続した機器のもの・権限がない）では記録しないので、
-                // オンのままでも警告にはせず、オフに見せて理由を出す（権限を許可すれば、設定どおり記録を始める）
-                val stepUsable = stepAvailability == StepSensorAvailability.AVAILABLE
-                SettingsToggleItem(
-                    icon = Icons.AutoMirrored.Filled.DirectionsWalk,
-                    title = "歩数を記録",
-                    subtitle = when {
-                        stepAvailability == StepSensorAvailability.NO_PERMISSION ->
-                            "${stepAvailability.label}。端末の設定でこのアプリに許可すると記録できます"
-                        !stepUsable -> "${stepAvailability.label}。そのため記録しません"
-                        stepSensorEnabled -> "この端末のセンサーで測った歩数を移動の詳細に表示します"
-                        else -> "オンにすると、移動の詳細に歩数を出します（この端末の歩数センサーだけを使います）"
-                    },
-                    checked = stepSensorEnabled && stepUsable,
-                    enabled = stepUsable,
-                    onCheckedChange = { enabled ->
-                        if (!enabled) viewModel.setStepSensorEnabled(false)
-                        else confirmStepSensor = true
-                    }
                 )
                 SettingsDivider()
                 SettingsToggleItem(
@@ -164,27 +123,6 @@ private fun DeleteWifiDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
         title = { Text("Wi-Fi の記録を消す") },
         text = { Text("これまでに残した、まわりの Wi-Fi の一覧と、つないだ Wi-Fi の記録をすべて消します。位置の記録・タイムラインは消えません。") },
         confirmButton = { TextButton(onClick = { onDelete(); onDismiss() }) { Text("消す") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } }
-    )
-}
-
-@Composable
-private fun StepSensorConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null) },
-        title = { Text("歩数を記録する") },
-        text = {
-            Text(
-                "位置の記録中に、この端末の歩数センサーの値を記録します。この端末を持って歩いた歩数だけを使い、" +
-                        "接続したウォッチ・歩数計の歩数や、ヘルスケアのアプリ（Health Connect など）に保存された運動の記録は使いません。\n\n" +
-                        "記録した歩数は移動の詳細に出します。タイムラインの判定（滞在・移動の見分け）には使いません。" +
-                        "歩数は端末の中にだけ残し、Webhook・エクスポートでは送りません。\n\n" +
-                        "端末によっては、接続したウォッチの歩数が本体の歩数に混ざる可能性があります。" +
-                        "端末を置いたままウォッチだけで歩いて歩数が増えるときは、オフにしてください。"
-            )
-        },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("記録する") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } }
     )
 }
