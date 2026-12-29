@@ -1095,16 +1095,17 @@ class TimelineMaterializerTest {
         val original = TimelineSnapshot.signature(db.timelineSnapshotDao().getItems(day.start))
         val home = visitsOf(day)[0].segment as VisitSegment
         val mid = (home.startTime + home.endTime) / 2
-        var editId = 0L
+        // 裏の確定処理は correctVisits が戻る前に始まるので、番号が決まるまで取り消しを待たせる
+        val editId = CompletableDeferred<Long>()
         val undone = CompletableDeferred<UndoResult>()
         // 分けた修正で作り直す計算（直したときに裏で始まる確定処理）を終えた後、保存する前に取り消しが完了する
         materializer.beforeWriteForTest = { dayStart ->
             if (dayStart == day.start) {
                 materializer.beforeWriteForTest = null
-                undone.complete(repository.undo(editId))
+                undone.complete(repository.undo(editId.await()))
             }
         }
-        editId = repository.correctVisits(
+        val corrected = repository.correctVisits(
             TimeRange(home.startTime, home.endTime),
             listOf(
                 com.harugon.trode.data.local.VisitCorrectionEntity(startTime = home.startTime, endTime = mid, createdAt = 0),
@@ -1112,6 +1113,7 @@ class TimelineMaterializerTest {
             ),
             "分けた"
         )
+        editId.complete(corrected)
         assertTrue(withTimeout(10_000) { undone.await() } is UndoResult.Done)
 
         materializer.catchUp(maxDays = 31)

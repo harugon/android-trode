@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.data.local.AppDatabase
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.TripRouteEntity
+import com.harugon.trode.diagnostics.PressureSampleStore
 import com.harugon.trode.time.FakeClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +47,8 @@ class TripRouteNamerTest {
 
     private fun namer(scope: CoroutineScope): TripRouteNamer {
         val settings = TimelineSettingsStore(context, clock).apply { setRouteLookupEnabled(true) }
-        return TripRouteNamer(context, db.tripRouteDao(), settings, scope, clock, OverpassClient(clock), db.vehicleKindCorrectionDao())
+        return TripRouteNamer(context, db.tripRouteDao(), settings, scope, clock, OverpassClient(clock), db.vehicleKindCorrectionDao(),
+            PressureSampleStore(db.pressureSampleDao(), clock))
     }
 
     private fun location(time: Long, lon: Double) = LocationEntity(

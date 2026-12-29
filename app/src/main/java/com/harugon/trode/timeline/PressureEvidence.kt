@@ -53,8 +53,36 @@ class PressureEvidence(samples: List<PressureSampleEntity>) {
     internal data class Rise(val median: Double, val slope: Double)
 
     internal fun rise(start: Long, end: Long): Rise? {
+        val rises = departures(start, end, EDGE_MARGIN_MS) ?: return null
+        val median = weightedMedian(rises) ?: return null
+        val high = weightedQuantile(rises, 0.9) ?: return null
+        val slope = if (high > 0.0) {
+            rises.filter { (it.first / high) in SLOPE_BAND }.sumOf { it.second } / rises.sumOf { it.second }
+        } else 1.0
+        return Rise(median, slope)
+    }
+
+    /**
+     * [start]〜[end] のうち、前後にいた高さより気圧が [minHpa] 以上低かった（高いところにいた）時間の割合
+     *
+     * 高架の道路を走り続けたか（RoadConflicts）を見るのに使う。区間の端も含めて数える。
+     * 分からない条件は [riseDuring] と同じ（null）。
+     */
+    fun raisedFraction(start: Long, end: Long, minHpa: Double): Double? {
+        val rises = departures(start, end, marginMs = 0) ?: return null
+        return rises.filter { it.first <= -minHpa }.sumOf { it.second } / rises.sumOf { it.second }
+    }
+
+    /**
+     * [start]〜[end] の気圧の、前後の気圧を時刻で結んだ線からの上がり方（hPa）と、それが続いた時間（ミリ秒）
+     *
+     * 足りなければ null（条件は [riseDuring]）。
+     *
+     * @param marginMs 両端のこの長さは含めない
+     */
+    private fun departures(start: Long, end: Long, marginMs: Long): List<Pair<Double, Double>>? {
         if (end <= start) return null
-        val inside = sorted.filter { it.time > start + EDGE_MARGIN_MS && it.time < end - EDGE_MARGIN_MS }
+        val inside = sorted.filter { it.time > start + marginMs && it.time < end - marginMs }
         if (inside.size < MIN_INSIDE_SAMPLES) return null
         val session = inside.first().sessionId
         if (inside.any { it.sessionId != session }) return null
@@ -69,21 +97,14 @@ class PressureEvidence(samples: List<PressureSampleEntity>) {
         val afterLevel = baseline(afterWindow, end, end + BASELINE_MAX_AGE_MS) ?: return null
 
         // 前後の地上の気圧を時刻で結んだ線（天気によるゆっくりした変化を含む）からの上がり方
-        val from = start + EDGE_MARGIN_MS
-        val to = end - EDGE_MARGIN_MS
+        val from = start + marginMs
+        val to = end - marginMs
         val span = (end - start).toDouble()
         val rises = weigh(inside, from, to) { p ->
             p.pressure - (beforeLevel + (afterLevel - beforeLevel) * (p.time - start) / span)
         }
         // 気圧が途切れていた（端末が眠ってセンサーが値を届けなかったなど）時間は、地下にいたかどうか分からない
-        val covered = rises.sumOf { it.second }
-        if (covered < MIN_COVERAGE * (to - from)) return null
-        val median = weightedMedian(rises) ?: return null
-        val high = weightedQuantile(rises, 0.9) ?: return null
-        val slope = if (high > 0.0) {
-            rises.filter { (it.first / high) in SLOPE_BAND }.sumOf { it.second } / covered
-        } else 1.0
-        return Rise(median, slope)
+        return rises.takeIf { r -> r.sumOf { it.second } >= MIN_COVERAGE * (to - from) }
     }
 
     /**
