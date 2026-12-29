@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -164,7 +164,11 @@ fun MiniMapView(
     // 色分け経路に重ねる印（なければ null）。なぞるたびに変わるので、地図の中だけで読む（呼び出し元を組み立て直さない）
     cursor: () -> MapCursor? = { null },
     // 1日のリプレイの再生専用画面（再生している間はカメラをリプレイに任せ、ふだんの寄せ方と「全体」を止める）
-    replay: ReplayMapSource? = null
+    replay: ReplayMapSource? = null,
+    // タイムラインでは、地図の広さを境界のつまみで変える。再生と経路の全体表示を右下にまとめる
+    timelineActions: Boolean = false,
+    // タイムラインの1日の再生（再生できない日は null）
+    onReplayClick: (() -> Unit)? = null
 ) {
     // locationsが空でもデフォルト位置があれば表示
     val hasDefaultLocation = defaultLatitude != null && defaultLongitude != null
@@ -214,15 +218,23 @@ fun MiniMapView(
             )
 
             // Mapbox のスタイルではロゴを左下に出す（地図の下端が隠れる分は上げる）
-            MapboxLogo(LocalMapSettings.current.effective, bottomInset)
-            // 国土地理院の地図では出典を文字で出す（利用の条件）
-            MapSourceCredit(LocalMapSettings.current.effective, bottomInset)
+            val mapStyle = LocalMapSettings.current.effective
+            MapboxLogo(mapStyle, bottomInset)
+            // 国土地理院の出典は、文字が大きいときや狭い地図でも操作に隠れないようにする
+            var creditHeightPx by remember(mapStyle) { mutableIntStateOf(0) }
+            MapSourceCredit(mapStyle, bottomInset, onHeightChanged = { creditHeightPx = it })
+            val creditHeight = with(LocalDensity.current) { creditHeightPx.toDp() }
 
-            // 動かした地図を全体表示に戻す。右上に文字付きで置き、右下の全画面ボタンと並べない
-            // （どちらも四隅の矢印のアイコンで、並べると見分けにくかったため）
-            // Expressive: 出し入れはばねで拡大・縮小し、押している間は角が締まる
+            // 動かした地図を全体表示に戻す（地図の高さを変える操作とは別）
+            val canFit = enableInteraction && !followAll && replay?.isActive() != true
+            val fitAll: () -> Unit = {
+                followAll = true
+                fitRequest++
+            }
+
+            // タイムライン以外の地図では今まで通り右上に置く
             AnimatedVisibility(
-                visible = enableInteraction && !followAll && replay?.isActive() != true,
+                visible = !timelineActions && canFit,
                 enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
                 exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                 modifier = Modifier
@@ -231,10 +243,7 @@ fun MiniMapView(
                     .padding(8.dp)
             ) {
                 FilledTonalButton(
-                    onClick = {
-                        followAll = true
-                        fitRequest++
-                    },
+                    onClick = fitAll,
                     shapes = ButtonDefaults.shapes(),
                     colors = mapControlButtonColors(),
                     elevation = mapControlButtonElevation(),
@@ -249,9 +258,20 @@ fun MiniMapView(
                 }
             }
 
-            // 全画面ボタン（ロゴ・出典と同じく、見えている下端に置く）
-            if (onFullscreenClick != null) {
-                // 再生・全体と同じ「地図の上に浮かぶ白い面＋影」にそろえる
+            if (timelineActions) {
+                if (replay?.isActive() != true) {
+                    // 全体に収まっているときは「全体」を出さない。地図を動かしたら再生の左に添える
+                    MapActionDock(
+                        onFitClick = if (canFit) fitAll else null,
+                        onReplayClick = onReplayClick,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(bottom = bottomInset + creditHeight)
+                            .padding(8.dp)
+                    )
+                }
+            } else if (onFullscreenClick != null) {
+                // 境界のつまみがないほかの地図には、従来の全画面ボタンを残す
                 SmallFloatingActionButton(
                     onClick = onFullscreenClick,
                     shape = CircleShape,
@@ -264,7 +284,6 @@ fun MiniMapView(
                         .padding(8.dp)
                         .size(MAP_CONTROL_HEIGHT)
                 ) {
-                    // 四隅のかぎの形（ZoomOutMap の「全体」と似ていた）ではなく、斜めの矢印にする
                     Icon(
                         imageVector = if (isFullscreen) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
                         contentDescription = if (isFullscreen) "全画面を閉じる" else "全画面",
@@ -276,7 +295,7 @@ fun MiniMapView(
     }
 }
 
-/** 地図の上に浮かぶボタンの高さ（再生・全体・全画面でそろえる） */
+/** 地図の上に浮かぶボタンの面の高さ（タップ領域は別に確保する） */
 internal val MAP_CONTROL_HEIGHT = 40.dp
 
 /**
