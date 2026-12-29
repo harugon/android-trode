@@ -196,8 +196,8 @@ fun AppNavigation(
 
     // 設定のカテゴリと、設定から開いた個別の画面（広い画面では、一覧とレールを残して右側に出す）
     val inSettings = remember(navBackStackEntry) {
-        SettingsCategory.fromRoute(currentDestination?.route) != null ||
-            (currentDestination?.route in settingsSubScreens && navController.settingsEntry() != null)
+        val route = currentDestination?.route
+        (SettingsCategory.fromRoute(route) != null || route in settingsSubScreens) && navController.settingsEntry() != null
     }
     fun isSelected(screen: Screen) = (inSettings && screen == Screen.Settings) ||
         (currentDestination?.route == Routes.HERE && screen == Screen.Places) ||
@@ -570,15 +570,20 @@ internal fun NavHostController.selectSetting(route: String) {
     }
 }
 
-/** 既存のカテゴリはルートを変えず、検索で直接開ける項目だけ別のルートを持つ。 */
+/**
+ * 既存のカテゴリはルートを変えず、検索で直接開ける項目だけ別のルートを持つ。
+ *
+ * @param content 設定の画面（引数は開いている設定のトップ。タイムラインから開いた「記録の問題」などから、
+ *   設定のトップを通らずにカテゴリを開いたときは null）
+ */
 internal fun NavGraphBuilder.settingsDestinations(
     controller: NavHostController,
-    content: @Composable AnimatedContentScope.(NavBackStackEntry, SettingsCategory?, SettingsSection?) -> Unit
+    content: @Composable AnimatedContentScope.(NavBackStackEntry?, SettingsCategory?, SettingsSection?) -> Unit
 ) {
     composable(Screen.Settings.route) { home -> content(home, null, null) }
     fun register(route: String, category: SettingsCategory, section: SettingsSection?) {
         composable(route) { entry ->
-            val home = remember(entry) { controller.getBackStackEntry(Screen.Settings.route) }
+            val home = remember(entry) { controller.settingsEntry() }
             content(home, category, section)
         }
     }
