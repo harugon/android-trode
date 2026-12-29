@@ -15,6 +15,9 @@ import com.harugon.trode.ask.HistorySuggestion
 import com.harugon.trode.ask.QuestionModel
 import com.harugon.trode.ask.QuestionModelStatus
 import com.harugon.trode.data.local.NoteEntity
+import com.harugon.trode.photos.DevicePhotos
+import com.harugon.trode.photos.LinkedPhoto
+import com.harugon.trode.photos.PhotoLinks
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,6 +34,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -70,6 +75,7 @@ sealed interface AskResult {
  * @property asked 聞いた質問（まだ聞いていなければ null）
  * @property noticeRead Gemini Nano の説明を読んだか（読むまでは説明を出す）
  * @property suggesting 合う場所がなく、似た名前の場所を探している途中か
+ * @property photos 答えの訪問のときに撮った写真（訪問の始まりの時刻ごと。写真の設定がオンのとき）
  */
 data class AskUiState(
     val asked: AskedQuestion? = null,
@@ -77,7 +83,8 @@ data class AskUiState(
     val model: QuestionModelStatus = QuestionModelStatus.Unknown,
     val noticeRead: Boolean = true,
     val tags: List<String> = emptyList(),
-    val suggesting: Boolean = false
+    val suggesting: Boolean = false,
+    val photos: Map<Long, List<LinkedPhoto>> = emptyMap()
 )
 
 /**
@@ -92,7 +99,8 @@ class AskViewModel @Inject constructor(
     private val reader: HistoryQuestionReader,
     private val records: HistoryRecordsRepository,
     private val model: QuestionModel,
-    private val consent: AskConsent
+    private val consent: AskConsent,
+    private val devicePhotos: DevicePhotos
 ) : ViewModel() {
 
     private val asked: Flow<AskedQuestion?> = saved.getStateFlow<String?>(KEY_ASKED, null).map(::decode)
@@ -114,12 +122,28 @@ class AskViewModel @Inject constructor(
                 emit(AskResult.Failed)
             }
         }
+        // 答えと写真で、記録を2度調べない
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+
+    /** 答えに添える写真（答えを出すのを待たせないよう、あとから足す。読めなくても答えは出す） */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val photos: Flow<Map<Long, List<LinkedPhoto>>> = result
+        .map { result -> (result as? AskResult.Done)?.let { AskLayout.of(it.answer).photoHits }.orEmpty().map { PhotoLinks.Slot(it.start, it.start, it.end) } }
+        .distinctUntilChanged()
+        .flatMapLatest { slots ->
+            if (slots.isEmpty()) flowOf(emptyMap())
+            else devicePhotos.observeLinks(slots.minOf { it.start }, slots.maxOf { it.end }, slots, longRange = true).onStart { emit(emptyMap()) }
+        }
+        .catch { e ->
+            Log.w(TAG, "写真を読めませんでした", e)
+            emit(emptyMap())
+        }
 
     val uiState: StateFlow<AskUiState> = combine(asked, result, model.status, consent.accepted, records.observeTags()) { asked, result, status, read, tags ->
         // 条件を変えた直後は、まだ前の条件の答えが残っていることがある
         val fresh = if (result is AskResult.Done && result.answer.query != asked?.query) AskResult.Searching else result
         AskUiState(asked, fresh, status, read, tags)
-    }.combine(suggesting) { state, suggesting -> state.copy(suggesting = suggesting) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AskUiState(asked = decode(saved[KEY_ASKED]), noticeRead = consent.accepted.value))
+    }.combine(suggesting) { state, suggesting -> state.copy(suggesting = suggesting) }.combine(photos) { state, photos -> state.copy(photos = photos) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AskUiState(asked = decode(saved[KEY_ASKED]), noticeRead = consent.accepted.value))
 
     private var preparing: Job? = null
     private var reading: Job? = null

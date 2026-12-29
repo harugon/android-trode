@@ -1,13 +1,19 @@
 package com.harugon.trode.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -31,6 +37,7 @@ import com.harugon.trode.ask.QuestionModelStatus
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.VisitEntity
 import com.harugon.trode.time.FakeClock
+import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.PlaceKind
 import com.harugon.trode.ui.AskResult
@@ -73,6 +80,12 @@ class AskScreenUiTest {
     private var query: HistoryQuery? = null
     private var opened: HistoryHit? = null
     private var downloads = 0
+    private var openedPlace: Long? = null
+
+    /** 地図は JVM のテストでは描けないので、出す場所だけを書く */
+    private val map: AskMap = { pins, onOpen, modifier ->
+        Text("地図: " + pins.joinToString { "${it.order ?: ""}${it.place.displayName}" }, modifier.clickable { onOpen(pins.first().place.placeId) })
+    }
 
     private fun answered(question: String, model: QuestionModelStatus = QuestionModelStatus.Ready, byModel: Boolean = true): AskUiState {
         val read = HistoryQuestionRules.read(question, HistoryVocabulary(listOf(dentist)), today)
@@ -85,7 +98,7 @@ class AskScreenUiTest {
         compose.setContent {
             CompositionLocalProvider(LocalAppClock provides clock) {
                 TrodeTheme(darkTheme = false) {
-                    AskContent(state, {}, { asked = it }, { query = it }, {}, { downloads++ }, { opened = it }, {})
+                    AskContent(state, {}, { asked = it }, { query = it }, {}, { downloads++ }, { opened = it }, {}, { openedPlace = it }, map)
                 }
             }
         }
@@ -94,12 +107,43 @@ class AskScreenUiTest {
     @Test
     fun `答えと、調べた条件と、数えた記録を出す`() {
         show(answered("最後に歯医者へ行ったのはいつ？"))
-        compose.onAllNodesWithText("駅前歯科・17:00〜17:45", substring = true).assertCountEquals(3) // 答えのカードと2件の記録
+        compose.onAllNodesWithText("駅前歯科・17:00〜17:45", substring = true).assertCountEquals(1) // 一覧を開くまでは、答えだけ
+        compose.onNodeWithText("地図: 駅前歯科").performClick()
+        assertEquals(1L, openedPlace)
+        compose.onNodeWithText("この日を開く").performClick()
+        assertEquals(records.visits[0].startTime, opened?.start)
         compose.onNodeWithText("71日前です。今年は2回行っています。", substring = true).assertIsDisplayed()
         listOf("種類: 医療", "名前: 歯科", "新しい順").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
-        compose.onNodeWithText("数えた訪問").assertIsDisplayed()
+        compose.onNodeWithText("数えた訪問を見る（2件）").performClick()
+        val list = compose.onAllNodes(hasScrollToNodeAction()).onFirst()
+        list.performScrollToNode(hasText("6月17日(水)", substring = true))
         compose.onNodeWithText("6月17日(水)", substring = true).performClick()
         assertEquals(records.visits[1].startTime, opened?.start)
+    }
+
+    @Test
+    fun `時間だけを聞いたら、写真も地図も出さず、一覧はたたんでおく`() {
+        show(answered("歯医者にいた時間は？"))
+        compose.onNodeWithText("1時間30分").assertIsDisplayed()
+        compose.onAllNodesWithText("地図", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("数えた訪問を見る（2件）").assertExists()
+    }
+
+    @Test
+    fun `そのとき撮った写真を答えに添え、押すと大きく見られる`() {
+        val photo = LinkedPhoto("content://media/1", records.visits[0].startTime + 60_000)
+        show(answered("最後に歯医者へ行ったのはいつ？").copy(photos = mapOf(records.visits[0].startTime to listOf(photo))))
+        compose.onNode(SemanticsMatcher("写真を開ける") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "写真を大きく見る" }).performClick()
+        compose.onNodeWithText("2026年10月14日(水) 17:01").assertExists()
+        compose.onAllNodesWithText("記録から外す").assertCountEquals(0)
+    }
+
+    @Test
+    fun `よく行く場所は、地図と一覧に同じ番号を付ける`() {
+        show(answered("いちばんよく行く場所は？"))
+        compose.onNodeWithText("地図: 1駅前歯科").assertIsDisplayed()
+        compose.onNodeWithText("場所ごと").assertExists()
+        compose.onNodeWithText("1").assertExists()
     }
 
     @Test
@@ -118,7 +162,7 @@ class AskScreenUiTest {
         val current = mutableStateOf(state.copy(suggesting = true))
         compose.setContent {
             CompositionLocalProvider(LocalAppClock provides clock) {
-                TrodeTheme(darkTheme = false) { AskContent(current.value, {}, {}, { query = it }, {}, {}, {}, {}) }
+                TrodeTheme(darkTheme = false) { AskContent(current.value, {}, {}, { query = it }, {}, {}, {}, {}, map = map) }
             }
         }
         compose.onNodeWithText("見つかりませんでした", substring = true).assertIsDisplayed()

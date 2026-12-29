@@ -82,6 +82,7 @@ private val photoTime = DateTimeFormatter.ofPattern("yyyy年M月d日(E) H:mm", L
  * @param photos めくって見られる写真（同じ滞在・移動、または同じ場所のもの）
  * @param start 初めに出す写真
  * @param title どこの写真か（場所の名前・移動手段。分からなければ null）
+ * @param onRemove 記録から外す（外せない画面では null。ボタンを出さない）
  */
 @Composable
 fun PhotoViewerDialog(
@@ -89,7 +90,7 @@ fun PhotoViewerDialog(
     start: LinkedPhoto,
     title: String?,
     onDismiss: () -> Unit,
-    onRemove: (LinkedPhoto) -> Unit
+    onRemove: ((LinkedPhoto) -> Unit)?
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val view = LocalView.current
@@ -106,7 +107,7 @@ fun PhotoViewerDialog(
 }
 
 @Composable
-internal fun PhotoViewer(photos: List<LinkedPhoto>, start: LinkedPhoto, title: String?, onDismiss: () -> Unit, onRemove: (LinkedPhoto) -> Unit) {
+internal fun PhotoViewer(photos: List<LinkedPhoto>, start: LinkedPhoto, title: String?, onDismiss: () -> Unit, onRemove: ((LinkedPhoto) -> Unit)?) {
     // 開いている間に写真が増減しても、見ている写真が入れ替わらないようにする
     val shown = remember { photos.ifEmpty { listOf(start) } }
     val pager = rememberPagerState(initialPage = shown.indexOfFirst { it.uri == start.uri }.coerceAtLeast(0)) { shown.size }
@@ -162,9 +163,9 @@ internal fun PhotoViewer(photos: List<LinkedPhoto>, start: LinkedPhoto, title: S
                         } catch (_: ActivityNotFoundException) {
                         }
                     }
-                    ViewerAction(Icons.Default.HideImage, "記録から外す") { onRemove(photo) }
+                    if (onRemove != null) ViewerAction(Icons.Default.HideImage, "記録から外す") { onRemove(photo) }
                 }
-                Text("外しても、写真そのものは消えません", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                if (onRemove != null) Text("外しても、写真そのものは消えません", style = MaterialTheme.typography.labelSmall, color = Color.White)
             }
         }
     }
