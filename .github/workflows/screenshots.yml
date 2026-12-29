@@ -30,7 +30,12 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: [lavapipe, swangle, software]
     env:
+      EMULATOR_GPU: ${{ matrix.gpu }}
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       ORG_GRADLE_PROJECT_trode.versionCode: "1"
@@ -67,7 +72,7 @@ jobs:
       - name: 掲載用の画像を残す
         uses: actions/upload-artifact@v4
         with:
-          name: store-screenshots
+          name: store-screenshots-${{ matrix.gpu }}
           path: fastlane/metadata/android/*/images/phoneScreenshots/
           if-no-files-found: error
           retention-days: 30
@@ -76,7 +81,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: raw-screens
+          name: raw-screens-${{ matrix.gpu }}
           path: |
             ${{ runner.temp }}/raw
             emulator.log
