@@ -1,5 +1,5 @@
 // アプリの画面に見出しと端末の枠を付けて、1080x1920（透過なしの PNG）にする
-//   node frame.js <画面の画像のフォルダ> <fastlane/metadata/android のようなフォルダ>
+//   node frame.js <画面の画像のフォルダ> <出力先のフォルダ>（中に ja-JP と en-US を作る）
 // ブラウザは入っている Chrome を使う。別の場所のものは CHROME_PATH で渡す
 const fs = require('fs')
 const path = require('path')
@@ -42,7 +42,7 @@ async function main([input, output]) {
   try {
     const tab = await browser.newPage({ viewport: { width: 1080, height: 1920 } })
     for (const language of LANGUAGES) {
-      const folder = path.join(output, language, 'images/phoneScreenshots')
+      const folder = path.join(output, language)
       fs.rmSync(folder, { recursive: true, force: true })
       fs.mkdirSync(folder, { recursive: true })
       for (const shot of shots) {

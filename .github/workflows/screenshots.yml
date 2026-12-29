@@ -1,23 +1,10 @@
-# Google Play の掲載用のスクリーンショットを撮り直す（docs/store.md の「スクリーンショット」）
+# Google Play の掲載用のスクリーンショットを撮る（docs/store.md の「スクリーンショット」）
 #
-# - 手で動かす: 画面を変えたブランチを選んで「Run workflow」。撮った画像を、そのブランチにコミットする
-# - プルリクエスト: 撮り方を変えたときだけ、撮れることを確かめる（コミットはしない。画像は Artifacts に残す）
+# 手で動かしたときだけ撮る。撮った画像は実行のページの Artifacts に残し、リポジトリにはコミットしない
 name: Store screenshots
 
 on:
   workflow_dispatch:
-    inputs:
-      commit:
-        description: 撮った画像を、選んだブランチにコミットする（main では Artifacts に残すだけ）
-        type: boolean
-        default: true
-  pull_request:
-    paths:
-      - .github/workflows/screenshots.yml
-      - .github/ci/emulator.sh
-      - app/src/androidTest/**
-      - app/src/demo/**
-      - tools/store-screenshots/**
 
 permissions:
   contents: read
@@ -30,12 +17,7 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        gpu: [lavapipe, swangle, software]
     env:
-      EMULATOR_GPU: ${{ matrix.gpu }}
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       ORG_GRADLE_PROJECT_trode.versionCode: "1"
@@ -67,13 +49,13 @@ jobs:
       - name: 見出しと枠を付ける
         run: |
           npm ci --prefix tools/store-screenshots
-          node tools/store-screenshots/frame.js "$RUNNER_TEMP/raw" fastlane/metadata/android
+          node tools/store-screenshots/frame.js "$RUNNER_TEMP/raw" "$RUNNER_TEMP/store"
 
       - name: 掲載用の画像を残す
         uses: actions/upload-artifact@v4
         with:
-          name: store-screenshots-${{ matrix.gpu }}
-          path: fastlane/metadata/android/*/images/phoneScreenshots/
+          name: store-screenshots
+          path: ${{ runner.temp }}/store
           if-no-files-found: error
           retention-days: 30
 
@@ -81,44 +63,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: raw-screens-${{ matrix.gpu }}
+          name: raw-screens
           path: |
             ${{ runner.temp }}/raw
             emulator.log
           retention-days: 7
-
-  commit:
-    needs: capture
-    if: github.event_name == 'workflow_dispatch' && inputs.commit && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: store-screenshots
-          path: ${{ runner.temp }}/new
-
-      - name: 変わった画像をコミットする
-        env:
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          for language in ja-JP en-US; do
-            folder="fastlane/metadata/android/$language/images/phoneScreenshots"
-            rm -rf "$folder"
-            mkdir -p "$folder"
-            cp "$RUNNER_TEMP/new/$language/images/phoneScreenshots/"*.png "$folder/"
-          done
-          git add -A fastlane/metadata/android
-          if git diff --cached --quiet; then
-            echo "前と同じ画像なので、コミットしません" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'ストアのスクリーンショットを撮り直す'
-          git push origin "HEAD:refs/heads/$BRANCH"

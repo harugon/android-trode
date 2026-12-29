@@ -18,13 +18,13 @@
 
 ## スクリーンショット
 
-GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュレーターで画面を撮り、見出しと端末の枠を付ける。画面を変えたら:
+GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュレーターで画面を撮り、見出しと端末の枠を付ける。手で動かしたときだけ撮り、リリースやプルリクエストでは動かない。画像はリポジトリにコミットしない。
 
 1. 変えたブランチを push する
 2. Actions →「Store screenshots」→「Run workflow」でそのブランチを選ぶ
-3. 撮った画像が、そのブランチにコミットされる（前と同じならコミットしない）
+3. 実行のページの Artifacts から `store-screenshots` をダウンロードし（30日で消える）、中の `ja-JP`・`en-US` の画像を Play Console に上げる
 
-`main` を選ぶとコミットせず、実行のページの Artifacts（`store-screenshots`）に残すだけにする。「Run workflow」は、このワークフローが `main` に入ってから使える。
+「Run workflow」は、このワークフローが `main` に入ってから使える。
 
 毎回同じ画面になるように、次のものを決めてある。
 
