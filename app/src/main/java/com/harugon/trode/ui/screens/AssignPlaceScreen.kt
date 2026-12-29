@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.PoiCandidate
+import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.VisitSave
 import com.harugon.trode.ui.components.AppLoadingIndicator
@@ -94,6 +95,7 @@ internal fun AssignPlaceScreen(
     var selected by rememberSaveable(item.startTime) { mutableStateOf<String?>(null) }
     var query by rememberSaveable(item.startTime) { mutableStateOf("") }
     var showAll by rememberSaveable(item.startTime) { mutableStateOf(false) }
+    var showAllNear by rememberSaveable(item.startTime) { mutableStateOf(false) }
 
     val near = remember(candidates, facilities, item.placeName) { nearRows(candidates, facilities, item.placeName) }
     val others = remember(candidates, near) {
@@ -112,10 +114,12 @@ internal fun AssignPlaceScreen(
     val othersShown = matching(others)
     val stay = item.centerLatitude?.let { latitude -> item.centerLongitude?.let { latitude to it } }
     val shownOnMap = map != null && stay != null
+    // 続きを開くまでは、近い数件だけを出す（地図の番号も、出している分だけ）
+    val nearVisible = collapse(near, LIKELY_COUNT, showAllNear, selected)
     // 番号は近くの候補だけに付ける（一覧を絞り込んでも変えない）
     fun numberOf(row: PlaceRow) = if (shownOnMap) near.indexOf(row).takeIf { it >= 0 }?.plus(1) else null
-    val pins = remember(near, picked?.key, shownOnMap) {
-        (near + listOfNotNull(picked?.takeIf { it !in near })).mapNotNull { row ->
+    val pins = remember(nearVisible, picked?.key, shownOnMap) {
+        (nearVisible + listOfNotNull(picked?.takeIf { it !in nearVisible })).mapNotNull { row ->
             row.position?.let { (latitude, longitude) -> PlacePin(row.key, row.title, latitude, longitude, numberOf(row), row.category) }
         }
     }
@@ -141,7 +145,7 @@ internal fun AssignPlaceScreen(
         if (candidates == null) item(key = "loading") { LoadingRow("候補を探しています…") }
         if (nearShown.isNotEmpty()) {
             editorSection("近くの候補")
-            rows(nearShown, selected, number = ::numberOf) { selected = it }
+            foldedRows(nearShown, if (query.isBlank()) nearVisible else nearShown, selected, "more-near", { showAllNear = true }, ::numberOf) { selected = it }
         }
         if (candidates != null && query.isNotBlank() && nearShown.isEmpty() && othersShown.isEmpty()) {
             item(key = "none") { EditorNote("「${query.trim()}」に合う候補はありません。新しい場所を選ぶと、後で名前を付けられます。") }
@@ -151,16 +155,7 @@ internal fun AssignPlaceScreen(
         }
         if (othersShown.isNotEmpty()) {
             editorSection("ほかの場所", "1km 以内で記録した場所を、近い順に出しています")
-            // 選んだ行と絞り込んだ行は、折りたたんでいても隠さない
-            val collapsed = !showAll && query.isBlank() && othersShown.size > OTHERS_COUNT + 1
-            val visible = if (collapsed) othersShown.filterIndexed { i, row -> i < OTHERS_COUNT || row.key == selected } else othersShown
-            rows(visible, selected, extra = if (collapsed) 1 else 0) { selected = it }
-            if (collapsed) item(key = "more") {
-                SegmentedListItem(
-                    onClick = { showAll = true }, shapes = ListItemDefaults.segmentedShapes(visible.size, visible.size + 1), colors = editorItemColors(),
-                    leadingContent = { Icon(Icons.Default.ExpandMore, contentDescription = null) }
-                ) { Text("残りの${othersShown.size - visible.size}件を表示") }
-            }
+            foldedRows(othersShown, collapse(othersShown, OTHERS_COUNT, showAll || query.isNotBlank(), selected), selected, "more", { showAll = true }) { selected = it }
         }
         if (fallback.isNotEmpty()) {
             editorSection("候補にないとき")
@@ -170,20 +165,45 @@ internal fun AssignPlaceScreen(
     }
 }
 
+/** 折りたたんでいる間に出す行（[count] 件と、選んだ行。残りが1件だけなら折りたたまない） */
+private fun collapse(rows: List<PlaceRow>, count: Int, expanded: Boolean, selected: String?): List<PlaceRow> =
+    if (expanded || rows.size <= count + 1) rows else rows.filterIndexed { i, row -> i < count || row.key == selected }
+
+/** [all] のうち [visible] を並べ、隠れているものがあれば、続きを開く行を下に付ける */
+private fun LazyListScope.foldedRows(
+    all: List<PlaceRow>, visible: List<PlaceRow>, selected: String?, moreKey: String, onMore: () -> Unit,
+    number: (PlaceRow) -> Int? = { null }, onSelect: (String) -> Unit
+) {
+    val hidden = all.size - visible.size
+    rows(visible, selected, extra = if (hidden > 0) 1 else 0, number = number, onSelect = onSelect)
+    if (hidden > 0) item(key = moreKey) {
+        SegmentedListItem(
+            onClick = onMore, shapes = ListItemDefaults.segmentedShapes(visible.size, visible.size + 1), colors = editorItemColors(),
+            leadingContent = { Icon(Icons.Default.ExpandMore, contentDescription = null) }
+        ) { Text("残りの${hidden}件を表示") }
+    }
+}
+
 private fun LazyListScope.rows(
     rows: List<PlaceRow>, selected: String?, extra: Int = 0, number: (PlaceRow) -> Int? = { null }, onSelect: (String) -> Unit
 ) = rows.forEachIndexed { i, row ->
     item(key = row.key) { ChoiceItem(i, rows.size + extra, row.key == selected, row.title, row.detail, number(row)) { onSelect(row.key) } }
 }
 
-/** 前に行った店を先に、残りを端末内のデータの近くの施設で埋める（場所を読み終えるまでは出さない。選んだ後で並びが変わらないように） */
+/**
+ * 前に行った店を先に、残りを近くの施設で埋める（場所を読み終えるまでは出さない。選んだ後で並びが変わらないように）
+ *
+ * 初めは [LIKELY_COUNT] 件だけ見せる。自動で決められずに確かめている施設は、前に行った店が多くても、その中に [HELD_COUNT] 件まで必ず出す（あふれた店は「ほかの場所」に出る）。
+ */
 private fun nearRows(candidates: List<Pair<PlaceEntity, Double>>?, facilities: List<PoiCandidate>, current: String?): List<PlaceRow> {
     val likely = candidates?.filter { (place, distance) -> !place.name.isNullOrBlank() && distance <= LIKELY_M }?.take(LIKELY_COUNT) ?: return emptyList()
     val known = likely.map { it.first.displayName } + current
-    return likely.map { (place, distance) -> placeRow(place, distance) } +
-            facilities.filterNot { it.name in known }.take(LIKELY_COUNT - likely.size).map { poi ->
+    val fresh = facilities.filterNot { it.name in known }
+    val visited = likely.take(LIKELY_COUNT - fresh.count { it.isHeld }.coerceAtMost(HELD_COUNT))
+    return visited.map { (place, distance) -> placeRow(place, distance) } +
+            fresh.map { poi ->
                 PlaceRow(
-                    "facility:${poi.externalId}:${poi.name}", poi.name, "約${poi.distanceM.roundToInt()}m ・ 近くの施設（FSQ OS Places）",
+                    "facility:${poi.externalId}:${poi.name}", poi.name, listOfNotNull("約${poi.distanceM.roundToInt()}m".takeIf { !poi.isArea }, "近くの施設（${PoiSource.ofType(poi.type).label}）").joinToString(" ・ "),
                     PlaceAnswer.Facility(poi), "「${poi.name}」に変更", position = poi.latitude to poi.longitude
                 )
             }
@@ -200,8 +220,9 @@ private const val NEW = "new"
 private const val NOT_HERE = "not-here"
 private const val HOLD = "hold"
 
-/** 「近くの候補」に出す数と、前に行った場所を出す距離（メートル） */
+/** 「近くの候補」を初めに出す数と、そのうち確かめている施設に空けておく数、前に行った場所を出す距離（メートル） */
 private const val LIKELY_COUNT = 4
+private const val HELD_COUNT = 2
 private const val LIKELY_M = 150.0
 
 /** 「ほかの場所」を初めに出す数 */

@@ -162,7 +162,7 @@ internal fun PlaceSettingsScreen(
                 SettingsToggleItem(
                     icon = Icons.Default.Storefront,
                     title = "施設名を自動で取得",
-                    subtitle = "滞在した場所の近くの店や駅の名前を ${poiSource.label} から調べて表示します" +
+                    subtitle = "滞在した場所の近くの店や駅の名前を ${poiSource.label} から調べて表示します。どこか決めきれないときは住所にします" +
                             if (poiSource == PoiSource.FSQ_OS_PLACES) "（端末の中で探し、位置は送信しません）" else "（自宅や夜に過ごした場所の位置は送信しません）",
                     checked = poiLookupEnabled,
                     onCheckedChange = { viewModel.setPoiLookupEnabled(it) }

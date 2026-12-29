@@ -16,6 +16,7 @@ import com.harugon.trode.timeline.FsqPlacesStore
 import com.harugon.trode.timeline.OverpassClient
 import com.harugon.trode.timeline.PlaceGeocoder
 import com.harugon.trode.timeline.PlacePoiNamer
+import com.harugon.trode.timeline.facilityChooser
 import com.harugon.trode.timeline.placeMatching
 import com.harugon.trode.timeline.wifiTrial
 import com.harugon.trode.timeline.SectionKindRepository
@@ -48,7 +49,7 @@ class AskFixture : AutoCloseable {
 
     init {
         val settings = TimelineSettingsStore(context, clock).apply { setPoiLookupEnabled(false) }
-        val namer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context))
+        val namer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context), facilityChooser())
         val geocoder = PlaceGeocoder(context, db.placeDao(), db.eventGeocodeDao(), scope, clock)
         val pressure = PressureSampleStore(db.pressureSampleDao(), clock)
         val materializer = TimelineMaterializer(

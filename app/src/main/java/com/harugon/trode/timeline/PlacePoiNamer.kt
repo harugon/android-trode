@@ -5,6 +5,7 @@ import android.util.Log
 import com.harugon.trode.analytics.NetworkTimer
 import com.harugon.trode.data.local.PlaceDao
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.data.local.VisitEntity
 import com.harugon.trode.time.AppClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -61,6 +62,7 @@ sealed interface PoiSearchResult {
  * 自宅の座標は外部に送らないよう、自宅と判定された場所に加えて、自宅と推定される前の
  * 「夜に過ごした場所」も自動では問い合わせない（自宅の推定には複数日の実績が要るため）。
  * 判定に必要な夜の滞在が記録されるよう、できたばかりの場所は1日待ってから問い合わせる。
+ * 近くに似た距離の施設がいくつもある・店の集まる場所なら、名前を付けずに住所で表示する（[FacilityChooser]）。
  * 名前を選び直す画面では、ユーザーの操作をきっかけに近くの施設を一覧する（searchNearby。検索先と半径は画面で選ぶ）。
  * 取得した名前は表示名の候補にとどめ、ユーザーが付けた名前を上書きしない。
  */
@@ -72,7 +74,8 @@ class PlacePoiNamer @Inject constructor(
     private val applicationScope: CoroutineScope,
     private val clock: AppClock,
     private val overpassClient: OverpassClient,
-    private val fsqPlacesStore: FsqPlacesStore
+    private val fsqPlacesStore: FsqPlacesStore,
+    private val chooser: FacilityChooser
 ) {
     companion object {
         private const val TAG = "PlacePoiNamer"
@@ -93,6 +96,13 @@ class PlacePoiNamer @Inject constructor(
         /** 検索半径（場所の半径をこの範囲に収める） */
         private const val MIN_SEARCH_RADIUS_M = 30.0
         private const val MAX_SEARCH_RADIUS_M = 60.0
+
+        /** 場所 [place] に自動で付ける名前を探す半径（メートル） */
+        internal fun searchRadius(place: PlaceEntity): Double = place.radiusMeters.coerceIn(MIN_SEARCH_RADIUS_M, MAX_SEARCH_RADIUS_M)
+
+        /** 夜に過ごした場所で、自宅かもしれないか（[visits] はその場所の訪問） */
+        internal fun isHomeCandidate(visits: List<VisitEntity>, timeZone: TimeZone): Boolean =
+            visits.sumOf { PlaceInference.nightOverlapMs(it.startTime, it.endTime, timeZone) } >= HOME_CANDIDATE_NIGHT_MS
 
         /** ユーザーが候補から選ぶときに選べる検索半径（メートル。最初は先頭） */
         val NEARBY_RADII_M = listOf(100, 300, 500, 1_000)
@@ -268,7 +278,7 @@ class PlacePoiNamer @Inject constructor(
             onProgress(i, targets.size)
             val nightMs = placeDao.getVisitsForPlace(place.placeId).sumOf { PlaceInference.nightOverlapMs(it.startTime, it.endTime, timeZone) }
             if (nightMs >= IMPORTED_HOME_NIGHT_MS) return@forEachIndexed
-            val radius = place.radiusMeters.coerceIn(MIN_SEARCH_RADIUS_M, MAX_SEARCH_RADIUS_M)
+            val radius = searchRadius(place)
             val best = (queryFsq(place.latitude, place.longitude, radius) as? PoiSearchResult.Found)?.candidates?.firstOrNull()
                 ?: return@forEachIndexed
             placeDao.updatePoi(place.placeId, best.name, best.type, best.attribution, clock.millis())
@@ -290,10 +300,7 @@ class PlacePoiNamer @Inject constructor(
         if (source == PoiSource.FSQ_OS_PLACES && !fsqPlacesStore.isAvailable) return
 
         val timeZone = TimeZone.getTimeZone(clock.zone())
-        val nightMs = placeDao.getVisitsForPlace(placeId).sumOf {
-            PlaceInference.nightOverlapMs(it.startTime, it.endTime, timeZone)
-        }
-        if (nightMs >= HOME_CANDIDATE_NIGHT_MS) {
+        if (isHomeCandidate(placeDao.getVisitsForPlace(placeId), timeZone)) {
             // 自宅かもしれないので送らない。30日後に見直す（その頃には自宅の推定が済んでいる）
             placeDao.markPoiAttempted(placeId, now)
             Log.d(TAG, "夜に過ごした場所のため施設名を問い合わせません: placeId=$placeId")
@@ -302,7 +309,7 @@ class PlacePoiNamer @Inject constructor(
 
         countRequest(source, now)
 
-        val radius = place.radiusMeters.coerceIn(MIN_SEARCH_RADIUS_M, MAX_SEARCH_RADIUS_M)
+        val radius = searchRadius(place)
         // 窓口の順番待ちや、本家の応答待ちの間（予備へ送り直す前）に、設定をオフにした・検索先を変えた・
         // 場所を消した・名前を付けたなら送らない
         val result = query(source, place.latitude, place.longitude, radius) {
@@ -310,11 +317,14 @@ class PlacePoiNamer @Inject constructor(
                     placeDao.getPlace(placeId)?.let { needsLookup(it, clock.millis(), settingsStore.poiSourceChangedAt) } == true
         } ?: return
         if (result is PoiSearchResult.Found) {
-            val best = result.candidates.firstOrNull()
-            placeDao.updatePoi(placeId, best?.name, best?.type, best?.attribution, clock.millis())
+            // 決められなければ、名前を付けずに候補を残し、住所で表示する（場所の中心が訪問から定まってきた頃に調べ直す）
+            val choice = chooser.choose(result.candidates, place.latitude, place.longitude)
+            val best = (choice as? FacilityChoice.Named)?.facility
+            val held = (choice as? FacilityChoice.Held)?.let { FacilityChooser.encode(it.facilities) }
+            placeDao.updatePoi(placeId, best?.name, best?.type, best?.attribution, clock.millis(), held)
             // 有名な施設なら Wikidata の ID で場所の画像を引ける（PlaceImageFetcher。位置は送らない）
             placeDao.updatePoiWikidata(placeId, best?.wikidata)
-            Log.d(TAG, "施設名を取得: placeId=$placeId ${best?.name ?: "（見つからず）"}")
+            Log.d(TAG, "施設名を取得: placeId=$placeId ${best?.name ?: if (held != null) "（決めきれず）" else "（見つからず）"}")
         }
     }
 

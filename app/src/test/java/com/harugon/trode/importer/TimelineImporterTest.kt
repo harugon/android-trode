@@ -24,6 +24,7 @@ import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.OverpassClient
 import com.harugon.trode.timeline.PlaceGeocoder
 import com.harugon.trode.timeline.PlacePoiNamer
+import com.harugon.trode.timeline.facilityChooser
 import com.harugon.trode.timeline.placeMatching
 import com.harugon.trode.timeline.wifiTrial
 import com.harugon.trode.timeline.PlacesPeriod
@@ -79,7 +80,7 @@ class TimelineImporterTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val settings = TimelineSettingsStore(context, clock).apply { setPoiLookupEnabled(false) }
-        val namer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context))
+        val namer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context), facilityChooser())
         geocoder = PlaceGeocoder(context, db.placeDao(), db.eventGeocodeDao(), scope, clock)
         val pressure = PressureSampleStore(db.pressureSampleDao(), clock)
         materializer = TimelineMaterializer(

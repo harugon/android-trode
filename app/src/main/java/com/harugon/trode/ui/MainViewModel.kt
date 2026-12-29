@@ -1628,7 +1628,7 @@ class MainViewModel @Inject constructor(
 
     private val _facilityChoices = MutableStateFlow<List<PoiCandidate>>(emptyList())
 
-    /** 滞在先に選べる、近くの施設（端末内のデータから。なければ空） */
+    /** 滞在先に選べる、近くの施設（自動で決められなかったときの候補と、端末内のデータから。なければ空） */
     val facilityChoices: StateFlow<List<PoiCandidate>> = _facilityChoices.asStateFlow()
 
     /** 候補を調べている滞在の始まり（先に開いた滞在の結果が、あとから届いても出さない） */

@@ -97,7 +97,7 @@ object FsqOsPlaces {
     /** 駅の距離に掛ける重み（ほかの検索先と同じく駅を少し優先する） */
     private const val STATION_DISTANCE_WEIGHT = 0.5
 
-    private fun isStation(type: String): Boolean = detailCategoryOf(type) in STATION_SLUGS
+    internal fun isStation(type: String): Boolean = detailCategoryOf(type) in STATION_SLUGS
 
     private val STATION_SLUGS = setOf("train_station", "metro_station", "rail_station", "light_rail_station")
 
