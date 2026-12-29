@@ -181,6 +181,35 @@ class HeatAndQualityUiTest {
     }
 
     @Test
+    fun 住所しか分からない場所は合っているかを聞かず選んでもらう() {
+        val date = LocalDate.of(2026, 11, 20)
+        val unknown = QualityIssue(QualityKind.PLACE, 0, 3_600_000, "近くに「カフェ」があります", placeId = 1, title = "見本市見本町", isPlaceUnknown = true)
+        val done = mutableListOf<String>()
+        val actions = QualityActions(
+            fix = { _, issue -> done += "選ぶ ${issue.title}" }, keepUnknown = { done += "このまま ${it.issue.title}" }, hold = { done += "保留 ${it.size}" }
+        )
+        compose.setContent {
+            TrodeTheme(darkTheme = false) { QualityContent(QualityState(1, date, issues = mapOf(date to listOf(unknown))), {}, {}, actions = actions) { _, _ -> } }
+        }
+        val list = compose.onNode(hasScrollToNodeAction())
+        compose.onNodeWithText("どこにいましたか？", useUnmergedTree = true).assertExists()
+        for (text in listOf("滞在先は合っていますか？", "合っている", "修正する")) compose.onNodeWithText(text, useUnmergedTree = true).assertDoesNotExist()
+        for (label in listOf("場所を選ぶ", "このままでよい", "今回は保留する")) {
+            list.performScrollToNode(hasText(label))
+            compose.onNodeWithText(label).performClick()
+        }
+        assertEquals(listOf("選ぶ 見本市見本町", "このまま 見本市見本町", "保留 1"), done)
+
+        // まとめて「合っている」にする件数にも入れない
+        list.performScrollToNode(hasText("まとめて選ぶ"))
+        compose.onNodeWithText("まとめて選ぶ").performClick()
+        list.performScrollToNode(hasText("見本市見本町"))
+        compose.onNodeWithText("見本市見本町").performClick()
+        compose.onNodeWithText("0件は合っている").assertIsNotEnabled()
+        compose.onNodeWithText("1件を保留").assertExists()
+    }
+
+    @Test
     fun 選んでいる間だけまとめて決められ選んで決めるものは合っているに数えない() {
         val date = LocalDate.of(2026, 11, 20)
         fun place(hour: Int) = QualityIssue(QualityKind.PLACE, hour * 3_600_000L, (hour + 1) * 3_600_000L, "理由$hour", placeId = 1, title = "店$hour")

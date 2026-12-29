@@ -49,8 +49,13 @@ data class QualityIssue(
     /** 滞在の位置（場所を選び直すのに使う） */
     val position: Pair<Double, Double>? = null,
     /** 選べる路線（路線の確認だけ） */
-    val rail: RailCheck? = null
-)
+    val rail: RailCheck? = null,
+    /** 場所を特定できず、住所などしか出せていない（場所の確認だけ。合っているかは答えられないので、どこにいたかを選んでもらう） */
+    val isPlaceUnknown: Boolean = false
+) {
+    /** 自動で決めた答えがあり、「合っている」と答えられるか */
+    val hasAnswer: Boolean get() = kind.hasAnswer && !isPlaceUnknown
+}
 
 /** 確認の手がかりだけを作る。判定・観測・手直しには書き込まない。 */
 object RecordingQuality {

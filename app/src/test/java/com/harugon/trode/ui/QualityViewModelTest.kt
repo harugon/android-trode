@@ -41,7 +41,8 @@ class QualityViewModelTest {
     fun setUp() = runBlocking {
         Dispatchers.setMain(Dispatchers.Unconfined)
         f = CommuteFixture()
-        // 着いた場所（2）のすぐ隣にもう1つの場所があり、朝の移動は電車か車か決めきれなかった
+        // 着いた場所（2）は施設名が分かっていて、すぐ隣にもう1つの場所があり、朝の移動は電車か車か決めきれなかった
+        f.db.placeDao().let { it.updatePlace(it.getPlace(2)!!.copy(poiName = "着いた店")) }
         f.db.placeDao().insertPlace(PlaceEntity(placeId = 3, latitude = 35.2001, longitude = 139.0, radiusMeters = 50.0, name = "隣の店", createdAt = 0, updatedAt = 0))
         f.db.tripRouteDao().insert(f.route(10, null).copy(evidence = "samples=30;rail=0.5;railOnly=0.1;road=0.9;stops=2;stationStops=1;offStationStops=1;stations=2"))
         model = QualityViewModel(
@@ -85,6 +86,24 @@ class QualityViewModelTest {
         val done = state { it.kinds(QualityFilter.CONFIRMED).size == 1 && it.kinds(QualityFilter.HELD).size == 1 }
         model.restore(done.picked(QualityFilter.CONFIRMED) + done.picked(QualityFilter.HELD))
         state { it.kinds(QualityFilter.OPEN) == setOf(QualityKind.PLACE, QualityKind.VEHICLE) }
+    }
+
+    @Test
+    fun `住所しか分からない場所は、まとめて「合っている」にせず、このままでよいと答えると確認済みになる`() = runBlocking<Unit> {
+        f.db.placeDao().let { it.updatePlace(it.getPlace(2)!!.copy(poiName = null, addressShort = "見本市見本町")) }
+        model.reload()
+        val unknown = state { s -> s.picked(QualityFilter.OPEN).any { it.issue.isPlaceUnknown } }.picked(QualityFilter.OPEN).single { it.issue.kind == QualityKind.PLACE }
+        assertEquals("見本市見本町", unknown.issue.title)
+        assertEquals("近くの「隣の店」にいたのかもしれません", unknown.issue.reason)
+        val messages = mutableListOf<QualityMessage>()
+        f.scope.launch(Dispatchers.Unconfined) { model.messages.collect { messages += it } }
+
+        model.confirm(listOf(unknown))
+        withTimeout(20_000) { while (messages.isEmpty()) kotlinx.coroutines.delay(10) }
+        assertTrue(f.db.confirmationDao().getBetween(unknown.issue.start, unknown.issue.end).isEmpty())
+
+        model.keepUnknown(unknown)
+        state { it.kinds(QualityFilter.CONFIRMED) == setOf(QualityKind.PLACE) }
     }
 
     @Test

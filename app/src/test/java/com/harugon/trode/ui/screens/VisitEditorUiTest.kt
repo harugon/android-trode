@@ -479,6 +479,17 @@ class VisitEditorUiTest {
     }
 
     @Test
+    fun `特定できていない滞在先には、合っているとは答えさせず、このままにできる`() {
+        val done = mutableListOf<PlaceAnswer>()
+        val unknown = cafe.copy(placeName = "見本市見本町", isPlaceUnknown = true)
+        show { AssignPlaceScreen(unknown, emptyList(), emptyList(), onClose = {}, onAnswer = { done += it }, allowNotHere = true, asking = true) }
+        for (text in listOf("合っている", "現在の候補ではない")) compose.onNodeWithText(text, substring = true).assertDoesNotExist()
+        press("見本市見本町")
+        press("このままでよい")
+        assertEquals(listOf<PlaceAnswer>(PlaceAnswer.Correct), done)
+    }
+
+    @Test
     fun `場所の名前は、同じ場所への訪問すべてに反映することを示し、開いただけでは外へ問い合わせない`() {
         val saved = mutableListOf<String?>()
         var searched = 0

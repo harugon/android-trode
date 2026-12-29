@@ -132,6 +132,10 @@ data class PlaceEntity(
     val effectiveCategory: String
         get() = if (category != CATEGORY_NONE) category else autoCategory
 
+    /** どこなのかが分かっているか（名前・自宅/職場・施設名のどれかがある。false なら [displayName] は住所などで、場所を特定できていない） */
+    val isIdentified: Boolean
+        get() = !name.isNullOrBlank() || categoryLabel(effectiveCategory) != null || !poiName.isNullOrBlank()
+
     /**
      * 表示名: ユーザー命名 > 種別（自宅/職場） > 周辺施設 > 短い住所 > 既定
      */

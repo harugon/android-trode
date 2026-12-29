@@ -50,7 +50,7 @@ internal sealed interface PlaceAnswer {
     /** 滞在の位置に作る、新しい場所 */
     data object New : PlaceAnswer
 
-    /** 自動で決めた、現在の滞在先で合っている */
+    /** 自動で決めた、現在の滞在先で合っている（特定できていなければ、このままでよい） */
     data object Correct : PlaceAnswer
 
     /** 今の候補ではない（どこかは決めずに、自動で選び直す） */
@@ -72,7 +72,7 @@ private class PlaceRow(
  * 選んだだけでは変わらず、下のボタンで1回だけ保存する。候補の絞り込みは出ている候補の中だけで行い、外へ問い合わせない。
  *
  * @param candidates 近くの場所と距離（近い順）。null なら読み込み中
- * @param allowNotHere 「今の候補ではない」と答えられるか（自動で決めた場所のときだけ）
+ * @param allowNotHere 「今の候補ではない」と答えられるか（自動で決めた場所のときだけ。特定できていない場所には出さない）
  * @param map 候補の上に出す地図（滞在の位置と近くの候補。選んだ候補は、ほかの場所のものでも出す。null なら出さない）
  * @param asking この滞在先を確かめている途中か（現在の滞在先で合っている・今回は保留する、とも答えられる）
  */
@@ -103,10 +103,14 @@ internal fun AssignPlaceScreen(
     }
     val fallback = listOfNotNull(
         PlaceRow(NEW, "新しい場所", "この滞在の位置に、新しく場所を作ります", PlaceAnswer.New, "新しい場所に変更").takeIf { item.centerLatitude != null },
-        PlaceRow(NOT_HERE, "現在の候補ではない", "「$current」ではないと記録して、自動で選び直します", PlaceAnswer.NotHere, "「$current」ではないと記録").takeIf { allowNotHere },
+        PlaceRow(NOT_HERE, "現在の候補ではない", "「$current」ではないと記録して、自動で選び直します", PlaceAnswer.NotHere, "「$current」ではないと記録").takeIf { allowNotHere && !item.isPlaceUnknown },
         PlaceRow(HOLD, "今回は保留する", "記録は変えません。「保留」からいつでも確かめられます", PlaceAnswer.Hold, "今回は保留する").takeIf { asking }
     )
-    val keep = PlaceRow(CURRENT, current, "${visitStatus(item)} ・ 合っているときは、これを選んでください", PlaceAnswer.Correct, "「$current」で合っている").takeIf { asking && item.placeId != null }
+    val keep = when {
+        !asking || item.placeId == null -> null
+        item.isPlaceUnknown -> PlaceRow(CURRENT, current, "$UNKNOWN_PLACE。決めなくてよければ、これを選んでください", PlaceAnswer.Correct, KEEP_UNKNOWN)
+        else -> PlaceRow(CURRENT, current, "${visitStatus(item)} ・ 合っているときは、これを選んでください", PlaceAnswer.Correct, "「$current」で合っている")
+    }
     val picked = (listOfNotNull(keep) + near + others + fallback).firstOrNull { it.key == selected }
     fun matching(rows: List<PlaceRow>) = if (query.isBlank()) rows
     else rows.filter { row -> (row.words.toList() + row.title).any { it?.contains(query.trim(), ignoreCase = true) == true } }

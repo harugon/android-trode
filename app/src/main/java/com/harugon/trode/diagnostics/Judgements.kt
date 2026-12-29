@@ -75,10 +75,13 @@ object Judgements {
     /**
      * 滞在 [visit] の場所を確かめてほしいわけ（なければ null）
      *
+     * 場所を特定できていない（住所しか出せない）ときは、選べる候補が近くにあるときだけ聞く。
+     *
      * @param held 名前のない場所の近くにあり、どれか自動では決めなかった施設の名前（近い順。なければ空）
      */
     fun placeDoubt(visit: VisitSegment, decision: PlaceDecision, usualMs: Long?, held: List<String> = emptyList()): String? {
         val rival = decision.rival?.place?.displayName
+        if (!decision.chosen.place.isIdentified) return unknownPlaceDoubt(decision, held)
         val category = decision.chosen.place.effectiveCategory
         val everyday = category == PlaceEntity.CATEGORY_HOME || category == PlaceEntity.CATEGORY_WORK
         return when {
@@ -89,19 +92,33 @@ object Judgements {
             !everyday && usualMs != null && usualMs >= USUAL_MIN_MS && visit.durationMs * SHORT_RATIO <= usualMs ->
                 "ふだんの滞在（${duration(usualMs)}くらい）よりかなり短く、近くで待っていただけかもしれません"
             decision.hold == PlaceHold.CROWDED -> "駅の近くや店の集まる場所なので、この店にいたと決める手がかりが足りません"
-            decision.skipped != null ->
-                "近くに「${decision.skipped.place.displayName}」がありますが、駅の近くや店の集まる場所なので、自動では決めませんでした。行っていれば選んでください"
-            // その場所だと答えてあれば、聞き直さない
-            held.isNotEmpty() && decision.timesChosen == 0 ->
-                "近くに${held.take(MAX_HELD).joinToString("") { "「$it」" }}${if (held.size > MAX_HELD) "など" else ""}があり、どこにいたかを自動では決めませんでした。行っていれば選んでください"
+            decision.skipped != null -> skippedReason(decision.skipped.place)
             decision.margin < CLOSE_MARGIN -> "近くの「$rival」と取り違えているかもしれません"
             else -> null
         }
     }
 
+    /** 特定できていない場所の滞在で、どこにいたかを選んでほしいわけ（名前の分かる候補がなければ、聞いても選べないので null） */
+    private fun unknownPlaceDoubt(decision: PlaceDecision, held: List<String>): String? {
+        val rival = decision.rival?.place?.takeIf { it.isIdentified }?.displayName
+        return when {
+            rival != null && decision.margin < CLOSE_MARGIN -> "近くの「$rival」にいたのかもしれません"
+            decision.skipped != null -> skippedReason(decision.skipped.place)
+            // このままでよいと答えてあれば、聞き直さない
+            held.isNotEmpty() && decision.timesChosen == 0 ->
+                "近くに${held.take(MAX_HELD).joinToString("") { "「$it」" }}${if (held.size > MAX_HELD) "など" else ""}があり、どこにいたかを自動では決めませんでした。行っていれば選んでください"
+            else -> null
+        }
+    }
+
+    private fun skippedReason(place: PlaceEntity) =
+        "近くに「${place.displayName}」がありますが、駅の近くや店の集まる場所なので、自動では決めませんでした。行っていれば選んでください"
+
     /** 場所を自動で選んだ理由（強いものから [MAX_REASONS] つ。タイムラインの詳細と記録の確認で同じものを出す） */
     fun placeReasons(decision: PlaceDecision): List<String> {
         val chosen = decision.chosen
+        // 特定できていない場所には、そこを選んだわけもない
+        if (!chosen.place.isIdentified) return emptyList()
         val rival = decision.rival
         // ほかの場所のほうがありそうなとき（placeDoubt で知らせる）は、選んだ場所のほうがよいわけを並べない
         val better = rival?.takeIf { decision.margin >= 0 }?.let {
@@ -251,7 +268,8 @@ class JudgementRepository @Inject constructor(
                 if (doubt == null && visit.startTime !in asked) continue
                 val issue = QualityIssue(
                     QualityKind.PLACE, visit.startTime, visit.endTime, doubt.orEmpty(), placeId = place.placeId,
-                    title = place.displayName, reasons = Judgements.placeReasons(decision), position = visit.latitude to visit.longitude
+                    title = place.displayName, reasons = Judgements.placeReasons(decision), position = visit.latitude to visit.longitude,
+                    isPlaceUnknown = !place.isIdentified
                 )
                 asking[visit.startTime] = issue
                 val isNamed = named.any { it.placeId == place.placeId && it.startTime < visit.endTime && it.endTime > visit.startTime }

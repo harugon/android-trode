@@ -54,6 +54,7 @@ internal class VerdictActions(
 /**
  * 滞在の場所の「合っている」「修正する」（ユーザーが選んだ場所には出さない）
  *
+ * 場所を特定できていなければ、合っているかは聞かず、選べるようにだけする。
  * 滞在していたかを聞くとき（[QualityKind.VISIT]）は、「修正する」で場所だけでなく、時刻や区切りの直し方も選べる画面を開く。
  *
  * @param question 「記録の確認」でも聞いているもの（場所を決めていない滞在・自分で決めた場所の滞在でも、動きがおかしければ聞く）
@@ -73,6 +74,15 @@ internal fun PlaceVerdict(item: TimelineItem, check: PlaceCheck, actions: Verdic
                 VerdictCard(questionText(QualityKind.VISIT), question.issue.reasons.ifEmpty { check.reasons }, question.issue.reason) {
                     AnswerButtons(onCorrect = { actions.onQuestionCorrect(question) }, onFix = fix)
                     HoldButton(question, actions)
+                }
+            // 住所しか分かっていない場所には、合っているかを聞かない（候補があって確かめたいときだけ、決めないままにもできる）
+            placed && !check.named && item.isPlaceUnknown ->
+                VerdictCard(if (check.confirmed) "滞在先を決めずに、確認済みにしました" else UNKNOWN_PLACE, note = question?.issue?.reason.takeIf { !check.confirmed }) {
+                    FilledTonalButton(onClick = fix) { Text(CHOOSE_PLACE) }
+                    if (question != null && !check.confirmed) {
+                        OutlinedButton(onClick = { actions.onPlaceCorrect(item) }) { Text(KEEP_UNKNOWN) }
+                        HoldButton(question, actions)
+                    }
                 }
             placed && !check.named && !check.confirmed ->
                 VerdictCard("自動で決めた場所です。合っていますか？", check.reasons, question?.issue?.reason) {
@@ -153,6 +163,11 @@ internal fun AnswerButtons(spoken: String? = null, onCorrect: () -> Unit, onFix:
 private fun HoldButton(question: DetailQuestion?, actions: VerdictActions) {
     if (question?.isOpen == true) TextButton(onClick = { actions.onHold(question) }) { Text("今回は保留する") }
 }
+
+/** 特定できていない場所の言い方（タイムラインの詳細・「記録の確認」・「滞在先を変更」で同じものを使う） */
+internal const val UNKNOWN_PLACE = "滞在先を特定できていません"
+internal const val CHOOSE_PLACE = "場所を選ぶ"
+internal const val KEEP_UNKNOWN = "このままでよい"
 
 private const val CORRECT = "合っている"
 private const val FIX = "修正する"

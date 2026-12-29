@@ -57,6 +57,19 @@ class JudgementsTest {
     }
 
     @Test
+    fun `住所しか分からない場所は、名前の分かる候補が近くにあるときだけ、どこにいたかを聞く`() {
+        val address = place(1, "").copy(addressShort = "見本市見本町")
+        val other = place(2, "", 35.0001).copy(addressShort = "見本市隣町")
+        assertNull("近くも住所だけなら、選べるものがない", doubt(stay(60), listOf(address, other), emptyList()))
+        assertNull("短いことでは聞かない", doubt(stay(11), listOf(address), listOf(visit(1, 104), visit(2, 104))))
+        assertEquals("近くの「書店」にいたのかもしれません", doubt(stay(60), listOf(address, place(2, "書店", 35.0001)), emptyList()))
+        assertEquals("選んだわけは書かない", emptyList<String>(), Judgements.placeReasons(decide(stay(60), listOf(address), listOf(visit(1, 60)))))
+        assertTrue("施設名が付いていれば分かっている", address.copy(poiName = "カフェ").isIdentified)
+        assertTrue("自宅は分かっている", address.copy(autoCategory = PlaceEntity.CATEGORY_HOME).isIdentified)
+        assertTrue("住所だけでは分かっていない", !address.isIdentified)
+    }
+
+    @Test
     fun `近くの場所と差が小さいときだけ聞き、選んだ理由を書く`() {
         val near = listOf(place(1, "カフェ"), place(2, "書店", 35.0001))
         assertTrue(doubt(stay(60), near, emptyList())!!.contains("「書店」"))
