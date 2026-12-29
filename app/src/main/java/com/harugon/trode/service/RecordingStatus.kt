@@ -29,6 +29,9 @@ enum class RecordingStatus(val label: String, val shortLabel: String, val tone: 
     /** 記録をオンにしているのに、記録のサービスが動いていない（再起動で直ることが多い） */
     NEEDS_RECOVERY("記録が止まっています（要復旧）", "要復旧", Tone.ERROR),
 
+    /** 位置は届いているのに、DB に書けない（ほとんどは端末の空き容量がないため） */
+    SAVE_FAILED("記録を保存できていません", "保存できません", Tone.ERROR),
+
     /** 端末の位置情報がオフ */
     LOCATION_OFF("端末の位置情報がオフです", "位置情報オフ", Tone.ERROR),
 
@@ -68,6 +71,7 @@ enum class RecordingStatus(val label: String, val shortLabel: String, val tone: 
  * @property locationEnabled 端末の位置情報がオンか
  * @property serviceRunning 記録のサービスが動いているか（ServiceStateManager の判定。最近位置が届いていれば動いているとみなす）
  * @property startFailed 記録のサービスを開始できなかったか
+ * @property saveFailing 記録を DB に書けない状態が続いているか（SaveFailure.shouldReport）
  * @property lastFixAt 最後に位置を採用した時刻（なければ 0）
  * @property enabledAt 記録をオンにした時刻（分からなければ 0）
  * @property serviceStartedAt 記録のサービスが（再）開始した時刻（端末の起動・自動の復旧を含む。分からなければ 0）
@@ -78,6 +82,7 @@ data class RecordingInputs(
     val locationEnabled: Boolean,
     val serviceRunning: Boolean,
     val startFailed: Boolean = false,
+    val saveFailing: Boolean = false,
     val lastFixAt: Long,
     val enabledAt: Long = 0L,
     val serviceStartedAt: Long = 0L
@@ -106,7 +111,7 @@ data class RecordingSnapshot(
  * 記録の状態の判定
  *
  * 複数の問題が重なったときは、直す操作が根本に近いものを優先する:
- * 止めている > 権限がない > 位置情報がオフ > サービスが動いていない > 初めての位置を待っている > 位置が遅れている・古い
+ * 止めている > 権限がない > 位置情報がオフ > サービスが動いていない > 保存できない > 初めての位置を待っている > 位置が遅れている・古い
  * （権限や位置情報がオフのままでは、サービスを再起動しても位置は届かない）。
  *
  * 位置の新しさは2段階で見る:
@@ -141,6 +146,7 @@ object RecordingStatusPolicy {
             !inputs.permissionsGranted -> RecordingStatus.NO_PERMISSION
             !inputs.locationEnabled -> RecordingStatus.LOCATION_OFF
             !inputs.serviceRunning || inputs.startFailed -> RecordingStatus.NEEDS_RECOVERY
+            inputs.saveFailing -> RecordingStatus.SAVE_FAILED
             silentFor > STALE_MS -> RecordingStatus.LOCATION_STALE
             silentFor > CAUTION_MS -> RecordingStatus.LOCATION_DELAYED
             // 始めてから一度も届いていない（いつ始めたか分からないときも含む）
@@ -164,6 +170,7 @@ object RecordingStatusTexts {
         RecordingStatus.LOCATION_DELAYED,
         RecordingStatus.LOCATION_STALE -> "${elapsed(snapshot.silentForMs)} 届いていません"
         RecordingStatus.NEEDS_RECOVERY -> "アプリから記録を再開し直してください"
+        RecordingStatus.SAVE_FAILED -> "端末の空き容量を確かめてください"
         RecordingStatus.LOCATION_OFF -> "端末の位置情報をオンにしてください"
         RecordingStatus.NO_PERMISSION -> "位置情報と身体活動を許可してください"
     }

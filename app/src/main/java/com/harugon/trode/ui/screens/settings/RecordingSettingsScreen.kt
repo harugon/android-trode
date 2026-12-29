@@ -92,7 +92,7 @@ fun RecordingSettingsScreen(
                 SettingsToggleItem(
                     icon = Icons.Default.Wifi,
                     title = "Wi-Fi で店と滞在を見分ける",
-                    subtitle = "まわりの Wi-Fi を端末の中にだけ残し、ビルや地下街の店の見分けに使います。Wi-Fi の名前は残しません",
+                    subtitle = "まわりの Wi-Fi を端末の中にだけ残し、ビルや地下街の店の見分けと、出発の検知に使います。Wi-Fi の名前は残しません",
                     checked = wifiTrialEnabled,
                     onCheckedChange = viewModel::setWifiTrialEnabled
                 )

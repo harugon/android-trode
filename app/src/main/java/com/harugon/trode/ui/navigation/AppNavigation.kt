@@ -208,9 +208,11 @@ fun AppNavigation(
     LaunchedEffect(destination) {
         if (destination == null) return@LaunchedEffect
         navController.popBackStack(Screen.Timeline.route, inclusive = false)
-        if (destination == AppDestination.RECORDING_SETTINGS) {
+        if (destination != AppDestination.TIMELINE) {
             navController.navigate(Screen.Settings.route) { launchSingleTop = true }
         }
+        // 「戻る」で設定トップに戻れるよう、設定トップに重ねて開く
+        if (destination == AppDestination.BACKUP) navController.navigate(Routes.BACKUP) { launchSingleTop = true }
         onDestinationOpened()
     }
 

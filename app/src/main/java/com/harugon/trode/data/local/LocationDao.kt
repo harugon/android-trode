@@ -27,9 +27,13 @@ interface LocationDao {
     @Insert
     suspend fun insert(location: LocationEntity): Long
 
-    /** まとめて保存する（取り込んだ経路の点） */
+    /**
+     * まとめて保存する（1つのトランザクションで、全部か、まったく保存しないか）
+     *
+     * @return 行の ID（渡した順）
+     */
     @Insert
-    suspend fun insertAll(locations: List<LocationEntity>)
+    suspend fun insertAll(locations: List<LocationEntity>): List<Long>
 
     /**
      * 却下済みの点を採用に戻す（参照点の再設定で、実は正しかったと判明した場合）

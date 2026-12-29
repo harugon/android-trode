@@ -342,7 +342,7 @@ class TrackerController @Inject constructor(
             source = event.source
         )
         val saved = persistenceWriter.persistActivity(activityEntity)
-        if (saved && !arResultSaved) {
+        if (saved.state == SavedRecord.State.SAVED && !arResultSaved) {
             // 受信 → 結果の取り出し → 保存まで通ったことの確認（届かない不具合を見つけるため）
             arResultSaved = true
             trackerTrace.record(
@@ -455,7 +455,7 @@ class TrackerController @Inject constructor(
         // 移動を丸ごと取りこぼす。直前に却下した点と今回の点が互いに整合するなら、
         // 直前の却下点を基準に判定し直す。
         val pending = currentState.pendingWarp
-        var revivedRawId: Long? = null
+        var revived: SavedRecord<LocationEntity>? = null
         if (filterResult.rejectReason == RejectReason.WARP && pending != null &&
             event.location.time - pending.summary.fixTime in 0..REANCHOR_WINDOW_MS &&
             isGpsQuality(pending.summary.accuracy) &&
@@ -476,8 +476,8 @@ class TrackerController @Inject constructor(
                             unit = "m"
                         )
                     )
-                    revivedRawId = pending.rawId
-                    Log.d(TAG, "参照点を再設定: 直前の却下点 rawId=${pending.rawId} を採用に変更")
+                    revived = pending.record
+                    Log.d(TAG, "参照点を再設定: 直前の却下点 rawId=${pending.record.rowId} を採用に変更")
                 }
             }
         }
@@ -486,16 +486,18 @@ class TrackerController @Inject constructor(
         val locationEntity = buildLocationEntity(event, filterResult)
 
         // ── 位置を即座にDB保存（Channel排除） ─────────────────────────
-        val rawId = persistenceWriter.persistLocation(locationEntity)
-        val wasAdopted = rawId != null && locationEntity.isAdopted
+        // DB に書けなくても、書けるようになるまでメモリで待っていれば記録したものとして進める
+        // （最後の位置が止まると、「位置を取得できていません」という誤った警告になり、以降のワープ判定も狂う）
+        val record = persistenceWriter.persistLocation(locationEntity)
+        val wasAdopted = !record.isLost && locationEntity.isAdopted
 
-        if (revivedRawId != null && wasAdopted) {
-            persistenceWriter.markLocationAdopted(revivedRawId)
+        if (revived != null && wasAdopted) {
+            persistenceWriter.markLocationAdopted(revived)
         }
 
         // ワープ却下した点は、次の点で参照点を再設定する候補として覚えておく
-        if (rawId != null && filterResult.rejectReason == RejectReason.WARP) {
-            updateState { it.copy(pendingWarp = PendingWarp(rawId, LocationSummary.from(locationEntity))) }
+        if (!record.isLost && filterResult.rejectReason == RejectReason.WARP) {
+            updateState { it.copy(pendingWarp = PendingWarp(record, LocationSummary.from(locationEntity))) }
         } else if (wasAdopted) {
             updateState { it.copy(pendingWarp = null) }
         }

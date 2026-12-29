@@ -113,6 +113,7 @@ internal fun DiagnosticsScreen(
     }
     val appClock = LocalAppClock.current
     val zone = appClock.zone()
+    val answerCheck by viewModel.answerCheck.collectAsStateWithLifecycle()
     val crashes by viewModel.crashes.collectAsStateWithLifecycle()
     val battery by viewModel.battery.collectAsStateWithLifecycle()
     val power by viewModel.power.collectAsStateWithLifecycle()
@@ -255,6 +256,8 @@ internal fun DiagnosticsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (onOpenQuality == null) {
+                item { SettingsSectionHeader("答え合わせ") }
+                item { AnswerCheckCard(answerCheck, onCheck = viewModel::checkAnswers) }
                 // 判定の見比べ（試験中。判定は変えず、歩数・速度の精度と今の判定を並べるだけ）
                 item { SettingsSectionHeader("1日ごとの判定の材料") }
                 item { DayNavigator(date = date, onDate = viewModel::selectDate) }

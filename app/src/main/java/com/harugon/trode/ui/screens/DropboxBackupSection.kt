@@ -25,6 +25,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.backup.BackupLayout
 import com.harugon.trode.cloud.DropboxConfig
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.ui.DropboxViewModel
@@ -60,6 +61,8 @@ fun DropboxBackupCard(viewModel: DropboxViewModel = hiltViewModel()) {
         onConnect = { viewModel.connect(context) },
         onDisconnect = viewModel::disconnect,
         onFullBackupChange = viewModel::setFullBackup,
+        onLayoutChange = viewModel::setLayout,
+        onKeepChange = viewModel::setKeep,
         onDailyJsonChange = viewModel::setDailyJson,
         onWifiOnlyChange = viewModel::setWifiOnly,
         onRunNow = viewModel::runNow
@@ -75,6 +78,8 @@ internal fun DropboxBackupContent(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onFullBackupChange: (Boolean) -> Unit,
+    onLayoutChange: (BackupLayout) -> Unit,
+    onKeepChange: (Int) -> Unit,
     onDailyJsonChange: (Boolean) -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onRunNow: () -> Unit
@@ -110,10 +115,16 @@ internal fun DropboxBackupContent(
         SettingsToggleItem(
             icon = Icons.Default.Archive,
             title = "フルバックアップ（zip）",
-            subtitle = "位置の記録を含むすべての記録・場所・設定を1日1回。新しい ${config.keep} 個を残します。「バックアップから復元」で戻せます",
+            subtitle = "位置の記録を含むすべての記録・場所・設定を1日1回。" +
+                if (config.layout == BackupLayout.MONTHLY) "Dropbox で monthly フォルダをダウンロードすると、「バックアップから復元」で戻せます"
+                else "「バックアップから復元」で戻せます",
             checked = config.fullBackup,
             onCheckedChange = onFullBackupChange
         )
+        if (config.fullBackup) {
+            SettingsDivider()
+            BackupLayoutItems(config.layout, config.keep, onLayoutChange, onKeepChange)
+        }
         SettingsDivider()
         SettingsToggleItem(
             icon = Icons.Default.DataObject,

@@ -1,5 +1,6 @@
 package com.harugon.trode.backup
 
+import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -17,6 +18,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
@@ -26,6 +28,8 @@ import java.util.zip.ZipOutputStream
  * バックアップを作り、確かめて、再起動時に当てるまでを実際の DB で確かめる
  */
 @RunWith(RobolectricTestRunner::class)
+// アプリの起動の処理が裏で開いている DB を、消したり置き換えたりしないようにする
+@Config(application = Application::class)
 class BackupManagerTest {
 
     private val clock = SystemAppClock

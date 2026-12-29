@@ -17,6 +17,15 @@ enum class HealthIssue(val title: String, val detail: String) {
         "位置情報がオフです",
         "端末の位置情報をオンにしてください。オフの間は何も記録されません。"
     ),
+    SAVE_FAILED(
+        "記録を保存できていません",
+        "端末の空き容量を確かめ、写真・動画や使わないアプリを減らしてください。空きが戻ると、待っている記録から順に保存します。" +
+                "それまでに端末を再起動すると、待っている記録は失われます。"
+    ),
+    STORAGE_LOW(
+        "端末の空き容量が残りわずかです",
+        "空きがなくなると、記録を保存できなくなります。写真・動画や使わないアプリを減らしてください。"
+    ),
     BACKGROUND_LOCATION(
         "位置情報が「常に許可」になっていません",
         "権限 → 位置情報 →「常に許可」を選んでください。" +
@@ -64,7 +73,11 @@ data class DeviceHealthState(
     val locationLimitedWhenScreenOff: Boolean,
     val isSamsung: Boolean,
     /** 記録が有効なのに、しばらく位置が届いていない */
-    val recordingStalled: Boolean
+    val recordingStalled: Boolean,
+    /** 記録を DB に書けない状態が続いている */
+    val saveFailing: Boolean = false,
+    /** 端末の空き容量（バイト） */
+    val freeBytes: Long = Long.MAX_VALUE
 )
 
 /**
@@ -81,11 +94,19 @@ object HealthWarningPolicy {
     /** OK を押してから再表示するまでの間隔 */
     const val REMIND_INTERVAL_MS = 24 * 60 * 60 * 1000L
 
+    /** 空き容量がこれより少なければ、保存できなくなる前に知らせる */
+    const val LOW_STORAGE_BYTES = 200L * 1024 * 1024
+
     fun detect(state: DeviceHealthState, samsungAdviceSeen: Boolean): List<HealthIssue> {
         if (!state.recordingEnabled) return emptyList()
         val issues = buildList {
             if (!state.recordingPermissionsGranted) add(HealthIssue.PERMISSION_MISSING)
             if (!state.locationEnabled) add(HealthIssue.LOCATION_OFF)
+            if (state.saveFailing) {
+                add(HealthIssue.SAVE_FAILED)
+            } else if (state.freeBytes < LOW_STORAGE_BYTES) {
+                add(HealthIssue.STORAGE_LOW)
+            }
             if (!state.backgroundLocationGranted) add(HealthIssue.BACKGROUND_LOCATION)
             if (state.backgroundRestricted) add(HealthIssue.BACKGROUND_RESTRICTED)
             if (state.standbyRestricted) add(HealthIssue.STANDBY_RESTRICTED)

@@ -1,11 +1,13 @@
 package com.harugon.trode.timeline
 
 import android.content.Context
+import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.data.local.AppDatabase
 import com.harugon.trode.data.local.ConfirmationEntity
 import com.harugon.trode.data.local.ExternalPlaceRef
+import com.harugon.trode.data.local.LocationDao
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
@@ -24,6 +26,8 @@ import com.harugon.trode.diagnostics.RecordingGapRepository
 import com.harugon.trode.diagnostics.StepIntervalRepository
 import com.harugon.trode.photos.CityImageFetcher
 import com.harugon.trode.service.ServiceStateManager
+import com.harugon.trode.tracker.PendingRecords
+import com.harugon.trode.tracker.PersistenceWriter
 import com.harugon.trode.tracker.TrackerStateStore
 import com.harugon.trode.simulation.GpsSimulator
 import com.harugon.trode.simulation.GpsSimulator.Env
@@ -77,6 +81,8 @@ class TimelineMaterializerTest {
     private lateinit var repository: TimelineRepository
     private lateinit var settings: TimelineSettingsStore
 
+    private val pendingRecords = PendingRecords()
+
     private val zone = ZoneId.systemDefault()
 
     private val home = LatLon(35.7110, 141.6330)
@@ -107,7 +113,7 @@ class TimelineMaterializerTest {
             db.editHistoryDao(), db.photoOverrideDao(), db.diagnosticsDao(), com.harugon.trode.diagnostics.StepSampleStore(db.diagnosticsDao(), clock),
             com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock),
             PlaceGeocoder(context, db.placeDao(), db.eventGeocodeDao(), scope, clock),
-            poiNamer, settings, scope, clock, cityImages, placeMatching(db, clock), wifiTrial(clock)
+            poiNamer, settings, scope, clock, cityImages, placeMatching(db, clock), wifiTrial(clock), pendingRecords
         )
         val repository = TimelineRepository(
             db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.importedSegmentDao(), db.editHistoryDao(), db.diagnosticsDao(),
@@ -148,6 +154,32 @@ class TimelineMaterializerTest {
         )
         result.locations.forEach { db.locationDao().insert(it) }
         result.activities.forEach { db.activityDao().insert(it) }
+    }
+
+    @Test
+    fun `まだ DB に書けていない記録も、消した範囲は後から戻らない`() = runBlocking {
+        var full = true
+        val dao = object : LocationDao by db.locationDao() {
+            override suspend fun insertAll(locations: List<LocationEntity>): List<Long> =
+                if (full) throw SQLiteFullException() else db.locationDao().insertAll(locations)
+        }
+        val writer = PersistenceWriter(dao, db.activityDao(), db.eventGeocodeDao(), pendingRecords)
+        suspend fun record(t: Long) =
+            writer.persistLocation(LocationEntity(fixTime = t, receivedAt = t, savedAt = t, latitude = 35.0, longitude = 139.0, provider = "GPS"))
+        suspend fun saved() = db.locationDao().getAllLocationsBetween(0, Long.MAX_VALUE).map { it.fixTime }
+
+        listOf(10L, 20L, 30L).forEach { record(it) }
+        repository.deleteRecords(15, 25)
+        full = false
+        writer.flushPending()
+        assertEquals(listOf(10L, 30L), saved())
+
+        full = true
+        record(40)
+        repository.deleteAllRecords()
+        full = false
+        writer.flushPending()
+        assertEquals(emptyList<Long>(), saved())
     }
 
     @Test

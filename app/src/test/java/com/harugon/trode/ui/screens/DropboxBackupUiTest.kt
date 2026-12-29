@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.harugon.trode.backup.BackupLayout
 import com.harugon.trode.cloud.DropboxConfig
 import com.harugon.trode.ui.theme.TrodeTheme
 import org.junit.Assert.assertEquals
@@ -41,6 +42,8 @@ class DropboxBackupUiTest {
                         onConnect = { calls += "connect" },
                         onDisconnect = { calls += "disconnect" },
                         onFullBackupChange = { calls += "full=$it" },
+                        onLayoutChange = { calls += "layout=$it" },
+                        onKeepChange = { calls += "keep=$it" },
                         onDailyJsonChange = { calls += "daily=$it" },
                         onWifiOnlyChange = { calls += "wifi=$it" },
                         onRunNow = { calls += "now" }
@@ -104,5 +107,23 @@ class DropboxBackupUiTest {
         compose.onNodeWithText("Dropbox との接続を切る").performScrollTo().performClick()
         compose.onNodeWithText("接続を切る").performClick()
         assertEquals(listOf("disconnect"), calls)
+    }
+
+    @Test
+    fun `フルバックアップの分け方を選べ、1つのファイルなら残す数も選べる`() {
+        show(DropboxConfig(fullBackup = true, layout = BackupLayout.FULL))
+        compose.onNodeWithText("新しい7個").assertExists()
+        compose.onNodeWithText("残す数").performScrollTo().performClick()
+        compose.onNodeWithText("新しい3個").performClick()
+        compose.onNodeWithText("分け方").performScrollTo().performClick()
+        compose.onNodeWithText("月ごとに分ける（おすすめ）").performClick()
+        assertEquals(listOf("keep=3", "layout=MONTHLY"), calls)
+    }
+
+    @Test
+    fun `月ごとに分けるときは残す数を出さない`() {
+        show(DropboxConfig(fullBackup = true))
+        compose.onNodeWithText("月ごとに分ける。直近7回分の状態を残します").assertExists()
+        compose.onNodeWithText("残す数").assertDoesNotExist()
     }
 }

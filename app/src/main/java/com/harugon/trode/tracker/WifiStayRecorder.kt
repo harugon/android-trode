@@ -110,6 +110,7 @@ class WifiStaySchedule {
  * - 端末やほかのアプリが行ったスキャンの結果を先に使い、新しいものがないときだけ自分でスキャンを頼む（[REQUEST_INTERVAL_MS] に1回まで。
  *   断られたら、ほかのスキャンの結果を待つ）
  * - つないでいる Wi-Fi が変わったときも残す（[WifiLinkWatcher]。滞在に限らず、オンの間ずっと）
+ * - しばらくつないでいた Wi-Fi が切れたら、動き出しの兆候として知らせる（[WifiDeparture]。静止中だけ細かく測位する）
  * - 残すのは番号・電波の強さ・周波数だけ。名前（SSID）は残さず、持ち主が位置の利用を断っているもの（名前が _nomap で終わるか _optout を含む）と、
  *   名前でスマートフォンのテザリングと分かるものは除く
  *
@@ -152,7 +153,19 @@ class WifiStayRecorder @Inject constructor(
         val links = Channel<WifiLinkEntity>(Channel.UNLIMITED)
         applicationScope.launch { for (link in links) save { store.insert(link) } }
         links.trySend(WifiLinkEntity(time = clock.millis(), event = WifiLinkEntity.START))
-        val watcher = WifiLinkWatcher(context, clock::millis) { links.trySend(it) }
+        val departure = WifiDeparture()
+        var leaving: Job? = null
+        val watcher = WifiLinkWatcher(context, clock::millis) { link ->
+            links.trySend(link)
+            leaving?.cancel()
+            leaving = if (departure.onLink(link.event, clock.elapsedRealtime())) applicationScope.launch(Dispatchers.Main) {
+                delay(WifiDeparture.SETTLE_MS)
+                if (departure.confirm(clock.elapsedRealtime())) {
+                    // 空振りした直後の抑制と、移動中は無視する決まりは、ほかの兆候と同じ
+                    trackerController.onSensorEvent(SensorEvent.MotionTrigger(reason = "Wi-Fi の切断", elapsedMs = clock.elapsedRealtime()))
+                }
+            } else null
+        }
         val watching = watcher.start()
         val receiving = try {
             context.registerReceiver(receiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
@@ -174,6 +187,7 @@ class WifiStayRecorder @Inject constructor(
         } finally {
             if (receiving) context.unregisterReceiver(receiver)
             if (watching) watcher.stop()
+            leaving?.cancel()
             links.trySend(WifiLinkEntity(time = clock.millis(), event = WifiLinkEntity.STOP))
             links.close()
         }

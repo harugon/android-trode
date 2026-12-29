@@ -36,6 +36,7 @@ import com.harugon.trode.importer.ImportedRecords
 import com.harugon.trode.photos.CityImageFetcher
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.time.today
+import com.harugon.trode.tracker.PendingRecords
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -121,7 +122,8 @@ class TimelineMaterializer @Inject constructor(
     private val clock: AppClock,
     private val cityImages: CityImageFetcher,
     private val placeMatching: PlaceMatching,
-    private val wifiTrialStore: WifiTrialStore
+    private val wifiTrialStore: WifiTrialStore,
+    private val pendingRecords: PendingRecords = PendingRecords()
 ) {
     companion object {
         private const val TAG = "TimelineMaterializer"
@@ -361,6 +363,9 @@ class TimelineMaterializer @Inject constructor(
             }
         }
     }
+
+    /** 記録を消す書き込み（待っている記録を DB に書く処理と重ならないようにする） */
+    private suspend fun writeDeletion(block: suspend () -> Unit) = pendingRecords.exclusive { write(block) }
 
     /**
      * 場所の住所・施設名を補完する（裏で行い、結果は場所の更新として届く）
@@ -813,7 +818,7 @@ class TimelineMaterializer @Inject constructor(
      * 1つのトランザクションで行う。
      */
     suspend fun deleteRecords(startTime: Long, endTime: Long) {
-        write {
+        writeDeletion {
             generation++
             deletions++
             deleteRange(startTime, endTime)
@@ -837,7 +842,7 @@ class TimelineMaterializer @Inject constructor(
      * その日は作り直しにする。場所も消す。取り消せない。
      */
     suspend fun deletePlaceRecords(placeId: Long) {
-        write {
+        writeDeletion {
             generation++
             deletions++
             val ranges = (placeDao.getVisitsForPlace(placeId).map { TimeRange(it.startTime, it.endTime) } +
@@ -865,6 +870,8 @@ class TimelineMaterializer @Inject constructor(
 
     /** [startTime]〜[endTime] の記録を消し、その日を作り直しにする（write の中で呼ぶ） */
     private suspend fun deleteRange(startTime: Long, endTime: Long) {
+        // まだ DB に書けていない記録も捨てる（残すと、書けるようになったときに消した記録が戻ってしまう）
+        pendingRecords.dropBetween(startTime, endTime)
         activityDao.deleteActivitiesBetween(startTime, endTime)
         locationDao.deleteLocationsBetween(startTime, endTime)
         deleteImportedSegments(startTime, endTime)
@@ -1095,9 +1102,10 @@ class TimelineMaterializer @Inject constructor(
      * 確定処理を最初からやり直す
      */
     suspend fun deleteAllRecords() {
-        write {
+        writeDeletion {
             generation++
             deletions++
+            pendingRecords.dropBetween(Long.MIN_VALUE, Long.MAX_VALUE)
             activityDao.deleteAll()
             locationDao.deleteAll()
             db.importedSegmentDao().deleteAll()

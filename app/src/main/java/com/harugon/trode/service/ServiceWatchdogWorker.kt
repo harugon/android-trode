@@ -8,10 +8,14 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.harugon.trode.backup.BackupHealthMonitor
 import com.harugon.trode.diagnostics.BatterySampler
 import com.harugon.trode.diagnostics.GapReporter
 import com.harugon.trode.diagnostics.RecordingEvents
+import com.harugon.trode.service.health.HealthIssue
 import com.harugon.trode.service.health.RecordingHealthMonitor
+import com.harugon.trode.tracker.PersistenceWriter
+import com.harugon.trode.tracker.StorageReserve
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -29,6 +33,8 @@ import java.util.concurrent.TimeUnit
  * - ServiceStateManager.onAppStart() を呼び出してサービス状態をチェック
  * - サービスが有効なのに停止していれば自動再起動
  * - 記録を止める端末設定があれば通知する（RecordingHealthMonitor、1日1回まで）
+ * - 保存できずに待っている記録があれば書いてみて、空き容量の予備がなければ作る（StorageReserve）
+ * - 自動バックアップが何日もできていなければ通知する（BackupHealthMonitor）
  * - 記録の途切れの理由のために、見つけた設定の問題と記録の再開を残し、電池残量を記録する
  * - ホーム画面のウィジェットを今の状態にする（復旧に失敗した・権限がないときこそ伝えたいので、どの終わり方でも行う）
  *
@@ -50,7 +56,10 @@ class ServiceWatchdogWorker @AssistedInject constructor(
     private val recordingEvents: RecordingEvents,
     private val batterySampler: BatterySampler,
     private val recordingStatusUpdater: RecordingStatusUpdater,
-    private val gapReporter: GapReporter
+    private val gapReporter: GapReporter,
+    private val persistenceWriter: PersistenceWriter,
+    private val storageReserve: StorageReserve,
+    private val backupHealthMonitor: BackupHealthMonitor
 ) : CoroutineWorker(context, workerParams) {
 
     companion object {
@@ -93,6 +102,7 @@ class ServiceWatchdogWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         Log.d(TAG, "ウォッチドッグ起動")
+        protectRecords()
         return try {
             check()
         } finally {
@@ -107,10 +117,24 @@ class ServiceWatchdogWorker @AssistedInject constructor(
         }
     }
 
+    /** 記録を失わないための見回り（ここで失敗しても、記録の復旧は必ず行う） */
+    private suspend fun protectRecords() {
+        try {
+            persistenceWriter.flushPending()
+            storageReserve.prepare()
+            backupHealthMonitor.check(appVisible = recordingHealthMonitor.isAppVisible)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "保存とバックアップの見回りに失敗: ${e.message}", e)
+        }
+    }
+
     private suspend fun check(): Result {
         return try {
             batterySampler.sample()
-            recordingEvents.recordIssues(recordingHealthMonitor.currentIssues())
+            // 空き容量が残りわずかなだけでは記録は止まらないので、途切れの理由には残さない
+            recordingEvents.recordIssues(recordingHealthMonitor.currentIssues() - HealthIssue.STORAGE_LOW)
             // アプリの制限の段階は通知がないので、見回りのたびに読む
             recordingEvents.recordPowerState()
             // 記録の途切れの診断に同意していれば、終わった途切れを送る

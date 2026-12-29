@@ -50,6 +50,7 @@ class AppLinksTest {
     fun `保存した値が変わらないよう、固定の文字列を使う`() {
         assertEquals("timeline", AppDestination.TIMELINE.key)
         assertEquals("recording_settings", AppDestination.RECORDING_SETTINGS.key)
+        assertEquals("backup", AppDestination.BACKUP.key)
     }
 
     @Test
