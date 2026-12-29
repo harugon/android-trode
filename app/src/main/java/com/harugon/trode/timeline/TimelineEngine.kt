@@ -14,7 +14,8 @@ import kotlin.math.min
  * 処理フロー
  * ================================================================================
  *
- * 1. 前処理: 却下済み・低精度点の除外、同時刻重複の除去、スパイク（行って即戻る外れ点）除去
+ * 1. 前処理: 却下済み・低精度点の除外、同時刻重複の除去、衛星が途切れた間の古い位置（[StaleFixes]）と
+ *    スパイク（行って即戻る外れ点）の除去
  * 2. 滞在検出: 精度で重み付けした重心から半径内に5分以上とどまった区間を検出。
  *    屋内でのGPSの一時的な跳びは「はみ出し」として許容し、滞在を分断しない。
  *    半径内であれば記録の空白（Doze等）をまたいでも同じ滞在とみなす。
@@ -42,8 +43,9 @@ object TimelineEngine {
      * 2: 気圧で分かる階の移動と横の離れ方がそろい、歩いて離れたと歩数で確かめられれば、近くの滞在でも分ける。
      *    歩いた歩数では届かない位置の跳び（行って戻る）を除く。車から徒歩・徒歩から車の境目を、歩き始め・歩き終わりに合わせる。
      *    置いてあると確かめられた Wi-Fi につながったままの間の、位置の跳びを除き、分かれた滞在をつなぐ（WifiEvidence）。
+     * 3: 走っている途中で衛星が途切れた間（トンネルなど）に届く、前後の走りと合わない古い位置を除く（StaleFixes）。
      */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** 範囲クリップ後に残す滞在の最小時間 */
     private const val MIN_CLIPPED_VISIT_MS = 60 * 1000L
@@ -81,7 +83,7 @@ object TimelineEngine {
         decisions: StayDecisions? = null,
         wifi: WifiEvidence? = null
     ): List<TimelineSegment> {
-        val usable = usablePoints(locations, params.maxAccuracyM, now)
+        val usable = usablePoints(locations, params.maxAccuracyM, now, decisions)
         val cleaned = removeOutliers(DenseFixes.thin(usable), steps, decisions)
         val points = if (wifi == null) cleaned else removeHeldJumps(cleaned, wifi, steps, decisions)
         if (points.isEmpty()) return emptyList()
@@ -125,14 +127,16 @@ object TimelineEngine {
         now: Long = Long.MAX_VALUE / 2,
         steps: StepEvidence? = null,
         decisions: StayDecisions? = null
-    ): List<LocationEntity> = removeOutliers(DenseFixes.thin(usablePoints(locations, maxAccuracyM, now)), steps, decisions)
+    ): List<LocationEntity> = removeOutliers(DenseFixes.thin(usablePoints(locations, maxAccuracyM, now, decisions)), steps, decisions)
 
     /** 経路を描く点（[preprocess] の点の間に、1秒ごとに測った点を戻したもの） */
     internal fun pathPoints(judged: List<LocationEntity>, locations: List<LocationEntity>, maxAccuracyM: Float): List<LocationEntity> =
         DenseFixes.restore(judged, usablePoints(locations, maxAccuracyM))
 
-    /** 判定に使える点（精度のよい採用済みの点を時刻順に並べ、同じ時刻の重複を除く） */
-    private fun usablePoints(locations: List<LocationEntity>, maxAccuracyM: Float, now: Long = Long.MAX_VALUE / 2): List<LocationEntity> {
+    /** 判定に使える点（精度のよい採用済みの点を時刻順に並べ、同じ時刻の重複と、衛星が途切れた間の古い位置を除く） */
+    private fun usablePoints(
+        locations: List<LocationEntity>, maxAccuracyM: Float, now: Long = Long.MAX_VALUE / 2, decisions: StayDecisions? = null
+    ): List<LocationEntity> {
         // 未来の時刻の点（端末の時計のずれ）は、記録側で採用済みでも念のため除く
         val latestAllowed = now + C.FUTURE_TOLERANCE_MS
         val usable = locations
@@ -152,7 +156,7 @@ object TimelineEngine {
                 deduped.add(p)
             }
         }
-        return deduped
+        return StaleFixes.remove(deduped, decisions)
     }
 
     private fun removeOutliers(points: List<LocationEntity>, steps: StepEvidence?, decisions: StayDecisions?): List<LocationEntity> {
