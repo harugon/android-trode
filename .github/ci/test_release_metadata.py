@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -88,6 +91,46 @@ class ReleaseMetadataTest(unittest.TestCase):
         self.assertEqual(12, meta.published_version_code(json.dumps({"versionCode": 12})))
         self.assertEqual(9, meta.published_version_code("versionCode: 9"))
         self.assertIsNone(meta.published_version_code(""))
+
+    def test_next_version_code_is_build_hour_when_ahead(self):
+        now = meta.VERSION_CODE_EPOCH + 17460 * 3600 + 3599
+        self.assertEqual(17460, meta.next_version_code(17452, now))
+        self.assertEqual(17460, meta.next_version_code(None, now))
+
+    def test_next_version_code_follows_published_in_same_hour(self):
+        now = meta.VERSION_CODE_EPOCH + 17451 * 3600
+        first = meta.next_version_code(17450, now)
+        second = meta.next_version_code(first, now + 600)
+        third = meta.next_version_code(second, now + 1200)
+        self.assertEqual([17451, 17452, 17453], [first, second, third])
+        # 先に進んだ番号に時刻が追いつくまでは、1つずつ増やす
+        self.assertEqual(17454, meta.next_version_code(third, now + 3600))
+
+    def test_epoch_matches_gradle(self):
+        gradle = (Path(__file__).resolve().parents[2] / "app/build.gradle.kts").read_text(encoding="utf-8")
+        m = re.search(r"currentTimeMillis\(\) / 1000 - ([\d_]+)L\) / 3600", gradle)
+        self.assertIsNotNone(m)
+        self.assertEqual(meta.VERSION_CODE_EPOCH, int(m.group(1)))
+
+    def check_version(self, code: int, published: str | None) -> int:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "published.json"
+            if published is not None:
+                path.write_text(published, encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                return meta.main(["check-version", "--version-code", str(code), "--published", str(path)])
+
+    def test_check_version_requires_greater_code(self):
+        published = json.dumps({"versionCode": 17452})
+        self.assertEqual(0, self.check_version(17453, published))
+        self.assertEqual(1, self.check_version(17452, published))
+        self.assertEqual(1, self.check_version(17451, published))
+        self.assertEqual(0, self.check_version(1, ""))
+
+    def test_check_version_fails_when_published_is_unreadable(self):
+        self.assertEqual(1, self.check_version(17453, None))
+        self.assertEqual(1, self.check_version(17453, "{}"))
+        self.assertEqual(1, self.check_version(17453, "<html>"))
 
 
 if __name__ == "__main__":

@@ -89,6 +89,19 @@ jobs:
           gh release download "fsq-jp-$DIGEST" --pattern jp.fsqp --dir "$dir"
           echo "$DIGEST  $dir/jp.fsqp" | sha256sum --check -
 
+      # ビルドした時刻から決めた番号が前回のリリース以下なら（同じ1時間に2回入ったときなど）、前回の次の番号にする。
+      # アプリ内の自動アップデートは、番号が大きいときだけ更新を出す
+      - name: 版の番号を決める
+        id: code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash .github/ci/latest_update_json.sh "$GITHUB_REPOSITORY" "$RUNNER_TEMP/published.json"
+          code=$(python3 .github/ci/release_metadata.py next-version --published "$RUNNER_TEMP/published.json")
+          echo "versionCode: $code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
       - name: APK を作る
         env:
           TRODE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
@@ -100,9 +113,11 @@ jobs:
           TRODE_SUPPORT_EMAIL: ${{ vars.TRODE_SUPPORT_EMAIL }}
           TRODE_UPDATE_BASE_URL: ${{ vars.TRODE_UPDATE_BASE_URL }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.code.outputs.code }}
         run: |
           # 秘密の値を設定のキャッシュに残さない
-          ./gradlew :app:assembleRelease --no-configuration-cache --console=plain -Ptrode.versionName="$VERSION_NAME"
+          ./gradlew :app:assembleRelease --no-configuration-cache --console=plain -Ptrode.versionName="$VERSION_NAME" \
+            -Ptrode.versionCode="$VERSION_CODE"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/${{ steps.version.outputs.asset }}"
           python3 .github/ci/distribute_meta.py check-apk --apk "dist/${{ steps.version.outputs.asset }}"
@@ -129,6 +144,16 @@ jobs:
             --out dist/update.json --notes-file "$RUNNER_TEMP/notes.txt" --commit "$GITHUB_SHA" \
             --build-tools "$bt"
           (cd dist && sha256sum "$ASSET" update.json > SHA256SUMS.txt)
+
+      # APK から読み取った番号を、公開の直前にもう一度取った前回の番号と比べる。前回以下なら、ここで止めて公開しない
+      - name: 版の番号が前回より大きいか確かめる
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash .github/ci/latest_update_json.sh "$GITHUB_REPOSITORY" "$RUNNER_TEMP/published.json"
+          code=$(jq -er .versionCode dist/update.json)
+          python3 .github/ci/release_metadata.py check-version --version-code "$code" --published "$RUNNER_TEMP/published.json"
 
       # 同じ実行番号の再実行では、同じタグの資産を差し替える。署名鍵や Secrets は上げない。
       - name: GitHub Releases に置く
