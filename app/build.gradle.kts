@@ -184,6 +184,8 @@ android {
         unitTests.isIncludeAndroidResources = true
         // 失敗したテストのわけを、ログにもそのまま出す
         unitTests.all {
+            // 既定の 512MB では、画面のテスト（Robolectric）がたまるとメモリ不足で落ちることがある
+            it.maxHeapSize = "2g"
             it.testLogging {
                 events("failed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
