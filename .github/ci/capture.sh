@@ -24,11 +24,15 @@ for attempt in 1 2 3 4 5 6; do
   sleep 5
   demo enter
   sleep 2
-  demo clock -e hhmm 1000
-  demo network -e wifi show -e level 4 -e fully true
-  demo network -e mobile hide
-  demo battery -e level 100 -e plugged false
-  demo notifications -e visible false
+  # 始めた直後の命令は一部だけ捨てられることがあるので、間を空けて重ねて送る
+  for _ in 1 2 3; do
+    demo clock -e hhmm 1000
+    demo network -e wifi show -e level 4 -e fully true
+    demo network -e mobile hide
+    demo battery -e level 100 -e plugged false
+    demo notifications -e visible false
+    sleep 2
+  done
   state="$(status_bar)"
   if ! grep -q 'isInDemoMode=false' <<< "$state"; then break; fi
   if [ "$attempt" = 6 ]; then

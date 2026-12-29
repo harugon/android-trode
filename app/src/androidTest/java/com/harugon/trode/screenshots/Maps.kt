@@ -12,7 +12,10 @@ import java.util.concurrent.TimeUnit
 /** 画面に出ている地図が、タイルを読み込んで描き終えるのを待つ */
 internal class Maps(private val instrumentation: Instrumentation) {
 
-    fun awaitIdle() {
+    /** 地図を動かした直後は、動かす前の「描き終えた」が遅れて届くことがあるので、続けて何度か確かめる */
+    fun awaitIdle() = repeat(ROUNDS) { awaitIdleOnce() }
+
+    private fun awaitIdleOnce() {
         var views = emptyList<MapView>()
         instrumentation.runOnMainSync { views = visible() }
         views.forEach { view ->
@@ -40,6 +43,7 @@ internal class Maps(private val instrumentation: Instrumentation) {
     }
 
     private companion object {
+        const val ROUNDS = 3
         const val TIMEOUT_S = 180L
     }
 }
