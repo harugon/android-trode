@@ -131,7 +131,7 @@ class MapSplitLayoutTest {
     }
 
     @Test
-    fun 幅の広い画面の標準は高さの四割まで広げ低い画面では二百のまま() {
+    fun 幅の広い画面の標準は高さの四割まで広げ低い画面では広げない() {
         assertEquals(480f, MapSplitLayout.standardDp(1200f, wide = true))
         assertEquals(MapSplitLayout.STANDARD_DP, MapSplitLayout.standardDp(1200f))
         assertEquals(MapSplitLayout.STANDARD_DP, MapSplitLayout.standardDp(450f, wide = true))

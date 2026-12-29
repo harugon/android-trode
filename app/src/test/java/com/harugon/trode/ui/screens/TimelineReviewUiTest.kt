@@ -76,7 +76,7 @@ class TimelineReviewUiTest {
                     replay.value = canReplay
                 }
                 val height = compose.onNodeWithTag("dateBar").fetchSemanticsNode().boundsInRoot.height
-                val limit = if (fontScale == 1f) 68.dp else 100.dp
+                val limit = if (fontScale == 1f) 68.dp else 110.dp
                 assertTrue("幅 ${w}dp・文字 ${fontScale}倍", height <= with(compose.density) { limit.toPx() })
                 val date = compose.onNodeWithContentDescription("2026年12月23日(水)")
                 date.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)

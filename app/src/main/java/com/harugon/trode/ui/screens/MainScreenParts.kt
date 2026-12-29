@@ -35,17 +35,22 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -88,6 +93,25 @@ internal fun dateBarText(date: LocalDate, room: Float, readable: (String) -> Flo
     return if (smallest(short) <= room) short else dayOnlyFormat.format(date)
 }
 
+/** 日付の帯の高さ（どの日でも同じにする。文字を大きくしているときだけ、これより高くなる） */
+private val DATE_BAR_HEIGHT = 64.dp
+
+/** 日付の帯の角の丸さ（端が半円になる） */
+private val DATE_BAR_RADIUS = DATE_BAR_HEIGHT / 2
+
+/** 日付の帯の左右の外側の余白 */
+private val DATE_BAR_MARGIN = 8.dp
+
+/**
+ * 地図に重ねるタイムラインのシートの、上の角の丸さ
+ *
+ * すぐ内側に日付の帯があるので、帯の丸さに間の余白を足す（カーブに沿った間隔が、角で詰まったり空いたりしない）
+ */
+internal val TIMELINE_SHEET_RADIUS = DATE_BAR_RADIUS + DATE_BAR_MARGIN
+
+/** 日付の上の小さな言葉を、日付の行に寄せる量（どちらの行にも上下に空きがあるので、並べるだけでは離れて見える） */
+private val DATE_LABEL_TUCK = 4.sp
+
 /** 日付の帯の内側の余白（端の丸みが大きいので、角のカーブに文字やアイコンが近づかないように広く取る） */
 private val DATE_BAR_START = 24.dp
 private val DATE_BAR_END = 8.dp
@@ -109,6 +133,26 @@ internal object DaySwipe {
         val distance = abs(dragged)
         val shown = if (distance <= threshold) distance else threshold + (distance - threshold) * OVERSHOOT
         return shown * sign(dragged)
+    }
+}
+
+/**
+ * 小さな言葉（「今日」など）と、その下の日付
+ *
+ * 日付の下にも言葉と同じ高さを空けて、日付の行を全体の上下の真ん中に置く（言葉の分だけ日付が下がって、横のボタンとずれないように）。
+ * [content] は、言葉・日付の順に2つ置く。
+ */
+@Composable
+private fun DateWithLabel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val (label, date) = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val above = label.height - DATE_LABEL_TUCK.roundToPx()
+        val height = constraints.constrainHeight(date.height + above * 2)
+        layout(constraints.constrainWidth(maxOf(label.width, date.width)), height) {
+            val dateTop = (height - date.height) / 2
+            label.placeRelative(0, dateTop - above)
+            date.placeRelative(0, dateTop)
+        }
     }
 }
 
@@ -154,7 +198,7 @@ fun ModernDateSelector(
     val iconColors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
 
     // 左に日付を大きく、右にボタン（どれも 48dp）を並べる。狭い画面だけ、検索をメニューへ移して日付の幅を取る
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = DATE_BAR_MARGIN, end = DATE_BAR_MARGIN, bottom = 4.dp)) {
         val scale = LocalDensity.current.fontScale
         // 前日・翌日・検索の3つに、過去日なら今日、メモ・再生があればその他が加わる。
         val hasMenu = onReplay != null || onDayNote != null || onReview != null || onEditHistory != null
@@ -165,12 +209,12 @@ fun ModernDateSelector(
         val room = with(LocalDensity.current) { (if (searchInMenu) available + 48.dp else available).toPx() }
         val textMeasurer = rememberTextMeasurer()
         val typography = MaterialTheme.typography
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(shape = RoundedCornerShape(DATE_BAR_RADIUS), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(
-                // 「今日」などの小さな言葉と日付の2行も、ボタンも、帯の上下の真ん中にそろえる
+                // 日付の行もボタンも、帯の上下の真ん中にそろえる（「今日」などの言葉は日付の上に添える。DateWithLabel）
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-                    .padding(start = if (onBack == null) DATE_BAR_START else DATE_BAR_END, end = DATE_BAR_END, top = 3.dp, bottom = 3.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = DATE_BAR_HEIGHT)
+                    .padding(start = if (onBack == null) DATE_BAR_START else DATE_BAR_END, end = DATE_BAR_END, top = 2.dp, bottom = 2.dp)
             ) {
                 if (onBack != null) {
                     IconButton(onClick = onBack, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
@@ -231,10 +275,8 @@ fun ModernDateSelector(
                             .clickable(onClickLabel = "日付を選ぶ", role = androidx.compose.ui.semantics.Role.Button) { onOpenDatePicker() }
                     ) { date ->
                         val label = dateBarLabel(date, isToday && date == selectedDate, clockToday)
-                        Column(
-                            horizontalAlignment = Alignment.Start,
+                        DateWithLabel(
                             // 高さは中身の側で確保する（AnimatedContent に付けると、文字が上端に寄って左右の矢印とずれる）
-                            verticalArrangement = Arrangement.Center,
                             modifier = Modifier.heightIn(min = 48.dp).semantics {
                                 contentDescription = spokenDateFormat.format(date)
                             }

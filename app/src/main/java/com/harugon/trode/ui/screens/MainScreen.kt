@@ -30,6 +30,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -38,7 +39,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -796,10 +797,8 @@ fun MainScreen(
             ) {
                 // 地図があるときは、タイムラインを上の角の丸いシートにして地図の下端に重ねる
                 // （分割の段階とドラッグはこれまでどおり。影で地図との境目を見せる）
-                val sheetShape = MaterialTheme.shapes.extraLarge.copy(
-                    bottomStart = CornerSize(0.dp),
-                    bottomEnd = CornerSize(0.dp)
-                )
+                val sheetShape = RoundedCornerShape(topStart = TIMELINE_SHEET_RADIUS, topEnd = TIMELINE_SHEET_RADIUS)
+                val splitInteraction = remember { MutableInteractionSource() }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -808,6 +807,7 @@ fun MainScreen(
                                 Modifier
                                     .shadow(elevation = SHEET_ELEVATION, shape = sheetShape)
                                     .background(MaterialTheme.colorScheme.background, sheetShape)
+                                    .mapSplitDrag(splitState, splitInteraction)
                             } else Modifier
                         )
                         // 下のバーがないとき（ほかの画面から開いた日）も、シートは画面の下端まで伸ばす
@@ -815,7 +815,7 @@ fun MainScreen(
                 ) {
                     // 地図とタイムラインの境界のつまみ（シートの上端に置く）
                     if (showMap) {
-                        MapSplitHandle(state = splitState, current = mapSplit, tapTarget = mapSplit.toggled(previousSplit))
+                        MapSplitHandle(state = splitState, current = mapSplit, tapTarget = mapSplit.toggled(previousSplit), interactionSource = splitInteraction)
                     }
                     TimelineColumnContent()
                 }

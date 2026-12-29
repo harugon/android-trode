@@ -78,7 +78,7 @@ enum class MapSplit(val label: String) {
  */
 object MapSplitLayout {
     /** 標準の地図の高さ（スマートフォンの縦向き） */
-    const val STANDARD_DP = 200f
+    const val STANDARD_DP = 212f
 
     /** 幅の広い画面（縦向きのタブレットなど）で、標準の地図が占める割合（表示できる高さに対して） */
     const val STANDARD_WIDE_RATIO = 0.4f
@@ -90,10 +90,10 @@ object MapSplitLayout {
     const val MIN_TIMELINE_DP = 220f
 
     /** マップ全画面のときにタイムラインに残す高さ（重なりと合わせて、境界のつまみと日付の切り替えが見える） */
-    const val FULL_PEEK_DP = 68f
+    const val FULL_PEEK_DP = 52f
 
-    /** 地図の下端にタイムラインが重なる高さ */
-    const val OVERLAP_DP = 20f
+    /** 地図の下端にタイムラインが重なる高さ（シートの角の丸いところの後ろまで地図を描く。[TIMELINE_SHEET_RADIUS] を大きくしたら合わせる） */
+    const val OVERLAP_DP = 32f
 
     /** 地図をこの高さより縮めると、ステータスバーの裏の地図と重なりも一緒に消していく（0 で地図が隠れる） */
     const val COLLAPSE_RAMP_DP = 56f
@@ -237,25 +237,21 @@ fun rememberMapSplitState(
 /**
  * 境界のつまみの高さ（つまみの上下の余白を含む）
  *
- * 48dp 取ると地図と日付の間が空きすぎるので低くする。代わりに横幅いっぱいで触れるようにし、タップと読み上げの操作も付ける。
+ * 48dp 取ると地図と日付の間が空きすぎるので低くする。代わりに、下の日付の帯などをつかんでも動かせるようにする（[mapSplitDrag]）。
  * 変えたら [MapSplitLayout.FULL_PEEK_DP] も合わせる
  */
-internal val MAP_SPLIT_HANDLE_HEIGHT = 28.dp
+internal val MAP_SPLIT_HANDLE_HEIGHT = 16.dp
 
 /**
- * 地図とタイムラインの境界のつまみ
+ * 上下にドラッグして地図の高さを変え、離すと4段階のどれかに止める（タイムラインのシート全体に付ける）
  *
- * 上下にドラッグして地図の高さを変え、離すと4段階のどれかに止まる。タップで [tapTarget] へ切り替える
- * （標準と直前の段階を行き来する。MapSplit.toggled）。
- * つまみの上だけで操作を受けるので、地図の操作やタイムラインのスクロールとは競合しない。
+ * ドラッグは中の部品が先に受け取るので、一覧のスクロールや日付を左右に払う操作はそのまま使える。
+ * ここに届くのは、つまみ・日付の帯・詳細の見出しなど、上下に動かないところをつかんだときだけになる。
+ *
+ * @param interactionSource ドラッグ中かどうかをつまみに伝える（[MapSplitHandle] と同じものを渡す）
  */
 @Composable
-fun MapSplitHandle(
-    state: MapSplitState,
-    current: MapSplit,
-    tapTarget: MapSplit,
-    modifier: Modifier = Modifier
-) {
+fun Modifier.mapSplitDrag(state: MapSplitState, interactionSource: MutableInteractionSource): Modifier {
     val scope = rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
     // 触覚の手応え: ドラッグで段階を通り過ぎるたびに軽く刻み、離したときに区切りを返す（端末の「タップ時の振動」の設定に従う）
@@ -267,8 +263,32 @@ fun MapSplitHandle(
             }
         }
     }
+    return draggable(
+        state = dragState,
+        orientation = Orientation.Vertical,
+        interactionSource = interactionSource,
+        onDragStopped = { velocityPx ->
+            haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
+            state.settle(with(density) { velocityPx.toDp().value })
+        }
+    )
+}
+
+/**
+ * 地図とタイムラインの境界のつまみ
+ *
+ * タップで [tapTarget] へ切り替える（標準と直前の段階を行き来する。MapSplit.toggled）。ドラッグは [mapSplitDrag] が受ける。
+ */
+@Composable
+fun MapSplitHandle(
+    state: MapSplitState,
+    current: MapSplit,
+    tapTarget: MapSplit,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
     // Expressive: 触っている間（押す・ドラッグ）はつまみを太く長くし、アクセントの色にする
-    val interactionSource = remember { MutableInteractionSource() }
     val dragged by interactionSource.collectIsDraggedAsState()
     val pressed by interactionSource.collectIsPressedAsState()
     val active = dragged || pressed
@@ -292,15 +312,6 @@ fun MapSplitHandle(
         modifier = modifier
             .fillMaxWidth()
             .height(MAP_SPLIT_HANDLE_HEIGHT)
-            .draggable(
-                state = dragState,
-                orientation = Orientation.Vertical,
-                interactionSource = interactionSource,
-                onDragStopped = { velocityPx ->
-                    haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
-                    state.settle(with(density) { velocityPx.toDp().value })
-                }
-            )
             .clickable(interactionSource = interactionSource, indication = null, role = Role.Button) {
                 scope.launch { state.animateTo(tapTarget) }
             }
