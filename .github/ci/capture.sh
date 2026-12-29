@@ -17,14 +17,26 @@ device="/sdcard/Android/media/$app/store"
 
 # ステータスバーの表示を固定する（時刻・電波・電池。通知のアイコンは出さない）
 "$adb" shell settings put global sysui_demo_allowed 1
-sleep 3 # 許可したことが伝わる前に始めると、無視される
-demo() { "$adb" shell am broadcast -a com.android.systemui.demo -e command "$@"; }
-demo enter
-demo clock -e hhmm 1000
-demo network -e wifi show -e level 4 -e fully true
-demo network -e mobile hide
-demo battery -e level 100 -e plugged false
-demo notifications -e visible false
+demo() { "$adb" shell am broadcast -a com.android.systemui.demo -e command "$@" > /dev/null; }
+status_bar() { "$adb" shell dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | tr -d '\r'; }
+# 起動したばかりだと命令が無視されることがあるので、効いたのを確かめるまで送り直す
+for attempt in 1 2 3 4 5 6; do
+  sleep 5
+  demo enter
+  sleep 2
+  demo clock -e hhmm 1000
+  demo network -e wifi show -e level 4 -e fully true
+  demo network -e mobile hide
+  demo battery -e level 100 -e plugged false
+  demo notifications -e visible false
+  state="$(status_bar)"
+  if ! grep -q 'isInDemoMode=false' <<< "$state"; then break; fi
+  if [ "$attempt" = 6 ]; then
+    echo 'ステータスバーの表示を固定できませんでした' >&2
+    exit 1
+  fi
+done
+echo "$state" | head -20
 
 mkdir -p "$out"
 # am instrument はテストが失敗しても 0 で終わるので、出力で確かめる

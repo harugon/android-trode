@@ -94,6 +94,9 @@ class StoreScreenshots {
         screen.click("一時停止")
         screen.click("見せ方")
         screen.click("${mode.label}：${mode.description}")
+        // 一時停止した所から近いとカメラの向きが前のまま残り、撮るたびに変わる。遠くから飛べば、その位置の向きになる
+        screen.slide("再生の位置", FAR_AWAY)
+        screen.awaitMap()
         screen.slide("再生の位置", at)
         screen.capture(name)
     }
@@ -115,6 +118,9 @@ class StoreScreenshots {
     private companion object {
         /** ナビを撮る位置（1日の再生の中での割合。道が大きく曲がり、まわりに街がある） */
         const val NAVIGATION_AT = 0.022f
+
+        /** どちらの位置からも遠いところ */
+        const val FAR_AWAY = 0.9f
 
         /** シネマを撮る位置（大山崎ジャンクションのまわり） */
         const val CINEMA_AT = 0.555f

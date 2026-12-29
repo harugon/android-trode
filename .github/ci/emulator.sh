@@ -18,8 +18,9 @@ sudo udevadm trigger --name-match=kvm
 "$sdk/sdkmanager" --install emulator "$image" > /dev/null
 echo no | "$sdk/avdmanager" create avd --force --name store --package "$image" --device pixel_6 > /dev/null
 
+# swiftshader では地図の文字が消えるので、ANGLE を通す swangle で描く
 nohup "$ANDROID_HOME/emulator/emulator" -avd store -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-  -gpu "${EMULATOR_GPU:-lavapipe}" -memory 4096 -cores 4 -timezone Asia/Tokyo > emulator.log 2>&1 &
+  -gpu swangle -memory 4096 -cores 4 -timezone Asia/Tokyo > emulator.log 2>&1 &
 emulator=$!
 
 deadline=$((SECONDS + 300))
