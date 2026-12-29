@@ -2,9 +2,11 @@ package com.harugon.trode.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -18,24 +20,34 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.R
+import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.diagnostics.AnswerCheckReport
+import com.harugon.trode.diagnostics.AnswerScore
 import com.harugon.trode.diagnostics.Confirmations
+import com.harugon.trode.diagnostics.JudgementChange
+import com.harugon.trode.diagnostics.JudgementVariant
 import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
+import com.harugon.trode.diagnostics.SegmentOutline
 import com.harugon.trode.timeline.DaySummary
 import com.harugon.trode.timeline.ModeTotal
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.PlaceKind
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.TimeRange
+import com.harugon.trode.timeline.TimelineEngine
+import com.harugon.trode.timeline.TripSegment
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.timeline.VisitEdit
 import com.harugon.trode.ui.navigation.AdaptiveAppScaffold
 import com.harugon.trode.ui.navigation.Screen
+import com.harugon.trode.ui.screens.AnswerCheckCard
 import com.harugon.trode.ui.screens.AssignPlaceScreen
 import com.harugon.trode.ui.screens.DaySummaryCard
 import com.harugon.trode.ui.screens.JoinVisitsScreen
@@ -55,6 +67,7 @@ import com.harugon.trode.ui.screens.VisitMenuScreen
 import com.harugon.trode.ui.screens.VisitReviewActions
 import com.harugon.trode.ui.screens.VisitReviewScreen
 import com.harugon.trode.ui.screens.VisitToTripScreen
+import com.harugon.trode.ui.screens.settings.SettingsSectionHeader
 import com.harugon.trode.ui.theme.TrodeTheme
 import com.harugon.trode.widget.RouteSketchRenderer
 import com.harugon.trode.widget.RouteSketches
@@ -341,6 +354,86 @@ class ScreenImagesTest {
     fun `統計の合計`() = shoot("stats", dark = false) {
         Column(Modifier.background(MaterialTheme.colorScheme.background)) { SummaryCard(summary, footnote = "記録した日 7日・1日平均 11.7km") }
     }
+
+    private fun answerCheck(name: String, dark: Boolean = false) = shoot(name, dark) {
+        fun score(found: Int, splits: Int, lost: Int, arrive: Long, leave: Long, mode: Long) = AnswerScore(
+            visits = 42, visitsFound = found, startErrorsMs = listOf(arrive * 1000), endErrorsMs = listOf(leave * 1000), splits = splits,
+            trips = 31, tripsFound = 31 - lost, tripMs = 100, rightModeMs = mode
+        )
+        fun change(day: Int, hour: Int, minute: Int, length: Int, mode: MovementMode = MovementMode.WALKING, added: Boolean = true) = JudgementChange(
+            LocalDate.of(2026, 12, day), SegmentOutline(SegmentOutline.Kind.TRIP, at(hour, minute), at(hour, minute) + length * 60_000L, mode), added
+        )
+        Column(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SettingsSectionHeader("答え合わせ")
+            AnswerCheckCard(
+                AnswerCheckState.Done(
+                    AnswerCheckReport(
+                        days = 28, answeredDays = 19, answers = 73,
+                        scores = mapOf(
+                            JudgementVariant.BEFORE to score(40, 3, 6, 95, 130, 91),
+                            JudgementVariant.CURRENT to score(40, 3, 1, 95, 110, 93),
+                            JudgementVariant.DRIFT to score(41, 1, 1, 80, 110, 93)
+                        ),
+                        walks = listOf(change(25, 17, 32, 28), change(24, 17, 40, 24), change(22, 6, 48, 31), change(20, 17, 35, 26)),
+                        drift = listOf(change(23, 14, 10, 6, added = false)), driftPlaces = true
+                    )
+                ),
+                onCheck = {}
+            )
+        }
+    }
+
+    @Test
+    fun `答え合わせ`() = answerCheck("answer-check")
+
+    @Test
+    fun `答え合わせ（ダーク）`() = answerCheck("answer-check-dark", dark = true)
+
+    @Test
+    fun `答え合わせを始める前と途中`() = shoot("answer-check-start", dark = false) {
+        Column(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SettingsSectionHeader("答え合わせ")
+            AnswerCheckCard(AnswerCheckState.Idle, onCheck = {})
+            AnswerCheckCard(AnswerCheckState.Running(12, 28), onCheck = {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.5f)
+    fun `狭い画面と大きな文字の答え合わせ`() = answerCheck("answer-check-narrow")
+
+    /** 夕方に近所を28分歩いて戻った日を、本物の判定に渡した結果 */
+    private fun walkDay(walks: Boolean): List<TimelineItem> {
+        val points = mutableListOf<LocationEntity>()
+        fun stay(from: Long, to: Long) = (from until to step 60_000L).forEach { points += fix(it, 0.0, 0.0, 0f) }
+        stay(at(12, 0), at(17, 32))
+        for (i in 0 until 28 * 12) {
+            val turn = 2 * Math.PI * i / (28 * 12)
+            points += fix(at(17, 32) + i * 5_000L, 110 * kotlin.math.sin(2 * turn), 110 * (1 - kotlin.math.cos(turn)), 1.0f)
+        }
+        stay(at(18, 0), at(21, 0))
+        return TimelineEngine.build(points, emptyList(), at(12, 0), at(21, 0), at(23, 0), walks = walks).map { s ->
+            when (s) {
+                is TripSegment -> trip(s.startTime, s.endTime, s.mode, s.distanceMeters, s.distanceMeters / s.durationMs * 3_600)
+                else -> visit(s.startTime, s.endTime, "自宅", 1, category = "HOME")
+            }
+        }.sortedByDescending { it.startTime }
+    }
+
+    private fun fix(time: Long, east: Double, north: Double, speed: Float) = LocationEntity(
+        fixTime = time, receivedAt = time, savedAt = time, latitude = 35.0 + north / 111_320.0, longitude = 139.0 + east / 91_190.0,
+        accuracy = 10f, speed = speed, provider = LocationEntity.PROVIDER_FUSED
+    )
+
+    @Test
+    fun `近所の散歩（前の判定）`() = shoot("walk-before", dark = false) { TimelineList(items = walkDay(walks = false)) }
+
+    @Test
+    fun `近所の散歩（今の判定）`() = shoot("walk-after", dark = false) { TimelineList(items = walkDay(walks = true)) }
 
     @Test
     fun `経路のウィジェットの図`() {

@@ -359,7 +359,7 @@ object SpeedAccuracyCheck {
 
     private fun isMovingSpeed(p: LocationEntity): Boolean = (p.speed ?: 0f) >= TimelineConfig.STAY_EDGE_MOVING_SPEED_MPS
 
-    private fun outline(segment: TimelineSegment): SegmentOutline = when (segment) {
+    internal fun outline(segment: TimelineSegment): SegmentOutline = when (segment) {
         is VisitSegment -> SegmentOutline(SegmentOutline.Kind.VISIT, segment.startTime, segment.endTime)
         is TripSegment -> SegmentOutline(SegmentOutline.Kind.TRIP, segment.startTime, segment.endTime, segment.mode)
         is GapSegment -> SegmentOutline(SegmentOutline.Kind.GAP, segment.startTime, segment.endTime)

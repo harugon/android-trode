@@ -10,6 +10,8 @@ import com.harugon.trode.data.local.PressureSampleDao
 import com.harugon.trode.data.local.RecordingEventEntity
 import com.harugon.trode.data.local.VehicleKindCorrectionDao
 import com.harugon.trode.diagnostics.AltitudeDiagnostics
+import com.harugon.trode.diagnostics.AnswerCheckReader
+import com.harugon.trode.diagnostics.AnswerCheckReport
 import com.harugon.trode.diagnostics.BatterySampler
 import com.harugon.trode.diagnostics.BatteryStats
 import com.harugon.trode.diagnostics.CrashStore
@@ -79,6 +81,16 @@ data class SpeedDiagnostics(
     val report: SpeedAccuracyReport?
 )
 
+/** 答え合わせの状態 */
+sealed interface AnswerCheckState {
+    data object Idle : AnswerCheckState
+
+    /** @property done 終わった日の数（全部で [total] 日） */
+    data class Running(val done: Int, val total: Int) : AnswerCheckState
+    data class Done(val report: AnswerCheckReport) : AnswerCheckState
+    data object Failed : AnswerCheckState
+}
+
 /**
  * 今の電池まわりの状態
  *
@@ -105,6 +117,7 @@ class DiagnosticsViewModel @Inject constructor(
     private val pressureSampleDao: PressureSampleDao,
     private val pressureRecorder: PressureRecorder,
     private val wifiTrialReader: WifiTrialReader,
+    private val answerCheckReader: AnswerCheckReader,
     wifiTrialSettings: WifiTrialSettings,
     stepSensorSettings: StepSensorSettings,
     private val clock: AppClock
@@ -150,6 +163,11 @@ class DiagnosticsViewModel @Inject constructor(
 
     /** 滞在中の Wi-Fi の記録の集計（直近 90日。読み込み中は null） */
     val wifiTrial: StateFlow<WifiTrialReport?> = _wifiTrial.asStateFlow()
+
+    private val _answerCheck = MutableStateFlow<AnswerCheckState>(AnswerCheckState.Idle)
+
+    /** 答え合わせ（押したときだけ計算する。何日分も判定し直すので、開いただけでは始めない） */
+    val answerCheck: StateFlow<AnswerCheckState> = _answerCheck.asStateFlow()
 
     private val _steps = MutableStateFlow<StepDiagnostics?>(null)
 
@@ -319,6 +337,22 @@ class DiagnosticsViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.w(TAG, "歩数の診断を読めませんでした: ${e.message}")
                 StepDiagnostics(date, status, emptyList(), StepSummary(0.0, 0, 0), failed = true)
+            }
+        }
+    }
+
+    /** 手直しと「合っている」の答えで、判定のしかたごとの合い方を数える */
+    fun checkAnswers() {
+        if (_answerCheck.value is AnswerCheckState.Running) return
+        _answerCheck.value = AnswerCheckState.Running(0, AnswerCheckReader.DAYS)
+        viewModelScope.launch {
+            _answerCheck.value = try {
+                AnswerCheckState.Done(answerCheckReader.check { _answerCheck.value = AnswerCheckState.Running(it, AnswerCheckReader.DAYS) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "答え合わせができませんでした: ${e.message}")
+                AnswerCheckState.Failed
             }
         }
     }

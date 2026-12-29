@@ -609,7 +609,7 @@ internal fun WifiNoticeCard(onAnswer: (keep: Boolean) -> Unit, modifier: Modifie
         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
             Text("Wi-Fi でも店と滞在を見分けます", style = MaterialTheme.typography.titleSmall)
             Text(
-                "まわりの Wi-Fi を端末の中にだけ残し、ビルや地下街の店の見分けに使います。Wi-Fi の名前は残さず、外へも送りません。設定 → 記録とセンサー でいつでも変えられます。",
+                "まわりの Wi-Fi を端末の中にだけ残し、ビルや地下街の店の見分けと、出発の検知に使います。Wi-Fi の名前は残さず、外へも送りません。設定 → 記録とセンサー でいつでも変えられます。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)

@@ -20,6 +20,7 @@ import kotlin.math.min
  *    半径内であれば記録の空白（Doze等）をまたいでも同じ滞在とみなす。
  * 3. 滞在の結合: 同じ場所の連続した滞在のうち、間の移動がドリフトにすぎないものを結合。
  *    ただし、気圧で階を移ったと分かり、横にも離れていれば、近くても分ける（[StayLevels]）。
+ *    歩いて離れて戻ったと確かめられる時間（近所の散歩）も、滞在から移動に分ける。
  * 4. 移動の構築: 滞在と滞在の間を移動とし、20分以上の記録の空白は「記録なし」として分離。
  *    地下・トンネルで粗い測位だけが続いた空白は推定の移動とし、隣り合う乗り物の移動とは1つにまとめる。
  * 5. 移動手段の分割: 区間ごとの速度分布（時間で重み付けした中央値・p85）とAR投票を組み合わせて
@@ -42,8 +43,9 @@ object TimelineEngine {
      * 2: 気圧で分かる階の移動と横の離れ方がそろい、歩いて離れたと歩数で確かめられれば、近くの滞在でも分ける。
      *    歩いた歩数では届かない位置の跳び（行って戻る）を除く。車から徒歩・徒歩から車の境目を、歩き始め・歩き終わりに合わせる。
      *    置いてあると確かめられた Wi-Fi につながったままの間の、位置の跳びを除き、分かれた滞在をつなぐ（WifiEvidence）。
+     * 3: 近くを歩いて同じ場所に戻った時間（犬の散歩など）を、滞在に含めず移動として残す（[separateWalks]）。
      */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** 範囲クリップ後に残す滞在の最小時間 */
     private const val MIN_CLIPPED_VISIT_MS = 60 * 1000L
@@ -65,6 +67,8 @@ object TimelineEngine {
      *   修正が広がらないようにする）
      * @param pressure 気圧（地下にいたかの補助の証拠。null なら使わない）
      * @param wifi つないだ Wi-Fi（同じ所にとどまっていたかの補助の証拠。null なら使わない）
+     * @param walks 近所の散歩を滞在から分けるか（false は、答え合わせで前の版と比べるときだけ）
+     * @param drift 場所ごとの位置のずれの癖（null なら使わない。今は答え合わせで試すだけ）
      * @return 時刻昇順のセグメント
      */
     fun build(
@@ -79,15 +83,19 @@ object TimelineEngine {
         modeCorrections: List<ModeCorrectionEntity> = emptyList(),
         pressure: PressureEvidence? = null,
         decisions: StayDecisions? = null,
-        wifi: WifiEvidence? = null
+        wifi: WifiEvidence? = null,
+        walks: Boolean = true,
+        drift: DriftProfiles? = null
     ): List<TimelineSegment> {
         val cleaned = preprocess(locations, params.maxAccuracyM, now, steps, decisions)
-        val points = if (wifi == null) cleaned else removeHeldJumps(cleaned, wifi, steps, decisions)
+        val held = if (wifi == null) cleaned else removeHeldJumps(cleaned, wifi, steps, decisions)
+        val points = drift?.soften(held, steps, activities) ?: held
         if (points.isEmpty()) return emptyList()
 
         val detected = detectStays(points, params.stayMinDurationMs)
         val merged = mergeStays(points, if (wifi == null) detected else joinHeldStays(points, detected, wifi, steps, decisions), decisions)
-        val separated = if (pressure == null) Separation(merged) else separateByHeight(points, merged, pressure, steps, params.stayMinDurationMs, decisions)
+        val byHeight = if (pressure == null) Separation(merged) else separateByHeight(points, merged, pressure, steps, params.stayMinDurationMs, decisions)
+        val separated = if (walks) separateWalks(points, byHeight, steps, wifi, params.stayMinDurationMs, decisions) else byHeight
         val stays = absorbEdgeNoise(points, separated.stays)
         val arIndex = ActivityIndex(activities)
         val coarseIndex = CoarseIndex(coarseLocations)
@@ -687,6 +695,103 @@ object TimelineEngine {
     private fun isStroll(start: Long, end: Long, steps: StepEvidence?): Boolean {
         val counted = steps?.countedSteps(start, end) ?: return false
         return counted / ((end - start) / 60_000.0) >= C.STROLL_MIN_CADENCE
+    }
+
+    /**
+     * 近くを歩いて同じ場所に戻った時間（犬の散歩・近所の用事）を、滞在から移動に分ける
+     *
+     * 離れた距離が短いと、前後の滞在は「間の点は測位のずれ」とみなして1つにつながる（[shouldMerge]）。
+     * 本当に歩いていたと確かめられる時間だけを切り出し、次のどれかなら今までどおり滞在のままにする。
+     * - 離れていた時間・届いた距離・精度の良い点の数が足りない
+     * - 歩数を数えていたのに、歩いていない（位置のずれ・電話を置いたまま）
+     * - 歩く速さの点が少ない（屋内を歩き回っている間の位置のずれ）。歩数がなければ、より多く求める
+     * - 置いてあると確かめられた Wi-Fi に、つながったまま
+     * - 切り出すと、前か後ろに滞在とみなせる時間が残らない
+     */
+    internal fun separateWalks(
+        points: List<LocationEntity>,
+        separation: Separation,
+        steps: StepEvidence?,
+        wifi: WifiEvidence?,
+        minDurationMs: Long,
+        decisions: StayDecisions? = null
+    ): Separation {
+        val borders = separation.borders.toMutableSet()
+        val stays = separation.stays.flatMap { stay ->
+            withoutWalks(points, stay, steps, wifi, minDurationMs, decisions).also { parts ->
+                parts.drop(1).mapTo(borders) { points[it.startIdx].fixTime }
+            }
+        }
+        return Separation(stays, borders)
+    }
+
+    /** [stay] から散歩を除いた残り（散歩がなければ [stay] だけ） */
+    private fun withoutWalks(
+        points: List<LocationEntity>, stay: Stay, steps: StepEvidence?, wifi: WifiEvidence?, minDurationMs: Long, decisions: StayDecisions?
+    ): List<Stay> {
+        val center = medianPosition(stay.inliers.map { points[it] }.filter { accuracyOf(it) <= C.HEIGHT_MAX_ACCURACY_M }) ?: return listOf(stay)
+        fun away(i: Int) = GeoMath.distance(center.first, center.second, points[i].latitude, points[i].longitude)
+
+        // 離れていた時間（途中で近くを通っても、すぐまた離れたなら1つの散歩とする）
+        val outings = mutableListOf<IntRange>()
+        for (i in stay.startIdx..stay.endIdx) {
+            if (accuracyOf(points[i]) > C.GPS_SPEED_MAX_ACCURACY_M || away(i) <= C.WALK_AWAY_M) continue
+            val last = outings.lastOrNull()
+            if (last != null && points[i].fixTime - points[last.last].fixTime <= C.VISIT_MERGE_MAX_GAP_MS) {
+                outings[outings.lastIndex] = last.first..i
+            } else {
+                outings += i..i
+            }
+        }
+        var walks: List<IntRange> = outings.filter { isWalk(points, it, ::away, steps, wifi) }
+
+        while (walks.isNotEmpty()) {
+            val parts = (0..walks.size).map { k ->
+                val from = if (k == 0) stay.startIdx else walks[k - 1].last + 1
+                val to = if (k == walks.size) stay.endIdx else walks[k].first - 1
+                val inside = stay.inliers.filter { it in from..to }
+                if (inside.size < 2) null else trimStay(points, inside, minDurationMs)
+            }
+            val first = parts.first()
+            val last = parts.last()
+            when {
+                first == null -> walks = walks.drop(1)
+                last == null -> walks = walks.dropLast(1)
+                else -> {
+                    walks.forEach { walk ->
+                        val start = points[walk.first].fixTime
+                        val end = points[walk.last].fixTime
+                        decisions?.add(
+                            start, end,
+                            "歩いて離れて戻ったので、滞在から分けた（いちばん離れた距離 ${StayDecisions.meters(walk.maxOf(::away))}・" +
+                                    "${StayDecisions.steps(steps?.countedSteps(start, end))}）"
+                        )
+                    }
+                    // 散歩と散歩の間が短ければ、滞在にせず続きの移動とする
+                    return parts.filterNotNull().map {
+                        it.copy(
+                            startIdx = if (it === first) stay.startIdx else it.startIdx,
+                            endIdx = if (it === last) stay.endIdx else it.endIdx
+                        )
+                    }
+                }
+            }
+        }
+        return listOf(stay)
+    }
+
+    /** 離れていた [range] の間、本当に歩いていたと確かめられるか（[away] は滞在の中心からの距離） */
+    private fun isWalk(points: List<LocationEntity>, range: IntRange, away: (Int) -> Double, steps: StepEvidence?, wifi: WifiEvidence?): Boolean {
+        val start = points[range.first].fixTime
+        val end = points[range.last].fixTime
+        if (end - start < C.WALK_MIN_DURATION_MS) return false
+        val good = range.filter { accuracyOf(points[it]) <= C.GPS_SPEED_MAX_ACCURACY_M }
+        if (good.size < C.WALK_MIN_POINTS || good.count { away(it) >= C.WALK_MIN_REACH_M } < C.WALK_MIN_FAR_POINTS) return false
+        val counted = steps?.countedSteps(start, end)
+        if (counted != null && counted / ((end - start) / 60_000.0) < C.STROLL_MIN_CADENCE) return false
+        val moving = good.count { isMovingFix(points[it]) }.toDouble() / good.size
+        if (moving < (if (counted != null) C.WALK_MIN_MOVING_WITH_STEPS else C.WALK_MIN_MOVING_WITHOUT_STEPS)) return false
+        return wifi?.isHeld(start, end) != true
     }
 
     private fun medianPosition(points: List<LocationEntity>): Pair<Double, Double>? =

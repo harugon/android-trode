@@ -178,6 +178,30 @@ object TimelineConfig {
     /** 階を移る前から歩数を数え始める時間（エレベーターまで歩く分）。あとで歩数が途切れたときは、移ったあともこの時間だけを見る */
     const val HEIGHT_APPROACH_MS = 2 * 60 * 1000L
 
+    // ── 近所の散歩を滞在から分ける（[TimelineEngine.separateWalks]） ──
+
+    /** 滞在の中心からこれ以上離れた点を「離れていた」とみなす（メートル。屋内の測位のずれより大きく取る） */
+    const val WALK_AWAY_M = 60.0
+
+    /** 離れていた時間の下限。これより短い用事（ごみ出しなど）は滞在のままにする */
+    const val WALK_MIN_DURATION_MS = 5 * 60 * 1000L
+
+    /** 散歩とみなすのに要る、精度の良い点（[GPS_SPEED_MAX_ACCURACY_M] 以下）の数 */
+    const val WALK_MIN_POINTS = 5
+
+    /** 散歩で実際に届いた距離の下限（メートル）と、そこまで離れた点の数 */
+    const val WALK_MIN_REACH_M = 80.0
+    const val WALK_MIN_FAR_POINTS = 3
+
+    /**
+     * 精度の良い点のうち、動いている速さの点の割合の下限
+     *
+     * 歩いている間は半分ほどの点に歩く速さが付き、止まったままの位置のずれではほとんど付かない。
+     * 歩数でも歩いていたと分かるときは少なくてよいが、歩数がなければ多く求める。
+     */
+    const val WALK_MIN_MOVING_WITH_STEPS = 0.15
+    const val WALK_MIN_MOVING_WITHOUT_STEPS = 0.4
+
     // ============================================================
     // 移動（Trip）
     // ============================================================
