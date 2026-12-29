@@ -70,8 +70,17 @@ data class RouteEvidence(
         samples, railRatio, railOnlyRatio, roadRatio, stops, stationStops, offStationStops, stations
     ) + if (conflicts.isEmpty()) "" else conflicts.joinToString(",", prefix = ";conflicts=") { it.encode() }
 
+    /** 決めきれなかったわけを、ひとことで（確かめてほしいと聞く画面に出す。割合などの数字は、移動の詳細に [undecidedReason] で出す） */
+    fun undecidedSummary(): String = when {
+        samples < TripRoutes.MIN_SAMPLES -> "精度のよい位置が少なく、見分けられませんでした"
+        // 線路の近くを通っていても、道路からも近く、駅での止まり方でも決められなかったとき
+        railRatio >= TripRoutes.TRAIN_MIN_RAIL_RATIO -> "線路と道路が近く、見分けられませんでした"
+        railRatio > TripRoutes.CAR_MAX_RAIL_RATIO -> "線路に沿う所と離れた所があり、見分けられませんでした"
+        else -> "地図の道路とも線路とも重ならず、見分けられませんでした"
+    }
+
     /**
-     * 決めきれなかったわけ（画面に出す文）
+     * 決めきれなかったわけの、くわしい数字（移動の詳細に出す文）
      *
      * 電車とみなす条件（[TripRoutes.TRAIN_MIN_RAIL_RATIO] など）と並べて、どこが足りなかったかが分かるようにする。
      */

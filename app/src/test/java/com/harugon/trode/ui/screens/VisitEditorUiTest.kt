@@ -144,7 +144,7 @@ class VisitEditorUiTest {
         nudge("出発を1分早くする", 5)
         scrollTo("変更前 10:30〜11:55")
         compose.onNodeWithText("1時間20分").assertExists()
-        compose.onNodeWithText("（5分短くなります）", substring = true).assertExists()
+        compose.onNodeWithText("（5分短縮）", substring = true).assertExists()
         compose.onNodeWithText("この時刻に変更").assertIsEnabled().performClick()
         assertEquals(listOf(at(10, 30) to at(11, 50)), saved)
         scrollTo("出発")
@@ -361,7 +361,7 @@ class VisitEditorUiTest {
         compose.onNodeWithText("11:30〜12:45・1時間15分").assertExists()
         // つまみを止めて少し待つと、計算できなかったことが分かる
         compose.mainClock.advanceTimeBy(500)
-        compose.onNodeWithText("再判定予定").assertExists()
+        compose.onNodeWithText("保存後に自動で決めます").assertExists()
         scrollTo("続けて後半の滞在先を選ぶ")
         press("続けて後半の滞在先を選ぶ")
         press("11:30 で2件に分割")

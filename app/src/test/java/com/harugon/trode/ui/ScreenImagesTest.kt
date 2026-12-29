@@ -229,7 +229,7 @@ class ScreenImagesTest {
     }
 
     private val stayIssue = QualityIssue(
-        QualityKind.VISIT, market.startTime, market.endTime, "滞在中に毎分72歩、約240mの位置の変化を記録しました", placeId = market.placeId, title = "あさひ市場"
+        QualityKind.VISIT, market.startTime, market.endTime, "歩いていたかもしれません（1分に72歩・約240m移動）", placeId = market.placeId, title = "あさひ市場"
     )
 
     /** 滞在の編集画面（[name] は画像の名前の終わり） */
@@ -317,10 +317,13 @@ class ScreenImagesTest {
     @Config(qualifiers = "w740dp-h360dp-land-xhdpi")
     fun `横向きの滞在を分割`() = editor("split", suffix = "-land")
 
+    /** 電車か車か決めきれないときに、実際に出る文（JudgementsTest で確かめている） */
+    private val UNDECIDED = "線路と道路が近く、見分けられませんでした"
+
     private fun quality(name: String, dark: Boolean = false, problems: Boolean = false, select: Boolean = false) = shoot(name, dark) {
         val date = LocalDate.of(2026, 12, 26)
         val visit = QualityIssue(QualityKind.PLACE, market.startTime, market.endTime, "すぐ近くに、ほかの場所があります", placeId = 2, title = "あさひ市場", reasons = listOf("ほかの日に3回訪れている"))
-        val vehicle = QualityIssue(QualityKind.VEHICLE, at(8, 58), at(9, 12), "地図と照らし合わせても、決めきれませんでした", mode = MovementMode.VEHICLE.name, title = "車/電車")
+        val vehicle = QualityIssue(QualityKind.VEHICLE, at(8, 58), at(9, 12), UNDECIDED, mode = MovementMode.VEHICLE.name, title = "車/電車")
         val gap = QualityIssue(QualityKind.GAP, at(1, 0), at(3, 0), "端末の電源が切れていました")
         val state = QualityState(
             7, date, issues = mapOf(date to listOf(visit, vehicle, gap)), confirmed = mapOf(date to listOf(visit.copy(start = at(7, 30), end = at(8, 42), title = "自宅"))),

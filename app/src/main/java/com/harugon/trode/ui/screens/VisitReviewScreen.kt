@@ -58,7 +58,8 @@ internal fun VisitReviewScreen(
 ) {
     val zone = LocalAppClock.current.zone()
     val sides = listOfNotNull(neighbors.previous, neighbors.next)
-    EditorScaffold(title = "滞在の確認", subtitle = visitCaption(item, zone), onClose = onClose, save = save, onReload = onReload) {
+    EditorScaffold(title = "滞在の確認", subtitle = null, onClose = onClose, save = save, onReload = onReload) {
+        // 場所と時刻は、すぐ下のこのまとまりに出す（見出しには重ねない）
         item(key = "visit") { VisitHeader(item, zone) }
         if (loading) {
             item(key = "loading") { LoadingRow("確かめることを調べています…") }
@@ -85,7 +86,7 @@ internal fun VisitReviewScreen(
                 if (VisitEdits.splitRange(item.span) == null) Fix(Icons.AutoMirrored.Filled.CallSplit, "途中で別の場所へ移った", "2分に満たない滞在は分割できません", null)
                 else Fix(Icons.AutoMirrored.Filled.CallSplit, "途中で別の場所へ移った", "移った時刻で2件に分け、後半の滞在先を選びます", actions.split),
                 if (sides.isEmpty()) Fix(Icons.Default.JoinFull, "前後の滞在の続きだった", "この日の前後に、結合できる滞在がありません", null)
-                else Fix(Icons.Default.JoinFull, "前後の滞在の続きだった", "${sides.joinToString("か") { "「${detailTitle(it)}」" }}と1件にまとめます", actions.join),
+                else Fix(Icons.Default.JoinFull, "前後の滞在の続きだった", "${sides.joinToString("か") { "「${detailTitle(it)}」" }}とまとめます", actions.join),
                 // 並んだ・待った時間を滞在と呼ぶかは人によって違うので、わけは聞かずに、記録をどうするかだけを選んでもらう
                 Fix(
                     Icons.AutoMirrored.Filled.DirectionsWalk, "移動の途中だった",

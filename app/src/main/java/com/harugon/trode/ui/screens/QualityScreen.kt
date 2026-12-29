@@ -476,7 +476,7 @@ private fun IssueCard(
                     Text("${times(issue, zone)} ・ ${UiFormats.duration(issue.end - issue.start)}")
                     if (changed != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Update, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
-                        Text("前に確認したあとで、${changed}が変わりました", color = MaterialTheme.colorScheme.tertiary)
+                        Text("確認後に${changed}が変わりました", color = MaterialTheme.colorScheme.tertiary)
                     }
                     if (issue.reasons.isNotEmpty()) ReasonLines(issue.reasons)
                     if (issue.reason.isNotEmpty()) Text(issue.reason)

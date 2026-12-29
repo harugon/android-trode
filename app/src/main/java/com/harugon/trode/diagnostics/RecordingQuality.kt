@@ -114,7 +114,7 @@ object RecordingQuality {
                     s.inference == null && s.medianSpeedMps in 0.5..2.5 && s.averageSpeedKmh <= 10
                 ) {
                     issues += QualityIssue(QualityKind.MODE, start, end,
-                        "${s.mode.label}の判定中に毎分${cadence.roundToInt()}歩、平均時速${s.averageSpeedKmh.roundToInt()}kmを記録しました", mode = s.mode.name)
+                        "歩いていたかもしれません（1分に${cadence.roundToInt()}歩・平均時速${s.averageSpeedKmh.roundToInt()}km）", mode = s.mode.name)
                 }
                 is VisitSegment -> {
                     val points = s.points.filter {
@@ -131,7 +131,7 @@ object RecordingQuality {
                             StepCounts.counted(steps.intervals, from, to) >= 50.0 * (to - from) / MINUTE
                         }) {
                         issues += QualityIssue(QualityKind.VISIT, start, end,
-                            "滞在中に毎分${cadence.roundToInt()}歩、約${distance.roundToInt()}mの位置の変化を記録しました", entry.place?.placeId)
+                            "歩いていたかもしれません（1分に${cadence.roundToInt()}歩・約${distance.roundToInt()}m移動）", entry.place?.placeId)
                     }
                 }
                 else -> Unit

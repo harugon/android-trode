@@ -90,6 +90,15 @@ class JudgementsTest {
     }
 
     @Test
+    fun `電車か車か決めきれないわけは、割合を並べずにひとことで書く`() {
+        fun summary(samples: Int, rail: Double, road: Double = 0.0) = RouteEvidence(samples = samples, railRatio = rail, roadRatio = road).undecidedSummary()
+        assertEquals("精度のよい位置が少なく、見分けられませんでした", summary(1, 0.0))
+        assertEquals("線路と道路が近く、見分けられませんでした", summary(20, 0.85, 0.9))
+        assertEquals("線路に沿う所と離れた所があり、見分けられませんでした", summary(20, 0.6, 0.9))
+        assertEquals("地図の道路とも線路とも重ならず、見分けられませんでした", summary(20, 0.1, 0.3))
+    }
+
+    @Test
     fun `同じ滞在の候補は1つにまとめる`() {
         val walked = QualityIssue(QualityKind.VISIT, 5, 10, "歩いた")
         val gap = QualityIssue(QualityKind.GAP, 20, 30, "途切れ")
