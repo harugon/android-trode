@@ -5,6 +5,9 @@ set -euo pipefail
 image='system-images;android-36;google_apis;x86_64'
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
 adb="$ANDROID_HOME/platform-tools/adb"
+# 作る側（avdmanager）と起動する側（emulator）で既定の置き場所が違うので、そろえる
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 
 # KVM を使えるようにする（使えないと、起動だけで何十分もかかる）
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
@@ -17,8 +20,17 @@ echo no | "$sdk/avdmanager" create avd --force --name store --package "$image" -
 
 nohup "$ANDROID_HOME/emulator/emulator" -avd store -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
   -gpu swiftshader_indirect -memory 4096 -cores 4 -timezone Asia/Tokyo > emulator.log 2>&1 &
+emulator=$!
 
-timeout 300 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+deadline=$((SECONDS + 300))
+until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+  if ! kill -0 "$emulator" 2> /dev/null || [ "$SECONDS" -gt "$deadline" ]; then
+    echo 'エミュレーターが起動しませんでした' >&2
+    tail -30 emulator.log >&2
+    exit 1
+  fi
+  sleep 2
+done
 
 "$adb" shell wm size 1080x2424
 "$adb" shell wm density 420
