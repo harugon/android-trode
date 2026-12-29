@@ -32,9 +32,9 @@ tread には名詞の意味もあり、靴底・タイヤ・車輪の「地面�
 | **歩行** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/walk-dark.svg"><img src="tracks/walk-light.svg" width="260" alt="歩行の跡"></picture> | 靴底。左右の刻みが交互に続く |
 | **ランニング** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/run-dark.svg"><img src="tracks/run-light.svg" width="260" alt="ランニングの跡"></picture> | 同じ靴底で、歩幅が広い |
 | **自転車** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/bike-dark.svg"><img src="tracks/bike-light.svg" width="260" alt="自転車の跡"></picture> | 細いわだちが1本 |
-| **車** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/road-dark.svg"><img src="tracks/road-light.svg" width="260" alt="車の跡"></picture> | タイヤのわだちが2本 |
-| **電車** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/rail-dark.svg"><img src="tracks/rail-light.svg" width="260" alt="電車の跡"></picture> | レールと枕木 |
-| **決められない乗り物** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/vehicle-dark.svg"><img src="tracks/vehicle-light.svg" width="260" alt="決められない乗り物の跡"></picture> | 車か電車か分からないときは、太い1本の線 |
+| **車** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/road-dark.svg"><img src="tracks/road-light.svg" width="260" alt="車の跡"></picture> | 太い線が1本。同じ道を往復しても、線がからまない |
+| **電車** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/rail-dark.svg"><img src="tracks/rail-light.svg" width="260" alt="電車の跡"></picture> | レールと枕木。色も車と分けて青にする |
+| **決められない乗り物** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/vehicle-dark.svg"><img src="tracks/vehicle-light.svg" width="260" alt="決められない乗り物の跡"></picture> | 車か電車か分からないときは、車より少し細い、淡い紫の線 |
 | **記録なし** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/gap-dark.svg"><img src="tracks/gap-light.svg" width="260" alt="記録なしの跡"></picture> | 点の並び |
 | **滞在** | <picture><source media="(prefers-color-scheme: dark)" srcset="tracks/stay-dark.svg"><img src="tracks/stay-light.svg" width="260" alt="滞在の跡"></picture> | 丸い点。中の絵は自宅・職場・ほかの3つ |
 
@@ -78,7 +78,7 @@ T だけを踏み跡のブロックで組み、残りは Google Sans Flex の太
 
 土の色を土台にして、ピンクは目印だけに使います。画面と滞在を濃い土色にそろえ、色を移動のために空けておきます。
 
-<img src="palette.svg" width="100%" alt="配色。上の段は土 #241C20、テープ #FF5E94、紙 #FBF9F9。下の段は歩行 #DB2263、ランニング #C68000、自転車 #45919C、車・電車 #5A41CF">
+<img src="palette.svg" width="100%" alt="配色。上の段は土 #241C20、テープ #FF5E94、紙 #FBF9F9。下の段は歩行 #DB2263、ランニング #C68000、自転車 #45919C、車 #5A41CF、電車 #0B6EC8、決められない乗り物 #8E82D8">
 
 | 名前 | ライト | ダーク | 使うところ |
 |---|---|---|---|
@@ -88,7 +88,9 @@ T だけを踏み跡のブロックで組み、残りは Google Sans Flex の太
 | 歩行 | `#DB2263` | `#FF6496` | 歩行の跡 |
 | ランニング | `#C68000` | `#F7C04A` | ランニングの跡 |
 | 自転車 | `#45919C` | `#3FC0CE` | 自転車の跡 |
-| 車・電車 | `#5A41CF` | `#8C66FB` | 車・電車・決められない乗り物の跡 |
+| 車 | `#5A41CF` | `#8C66FB` | 車の跡。車と電車をまとめた合計（統計など）・飛行機や船 |
+| 電車 | `#0B6EC8` | `#45A0F0` | 電車の跡・乗った鉄道 |
+| 決められない乗り物 | `#8E82D8` | `#C4BAF2` | 車か電車か分からない乗り物の跡 |
 
 ### 読みやすさ
 
@@ -100,7 +102,7 @@ T だけを踏み跡のブロックで組み、残りは Google Sans Flex の太
 | 補足の文字と画面の地 | 7.4 | 10.5 |
 | ボタンの文字とボタン | 16.6 | 13.7 |
 | 選んでいる項目の絵とテープ | 5.8 | 6.4 |
-| 跡のうち、いちばん差が小さいものと画面の地 | 3.1（ランニング） | 4.8（車・電車） |
+| 跡のうち、いちばん差が小さいものと画面の地 | 3.1（ランニング） | 4.8（車） |
 
 テープのピンクは白い地の文字には明るすぎるので、文字の強調には `#B8154D`（ダークは `#FF8FB3`）を使います。
 
@@ -109,7 +111,8 @@ T だけを踏み跡のブロックで組み、残りは Google Sans Flex の太
 <img src="color-vision.svg" width="100%" alt="同じ5つの跡を4通りの見え方で並べた図。左上はふつうの見え方、右上は赤、左下は緑、右下は青を感じにくい見え方">
 
 左上がふつうの見え方、右上が赤（1型）、左下が緑（2型）、右下が青（3型）を感じにくい見え方です。上から、歩行・ランニング・自転車・車・電車。
-似た色になっても、跡の形で区別できます。見え方は計算で再現したもので、実際の方に確かめてもらったものではありません。
+似た色になっても、跡の形で区別できます。
+車と決められない乗り物は、どちらも1本の線で形が近いので、線の太さ・色の濃さに加えて、タイムラインではアイコンと名前でも伝えます。見え方は計算で再現したもので、実際の方に確かめてもらったものではありません。
 
 ## 使い方の決まり
 

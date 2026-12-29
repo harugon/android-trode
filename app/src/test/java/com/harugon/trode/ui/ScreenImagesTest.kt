@@ -219,6 +219,7 @@ class ScreenImagesTest {
             listOf(
                 trip(at(12, 0), at(12, 30), MovementMode.RUNNING, 5_000.0, 10.0),
                 trip(at(11, 0), at(11, 30), MovementMode.VEHICLE, 12_000.0, 24.0, VehicleKind.ROAD_VEHICLE, "国道 経由"),
+                trip(at(10, 30), at(11, 0), MovementMode.VEHICLE, 14_000.0, 28.0, VehicleKind.TRAIN, "しおさい線 経由"),
                 trip(at(10, 0), at(10, 30), MovementMode.VEHICLE, 9_000.0, 18.0),
                 TimelineItem(kind = TimelineItem.Kind.GAP, startTime = at(9, 0), endTime = at(10, 0)),
                 visit(at(8, 0), at(9, 0), "見本オフィス", 5, category = "WORK")

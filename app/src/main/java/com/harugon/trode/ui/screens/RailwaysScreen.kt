@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -273,14 +274,14 @@ private fun Summary(totalMeters: Long, riddenMeters: Long, completed: Int) {
     }
 }
 
-/** 紫の淡い地に置く文字の色（ライト・ダークとも読める濃さにする） */
+/** 電車の色の淡い地に置く文字の色（ライト・ダークとも読める濃さにする） */
 @Composable
-private fun onTint(): Color = lerp(LocalActivityColors.current.vehicle.color, MaterialTheme.colorScheme.onSurface, 0.55f)
+private fun onTint(): Color = lerp(LocalActivityColors.current.train.color, MaterialTheme.colorScheme.onSurface, 0.55f)
 
 /** 自動で塗ったことを伝える帯（押すと、その路線を開く） */
 @Composable
 private fun NewestBand(ride: RailRide, lines: List<RailLine>, today: LocalDate, onClick: () -> Unit) {
-    val rail = LocalActivityColors.current.vehicle.color
+    val rail = LocalActivityColors.current.train.color
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -341,7 +342,7 @@ private fun QuestionCard(network: RailNetwork, question: RailQuestion, today: Lo
                     AssistChip(
                         onClick = { actions.onConfirm(question, option) },
                         label = { Text(labels[i]) },
-                        leadingIcon = { Icon(Icons.Default.Train, contentDescription = null, tint = LocalActivityColors.current.vehicle.color) }
+                        leadingIcon = { Icon(Icons.Default.Train, contentDescription = null, tint = LocalActivityColors.current.train.color) }
                     )
                 }
                 AssistChip(onClick = { actions.onReject(question) }, label = { Text(if (question.partial) "乗っていない" else "鉄道ではない") })
@@ -354,7 +355,7 @@ private fun QuestionCard(network: RailNetwork, question: RailQuestion, today: Lo
 @Composable
 private fun LineRow(record: RailLineRecord, onClick: () -> Unit) {
     val line = record.line
-    val rail = LocalActivityColors.current.vehicle.color
+    val rail = LocalActivityColors.current.train.color
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = "乗った区間を見る", onClick = onClick).heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 9.dp).semantics(mergeDescendants = true) {},
@@ -387,11 +388,12 @@ private fun LineRow(record: RailLineRecord, onClick: () -> Unit) {
 /** すべて乗ったら「完乗」の印、まだなら割合 */
 @Composable
 private fun Share(record: RailLineRecord) {
+    val fill = lerp(LocalActivityColors.current.train.color, Color.Black, 0.12f)
     if (record.complete) Surface(
         shape = CircleShape,
-        // 白い文字が読める濃さにする
-        color = lerp(LocalActivityColors.current.vehicle.color, Color.Black, 0.12f),
-        contentColor = Color.White
+        color = fill,
+        // 濃い青（ライト）には白、明るい青（ダーク）には黒の文字（差の大きい方）
+        contentColor = if (fill.luminance() > 0.18f) Color.Black else Color.White
     ) {
         Text("完乗", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp))
     } else {
@@ -403,7 +405,7 @@ private fun Share(record: RailLineRecord) {
 @Composable
 private fun ShareBar(share: Float) {
     Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-        Spacer(Modifier.fillMaxWidth(share.coerceAtLeast(0.02f)).fillMaxHeight().background(LocalActivityColors.current.vehicle.color, CircleShape))
+        Spacer(Modifier.fillMaxWidth(share.coerceAtLeast(0.02f)).fillMaxHeight().background(LocalActivityColors.current.train.color, CircleShape))
     }
 }
 

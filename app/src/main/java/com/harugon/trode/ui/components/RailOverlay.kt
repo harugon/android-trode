@@ -88,11 +88,11 @@ class RailOverlay(network: RailNetwork, ridden: Set<Int>, selected: RailLineReco
         const val KIND_REST = "rest"
         const val KIND_OTHER = "other"
 
-        /** 線の色。一覧の進み具合の棒と同じ紫を、地図の上で目立つ濃さにする */
-        const val RIDDEN_LIGHT = 0xff7340e8.toInt()
-        const val RIDDEN_DARK = 0xffb79bff.toInt()
-        const val OTHER_LIGHT = 0xffc9b8f5.toInt()
-        const val OTHER_DARK = 0xff5f4d92.toInt()
+        /** 線の色。一覧の進み具合の棒と同じ青を、地図の上で目立つ濃さにする */
+        const val RIDDEN_LIGHT = 0xff0b6ec8.toInt()
+        const val RIDDEN_DARK = 0xff6fb8ff.toInt()
+        const val OTHER_LIGHT = 0xffa9cdef.toInt()
+        const val OTHER_DARK = 0xff34608c.toInt()
         const val REST_LIGHT = 0xff9a97a8.toInt()
         const val REST_DARK = 0xff7c7a88.toInt()
 

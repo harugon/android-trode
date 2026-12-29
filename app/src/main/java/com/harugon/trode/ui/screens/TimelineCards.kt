@@ -774,7 +774,7 @@ private fun ModeDistanceBreakdown(summary: DaySummary, items: List<TimelineItem>
             shares.forEach { share ->
                 TrackBar(
                     shape = share.shape,
-                    color = modeStyle(share.mode, colors).color,
+                    color = vehicleStyle(share.mode, share.vehicleKind, null, colors).color,
                     modifier = Modifier.weight((share.meters / total).toFloat().coerceAtLeast(TRACK_BAR_MIN_SHARE))
                 )
             }
@@ -796,8 +796,10 @@ private fun ModeDistanceBreakdown(summary: DaySummary, items: List<TimelineItem>
     }
 }
 
-/** 1日の距離の帯の1区切り */
-internal data class TrackShare(val mode: MovementMode, val shape: TrackShape, val label: String, val meters: Double)
+/** 1日の距離の帯の1区切り（[vehicleKind] は、車か電車か分かっている分だけ） */
+internal data class TrackShare(val mode: MovementMode, val vehicleKind: VehicleKind?, val label: String, val meters: Double) {
+    val shape: TrackShape get() = TrackShape.of(mode, vehicleKind)
+}
 
 /**
  * 移動手段ごとの距離に、跡の形を付けたもの（距離の長い順）
@@ -806,14 +808,14 @@ internal data class TrackShare(val mode: MovementMode, val shape: TrackShape, va
  */
 internal fun trackShares(summary: DaySummary, items: List<TimelineItem>): List<TrackShare> =
     modeDistanceShares(summary).flatMap { (mode, meters) ->
-        if (mode != MovementMode.VEHICLE) return@flatMap listOf(TrackShare(mode, TrackShape.of(mode), mode.label, meters))
+        if (mode != MovementMode.VEHICLE) return@flatMap listOf(TrackShare(mode, null, mode.label, meters))
         val known = VehicleKind.entries.mapNotNull { kind ->
             val of = items.filter { it.mode == mode && it.vehicleKind == kind && it.inferenceLabel == null && it.importedDetail == null }
                 .sumOf { it.distanceMeters }
-            if (of < 1.0) null else TrackShare(mode, TrackShape.of(mode, kind), kind.label, of)
+            if (of < 1.0) null else TrackShare(mode, kind, kind.label, of)
         }
         val rest = meters - known.sumOf { it.meters }
-        if (rest < 1.0) known else known + TrackShare(mode, TrackShape.of(mode), mode.label, rest)
+        if (rest < 1.0) known else known + TrackShare(mode, null, mode.label, rest)
     }.sortedByDescending { it.meters }
 
 /** 移動手段ごとの距離（距離の長い順。距離のない手段は除く） */

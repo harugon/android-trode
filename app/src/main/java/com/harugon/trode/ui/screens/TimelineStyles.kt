@@ -114,7 +114,7 @@ internal fun modeStyle(mode: MovementMode?, colors: ActivityColors): ActivitySty
     MovementMode.WALKING -> colors.walking.style(Icons.AutoMirrored.Filled.DirectionsWalk)
     MovementMode.RUNNING -> colors.running.style(Icons.AutoMirrored.Filled.DirectionsRun)
     MovementMode.BICYCLE -> colors.bicycle.style(Icons.AutoMirrored.Filled.DirectionsBike)
-    // 「車/電車」の区分としては、車と電車を並べた絵（車か電車か決めきれない移動もこの絵のまま）
+    // 車と電車をまとめた合計（統計など）。1つの移動の色は [vehicleStyle] で決める
     MovementMode.VEHICLE -> colors.vehicle.style(Icons.Default.Commute)
     null -> colors.unknown.style(Icons.AutoMirrored.Filled.Help)
 }
@@ -123,10 +123,10 @@ internal fun modeStyle(mode: MovementMode?, colors: ActivityColors): ActivitySty
  * 移動の配色とアイコン
  *
  * 「車/電車」は、地図で見分けた・手で直した乗り物のアイコン（電車・車）にする。決めきれない・推定の移動は
- * 「乗り物」のアイコン（車と電車を並べた絵）のまま。色はどれも「車/電車」の色。
+ * 「乗り物」のアイコン（車と電車を並べた絵）のまま、淡い色にする。
  */
 internal fun tripStyle(item: TimelineItem, colors: ActivityColors): ActivityStyle =
-    if (item.inferenceLabel != null) modeStyle(item.mode, colors)
+    if (item.inferenceLabel != null) vehicleStyle(item.mode, null, null, colors)
     else vehicleStyle(item.mode, item.vehicleKind, item.importedDetail, colors)
 
 /** 移動手段と、分かっていれば乗り物の種類から決める配色とアイコン（[tripStyle] と「ここにいつ来た」の通過の行） */
@@ -146,23 +146,28 @@ internal fun vehicleStyle(
         else -> Unit
     }
     return when (vehicleKind) {
-        VehicleKind.TRAIN -> style.copy(icon = Icons.Default.Train)
+        VehicleKind.TRAIN -> colors.train.style(Icons.Default.Train)
         VehicleKind.ROAD_VEHICLE -> style.copy(icon = Icons.Default.DirectionsCar)
-        null -> style
+        // 取り込み元の種類（ロープウェイなど）が分かっていれば、決めきれない移動ではない
+        null -> if (importedDetail != null) style else colors.unknownVehicle.style(style.icon)
     }
 }
 
 /**
  * 移動の跡の形（地図の線・タイムラインの縦の線で共通）
  *
- * 地図で見分けた・手で直した乗り物は線路か2本のわだちにし、決めきれない・推定の移動は太い1本の線のままにする。
+ * 地図で見分けた・手で直した乗り物は線路か車の線にし、決めきれない・推定の移動は細めの1本の線にする。
  */
 internal fun trackShape(item: TimelineItem): TrackShape = when {
     item.isGap -> TrackShape.GAP
     item.inferenceLabel != null -> TrackShape.of(item.mode)
-    item.importedDetail == ImportedTripTypes.Detail.BUS || item.importedDetail == ImportedTripTypes.Detail.MOTORCYCLE -> TrackShape.ROAD
-    else -> TrackShape.of(item.mode, item.vehicleKind)
+    else -> trackShape(item.mode, item.vehicleKind, item.importedDetail)
 }
+
+/** 移動手段と、分かっていれば乗り物の種類から決める跡の形（色は [vehicleStyle]） */
+internal fun trackShape(mode: MovementMode?, vehicleKind: VehicleKind?, importedDetail: ImportedTripTypes.Detail?): TrackShape =
+    if (importedDetail == ImportedTripTypes.Detail.BUS || importedDetail == ImportedTripTypes.Detail.MOTORCYCLE) TrackShape.ROAD
+    else TrackShape.of(mode, vehicleKind)
 
 /** タイムラインの1区間の配色（滞在・移動手段・記録なし） */
 @Composable
@@ -391,7 +396,7 @@ internal class ReplayRoutes(items: List<TimelineItem>, colors: ActivityColors) {
 }
 
 /** 移動の経路の色（移動手段の色） */
-private fun tripRouteHex(item: TimelineItem, colors: ActivityColors): String = modeStyle(item.mode, colors).color.toHex()
+private fun tripRouteHex(item: TimelineItem, colors: ActivityColors): String = tripStyle(item, colors).color.toHex()
 
 /**
  * 移動の詳細のグラフで選んだ時刻にいた地点の、地図の印（経路と同じ色）
