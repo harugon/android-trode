@@ -22,7 +22,7 @@ internal class Screen(private val automation: UiAutomation, private val outputDi
         }
     }
 
-    /** 名前（読み上げの説明か文字）が [label] で始まる部品を押す */
+    /** 名前（読み上げの説明か文字）が [label] の部品を押す */
     fun click(label: String) = act(label, AccessibilityNodeInfo.ACTION_CLICK)
 
     /** スライダー [label] を [value]（0〜1）にする */
@@ -62,6 +62,7 @@ internal class Screen(private val automation: UiAutomation, private val outputDi
 
     /** うまくいかなかったときの画面と、部品の一覧を残す */
     fun dump(name: String) {
+        automation.clearCache()
         save(shot(), "failed_$name")
         File(outputDir, "failed_$name.txt").writeText(nodes().joinToString("\n") {
             "${it.className} desc=${it.contentDescription} text=${it.text} ${it.actionList.mapNotNull { a -> a.label }}"
@@ -74,8 +75,10 @@ internal class Screen(private val automation: UiAutomation, private val outputDi
     }
 
     private fun waitFor(what: String, condition: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
-        val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
+        val deadline = SystemClock.uptimeMillis() + FIND_TIMEOUT_MS
         while (SystemClock.uptimeMillis() < deadline) {
+            // 前に読んだ部品の一覧が残っていると、画面が変わったことに気づけない
+            automation.clearCache()
             nodes().firstOrNull(condition)?.let { return it }
             SystemClock.sleep(200)
         }
@@ -91,7 +94,7 @@ internal class Screen(private val automation: UiAutomation, private val outputDi
     }
 
     private fun AccessibilityNodeInfo.named(label: String) =
-        contentDescription?.startsWith(label) == true || text?.startsWith(label) == true
+        contentDescription?.toString() == label || text?.toString() == label
 
     /** この部品か、これを包む部品のうち、[action] を受けるもの */
     private fun AccessibilityNodeInfo.owner(action: Int): AccessibilityNodeInfo? =
@@ -109,6 +112,7 @@ internal class Screen(private val automation: UiAutomation, private val outputDi
         const val MIN_WAIT_MS = 5_000L
         const val STEP_MS = 1_000L
         const val STABLE_COUNT = 5
+        const val FIND_TIMEOUT_MS = 45_000L
         const val TIMEOUT_MS = 90_000L
     }
 }

@@ -15,6 +15,17 @@ device="/sdcard/Android/media/$app/store"
 "$adb" shell cmd locale set-app-locales "$app" --locales ja-JP
 "$adb" shell dumpsys deviceidle whitelist "+$app" > /dev/null
 
+# ステータスバーの表示を固定する（時刻・電波・電池。通知のアイコンは出さない）
+"$adb" shell settings put global sysui_demo_allowed 1
+sleep 3 # 許可したことが伝わる前に始めると、無視される
+demo() { "$adb" shell am broadcast -a com.android.systemui.demo -e command "$@"; }
+demo enter
+demo clock -e hhmm 1000
+demo network -e wifi show -e level 4 -e fully true
+demo network -e mobile show -e level 4 -e datatype none -e fully true
+demo battery -e level 100 -e plugged false
+demo notifications -e visible false
+
 mkdir -p "$out"
 # am instrument はテストが失敗しても 0 で終わるので、出力で確かめる
 "$adb" shell am instrument -w -e additionalTestOutputDir "$device" \

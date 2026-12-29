@@ -24,6 +24,9 @@ class ScreenshotRunner : AndroidJUnitRunner() {
         app.prefs("map_settings") { putString("style", "openfreemap_liberty") }
         // 記録中にして、「記録を始める」のカードを出さない
         app.prefs("service_state_prefs") { putBoolean("service_enabled", true) }
+        app.prefs("wifi_trial") { putBoolean("enabled", true) }
+        // 車か電車かと、通った道路の名前を出す（見本の移動は調べ終えたことにしてあるので、外へは問い合わせない）
+        app.prefs("timeline_settings") { putBoolean("route_lookup", true) }
         // エミュレーターの設定への案内を、確かめ終えたことにする
         app.prefs("recording_health_prefs") {
             putLong("acknowledged_at", clock.millis())

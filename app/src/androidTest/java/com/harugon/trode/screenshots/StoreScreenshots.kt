@@ -1,11 +1,13 @@
 package com.harugon.trode.screenshots
 
 import android.content.Intent
+import androidx.room.withTransaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.harugon.trode.MainActivity
 import com.harugon.trode.MainApplication
 import com.harugon.trode.demo.DemoTrips
+import com.harugon.trode.ui.replay.ReplayViewMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -15,6 +17,8 @@ import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Google Play の掲載に使う画面を撮る（docs/store.md の「スクリーンショット」）
@@ -58,10 +62,10 @@ class StoreScreenshots {
     }
 
     @Test
-    fun replay() = replay("ナビ", at = 0.022f, name = "3_replay")
+    fun replay() = replay(ReplayViewMode.NAVIGATION, at = 0.022f, name = "3_replay")
 
     @Test
-    fun cinema() = replay("シネマ", at = 0.45f, name = "4_cinema")
+    fun cinema() = replay(ReplayViewMode.CINEMATIC, at = 0.45f, name = "4_cinema")
 
     @Test
     fun municipalities() {
@@ -75,16 +79,16 @@ class StoreScreenshots {
     private fun back(days: Int) {
         repeat(days) { i ->
             screen.click("前日")
-            screen.waitFor(DemoTrips.NOW.toLocalDate().minusDays(i + 1L).let { "${it.year}年${it.monthValue}月${it.dayOfMonth}日" })
+            screen.waitFor(DemoTrips.NOW.toLocalDate().minusDays(i + 1L).format(DATE))
         }
     }
 
-    private fun replay(mode: String, at: Float, name: String) {
+    private fun replay(mode: ReplayViewMode, at: Float, name: String) {
         back(days = 3)
         screen.click("この日を再生")
         screen.click("一時停止")
         screen.click("見せ方")
-        screen.click("$mode：")
+        screen.click("${mode.label}：${mode.description}")
         screen.slide("再生の位置", at)
         screen.capture(name)
     }
@@ -93,9 +97,18 @@ class StoreScreenshots {
         val records = DemoTrips.build()
         val database = app.database
         if (database.placeDao().observePlaces().first().isNotEmpty()) return@runBlocking
-        records.places.forEach { database.placeDao().insertPlace(it) }
-        database.locationDao().insertAll(records.locations)
-        database.activityDao().insertAll(records.activities)
-        records.routes.forEach { database.tripRouteDao().insert(it) }
+        // 途中まで入ったところで、アプリがタイムラインを作り始めないよう、まとめて入れる
+        database.withTransaction {
+            records.places.forEach { database.placeDao().insertPlace(it) }
+            database.timelineSnapshotDao().insertVisitCorrections(records.stays)
+            database.locationDao().insertAll(records.locations)
+            database.activityDao().insertAll(records.activities)
+            records.routes.forEach { database.tripRouteDao().insert(it) }
+        }
+    }
+
+    private companion object {
+        /** 日付の見出しの読み上げと同じ書き方 */
+        val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日(E)", Locale.JAPANESE)
     }
 }

@@ -4,6 +4,7 @@ import com.harugon.trode.data.local.ActivityEntity
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.TripRouteEntity
+import com.harugon.trode.data.local.VisitCorrectionEntity
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.GeoMath
 import java.time.LocalDate
@@ -41,6 +42,7 @@ object DemoTrips {
         val locations: List<LocationEntity>,
         val activities: List<ActivityEntity>,
         val places: List<PlaceEntity>,
+        val stays: List<VisitCorrectionEntity>,
         val routes: List<TripRouteEntity>
     )
 
@@ -66,7 +68,9 @@ object DemoTrips {
         STATION("名古屋駅", 35.17080, 136.88304, 50.0, "名古屋市中村区"),
         STATION_FRONT("名古屋駅前", 35.17203, 136.88358, 40.0, "名古屋市中村区"),
         OKAZAKI_CASTLE("岡崎城", 34.95630, 137.15880, 100.0, "岡崎市康生町"),
-        TOYOHASHI_STATION("豊橋駅", 34.76290, 137.38160, 80.0, "豊橋市花田町")
+        TOYOHASHI_STATION("豊橋駅", 34.76290, 137.38160, 80.0, "豊橋市花田町");
+
+        val placeId: Long get() = ordinal + 1L
     }
 
     private fun at(hour: Int, minute: Int) = LocalTime.of(hour, minute)
@@ -98,6 +102,7 @@ object DemoTrips {
         val random = Random(26)
         val locations = mutableListOf<LocationEntity>()
         val activities = mutableListOf<ActivityEntity>()
+        val stays = mutableListOf<VisitCorrectionEntity>()
         val routes = mutableListOf<TripRouteEntity>()
         DAYS.forEach { (date, legs) ->
             legs.forEach { leg ->
@@ -116,6 +121,8 @@ object DemoTrips {
                             locations += fix(time, leg.spot.latitude, leg.spot.longitude, 0.0, STAY_NOISE_M, random)
                         }
                         activities += samples(start, end, ActivityEntity.TYPE_STILL)
+                        // 駅のまわりでは、店の名前は自動では付かない。滞在先を選んだことにする
+                        stays += VisitCorrectionEntity(startTime = start, endTime = end, placeId = leg.spot.placeId, createdAt = end)
                     }
                 }
             }
@@ -124,13 +131,14 @@ object DemoTrips {
         val places = Spot.entries.map {
             // 住所も施設名も調べ終えたことにして、外へ問い合わせさせない
             PlaceEntity(
+                placeId = it.placeId,
                 latitude = it.latitude, longitude = it.longitude, radiusMeters = it.radius, name = it.label,
                 address = "愛知県${it.area}", addressShort = it.area,
                 geocodeAttemptedAt = created, poiAttemptedAt = created, imageAttemptedAt = created,
                 createdAt = created, updatedAt = created
             )
         }
-        return Records(locations, activities, places, routes)
+        return Records(locations, activities, places, stays, routes)
     }
 
     fun millis(date: LocalDate, time: LocalTime): Long = date.atTime(time).atZone(ZONE).toInstant().toEpochMilli()
