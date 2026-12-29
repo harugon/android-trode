@@ -1,5 +1,6 @@
 package com.harugon.trode.backup
 
+import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -17,6 +18,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -26,6 +28,8 @@ import java.io.IOException
  * 復元の途中でファイルの移動・複製に失敗したとき（容量不足・I/O エラー）に、元の記録を失わないか
  */
 @RunWith(RobolectricTestRunner::class)
+// アプリの起動の処理が裏で開いている DB を、消したり置き換えたりしないようにする
+@Config(application = Application::class)
 class PendingRestoreFailureTest {
 
     private val clock = SystemAppClock
