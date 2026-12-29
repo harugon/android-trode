@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -394,7 +395,7 @@ class VisitEditorUiTest {
     fun `滞在先は選んだだけでは変わらず、前に行った店と近くの施設を先に出し、名前で絞り込める`() {
         val done = mutableListOf<PlaceAnswer>()
         val candidates = listOf(place(11, "前の店") to 30.0, place(12, null) to 40.0) + (13L..20L).map { place(it, "遠い店$it") to it * 50.0 }
-        val facilities = listOf("前の店", "甲", "乙", "丙", "丁").map { PoiCandidate(it, "fsq:shop", 35.0, 139.0, 20.0) }
+        val facilities = listOf("前の店", "甲", "乙", "丙", "丁", "戊").map { PoiCandidate(it, "fsq:shop", 35.0, 139.0, 20.0) }
         show { AssignPlaceScreen(cafe, candidates, facilities, onClose = {}, onAnswer = { done += it }, allowNotHere = true) }
         compose.onNodeWithText("滞在先を選んでください").assertIsNotEnabled()
         for (name in listOf("前の店", "甲", "乙", "丙")) scrollTo(name)
@@ -404,7 +405,7 @@ class VisitEditorUiTest {
         assertTrue(done.isEmpty())
         press("「乙」に変更")
         // 件数が多ければ、残りは押してから出す
-        scrollTo("件を表示")
+        scrollTo("残りの4件を表示")
         compose.onNodeWithText("遠い店20").assertDoesNotExist()
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("名前や住所で候補を絞り込む"))
         compose.onNodeWithText("名前や住所で候補を絞り込む", useUnmergedTree = true).performClick()
@@ -417,6 +418,49 @@ class VisitEditorUiTest {
         press("「喫茶ノラ」ではないと記録")
         compose.onNodeWithText("今回は保留する").assertDoesNotExist()
         assertEquals(listOf(PlaceAnswer.Facility(facilities[2]), PlaceAnswer.Known(20), PlaceAnswer.NotHere), done)
+    }
+
+    @Test
+    fun `確かめている施設は、前に行った店が多くても近くの候補に出し、検索先を添える`() {
+        val candidates = (11L..15L).map { place(it, "前の店$it") to it * 2.0 }
+        val facilities = listOf(
+            PoiCandidate("甲", "openpoi:cafe", 35.0, 139.0, 20.0, isHeld = true), PoiCandidate("乙", "shop=books", 35.0, 139.0, 60.0, isArea = true, isHeld = true),
+            PoiCandidate("丙", "openpoi:cafe", 35.0, 139.0, 30.0, isHeld = true), PoiCandidate("丁", "openpoi:cafe", 35.0, 139.0, 40.0, isHeld = true)
+        )
+        show { AssignPlaceScreen(cafe, candidates, facilities, onClose = {}, onAnswer = {}) }
+        for (text in listOf("甲", "約20m ・ 近くの施設（OpenPOI", "乙", "ほかの場所", "前の店15")) scrollTo(text)
+        compose.onNodeWithText("丙").assertDoesNotExist()
+    }
+
+    @Test
+    fun `近くの候補の続きは押してから出し、地図の番号もそろい、開かなくても名前で探せる`() {
+        var shown: PlaceMapState? = null
+        val map: PlaceMap = { state, modifier ->
+            shown = state
+            Box(modifier.testTag("map"))
+        }
+        val facilities = (1..9).map { PoiCandidate("店$it", "fsq:shop", 35.0, 139.0, it * 5.0) }
+        show { AssignPlaceScreen(cafe, emptyList(), facilities, onClose = {}, onAnswer = {}, map = map) }
+        fun pins() = compose.runOnIdle { shown!!.pins.map { it.name to it.number } }
+        val first = (1..4).map { "店$it" to it }
+        assertEquals(first, pins())
+        scrollTo("残りの5件を表示")
+        compose.onNodeWithText("店5").assertDoesNotExist()
+
+        // 絞り込みは隠れている候補も探し、選んだものは消しても残る
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("名前や住所で候補を絞り込む"))
+        compose.onNodeWithText("名前や住所で候補を絞り込む", useUnmergedTree = true).performClick()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("店8")
+        scrollTo("約40m")
+        compose.onNodeWithText("約40m", substring = true).performClick()
+        compose.onNodeWithText("「店8」に変更").assertIsEnabled()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextClearance()
+        assertEquals(first + ("店8" to 8), pins())
+
+        scrollTo("残りの4件を表示")
+        press("残りの4件を表示")
+        for (i in 1..9) scrollTo("店$i")
+        assertEquals((1..9).map { "店$it" to it }, pins())
     }
 
     @Test

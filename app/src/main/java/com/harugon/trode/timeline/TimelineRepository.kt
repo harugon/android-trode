@@ -225,8 +225,8 @@ class TimelineRepository @Inject constructor(
     }
 
     private companion object {
-        /** 滞在先の候補に出す近くの施設の数 */
-        const val MAX_FACILITIES = 4
+        /** 滞在先の候補に出す近くの施設の数（初めは数件だけ出し、残りは続きを開いたときに出す） */
+        const val MAX_FACILITIES = FacilityChooser.MAX_KEPT
 
         /** 同じ施設の場所を探す広さ（メートル） */
         const val SAME_FACILITY_M = 200.0
@@ -327,7 +327,9 @@ class TimelineRepository @Inject constructor(
 
         return combine(
             combine(
-                locationDao.observeAdoptedLocationsBetween(loadStart, loadEnd).distinctUntilChanged(),
+                // 1秒ごとに測っている間も、計算し直すのは判定に使う点が増えたとき（3秒ほどごと）と、測位が止まったときだけにする
+                locationDao.observeAdoptedLocationsBetween(loadStart, loadEnd)
+                    .settleUnlessKeyChanges(DenseFixes.JUDGED_INTERVAL_MS, DenseFixes::settled),
                 activityDao.observeActivitiesBetween(loadStart, loadEnd).distinctUntilChanged(),
                 placeDao.observePlaces().distinctUntilChanged(),
                 settingsStore.params,
@@ -875,14 +877,18 @@ class TimelineRepository @Inject constructor(
     }
 
     /**
-     * 滞在先の候補にする近くの施設（近い順に [MAX_FACILITIES] 件）
+     * 滞在先の候補にする近くの施設（[MAX_FACILITIES] 件まで）
      *
-     * 端末内のデータ（FSQ OS Places）だけを調べ、位置を外へ送らない。データがなければ空。
+     * 今の場所 [placeId] が施設名を決められなかった場所なら、そのときの候補を先に出す。
+     * 残りは端末内のデータ（FSQ OS Places）だけを近い順に調べ、位置を外へ送らない。
      */
-    suspend fun nearbyFacilities(latitude: Double, longitude: Double): List<PoiCandidate> {
-        if (!placePoiNamer.canNameOffline) return emptyList()
-        val found = placePoiNamer.searchNearby(latitude, longitude, PoiSource.FSQ_OS_PLACES, PlacePoiNamer.NEARBY_RADII_M.first())
-        return (found as? PoiSearchResult.Found)?.candidates.orEmpty().distinctBy { it.name }.take(MAX_FACILITIES)
+    suspend fun nearbyFacilities(latitude: Double, longitude: Double, placeId: Long? = null): List<PoiCandidate> {
+        val held = placeId?.let { placeDao.getPlace(it) }?.let(FacilityChooser::heldFacilities).orEmpty()
+            .map { if (it.isArea) it else it.copy(distanceM = GeoMath.distance(latitude, longitude, it.latitude, it.longitude)) }
+        val found = if (placePoiNamer.canNameOffline) {
+            placePoiNamer.searchNearby(latitude, longitude, PoiSource.FSQ_OS_PLACES, PlacePoiNamer.NEARBY_RADII_M.first())
+        } else null
+        return (held + (found as? PoiSearchResult.Found)?.candidates.orEmpty()).distinctBy { it.name }.take(MAX_FACILITIES)
     }
 
     /**
@@ -891,9 +897,12 @@ class TimelineRepository @Inject constructor(
      * @return 場所と、名前を付けた編集の ID（もとからある場所なら null）
      */
     suspend fun placeForFacility(latitude: Double, longitude: Double, stayStart: Long, facility: PoiCandidate): Pair<PlaceEntity, Long?> {
-        val external = facility.externalRef(PoiSource.FSQ_OS_PLACES)
+        val source = PoiSource.ofType(facility.type)
+        val external = facility.externalRef(source)
+        // OpenPOI の ID は座標で、同じ座標の別の施設と重なるので、名前だけで見分ける
+        val id = external.id.takeIf { source != PoiSource.OPEN_POI }
         placesNear(latitude, longitude, SAME_FACILITY_M).firstOrNull { (place, _) ->
-            place.name == facility.name || external.id != null && place.externalPlace?.let { it.source == external.source && it.id == external.id } == true
+            place.name == facility.name || id != null && place.externalPlace?.let { it.source == external.source && it.id == id } == true
         }?.let { return it.first to null }
         val place = createPlaceAt(latitude, longitude, stayStart)
         val editId = renamePlace(place.placeId, facility.name, PlaceEntity.CATEGORY_NONE, external)

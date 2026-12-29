@@ -48,6 +48,15 @@ class JudgementsTest {
     }
 
     @Test
+    fun `自動で決めなかった施設を挙げ、その場所だと答えてあれば聞き直さない`() {
+        val unnamed = listOf(place(1, ""))
+        val decision = decide(stay(60), unnamed, emptyList())
+        assertEquals("近くに「カフェ」があり、どこにいたかを自動では決めませんでした。行っていれば選んでください", Judgements.placeDoubt(stay(60), decision, null, listOf("カフェ")))
+        assertNull(Judgements.placeDoubt(stay(60), decision, null))
+        assertNull(Judgements.placeDoubt(stay(60), decision.copy(timesChosen = 1), null, listOf("カフェ")))
+    }
+
+    @Test
     fun `近くの場所と差が小さいときだけ聞き、選んだ理由を書く`() {
         val near = listOf(place(1, "カフェ"), place(2, "書店", 35.0001))
         assertTrue(doubt(stay(60), near, emptyList())!!.contains("「書店」"))

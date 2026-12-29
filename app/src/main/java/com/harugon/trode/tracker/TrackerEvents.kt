@@ -50,6 +50,11 @@ sealed class SensorEvent {
     ) : SensorEvent()
 
     /**
+     * 車の移動を1秒ごとに測ってよいかが変わった（FastFixMonitor）
+     */
+    data class FastFixes(val enabled: Boolean) : SensorEvent()
+
+    /**
      * 死活監視タイマーからのティック
      */
     data class HealthTick(

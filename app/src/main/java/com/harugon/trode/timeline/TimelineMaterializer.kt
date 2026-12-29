@@ -1212,6 +1212,7 @@ class TimelineMaterializer @Inject constructor(
             poiName = data.poiName,
             poiType = data.poiType,
             poiAttribution = data.poiAttribution,
+            poiHeld = data.poiHeld,
             poiWikidata = data.poiWikidata,
             poiAttemptedAt = data.poiAttemptedAt,
             imageUrl = data.imageUrl,

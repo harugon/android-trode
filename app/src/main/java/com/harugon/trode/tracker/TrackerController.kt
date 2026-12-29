@@ -172,6 +172,7 @@ class TrackerController @Inject constructor(
             is SensorEvent.LocationSample -> handleLocationSample(event)
             is SensorEvent.HealthTick -> handleHealthTick(event)
             is SensorEvent.MotionTrigger -> handleMotionTrigger(event)
+            is SensorEvent.FastFixes -> handleFastFixes(event)
         }
     }
 
@@ -286,7 +287,8 @@ class TrackerController @Inject constructor(
                 isTracking = false,
                 stillStartElapsedMs = 0L,
                 probeUntilElapsedMs = 0L,
-                pendingWarp = null
+                pendingWarp = null,
+                fastFixes = false
             )
         }
         stillLocations.clear()
@@ -299,6 +301,14 @@ class TrackerController @Inject constructor(
 
         _trackingCommands.send(TrackingCommand.StopLocationUpdates)
         Log.d(TAG, "サービス停止")
+    }
+
+    /** 1秒ごとの測位の切り替え（移動中でなければ、次に車の移動になったときから効く） */
+    private suspend fun handleFastFixes(event: SensorEvent.FastFixes) {
+        val state = _state.value
+        if (!state.isTracking || state.fastFixes == event.enabled) return
+        updateState { it.copy(fastFixes = event.enabled) }
+        sendEffectiveRequest()
     }
 
     /**
@@ -1124,7 +1134,8 @@ class TrackerController @Inject constructor(
             isMock = location.isMock,
             isAdopted = filterResult.isAdopted,
             rejectReason = filterResult.rejectReason?.name,
-            issuesJson = filterResult.issues.takeIf { it.isNotEmpty() }?.let { issues ->
+            // 1秒ごとに測っている間は間隔が短いのが普通なので、点ごとに残さない
+            issuesJson = filterResult.issues.filterNot { _state.value.fastFixes && it.type == FilterIssueType.TIME_TOO_SHORT }.takeIf { it.isNotEmpty() }?.let { issues ->
                 org.json.JSONArray().apply {
                     issues.forEach { issue ->
                         put(org.json.JSONObject().apply {

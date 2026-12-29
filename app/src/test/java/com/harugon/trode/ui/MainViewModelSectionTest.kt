@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.data.local.PressureSampleEntity
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.timeline.CommuteFixture
 import com.harugon.trode.timeline.MovementMode
@@ -249,5 +250,24 @@ class MainViewModelSectionTest {
         assertEquals("元に戻しました", withTimeout(20_000) { notices.receive() }.message)
         assertNull(f.db.placeDao().getPlace(visit.placeId!!)!!.name)
         assertTrue(marks().isEmpty())
+    }
+
+    @Test
+    fun `移動の詳細を開いたままでも、あとから届いた気圧・消した気圧を反映する`() = runBlocking<Unit> {
+        open()
+        val item = trip { true }
+        f.scope.launch { model.detailPressure.collect {} }
+        model.openDetail(item)
+        suspend fun insert(minute: Int) = f.db.pressureSampleDao().insert(
+            PressureSampleEntity(time = item.startTime + minute * 60_000L, elapsedMs = 0, receivedAt = 0, pressure = 1013f, sampleCount = 10, sessionId = 1)
+        )
+        insert(1)
+        withTimeout(20_000) { model.detailPressure.first { it.size == 1 } }
+        // 移動の範囲は変わらないまま、溜まっていた値が届いた
+        insert(5)
+        insert(9)
+        withTimeout(20_000) { model.detailPressure.first { it.size == 3 } }
+        f.db.pressureSampleDao().deleteBetween(item.startTime, item.endTime)
+        withTimeout(20_000) { model.detailPressure.first { it.isEmpty() } }
     }
 }

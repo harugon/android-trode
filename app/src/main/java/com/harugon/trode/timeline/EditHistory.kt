@@ -170,12 +170,13 @@ data class AutoPoiData(
     val poiAttemptedAt: Long? = null,
     val imageUrl: String? = null,
     val imageAttribution: String? = null,
-    val imageAttemptedAt: Long? = null
+    val imageAttemptedAt: Long? = null,
+    val poiHeld: String? = null
 ) {
     companion object {
         fun of(p: PlaceEntity) = AutoPoiData(
             p.poiName, p.poiType, p.poiAttribution, p.poiWikidata, p.poiAttemptedAt,
-            p.imageUrl, p.imageAttribution, p.imageAttemptedAt
+            p.imageUrl, p.imageAttribution, p.imageAttemptedAt, p.poiHeld
         )
     }
 }

@@ -21,10 +21,10 @@ class StayFixes(private val timeline: TimelineRepository, private val clock: App
         return timeline.placesNear(latitude, longitude, CHOICE_RADIUS_M).filter { it.first.placeId != item.placeId }
     }
 
-    /** 滞在先に選べる、近くの施設（端末内のデータから） */
+    /** 滞在先に選べる、近くの施設（自動で決められなかったときの候補と、端末内のデータから） */
     suspend fun facilities(item: TimelineItem): List<PoiCandidate> {
         val (latitude, longitude) = item.position ?: return emptyList()
-        return timeline.nearbyFacilities(latitude, longitude)
+        return timeline.nearbyFacilities(latitude, longitude, item.placeId)
     }
 
     /**

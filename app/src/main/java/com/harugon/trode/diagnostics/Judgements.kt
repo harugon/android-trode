@@ -10,12 +10,14 @@ import com.harugon.trode.data.local.VehicleKindCorrectionEntity
 import com.harugon.trode.data.local.VisitEntity
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.CarLinks
+import com.harugon.trode.timeline.FacilityChooser
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.PlaceContext
 import com.harugon.trode.timeline.PlaceDecision
 import com.harugon.trode.timeline.PlaceHold
 import com.harugon.trode.timeline.PlaceMatcher
 import com.harugon.trode.timeline.PlaceMatching
+import com.harugon.trode.timeline.PlacePoiNamer
 import com.harugon.trode.timeline.PlacePriors
 import com.harugon.trode.timeline.RailCheck
 import com.harugon.trode.timeline.RailRepository
@@ -35,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
+import java.util.TimeZone
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -61,13 +64,20 @@ object Judgements {
     /** カードに出す理由の数 */
     private const val MAX_REASONS = 2
 
+    /** 決めなかった施設のうち、名前を挙げる数 */
+    private const val MAX_HELD = 2
+
     /** ほかの訪問の長さの中央値（[visit] 自身は除く。訪問がなければ null） */
     fun usualMs(visit: VisitSegment, placeId: Long, visits: List<VisitEntity>): Long? =
         visits.filter { it.placeId == placeId && (it.endTime <= visit.startTime || it.startTime >= visit.endTime) }
             .map { it.endTime - it.startTime }.sorted().let { it.getOrNull(it.size / 2) }
 
-    /** 滞在 [visit] の場所を確かめてほしいわけ（なければ null） */
-    fun placeDoubt(visit: VisitSegment, decision: PlaceDecision, usualMs: Long?): String? {
+    /**
+     * 滞在 [visit] の場所を確かめてほしいわけ（なければ null）
+     *
+     * @param held 名前のない場所の近くにあり、どれか自動では決めなかった施設の名前（近い順。なければ空）
+     */
+    fun placeDoubt(visit: VisitSegment, decision: PlaceDecision, usualMs: Long?, held: List<String> = emptyList()): String? {
         val rival = decision.rival?.place?.displayName
         val category = decision.chosen.place.effectiveCategory
         val everyday = category == PlaceEntity.CATEGORY_HOME || category == PlaceEntity.CATEGORY_WORK
@@ -81,6 +91,9 @@ object Judgements {
             decision.hold == PlaceHold.CROWDED -> "駅の近くや店の集まる場所なので、この店にいたと決める手がかりが足りません"
             decision.skipped != null ->
                 "近くに「${decision.skipped.place.displayName}」がありますが、駅の近くや店の集まる場所なので、自動では決めませんでした。行っていれば選んでください"
+            // その場所だと答えてあれば、聞き直さない
+            held.isNotEmpty() && decision.timesChosen == 0 ->
+                "近くに${held.take(MAX_HELD).joinToString("") { "「$it」" }}${if (held.size > MAX_HELD) "など" else ""}があり、どこにいたかを自動では決めませんでした。行っていれば選んでください"
             decision.margin < CLOSE_MARGIN -> "近くの「$rival」と取り違えているかもしれません"
             else -> null
         }
@@ -224,6 +237,8 @@ class JudgementRepository @Inject constructor(
         val visits = places.getVisitsSince(minOf(clock.millis() - PlacePriors.HISTORY_MS, day.start))
         val named = places.getNamedSingleVisits(day.start)
         val asked = issues.filter { it.kind == QualityKind.VISIT }.mapTo(HashSet()) { it.start }
+        val held = compared.decisions.map { it.second.chosen.place }.distinctBy { it.placeId }
+            .associate { it.placeId to heldFacilities(it, visits, zone) }
         return withContext(Dispatchers.Default) {
             val found = mutableListOf<QualityIssue>()
             val asking = HashMap<Long, QualityIssue>()
@@ -232,7 +247,7 @@ class JudgementRepository @Inject constructor(
                 // 同じくらい短い滞在を何度も「正しい」としていれば、短いことでは聞かない
                 val range = TimeRange(visit.startTime, visit.endTime)
                 val answered = priors.chosen(place.placeId, range).count { PlaceContext.isSimilar(it, range, ongoing = false) } >= PlaceContext.MIN_CHOSEN
-                val doubt = Judgements.placeDoubt(visit, decision, if (answered) null else Judgements.usualMs(visit, place.placeId, visits))
+                val doubt = Judgements.placeDoubt(visit, decision, if (answered) null else Judgements.usualMs(visit, place.placeId, visits), held[place.placeId].orEmpty())
                 if (doubt == null && visit.startTime !in asked) continue
                 val issue = QualityIssue(
                     QualityKind.PLACE, visit.startTime, visit.endTime, doubt.orEmpty(), placeId = place.placeId,
@@ -244,6 +259,14 @@ class JudgementRepository @Inject constructor(
             }
             PlaceIssues(found, asking)
         }
+    }
+
+    /** 場所 [place] の近くにあり、どれか自動では決めなかった施設の名前（自宅かもしれない場所・自動取得がオフなら空） */
+    private fun heldFacilities(place: PlaceEntity, visits: List<VisitEntity>, zone: ZoneId): List<String> {
+        val held = FacilityChooser.heldFacilities(place)
+        if (held.isEmpty() || !settings.poiLookupEnabled.value) return emptyList()
+        if (PlacePoiNamer.isHomeCandidate(visits.filter { it.placeId == place.placeId }, TimeZone.getTimeZone(zone))) return emptyList()
+        return held.map { it.name }
     }
 
     private suspend fun tripIssues(day: TimelineDay, entries: List<TimelineEntry>, loadSections: suspend () -> SectionKinds): List<QualityIssue> {

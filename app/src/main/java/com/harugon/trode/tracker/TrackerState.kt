@@ -86,7 +86,10 @@ data class TrackerState(
     val settled: SettledFix? = null,
 
     // 直前にワープとして却下した点（参照点の再設定の候補）
-    val pendingWarp: PendingWarp? = null
+    val pendingWarp: PendingWarp? = null,
+
+    // 車の移動を1秒ごとに測ってよいか（Android Auto につなぎ、有線で給電し、端末が熱くない。FastFixMonitor）
+    val fastFixes: Boolean = false
 ) {
     /**
      * プローブ中か判定
@@ -95,10 +98,15 @@ data class TrackerState(
 
     /**
      * 実際に LocationRequest に使う間隔・優先度（プローブ中は高頻度・高精度を優先）
+     *
+     * 1秒ごとの測位は、ここで間隔だけを差し替える。[intervalMs] は変えないので、間隔を延ばすときの待ち（[DowngradeGateState]）に
+     * かからず、ケーブルを抜いたらすぐ3秒に戻る。車につながっているので、行動認識が自転車と見誤っている間も含める。
      */
     fun effectiveRequest(nowElapsedMs: Long): Pair<Long, Int> {
         return if (isProbing(nowElapsedMs) && intervalMs > TrackingConfig.PROBE_INTERVAL_MS) {
             TrackingConfig.PROBE_INTERVAL_MS to TrackingConfig.PRIORITY_HIGH
+        } else if (fastFixes && intervalMs <= TrackingConfig.INTERVAL_VEHICLE) {
+            TrackingConfig.INTERVAL_VEHICLE_FAST to priority
         } else {
             intervalMs to priority
         }

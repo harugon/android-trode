@@ -1,6 +1,7 @@
 package com.harugon.trode.ui
 
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.data.local.PressureSampleEntity
 import com.harugon.trode.ui.screens.ChartScale
 import com.harugon.trode.ui.screens.ProfileCursor
 import org.junit.Assert.assertEquals
@@ -195,5 +196,73 @@ class TripProfileTest {
         assertEquals(0, ProfileCursor.scrubTick(-10 * second, start, end))
         // 長さのない移動でも落ちない
         assertEquals(0, ProfileCursor.scrubTick(5, 5, 5))
+    }
+
+    // ── 上り下り ──
+
+    /** 30分で 100m 上って 60m 下る道（5秒ごと。GPS は ±3m 揺れる） */
+    private fun height(t: Long) = if (t <= 900) 200 + 100.0 * t / 900 else 300 - 60.0 * (t - 900) / 900
+
+    private val hill = (0L..1800L step 5).map { point(it, altitude = height(it) + 3 * Math.sin(it * 0.7), speedMs = 10f) }
+
+    private fun pressure(height: (Long) -> Double) = (-60L..1860L step 10).map {
+        PressureSampleEntity(
+            time = it * second, elapsedMs = 0, receivedAt = 0, sampleCount = 10, sessionId = 1,
+            pressure = (1013.25 * Math.pow(1 - height(it) / 44_330, 5.255)).toFloat()
+        )
+    }
+
+    @Test
+    fun `気圧があれば高さをならし、累積の上り・下りと最高・最低地点を求める`() {
+        val profile = TripProfiles.of(hill, pressure { height(it.coerceIn(0, 1800)) })
+        val climb = profile.climb!!
+        assertEquals(100.0, climb.up, 4.0)
+        assertEquals(60.0, climb.down, 4.0)
+        assertEquals(900.0, climb.highest.time / 1000.0, 60.0)
+        assertEquals(300.0, climb.highest.value, 3.0)
+        assertEquals(0.0, climb.lowest.time / 1000.0, 60.0)
+        profile.altitude.flatten().forEach { assertEquals(height(it.time / second), it.value, 2.5) }
+    }
+
+    @Test
+    fun `気圧がない移動・平らな移動では、上り下りを出さない`() {
+        val gpsOnly = TripProfiles.of(hill)
+        assertNull(gpsOnly.climb)
+        assertTrue(gpsOnly.hasAltitude)
+        val flat = (0L..1800L step 5).map { point(it, altitude = 20 + 3 * Math.sin(it * 0.7)) }
+        assertNull(TripProfiles.of(flat, pressure { 20.0 }).climb)
+    }
+
+    /** 0〜10分に [first]、20〜30分に [second] の高さ（分 → m）の道。間の10分は位置が取れない（気圧は取れ続ける） */
+    private fun withTunnel(first: (Double) -> Double, second: (Double) -> Double): TripProfile {
+        fun height(t: Long): Double {
+            val m = t.coerceIn(0, 1800) / 60.0
+            return if (m <= 10) first(m) else if (m >= 20) second(m - 20) else first(10.0) + (second(0.0) - first(10.0)) * (m - 10) / 10
+        }
+        val points = ((0L..600L step 5) + (1200L..1800L step 5)).map { point(it, altitude = height(it), speedMs = 10f) }
+        return TripProfiles.of(points, pressure(::height))
+    }
+
+    @Test
+    fun `位置が途切れた前後の高さの差は、累積の上り下りに数えない`() {
+        // 平らな道 → トンネルの中で 100m 上る → 平らな道
+        val flat = withTunnel({ 100.0 }, { 200.0 })
+        assertEquals(2, flat.altitude.size)
+        assertNull(flat.climb)
+
+        // 30m 上る → トンネルの中で 100m 上る → 20m 下る。続けて記録できた区間ごとに数えて足す
+        val climb = withTunnel({ 100 + 3 * it }, { 230 - 2 * it }).climb!!
+        assertEquals(30.0, climb.up, 1.0)
+        assertEquals(20.0, climb.down, 1.0)
+        // 最高・最低地点は、記録のある点の全体から選ぶ
+        assertEquals(230.0, climb.highest.value, 1.0)
+        assertEquals(100.0, climb.lowest.value, 1.0)
+    }
+
+    @Test
+    fun `短い途切れ（3分まで）は、続けて記録できたとみなして数える`() {
+        val points = hill.filter { it.fixTime / second !in 401..579 }
+        assertEquals(1, TripProfiles.of(points).altitude.size)
+        assertEquals(100.0, TripProfiles.of(points, pressure { height(it.coerceIn(0, 1800)) }).climb!!.up, 4.0)
     }
 }
