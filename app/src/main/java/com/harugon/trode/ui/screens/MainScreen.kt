@@ -617,15 +617,13 @@ fun MainScreen(
                 }
             }
 
-            // 地図（左右に並べるときも、上下に分けるときも同じ）。再生・全画面の操作と、ステータスバーの塗りを重ねる
+            // 地図（左右に並べるときも、上下に分けるときも同じ）。再生・経路の全体表示と、ステータスバーの塗りを重ねる
             @Composable
             fun DayMap(
                 bottomInset: androidx.compose.ui.unit.Dp,
                 showLabels: Boolean,
                 modifier: Modifier,
                 visible: Boolean,
-                isFullscreen: Boolean,
-                onFullscreenClick: (() -> Unit)?,
                 overlays: @Composable BoxScope.() -> Unit
             ) {
                 Box(modifier = modifier) {
@@ -637,10 +635,8 @@ fun MainScreen(
                         defaultLongitude = currentLocation?.longitude,
                         routes = shownRoutes,
                         markers = shownMarkers,
-                        // 再生専用画面では全画面ボタンを出さない（閉じるのは見出しの「×」）
-                        onFullscreenClick = if (replayFullscreen) null else onFullscreenClick,
-                        isFullscreen = isFullscreen,
-                        // 「全体表示」ボタンは地図の上端（ステータスバーの下）に置く
+                        // 地図の高さは境界のつまみで変える。経路全体と再生の操作だけを地図に置く
+                        timelineActions = true,
                         topInset = topPadding,
                         // 再生専用画面では、ロゴと出典を操作カードの上に置く
                         bottomInset = if (replayFullscreen) replayBottomInset else bottomInset,
@@ -655,7 +651,7 @@ fun MainScreen(
                         // 移動のグラフで選んだ時刻・リプレイで再生している時刻にいた地点
                         cursor = mapCursor,
                         replay = replaySource,
-                        // 記録を見ているときだけ、地図の右下の全画面ボタンと並べる
+                        // 記録を見ているときだけ、地図の右下に再生への入口を出す
                         onReplayClick = if (canStartReplay && !replayState.active && detailItem == null) ::startReplay else null
                     )
                     if (replayFullscreen && replay != null) {
@@ -696,8 +692,6 @@ fun MainScreen(
                             showLabels = true,
                             modifier = mapModifier,
                             visible = true,
-                            isFullscreen = false,
-                            onFullscreenClick = null,
                             overlays = {}
                         )
                     },
@@ -757,17 +751,13 @@ fun MainScreen(
                         .align(Alignment.TopCenter)
                 ) {
                     DayMap(
-                        // 地図の下端はタイムラインが重なって隠れるので、ロゴ・出典・全画面ボタンはそのすぐ上に置く
+                        // 地図の下端はタイムラインが重なって隠れるので、ロゴ・出典・操作はそのすぐ上に置く
                         // （Mapbox のロゴと出典は地図が見えている間は隠せないため、見えている下端に付いて動かす。
                         // グラデーションの高さぶん上げると、見えている下端から浮いて中途半端な位置になる）
                         bottomInset = MapSplitLayout.OVERLAP_DP.dp,
                         showLabels = mapSplit.showsLabels,
                         modifier = Modifier.fillMaxSize(),
-                        visible = !mapHidden,
-                        isFullscreen = mapSplit == MapSplit.MAP_FULL,
-                        onFullscreenClick = {
-                            if (mapSplit == MapSplit.MAP_FULL) closeFullMap() else moveSplit(MapSplit.MAP_FULL)
-                        }
+                        visible = !mapHidden
                     ) {
                         // 全画面の地図では詳細が隠れるので、何を描いているかを示す（「×」で詳細を閉じる）
                         detailItem?.takeIf { isMapFocused && mapSplit == MapSplit.MAP_FULL }?.let { item ->

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ZoomOutMap
+import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,6 +22,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -161,7 +165,9 @@ fun MiniMapView(
     cursor: () -> MapCursor? = { null },
     // 1日のリプレイの再生専用画面（再生している間はカメラをリプレイに任せ、ふだんの寄せ方と「全体」を止める）
     replay: ReplayMapSource? = null,
-    // タイムラインの1日の再生（全画面の操作と同じ場所に置く。再生できない日は null）
+    // タイムラインでは、地図の広さを境界のつまみで変える。再生と経路の全体表示を右下にまとめる
+    timelineActions: Boolean = false,
+    // タイムラインの1日の再生（再生できない日は null）
     onReplayClick: (() -> Unit)? = null
 ) {
     // locationsが空でもデフォルト位置があれば表示
@@ -219,11 +225,16 @@ fun MiniMapView(
             MapSourceCredit(mapStyle, bottomInset, onHeightChanged = { creditHeightPx = it })
             val creditHeight = with(LocalDensity.current) { creditHeightPx.toDp() }
 
-            // 動かした地図を全体表示に戻す。右上に文字付きで置き、右下の全画面ボタンと並べない
-            // （どちらも四隅の矢印のアイコンで、並べると見分けにくかったため）
-            // Expressive: 出し入れはばねで拡大・縮小し、押している間は角が締まる
+            // 動かした地図を全体表示に戻す（地図の高さを変える操作とは別）
+            val canFit = enableInteraction && !followAll && replay?.isActive() != true
+            val fitAll: () -> Unit = {
+                followAll = true
+                fitRequest++
+            }
+
+            // タイムライン以外の地図では今まで通り右上に置く
             AnimatedVisibility(
-                visible = enableInteraction && !followAll && replay?.isActive() != true,
+                visible = !timelineActions && canFit,
                 enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
                 exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                 modifier = Modifier
@@ -232,10 +243,7 @@ fun MiniMapView(
                     .padding(8.dp)
             ) {
                 FilledTonalButton(
-                    onClick = {
-                        followAll = true
-                        fitRequest++
-                    },
+                    onClick = fitAll,
                     shapes = ButtonDefaults.shapes(),
                     colors = mapControlButtonColors(),
                     elevation = mapControlButtonElevation(),
@@ -250,16 +258,39 @@ fun MiniMapView(
                 }
             }
 
-            // 地図の見えている右下に操作をまとめる。出典のある地図では、その行より上に置く
-            MapActionDock(
-                onReplayClick = onReplayClick,
-                onFullscreenClick = onFullscreenClick,
-                isFullscreen = isFullscreen,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = bottomInset + creditHeight)
-                    .padding(8.dp)
-            )
+            if (timelineActions) {
+                if (replay?.isActive() != true) {
+                    // 全体に収まっているときは「全体」を出さない。地図を動かしたら再生の左に添える
+                    MapActionDock(
+                        onFitClick = if (canFit) fitAll else null,
+                        onReplayClick = onReplayClick,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(bottom = bottomInset + creditHeight)
+                            .padding(8.dp)
+                    )
+                }
+            } else if (onFullscreenClick != null) {
+                // 境界のつまみがないほかの地図には、従来の全画面ボタンを残す
+                SmallFloatingActionButton(
+                    onClick = onFullscreenClick,
+                    shape = CircleShape,
+                    containerColor = mapControlContainerColor(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    elevation = mapControlFabElevation(),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = bottomInset)
+                        .padding(8.dp)
+                        .size(MAP_CONTROL_HEIGHT)
+                ) {
+                    Icon(
+                        imageVector = if (isFullscreen) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
+                        contentDescription = if (isFullscreen) "全画面を閉じる" else "全画面",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
 }
