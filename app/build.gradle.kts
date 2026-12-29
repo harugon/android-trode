@@ -27,7 +27,12 @@ val firebaseEnabled = (findProperty("trode.firebase") as String?)?.toBoolean()
 
 // 自動アップデートの配信サーバーの URL（例: https://updates.example.com。末尾に / は付けない）。
 // local.properties の update.baseUrl か環境変数 TRODE_UPDATE_BASE_URL から読む。空なら自動アップデートは入らない
-val updateBaseUrl: String = (localProperties.getProperty("update.baseUrl") ?: System.getenv("TRODE_UPDATE_BASE_URL") ?: "").trim()
+val givenUpdateBaseUrl: String = (localProperties.getProperty("update.baseUrl") ?: System.getenv("TRODE_UPDATE_BASE_URL") ?: "").trim()
+
+// 自動アップデート（:updater）をアプリに入れるか。配信サーバーの URL を渡したときだけ入れる（-Ptrode.updater=true / false でも選べる）。
+// 入れなければ、処理も権限（REQUEST_INSTALL_PACKAGES など）もアプリに残らない。Google Play に出す AAB は、必ず false で作る
+val updaterEnabled = (findProperty("trode.updater") as String?)?.toBoolean() ?: givenUpdateBaseUrl.isNotEmpty()
+val updateBaseUrl = if (updaterEnabled) givenUpdateBaseUrl else ""
 require(updateBaseUrl.isEmpty() || updateBaseUrl.startsWith("https://")) { "update base URL must use https" }
 
 // Open Places API のキー（場所の編集画面での施設名の手動検索に使う）。ソースには書かず、
@@ -130,6 +135,9 @@ android {
             getByName("main").res.directories.add("src/firebase/res")
             getByName("test").kotlin.directories.add("src/testFirebase/java")
         }
+        // 自動アップデートの実装を選ぶ（update/AppUpdates）
+        getByName("main").kotlin.directories.add(if (updaterEnabled) "src/updater/java" else "src/noupdater/java")
+        if (updaterEnabled) getByName("main").res.directories.add("src/updater/res")
     }
 
     // 配布版（Release）の署名鍵。鍵もパスワードもリポジトリには置かず、local.properties か環境変数で渡す。
@@ -257,8 +265,8 @@ dependencies {
         implementation(libs.firebase.installations)
     }
 
-    // --- 自動アップデート（:updater。配信サーバーの URL を渡したときだけ動く） ---
-    implementation(project(":updater"))
+    // --- 自動アップデート（:updater。配信サーバーの URL を渡したときだけ入れる） ---
+    if (updaterEnabled) implementation(project(":updater"))
 
     // --- ホーム画面のウィジェット ---
     implementation(libs.androidx.glance.appwidget)

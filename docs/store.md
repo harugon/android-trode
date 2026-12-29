@@ -20,10 +20,28 @@
 
 このままのビルドを出すと、審査で止まる見込みのもの。
 
-1. **アプリ内更新の権限を外す。** `:updater` のマニフェストが `REQUEST_INSTALL_PACKAGES` と `UPDATE_PACKAGES_WITHOUT_USER_ACTION` を宣言していて、`TRODE_UPDATE_BASE_URL` を渡さないビルドにも残る。Google Play は、Play 以外の方法での自己更新と、そのための `REQUEST_INSTALL_PACKAGES` を認めていない。Play 用のビルドでは、URL を渡さず、`:updater` も入れない（権限と受信側をマニフェストから外す）。
-2. **位置情報の事前の説明を足す。** 許可を求める前の画面に、「アプリを閉じているときや使っていないときも、位置情報を取得する」ことと、その目的を書く必要がある。今の案内（`OnboardingScreen` の「位置情報と身体活動の許可」「位置情報を『常に許可』」）には、この文がない。文案:
-   > Trode は、通った道と滞在した場所を自動で記録するために、アプリを閉じているときや使っていないときも、位置情報を取得します。
-3. **AAB で出す。** `release.yml` が作るのは APK。Play には `./gradlew :app:bundleRelease` で作った AAB を出す。Play App Signing の鍵が GitHub Releases の APK と違うと、互いに上書きで更新できない。
+- **位置情報の事前の説明を足す。** 許可を求める前の画面に、「アプリを閉じているときや使っていないときも、位置情報を取得する」ことと、その目的を書く必要がある。今の案内（`OnboardingScreen` の「位置情報と身体活動の許可」「位置情報を『常に許可』」）には、この文がない。文案:
+  > Trode は、通った道と滞在した場所を自動で記録するために、アプリを閉じているときや使っていないときも、位置情報を取得します。
+
+## 出す AAB
+
+配信（`release.yml`）を動かすと、GitHub Releases の APK とは別に、Google Play 用の AAB もできる。Actions のその実行のページの Artifacts から `play-aab` をダウンロードし（30日で消える）、zip を開いて、中の `Trode-<版>-play.aab` を Play Console に上げる。
+
+| | GitHub Releases の APK | Google Play の AAB |
+|---|---|---|
+| アプリ内更新（`:updater`） | `TRODE_UPDATE_BASE_URL` があれば入る | 入れない（`-Ptrode.updater=false`） |
+| `REQUEST_INSTALL_PACKAGES`・`UPDATE_PACKAGES_WITHOUT_USER_ACTION` | 入る | 入らない |
+| ほかの機能・版の名前と番号 | 同じ | 同じ |
+
+Google Play は、Play 以外の方法で自分を更新するアプリを認めていない。更新の処理か権限が AAB に残っていると、`.github/ci/check_play.py` が見つけてビルドを止める。
+
+手元で作るとき:
+
+```bash
+./gradlew :app:bundleRelease -Ptrode.updater=false
+```
+
+Play App Signing の鍵が GitHub Releases の APK と違うと、互いに上書きで更新できない。同じ鍵にするなら、最初に Play Console で「自分の鍵を使う」を選ぶ。
 
 ## 権限の申告に使う文
 

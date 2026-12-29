@@ -1,5 +1,6 @@
 # main に入るたびに、署名した APK を GitHub Releases へ置く。
 # 同じリリースに update.json と SHA256SUMS.txt も添え、アプリ内の自動アップデートが読めるようにする。
+# 続けて、アプリ内更新を抜いた Google Play 用の AAB も作り、この実行の Artifacts（play-aab）に置く。
 # 必要な Secrets は docs/release.md にある。
 #
 # 使う Secrets（Settings → Secrets and variables → Actions）:
@@ -192,6 +193,39 @@ jobs:
             echo "::error::Release assets are incomplete"
             exit 1
           fi
+
+      # Google Play は、Play 以外の方法で自分を更新するアプリを認めていないため、アプリ内更新を抜いて作り直す。
+      # 版の名前と番号は APK と同じ。GitHub Releases には置かず、Play Console へは手で上げる
+      - name: Google Play 用の AAB を作る
+        env:
+          TRODE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          TRODE_KEYSTORE_PASSWORD: ${{ secrets.TRODE_KEYSTORE_PASSWORD }}
+          TRODE_KEY_ALIAS: ${{ secrets.TRODE_KEY_ALIAS }}
+          TRODE_KEY_PASSWORD: ${{ secrets.TRODE_KEY_PASSWORD }}
+          OPEN_PLACES_API_KEY: ${{ secrets.OPEN_PLACES_API_KEY }}
+          DROPBOX_APP_KEY: ${{ vars.DROPBOX_APP_KEY }}
+          TRODE_SUPPORT_EMAIL: ${{ vars.TRODE_SUPPORT_EMAIL }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.code.outputs.code }}
+        run: |
+          set -euo pipefail
+          ./gradlew :app:bundleRelease --no-configuration-cache --console=plain -Ptrode.updater=false \
+            -Ptrode.versionName="$VERSION_NAME" -Ptrode.versionCode="$VERSION_CODE"
+          aab="dist/Trode-$VERSION_NAME-play.aab"
+          cp app/build/outputs/bundle/release/app-release.aab "$aab"
+          python3 .github/ci/check_play.py "$aab"
+          # 署名の行がなければ止める（署名のない AAB は Play Console が受け付けない）
+          result=$(jarsigner -verify "$aab")
+          [[ "$result" == *"jar verified"* ]] || { echo "::error::The AAB is not signed"; exit 1; }
+
+      - name: Google Play 用の AAB を残す
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-aab
+          path: dist/*-play.aab
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
 
       - name: 秘密のファイルを消す
         if: always()

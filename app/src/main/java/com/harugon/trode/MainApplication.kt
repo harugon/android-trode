@@ -27,9 +27,8 @@ import com.harugon.trode.service.health.RecordingHealthMonitor
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.time.SystemAppClock
 import com.harugon.trode.timeline.TimelineMaintenanceWorker
+import com.harugon.trode.update.AppUpdates
 import com.harugon.trode.widget.StatusWidget
-import com.harugon.updater.Updater
-import com.harugon.updater.UpdaterConfig
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -132,17 +131,7 @@ class MainApplication : Application(), Configuration.Provider {
         TrackingNotification.createChannel(this)
         // 自動アップデート（配信サーバーの URL を渡してビルドしたときだけ。デバッグ版では確認もしない）。
         // DB を開けないときも更新は受け取れるようにする（DB がアプリより新しい版のときは、更新で直ることがあるため）
-        if (BuildConfig.UPDATE_BASE_URL.isNotBlank()) {
-            Updater.initialize(
-                this,
-                UpdaterConfig(
-                    baseUrl = BuildConfig.UPDATE_BASE_URL,
-                    appId = BuildConfig.UPDATE_APP_ID,
-                    isDebugBuild = BuildConfig.DEBUG,
-                    notificationIcon = R.drawable.ic_stat_update
-                )
-            ).onAppStart()
-        }
+        AppUpdates.start(this)
         // 本当の DB を開けない（復元に失敗して元のデータに戻しきれなかった・DB がアプリより新しい版）。
         // 記録・作業も始めない（画面で理由を案内する）
         if (DatabaseGate.isBlocked(this)) return
