@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -169,7 +170,11 @@ fun BoxScope.MapboxLogo(style: MapStyle, bottomInset: Dp = 0.dp) {
  * @param bottomInset 地図の下端から空ける高さ（下端がタイムラインやグラデーションに隠れる画面用）
  */
 @Composable
-fun BoxScope.MapSourceCredit(style: MapStyle, bottomInset: Dp = 0.dp) {
+fun BoxScope.MapSourceCredit(
+    style: MapStyle,
+    bottomInset: Dp = 0.dp,
+    onHeightChanged: (Int) -> Unit = {}
+) {
     val credit = style.sourceCredit ?: return
     val url = style.sourceCreditUrl
     val uriHandler = LocalUriHandler.current
@@ -182,6 +187,7 @@ fun BoxScope.MapSourceCredit(style: MapStyle, bottomInset: Dp = 0.dp) {
         modifier = Modifier
             .align(Alignment.BottomStart)
             .padding(bottom = bottomInset)
+            .onSizeChanged { onHeightChanged(it.height) }
             .padding(start = start, bottom = MAPBOX_LOGO_MARGIN_DP.dp)
             .background(Color.White.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
             .then(if (url != null) Modifier.clickable { uriHandler.openUri(url) } else Modifier)

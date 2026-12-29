@@ -419,8 +419,8 @@ fun MainScreen(
                     showMoreMenu = showMoreMenu,
                     onMoreMenuToggle = { showMoreMenu = !showMoreMenu },
                     onSearch = onOpenSearch,
-                    // ふだんは地図の再生ボタンから始める。地図を隠している（タイムラインのみ）ときだけメニューに出す
-                    onReplay = if (canStartReplay && !twoPane && mapSplit == MapSplit.TIMELINE_ONLY) {
+                    // 地図のアイコンだけでは分かりにくいときや、地図を隠しているときにも使える入口
+                    onReplay = if (canStartReplay && !replayState.active) {
                         {
                             showMoreMenu = false
                             startReplay()
@@ -617,7 +617,7 @@ fun MainScreen(
                 }
             }
 
-            // 地図（左右に並べるときも、上下に分けるときも同じ）。「この日を再生」のボタンと、ステータスバーの塗りを重ねる
+            // 地図（左右に並べるときも、上下に分けるときも同じ）。再生・全画面の操作と、ステータスバーの塗りを重ねる
             @Composable
             fun DayMap(
                 bottomInset: androidx.compose.ui.unit.Dp,
@@ -654,17 +654,10 @@ fun MainScreen(
                         fitKey = mapFitKey,
                         // 移動のグラフで選んだ時刻・リプレイで再生している時刻にいた地点
                         cursor = mapCursor,
-                        replay = replaySource
+                        replay = replaySource,
+                        // 記録を見ているときだけ、地図の右下の全画面ボタンと並べる
+                        onReplayClick = if (canStartReplay && !replayState.active && detailItem == null) ::startReplay else null
                     )
-                    // 「この日を再生」（全画面の地図では、上の詳細を閉じる印と重ならないよう、詳細を開いていないときだけ）
-                    if (canStartReplay && !replayState.active && detailItem == null) {
-                        DayReplayMapButton(
-                            onClick = ::startReplay,
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(top = topPadding)
-                        )
-                    }
                     if (replayFullscreen && replay != null) {
                         StatusBarScrim(height = topPadding, modifier = Modifier.align(Alignment.TopCenter))
                         ReplayMapContent(

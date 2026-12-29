@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -22,8 +20,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -164,7 +160,9 @@ fun MiniMapView(
     // 色分け経路に重ねる印（なければ null）。なぞるたびに変わるので、地図の中だけで読む（呼び出し元を組み立て直さない）
     cursor: () -> MapCursor? = { null },
     // 1日のリプレイの再生専用画面（再生している間はカメラをリプレイに任せ、ふだんの寄せ方と「全体」を止める）
-    replay: ReplayMapSource? = null
+    replay: ReplayMapSource? = null,
+    // タイムラインの1日の再生（全画面の操作と同じ場所に置く。再生できない日は null）
+    onReplayClick: (() -> Unit)? = null
 ) {
     // locationsが空でもデフォルト位置があれば表示
     val hasDefaultLocation = defaultLatitude != null && defaultLongitude != null
@@ -214,9 +212,12 @@ fun MiniMapView(
             )
 
             // Mapbox のスタイルではロゴを左下に出す（地図の下端が隠れる分は上げる）
-            MapboxLogo(LocalMapSettings.current.effective, bottomInset)
-            // 国土地理院の地図では出典を文字で出す（利用の条件）
-            MapSourceCredit(LocalMapSettings.current.effective, bottomInset)
+            val mapStyle = LocalMapSettings.current.effective
+            MapboxLogo(mapStyle, bottomInset)
+            // 国土地理院の出典は、文字が大きいときや狭い地図でも操作に隠れないようにする
+            var creditHeightPx by remember(mapStyle) { mutableIntStateOf(0) }
+            MapSourceCredit(mapStyle, bottomInset, onHeightChanged = { creditHeightPx = it })
+            val creditHeight = with(LocalDensity.current) { creditHeightPx.toDp() }
 
             // 動かした地図を全体表示に戻す。右上に文字付きで置き、右下の全画面ボタンと並べない
             // （どちらも四隅の矢印のアイコンで、並べると見分けにくかったため）
@@ -249,34 +250,21 @@ fun MiniMapView(
                 }
             }
 
-            // 全画面ボタン（ロゴ・出典と同じく、見えている下端に置く）
-            if (onFullscreenClick != null) {
-                // 再生・全体と同じ「地図の上に浮かぶ白い面＋影」にそろえる
-                SmallFloatingActionButton(
-                    onClick = onFullscreenClick,
-                    shape = CircleShape,
-                    containerColor = mapControlContainerColor(),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    elevation = mapControlFabElevation(),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(bottom = bottomInset)
-                        .padding(8.dp)
-                        .size(MAP_CONTROL_HEIGHT)
-                ) {
-                    // 四隅のかぎの形（ZoomOutMap の「全体」と似ていた）ではなく、斜めの矢印にする
-                    Icon(
-                        imageVector = if (isFullscreen) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
-                        contentDescription = if (isFullscreen) "全画面を閉じる" else "全画面",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            // 地図の見えている右下に操作をまとめる。出典のある地図では、その行より上に置く
+            MapActionDock(
+                onReplayClick = onReplayClick,
+                onFullscreenClick = onFullscreenClick,
+                isFullscreen = isFullscreen,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = bottomInset + creditHeight)
+                    .padding(8.dp)
+            )
         }
     }
 }
 
-/** 地図の上に浮かぶボタンの高さ（再生・全体・全画面でそろえる） */
+/** 地図の上に浮かぶボタンの面の高さ（タップ領域は別に確保する） */
 internal val MAP_CONTROL_HEIGHT = 40.dp
 
 /**
