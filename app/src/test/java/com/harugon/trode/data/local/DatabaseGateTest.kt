@@ -1,5 +1,6 @@
 package com.harugon.trode.data.local
 
+import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
@@ -12,6 +13,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * 端末の DB がアプリより新しい版（新しい版のあとに古い版を上書きで入れた）なら、本当の DB を開かないこと
@@ -19,6 +21,8 @@ import org.robolectric.RobolectricTestRunner
  * Room は下げるマイグレーションがないと「A migration from 15 to 14 was required but not found」で落ちる。
  */
 @RunWith(RobolectricTestRunner::class)
+// アプリの起動の処理が裏で開いている DB を、消したり置き換えたりしないようにする
+@Config(application = Application::class)
 class DatabaseGateTest {
 
     private lateinit var context: Context

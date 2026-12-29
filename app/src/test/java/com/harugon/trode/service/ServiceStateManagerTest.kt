@@ -8,6 +8,7 @@ import android.content.Intent
 import android.location.LocationManager
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.time.SystemAppClock
+import com.harugon.trode.tracker.PendingRecords
 import com.harugon.trode.tracker.TrackerStateStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,6 +65,25 @@ class ServiceStateManagerTest {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACTIVITY_RECOGNITION
         )
+    }
+
+    @Test
+    fun `保存できない状態が続いていれば、位置が届いていないとは伝えない`() {
+        grantRecordingPermissions()
+        locationEnabled(true)
+        recordingEnabled()
+        locationAdoptedAt(System.currentTimeMillis())
+        val pending = PendingRecords()
+        val manager = ServiceStateManager(context, trackerStateStore, clock, pending)
+        assertEquals(RecordingStatus.RECORDING, manager.currentStatus().status)
+
+        pending.onFailed(clock.millis(), storageFull = true)
+        manager.checkLocationStatus()
+        assertEquals(RecordingStatus.SAVE_FAILED, manager.currentStatus().status)
+        assertNull(manager.locationWarning.value)
+
+        pending.onSaved()
+        assertEquals(RecordingStatus.RECORDING, manager.currentStatus().status)
     }
 
     @Test

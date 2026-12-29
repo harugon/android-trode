@@ -76,10 +76,10 @@ class DropboxWorker @AssistedInject constructor(
          *
          * 回線の条件は、始めた送信と同じにする（定期・つないだ直後の送信の続きは、Wi-Fi のときだけの設定に従う）
          */
-        private fun continueLater(context: Context, anyNetwork: Boolean, wifiOnly: Boolean) {
+        private fun continueLater(context: Context, anyNetwork: Boolean, wifiOnly: Boolean, forceFull: Boolean) {
             val request = OneTimeWorkRequestBuilder<DropboxWorker>()
                 .setConstraints(constraints(wifiOnly, anyNetwork))
-                .setInputData(workDataOf(KEY_ANY_NETWORK to anyNetwork))
+                .setInputData(workDataOf(KEY_FORCE_FULL to forceFull, KEY_ANY_NETWORK to anyNetwork))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(MORE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
@@ -101,9 +101,11 @@ class DropboxWorker @AssistedInject constructor(
     override suspend fun doWork(): Result =
         when (val result = manager.sync(forceFull = inputData.getBoolean(KEY_FORCE_FULL, false))) {
             is DropboxSyncResult.Done -> {
-                // 送りきれなかった日は、続けて送る（フルバックアップは送ったので、作り直さない）
+                // 送りきれなかった日・月は、続けて送る（フルバックアップを送りきっていれば、作り直さない）
                 if (result.hasMore) {
-                    continueLater(applicationContext, inputData.getBoolean(KEY_ANY_NETWORK, false), store.config.value.wifiOnly)
+                    continueLater(
+                        applicationContext, inputData.getBoolean(KEY_ANY_NETWORK, false), store.config.value.wifiOnly, result.fullPending
+                    )
                 }
                 Result.success()
             }

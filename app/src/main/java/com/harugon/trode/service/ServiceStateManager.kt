@@ -7,6 +7,7 @@ import android.location.LocationManager
 import android.util.Log
 import com.harugon.trode.data.local.DatabaseGate
 import com.harugon.trode.time.AppClock
+import com.harugon.trode.tracker.PendingRecords
 import com.harugon.trode.tracker.TrackerStateStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,7 +40,8 @@ import javax.inject.Singleton
 class ServiceStateManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val trackerStateStore: TrackerStateStore,
-    private val clock: AppClock
+    private val clock: AppClock,
+    private val pendingRecords: PendingRecords = PendingRecords()
 ) {
     companion object {
         private const val TAG = "ServiceStateManager"
@@ -292,6 +294,7 @@ class ServiceStateManager @Inject constructor(
             locationEnabled = isLocationEnabled(),
             serviceRunning = _isServiceActuallyRunning.value,
             startFailed = _locationWarning.value?.type == WarningType.SERVICE_START_FAILED,
+            saveFailing = pendingRecords.failure.value?.shouldReport(now) == true,
             lastFixAt = _lastLocationTime.value,
             enabledAt = enabledAt(),
             serviceStartedAt = maxOf(lastStartRequestedAt, ActivityRecognitionService.startedAt)

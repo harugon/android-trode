@@ -54,6 +54,54 @@ class WifiLinkChanges<N : Any> {
 }
 
 /**
+ * Wi-Fi が切れたとき、出かけたかもしれないとみて細かく測位するかを決める純粋なロジック
+ *
+ * 家や職場を出ると、位置が動くより先に、つないでいた Wi-Fi が切れることが多い。ただし、とどまっていても切れるので、
+ * - しばらく（[MIN_CONNECTED_MS]）つながっていたものが切れたときだけ
+ * - すぐ（[SETTLE_MS]）つなぎ直したなら、何もしない
+ * - 切れたりつながったりを繰り返しても、[MIN_INTERVAL_MS] に1回まで（電池を使いすぎない）
+ *
+ * テザリングなど人と一緒に動く機器は、切れても出かけた手がかりにならないので数えない。
+ */
+class WifiDeparture {
+    private var connectedAt: Long? = null
+    private var firedAt: Long? = null
+
+    /** つないでいる Wi-Fi が変わった。切れたことを確かめ始めるなら true（[SETTLE_MS] 後に [confirm] を呼ぶ） */
+    fun onLink(event: String, elapsedMs: Long): Boolean {
+        val since = connectedAt
+        return when (event) {
+            WifiLinkEntity.CONNECTED, WifiLinkEntity.UNREADABLE -> {
+                connectedAt = since ?: elapsedMs
+                false
+            }
+            WifiLinkEntity.LOST -> {
+                connectedAt = null
+                since != null && elapsedMs - since >= MIN_CONNECTED_MS
+            }
+            else -> {
+                connectedAt = null
+                false
+            }
+        }
+    }
+
+    /** 切れたままで、前に頼んでから間が空いているか（true なら、頼んだものとして覚える） */
+    fun confirm(elapsedMs: Long): Boolean {
+        val last = firedAt
+        if (connectedAt != null || last != null && elapsedMs - last < MIN_INTERVAL_MS) return false
+        firedAt = elapsedMs
+        return true
+    }
+
+    companion object {
+        const val MIN_CONNECTED_MS = 3 * 60_000L
+        const val SETTLE_MS = 15_000L
+        const val MIN_INTERVAL_MS = 10 * 60_000L
+    }
+}
+
+/**
  * つないでいる Wi-Fi が変わったら知らせる（スキャンはしないので、電池をほとんど使わない）
  *
  * [start] から [stop] まで。知らせはメインスレッドに届く。

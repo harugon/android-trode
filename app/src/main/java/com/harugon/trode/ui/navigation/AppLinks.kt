@@ -16,7 +16,10 @@ enum class AppDestination(val key: String) {
     TIMELINE("timeline"),
 
     /** 設定トップ（記録の状態・復旧・権限の確認） */
-    RECORDING_SETTINGS("recording_settings");
+    RECORDING_SETTINGS("recording_settings"),
+
+    /** バックアップの設定（自動バックアップが何日もできていないとき） */
+    BACKUP("backup");
 
     /**
      * 開くときにタイムラインで表示する日（変えなければ null）

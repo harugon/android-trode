@@ -47,6 +47,7 @@ object TrackingNotificationTexts {
             RecordingStatus.LOCATION_STALE ->
                 if (showFix) "この時刻から位置が届いていません。タップして記録の状態を確認してください"
                 else "位置が届いていません。タップして記録の状態を確認してください"
+            RecordingStatus.SAVE_FAILED -> "端末の空き容量を確かめてください。空きが戻るまで、記録は一時的にアプリの中で待っています"
             RecordingStatus.LOCATION_OFF -> "端末の位置情報をオンにすると記録を続けます"
             RecordingStatus.NO_PERMISSION -> "記録に必要な権限を許可してください"
             RecordingStatus.NEEDS_RECOVERY -> "タップして記録の状態を確認してください"

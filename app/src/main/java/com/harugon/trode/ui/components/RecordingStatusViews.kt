@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.SdCardAlert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -52,6 +53,7 @@ val RecordingStatus.icon: ImageVector
         RecordingStatus.LOCATION_DELAYED -> Icons.Default.HourglassTop
         RecordingStatus.LOCATION_STALE -> Icons.Default.GpsOff
         RecordingStatus.NEEDS_RECOVERY -> Icons.Default.Error
+        RecordingStatus.SAVE_FAILED -> Icons.Default.SdCardAlert
         RecordingStatus.LOCATION_OFF -> Icons.Default.LocationDisabled
         RecordingStatus.NO_PERMISSION -> Icons.Default.Lock
     }

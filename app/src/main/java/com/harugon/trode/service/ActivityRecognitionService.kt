@@ -12,6 +12,7 @@ import com.google.android.gms.location.ActivityRecognition
 import com.harugon.trode.data.local.DatabaseGate
 import com.harugon.trode.data.local.ActivityEntity
 import com.harugon.trode.diagnostics.RecordingEventType
+import com.harugon.trode.service.health.RecordingHealthMonitor
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.tracker.StillAddressGeocoder
 import com.harugon.trode.tracker.SensorCollector
@@ -120,12 +121,18 @@ class ActivityRecognitionService : Service() {
     @Inject
     lateinit var recordingStatusUpdater: RecordingStatusUpdater
 
+    @Inject
+    lateinit var recordingHealthMonitor: RecordingHealthMonitor
+
     /**
      * 状態の確かめはメインスレッドで行う（onDestroy と同じスレッドにして、
      * 止めた後に常駐通知を出し直してしまわないようにする）
      */
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var statusJob: Job? = null
+
+    /** 前に確かめたとき、保存できない・空き容量が残りわずかだったか */
+    private var storageProblem = false
 
     /** 今出している常駐通知の内容（変わったときだけ出し直す） */
     private var shownContent: TrackingNotificationContent? = null
@@ -258,6 +265,12 @@ class ActivityRecognitionService : Service() {
             }
         }
         recordingStatusUpdater.onStatusChecked(snapshot, reason = "記録中の確認")
+
+        // 空き容量がないと WorkManager も動かないことがあるので、死活監視を待たずにここからも知らせる
+        // （直ったときは、もう1回呼んで通知を消す）
+        val problem = recordingHealthMonitor.hasStorageProblem()
+        if (problem || storageProblem) recordingHealthMonitor.notifyIfNeeded()
+        storageProblem = problem
     }
 
     override fun onDestroy() {

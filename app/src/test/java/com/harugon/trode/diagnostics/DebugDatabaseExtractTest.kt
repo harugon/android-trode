@@ -1,5 +1,6 @@
 package com.harugon.trode.diagnostics
 
+import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
@@ -20,12 +21,15 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
 /**
  * 不具合の報告に入れる DB: 期間の行だけを残し、参照されない場所や決まりのない表の中身は入れない
  */
 @RunWith(RobolectricTestRunner::class)
+// アプリの起動の処理が裏で開いている DB を、消したり置き換えたりしないようにする
+@Config(application = Application::class)
 class DebugDatabaseExtractTest {
 
     private lateinit var context: Context

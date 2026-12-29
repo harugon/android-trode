@@ -1,9 +1,11 @@
 package com.harugon.trode
 
 import android.app.Application
+import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.harugon.trode.analytics.Analytics
+import com.harugon.trode.backup.BackupHealthMonitor
 import com.harugon.trode.backup.BackupSettingsStore
 import com.harugon.trode.backup.BackupWorker
 import com.harugon.trode.cloud.DropboxSettingsStore
@@ -53,6 +55,9 @@ class MainApplication : Application(), Configuration.Provider {
     lateinit var recordingHealthMonitor: RecordingHealthMonitor
 
     @Inject
+    lateinit var backupHealthMonitor: BackupHealthMonitor
+
+    @Inject
     lateinit var webhookSettingsStore: WebhookSettingsStore
 
     @Inject
@@ -94,6 +99,9 @@ class MainApplication : Application(), Configuration.Provider {
             // DB を使わずに後回しにする（自動バックアップが空の仮の DB を書き出して古いバックアップを消す・
             // Webhook が空の場所の一覧を送る、などを防ぐ）
             .setWorkerFactory(if (DatabaseGate.isBlocked(this)) RestoreRecoveryWorkerFactory else workerFactory)
+            // 端末の空き容量がないと WorkManager は自分の DB に書けず、何も渡さなければアプリごと落ちる。
+            // 記録は続けられるので落とさない（定期の作業は、空きが戻った後の起動で動く）
+            .setInitializationExceptionHandler { Log.e("MainApplication", "WorkManager を始められませんでした", it) }
             .build()
 
     override fun onCreate() {
@@ -145,6 +153,7 @@ class MainApplication : Application(), Configuration.Provider {
         applicationScope.launch { StatusWidget.publishPreviews(this@MainApplication) }
 
         recordingHealthMonitor.createNotificationChannel()
+        backupHealthMonitor.createNotificationChannel()
 
         // サービス死活監視ワーカーを定期実行で登録
         // - 15分ごとにサービス状態をチェック → 止まっていれば自動再起動

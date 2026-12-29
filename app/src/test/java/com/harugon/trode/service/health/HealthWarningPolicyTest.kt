@@ -53,6 +53,15 @@ class HealthWarningPolicyTest {
     }
 
     @Test
+    fun `空き容量が残りわずかなら保存できなくなる前に知らせ、保存できなくなったらそちらだけを知らせる`() {
+        val limit = HealthWarningPolicy.LOW_STORAGE_BYTES
+        assertEquals(emptyList<HealthIssue>(), HealthWarningPolicy.detect(healthy.copy(freeBytes = limit), samsungAdviceSeen = false))
+        val low = healthy.copy(freeBytes = limit - 1)
+        assertEquals(listOf(HealthIssue.STORAGE_LOW), HealthWarningPolicy.detect(low, samsungAdviceSeen = false))
+        assertEquals(listOf(HealthIssue.SAVE_FAILED), HealthWarningPolicy.detect(low.copy(saveFailing = true), samsungAdviceSeen = false))
+    }
+
+    @Test
     fun `記録に必要な権限がなければ最初に警告する`() {
         val state = healthy.copy(recordingPermissionsGranted = false, ignoringBatteryOptimizations = false)
         assertEquals(

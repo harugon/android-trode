@@ -19,6 +19,8 @@ import androidx.core.content.ContextCompat
 import com.harugon.trode.service.RecordingPermissions
 import com.harugon.trode.service.ServiceStateManager
 import com.harugon.trode.time.AppClock
+import com.harugon.trode.tracker.PendingRecords
+import com.harugon.trode.tracker.StorageReserve
 import com.harugon.trode.ui.navigation.AppDestination
 import com.harugon.trode.ui.navigation.AppLinks
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,7 +39,9 @@ import javax.inject.Singleton
 class RecordingHealthMonitor @Inject constructor(
     @ApplicationContext private val context: Context,
     private val serviceStateManager: ServiceStateManager,
-    private val clock: AppClock
+    private val clock: AppClock,
+    private val pendingRecords: PendingRecords = PendingRecords(),
+    private val storage: StorageReserve = StorageReserve(context)
 ) {
     companion object {
         private const val PREFS_NAME = "recording_health_prefs"
@@ -80,6 +84,10 @@ class RecordingHealthMonitor @Inject constructor(
      */
     fun currentIssues(): List<HealthIssue> =
         HealthWarningPolicy.detect(readState(), samsungAdviceSeen = true).filter { it != HealthIssue.SAMSUNG_SLEEP }
+
+    /** 記録を保存できない・空き容量が残りわずか（1分ごとの確認に使うので、ほかの設定は読まない） */
+    fun hasStorageProblem(now: Long = clock.millis()): Boolean =
+        pendingRecords.failure.value?.shouldReport(now) == true || storage.freeBytes() < HealthWarningPolicy.LOW_STORAGE_BYTES
 
     /**
      * アプリを開いていないときの通知
@@ -170,6 +178,8 @@ class RecordingHealthMonitor @Inject constructor(
             HealthIssue.LOCATION_OFF -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             HealthIssue.BATTERY_OPTIMIZATION ->
                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+            HealthIssue.SAVE_FAILED,
+            HealthIssue.STORAGE_LOW -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
             HealthIssue.LOCATION_POWER_SAVE -> Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
             HealthIssue.PERMISSION_MISSING,
             HealthIssue.BACKGROUND_LOCATION,
@@ -214,7 +224,9 @@ class RecordingHealthMonitor @Inject constructor(
             ),
             isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true),
             recordingStalled = enabled && snapshot.lastFixAt > 0 &&
-                    snapshot.silentForMs > ServiceStateManager.LOCATION_WARNING_THRESHOLD_MS
+                    snapshot.silentForMs > ServiceStateManager.LOCATION_WARNING_THRESHOLD_MS,
+            saveFailing = pendingRecords.failure.value?.shouldReport(clock.millis()) == true,
+            freeBytes = storage.freeBytes()
         )
     }
 }

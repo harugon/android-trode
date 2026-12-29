@@ -1,5 +1,6 @@
 package com.harugon.trode.data.local
 
+import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -17,6 +18,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
 /**
@@ -30,6 +32,8 @@ import java.io.File
  * assets を読まないため、スキーマの JSON から旧版の DB を直接作る）
  */
 @RunWith(RobolectricTestRunner::class)
+// アプリの起動の処理が裏で開いている DB を、消したり置き換えたりしないようにする
+@Config(application = Application::class)
 class AppDatabaseMigrationTest {
 
     private val dbName = "migration-test.db"

@@ -24,6 +24,14 @@ interface ActivityDao {
     suspend fun insert(activity: ActivityEntity)
 
     /**
+     * まとめて保存する（1つのトランザクションで、全部か、まったく保存しないか）
+     *
+     * @return 行の ID（渡した順）
+     */
+    @Insert
+    suspend fun insertAll(activities: List<ActivityEntity>): List<Long>
+
+    /**
      * 特定の時間範囲のアクティビティを監視する（detectedAtベース）
      */
     @Query("SELECT * FROM activity_events WHERE detectedAt BETWEEN :startTime AND :endTime ORDER BY detectedAt ASC")
