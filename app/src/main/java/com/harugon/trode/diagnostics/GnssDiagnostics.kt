@@ -63,7 +63,7 @@ data class GnssBandStats(
  * @property withStatus 衛星の状態が付いた点の数
  * @property medianUsed 位置の計算に使った衛星の数の中央値（衛星で測れた点だけ）
  * @property medianCn0 上位4機の平均 C/N0 の中央値（dB-Hz）
- * @property withL5 L5 帯の衛星を使った点の数
+ * @property withL5 L5 帯の衛星を使った点の数（衛星で測れて、周波数も分かる点がなければ null）
  * @property withQzss みちびきを使った点の数
  * @property medianElevation 使った衛星の高さの中央値（度）
  * @property bands 帯ごと（点のない帯は除く）
@@ -74,7 +74,7 @@ data class GnssDiagnostics(
     val withStatus: Int,
     val medianUsed: Int?,
     val medianCn0: Float?,
-    val withL5: Int,
+    val withL5: Int?,
     val bands: List<GnssBandStats>,
     val withQzss: Int = 0,
     val medianElevation: Float? = null
@@ -91,7 +91,7 @@ data class GnssDiagnostics(
                 withStatus = points.count { it.gnssUsed != null },
                 medianUsed = median(fixed.mapNotNull { it.gnssUsed?.toFloat() })?.toInt(),
                 medianCn0 = median(fixed.mapNotNull { it.gnssCn0 }),
-                withL5 = points.count { (it.gnssL5Used ?: 0) > 0 },
+                withL5 = fixed.mapNotNull { it.gnssL5Used }.takeIf { it.isNotEmpty() }?.count { it > 0 },
                 bands = points.groupBy { GnssBand.of(it) }.toSortedMap().map { (band, ps) ->
                     GnssBandStats(
                         band = band,
