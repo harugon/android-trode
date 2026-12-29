@@ -46,7 +46,9 @@ internal class Screen(private val automation: UiAutomation, private val outputDi
      * CI では地図を CPU で描くので、傾けた地図の1枚に十数秒かかる。画面が変わらないだけでは、描いている途中と見分けられない。
      */
     fun capture(name: String) {
-        awaitMap()
+        SystemClock.sleep(MIN_WAIT_MS)
+        maps.awaitCamera()
+        maps.awaitIdle()
         val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
         var last = shot()
         var stable = 0
@@ -58,12 +60,6 @@ internal class Screen(private val automation: UiAutomation, private val outputDi
         }
         save(last, name)
         check(stable >= STABLE_COUNT) { "$name: 画面が止まりませんでした" }
-    }
-
-    /** 操作が地図に伝わり、描き終えるまで待つ */
-    fun awaitMap() {
-        SystemClock.sleep(MIN_WAIT_MS)
-        maps.awaitIdle()
     }
 
     /** うまくいかなかったときの画面と、部品の一覧を残す */

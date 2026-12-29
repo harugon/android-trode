@@ -1,6 +1,7 @@
 package com.harugon.trode.screenshots
 
 import android.app.Instrumentation
+import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -14,6 +15,19 @@ internal class Maps(private val instrumentation: Instrumentation) {
 
     /** 地図を動かした直後は、動かす前の「描き終えた」が遅れて届くことがあるので、続けて何度か確かめる */
     fun awaitIdle() = repeat(ROUNDS) { awaitIdleOnce() }
+
+    /** 操作が画面に伝わり、リプレイのカメラが動くまで待つ（カメラは画面の1コマごとに動く。描き終わりは待たない） */
+    fun awaitCamera() {
+        val frames = CountDownLatch(CAMERA_FRAMES)
+        val callback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                frames.countDown()
+                if (frames.count > 0) Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+        instrumentation.runOnMainSync { Choreographer.getInstance().postFrameCallback(callback) }
+        check(frames.await(TIMEOUT_S, TimeUnit.SECONDS)) { "画面が動きませんでした" }
+    }
 
     private fun awaitIdleOnce() {
         var views = emptyList<MapView>()
@@ -44,6 +58,9 @@ internal class Maps(private val instrumentation: Instrumentation) {
 
     private companion object {
         const val ROUNDS = 3
-        const val TIMEOUT_S = 180L
+        const val CAMERA_FRAMES = 30
+
+        /** 傾けた地図は、CI では1回描き直すのに1分以上かかることがある */
+        const val TIMEOUT_S = 480L
     }
 }

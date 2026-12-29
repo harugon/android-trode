@@ -31,10 +31,11 @@ import java.util.Locale
 class StoreScreenshots {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val maps = Maps(instrumentation)
     private val screen = Screen(
         instrumentation.uiAutomation,
         File(requireNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")) { "画像の保存先がありません" }),
-        Maps(instrumentation)
+        maps
     )
 
     @get:Rule
@@ -96,7 +97,7 @@ class StoreScreenshots {
         screen.click("${mode.label}：${mode.description}")
         // 一時停止した所から近いとカメラの向きが前のまま残り、撮るたびに変わる。遠くから飛べば、その位置の向きになる
         screen.slide("再生の位置", FAR_AWAY)
-        screen.awaitMap()
+        maps.awaitCamera()
         screen.slide("再生の位置", at)
         screen.capture(name)
     }
