@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.onboarding.OnboardingStore
+import com.harugon.trode.onboarding.SetupStep
 import com.harugon.trode.service.RecordingPermissions
 import com.harugon.trode.service.ServiceStateManager
 import com.harugon.trode.time.FakeClock
@@ -39,6 +40,9 @@ class RecordingFlowUiTest {
         compose.setContent { TrodeTheme(false) { OnboardingScreen({ finished = true }, vm) } }
         compose.onNodeWithText("次へ").assertDoesNotExist()
         compose.onNodeWithText("はじめる").performClick()
+        // 位置情報の許可を求める前に、閉じているときも取得することを説明する（Google Play の決まり）
+        compose.onNodeWithText(RecordingPermissions.LOCATION_DISCLOSURE).assertExists()
+        compose.onNodeWithText("許可する").assertExists()
         compose.onNodeWithText("あとで").performClick()
         compose.onNodeWithText("あとで始める").assertExists()
         // 位置は正確・おおよそを同時に求め、バックグラウンドの位置は混ぜない（別の手順で求める）
@@ -70,6 +74,28 @@ class RecordingFlowUiTest {
         assertEquals(0, starts)
         compose.onNodeWithText("記録を始める").performClick()
         assertEquals(1, starts)
+    }
+
+    @Test
+    fun 案内を飛ばしてもタイムラインで位置の許可を求める前に説明する() {
+        val location = mutableStateOf(false)
+        compose.setContent { TrodeTheme(false) { PermissionCard(location.value, false, false, {}, {}) } }
+        compose.onNodeWithText(RecordingPermissions.LOCATION_DISCLOSURE).assertExists()
+        compose.onNodeWithText("権限を確認").assertExists()
+        // 位置を許可したあと（身体活動だけが足りないとき）は出さない
+        compose.runOnIdle { location.value = true }
+        compose.onNodeWithText(RecordingPermissions.LOCATION_DISCLOSURE).assertDoesNotExist()
+    }
+
+    @Test
+    fun 常に許可を求める前に説明する() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = ServiceStateManager(app, TrackerStateStore(app), FakeClock.at(LocalDateTime.of(2026, 1, 1, 12, 0)))
+        val vm = OnboardingViewModel(app, OnboardingStore(app), manager)
+        compose.setContent { TrodeTheme(false) { OnboardingScreen({}, vm) } }
+        compose.runOnIdle { vm.goTo(SetupStep.BACKGROUND) }
+        compose.onNodeWithText(RecordingPermissions.LOCATION_DISCLOSURE).assertExists()
+        compose.onNodeWithText("設定する").assertExists()
     }
 
     @Test

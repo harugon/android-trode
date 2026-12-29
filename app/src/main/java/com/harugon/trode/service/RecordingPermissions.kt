@@ -14,6 +14,15 @@ import androidx.core.content.ContextCompat
  */
 object RecordingPermissions {
 
+    /**
+     * 位置情報の許可を求める前に、同じ画面に必ず出す説明
+     *
+     * Google Play は、「位置情報」という言葉・バックグラウンドで使うこと（「閉じているときや使っていないときも」）・使う機能の3つを、
+     * 許可の画面の直前に書くことを求めている。言い換えるときも、この3つを残す
+     */
+    const val LOCATION_DISCLOSURE =
+        "Trode は、通った道と滞在した場所を自動で記録するために、アプリを閉じているときや使っていないときも、位置情報を取得します。"
+
     /** 足りない権限（空なら記録を始められる） */
     fun missing(context: Context): List<String> = buildList {
         val fine = isGranted(context, Manifest.permission.ACCESS_FINE_LOCATION)

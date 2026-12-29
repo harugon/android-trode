@@ -177,7 +177,8 @@ fun OnboardingScreen(
                         "位置情報と身体活動の許可",
                         "どこにいたか（位置情報）と、歩く・乗り物に乗るなどの動き（身体活動）を記録に使います。" +
                                 "記録には両方の許可が必要です。\n\nおおよその位置でも記録できます。正確な位置を許可すると、滞在場所や経路がより詳しくなります。",
-                        done = state.isDone(SetupStep.LOCATION)
+                        done = state.isDone(SetupStep.LOCATION),
+                        notice = RecordingPermissions.LOCATION_DISCLOSURE
                     )
                     SetupStep.NOTIFICATIONS -> StepBody(
                         Icons.Default.Notifications,
@@ -191,7 +192,8 @@ fun OnboardingScreen(
                         "位置情報を「常に許可」",
                         "端末を再起動したあと（自動の再起動を含む）、アプリを開かなくても記録を再開するために必要です。\n\n" +
                                 "次の画面で「常に許可」を選んでください。",
-                        done = state.isDone(SetupStep.BACKGROUND)
+                        done = state.isDone(SetupStep.BACKGROUND),
+                        notice = RecordingPermissions.LOCATION_DISCLOSURE
                     )
                     SetupStep.BATTERY -> StepBody(
                         Icons.Default.BatteryChargingFull,
@@ -317,8 +319,9 @@ private fun stepOf(step: SetupStep): Step = when (step) {
     SetupStep.START -> Step.START
 }
 
+/** @param notice 許可を求める前に必ず読んでもらう説明（本文より先に、囲んで目立たせる） */
 @Composable
-private fun StepBody(icon: ImageVector, title: String, body: String, done: Boolean) {
+private fun StepBody(icon: ImageVector, title: String, body: String, done: Boolean, notice: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             modifier = Modifier
@@ -334,6 +337,20 @@ private fun StepBody(icon: ImageVector, title: String, body: String, done: Boole
             )
         }
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        if (notice != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = MaterialTheme.shapes.large
+            ) {
+                Text(
+                    notice,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
         Text(body, style = MaterialTheme.typography.bodyLarge)
         if (done) {
             Text("設定済みです", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
