@@ -16,6 +16,11 @@ const url = (...parts) => pathToFileURL(path.resolve(...parts)).href
 const headingFont = url(__dirname, '../../app/src/main/res/font/google_sans_flex.ttf')
 const japaneseFont = url(__dirname, 'node_modules/@fontsource-variable/noto-sans-jp/index.css')
 
+// 画面と同じ座標（幅1080）で描くステータスバー。撮るときに消してあるので、時刻も並びも毎回同じになる
+const STATUS_BAR = `<svg viewBox="0 0 1080 140" fill="#636063">
+<text x="82" y="78" font-size="37" font-family="Heading" font-weight="450">10:00</text>
+<path d="M949.5 80 930 56.5a31 31 0 0 1 39 0z"/><path d="M990 47h10v4h2a3 3 0 0 1 3 3v24a3 3 0 0 1-3 3h-14a3 3 0 0 1-3-3V54a3 3 0 0 1 3-3h2z"/></svg>`
+
 function page(shot, language, image) {
   const theme = THEMES[shot.theme]
   const [title, subtitle] = shot[language]
@@ -29,9 +34,10 @@ body { width: 1080px; height: 1920px; overflow: hidden; text-align: center; back
 h1 { margin-top: 88px; font-size: 76px; font-weight: 800; line-height: 1.2; letter-spacing: -.01em; white-space: nowrap; color: ${theme.fg} }
 p { margin-top: 20px; font-size: 38px; font-weight: 500; line-height: 1.4; color: ${theme.sub} }
 small { position: absolute; top: 276px; left: 0; width: 100%; font-size: 19px; opacity: .75; color: ${theme.sub} }
-div { width: ${shot.width + 28}px; margin: 56px auto 0; padding: 14px; background: ${theme.edge}; border-radius: ${radius + 14}px }
+div { position: relative; width: ${shot.width + 28}px; margin: 56px auto 0; padding: 14px; background: ${theme.edge}; border-radius: ${radius + 14}px }
+svg { position: absolute; top: 14px; left: 14px; width: ${shot.width}px }
 img { display: block; width: ${shot.width}px; border-radius: ${radius}px }
-</style><h1><span>${title}</span></h1><p><span>${subtitle}</span></p>${credit}<div><img src="${url(image)}"></div></html>`
+</style><h1><span>${title}</span></h1><p><span>${subtitle}</span></p>${credit}<div><img src="${url(image)}">${STATUS_BAR}</div></html>`
 }
 
 async function main([input, output]) {

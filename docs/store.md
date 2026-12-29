@@ -33,8 +33,9 @@ GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュ�
 | 記録（日付・時刻・経路・滞在先） | `app/src/demo` の `DemoTrips`・`DemoRoutes` |
 | アプリの中の「今」 | `DemoTrips.NOW`（「2日前」などの表示がこれで決まる） |
 | 撮る画面・地図とタイムラインの分け方・リプレイの位置 | `app/src/androidTest` の `StoreScreenshots` |
-| 端末の大きさ・ステータスバー | `.github/ci/emulator.sh` |
+| 端末の大きさ | `.github/ci/emulator.sh` |
 | 見出し・色・並び | `tools/store-screenshots/shots.json` |
+| 枠・ステータスバー（撮るときは消し、枠と一緒に描く） | `tools/store-screenshots/frame.js` |
 
 記録は作ったもので、誰かの記録ではない。道の形だけを実際の道路に合わせている。地図はその時のものを取りに行くので、地図の側が変われば画像も変わる。画面の部品は名前（読み上げの説明）で探すので、名前を変えたら `StoreScreenshots` も直す。
 

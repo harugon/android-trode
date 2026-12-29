@@ -15,31 +15,8 @@ device="/sdcard/Android/media/$app/store"
 "$adb" shell cmd locale set-app-locales "$app" --locales ja-JP
 "$adb" shell dumpsys deviceidle whitelist "+$app" > /dev/null
 
-# ステータスバーは時刻と電池だけにする（電波のアイコンは命令で出すと、二重になったり出なかったりする）
-"$adb" shell settings put secure icon_blacklist wifi,mobile
-"$adb" shell settings put global sysui_demo_allowed 1
-demo() { "$adb" shell am broadcast -a com.android.systemui.demo -e command "$@" > /dev/null; }
-status_bar() { "$adb" shell dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | tr -d '\r'; }
-# 起動したばかりだと命令が無視されることがあるので、効いたのを確かめるまで送り直す
-for attempt in 1 2 3 4 5 6; do
-  sleep 5
-  demo enter
-  sleep 2
-  # 始めた直後の命令は一部だけ捨てられることがあるので、間を空けて重ねて送る
-  for _ in 1 2 3; do
-    demo clock -e hhmm 1000
-    demo battery -e level 100 -e plugged false
-    demo notifications -e visible false
-    sleep 2
-  done
-  state="$(status_bar)"
-  if ! grep -q 'isInDemoMode=false' <<< "$state"; then break; fi
-  if [ "$attempt" = 6 ]; then
-    echo 'ステータスバーの表示を固定できませんでした' >&2
-    exit 1
-  fi
-done
-echo "$state" | head -20
+# ステータスバーの時刻とアイコンは毎回変わるので消しておき、枠を付けるときに描く（tools/store-screenshots）
+"$adb" shell cmd statusbar send-disable-flag clock system-icons notification-icons
 
 mkdir -p "$out"
 # am instrument はテストが失敗しても 0 で終わるので、出力で確かめる
