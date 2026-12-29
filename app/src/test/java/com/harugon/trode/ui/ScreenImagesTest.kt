@@ -1,6 +1,7 @@
 package com.harugon.trode.ui
 
 import android.graphics.Bitmap
+import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
@@ -37,6 +40,7 @@ import com.harugon.trode.diagnostics.JudgementVariant
 import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.diagnostics.SegmentOutline
+import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.time.FakeClock
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.DaySummary
@@ -60,6 +64,7 @@ import com.harugon.trode.ui.screens.DayReplayControls
 import com.harugon.trode.ui.screens.DaySummaryCard
 import com.harugon.trode.ui.screens.JoinVisitsScreen
 import com.harugon.trode.ui.screens.ModernDateSelector
+import com.harugon.trode.ui.screens.PhotoViewer
 import com.harugon.trode.ui.screens.PlaceEditScreen
 import com.harugon.trode.ui.screens.PlaceMap
 import com.harugon.trode.ui.screens.PlaceSummaryCard
@@ -88,6 +93,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -527,5 +533,61 @@ class ScreenImagesTest {
             ContextCompat.getDrawable(context, id)!!.apply { setBounds(0, 0, 432, 432) }.draw(canvas)
         }
         save("icon", bitmap)
+    }
+
+    // ---- 写真を大きく見る画面 ----
+
+    /** 見本の写真（読み込みはダウンロードした画像の置き場から行うので、そこに絵を描いて置く） */
+    private fun samplePhoto(name: String, takenAt: Long, width: Int, height: Int): LinkedPhoto {
+        val url = "https://example.com/$name.png"
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, 0xFF3E7CB1.toInt(), 0xFFF6C98F.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+        paint.color = 0xFFFFF1CF.toInt()
+        canvas.drawCircle(w * 0.7f, h * 0.42f, w * 0.07f, paint)
+        for ((color, top, bump) in listOf(Triple(0xFF6E8CA0.toInt(), 0.55f, 0.16f), Triple(0xFF3F6B5C.toInt(), 0.68f, 0.12f), Triple(0xFF24463B.toInt(), 0.82f, 0.08f))) {
+            paint.color = color
+            canvas.drawPath(android.graphics.Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, h * top)
+                cubicTo(w * 0.25f, h * (top - bump), w * 0.4f, h * (top + bump / 2), w * 0.6f, h * top)
+                cubicTo(w * 0.75f, h * (top - bump), w * 0.9f, h * (top - bump / 2), w, h * top)
+                lineTo(w, h)
+                close()
+            }, paint)
+        }
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(app.cacheDir, "images/" + java.security.MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) })
+        file.parentFile!!.mkdirs()
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return LinkedPhoto(url, takenAt)
+    }
+
+    private fun shootPhoto(name: String, content: @Composable () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { CompositionLocalProvider(LocalAppClock provides clock) { TrodeTheme(darkTheme = false, content = content) } }
+        repeat(100) {
+            compose.mainClock.advanceTimeBy(50)
+            shadowOf(Looper.getMainLooper()).idle()
+            if (compose.onAllNodes(hasContentDescription("写真", substring = true)).fetchSemanticsNodes().isEmpty()) Thread.sleep(50)
+        }
+        save(name, compose.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureToImage().asAndroidBitmap())
+    }
+
+    @Test
+    fun `写真を大きく見る画面`() = shootPhoto("photo-viewer") {
+        val photos = remember { listOf(samplePhoto("wide", at(9, 48), 1600, 1200), samplePhoto("tall", at(10, 5), 1200, 1600), samplePhoto("last", at(10, 21), 1600, 900)) }
+        PhotoViewer(photos, photos.first(), "あさひ市場", onDismiss = {}, onRemove = {})
+    }
+
+    @Test
+    fun `縦の写真を大きく見る画面`() = shootPhoto("photo-viewer-tall") {
+        val photos = remember { listOf(samplePhoto("wide", at(9, 48), 1600, 1200), samplePhoto("tall", at(10, 5), 1200, 1600)) }
+        PhotoViewer(photos, photos.last(), "あさひ市場", onDismiss = {}, onRemove = {})
     }
 }

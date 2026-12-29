@@ -157,10 +157,12 @@ fun PlaceDetailScreen(
 
     viewingPhoto?.let { photo ->
         PhotoViewerDialog(
-            photo = photo,
+            photos = photos,
+            start = photo,
+            title = history?.place?.displayName,
             onDismiss = { viewingPhoto = null },
             onRemove = {
-                viewModel.removePhoto(photo)
+                viewModel.removePhoto(it)
                 viewingPhoto = null
             }
         )
