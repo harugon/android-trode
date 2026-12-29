@@ -59,7 +59,7 @@ object HistoryWords {
         noun("ショッピングモール|モール", "モール", PlaceKind.SHOPPING, listOf("モール", "ららぽーと", "アウトレット"), "mall", "shopping_center"),
         noun("買い物|買物|ショッピング|買(?:った|って|い)", null, PlaceKind.SHOPPING),
         noun("図書館", "図書館", PlaceKind.LEARNING, listOf("図書館", "library"), "library"),
-        noun("保育園|幼稚園", "保育園・幼稚園", PlaceKind.LEARNING, listOf("保育園", "幼稚園", "こども園"), "kindergarten", "preschool", "daycare", "childcare"),
+        noun("保育園|幼稚園", "保育園・幼稚園", PlaceKind.LEARNING, listOf("保育園", "幼稚園", "こども園"), "kindergarten", "preschool", "nursery_school", "daycare", "childcare", "child_care"),
         noun("大学", "大学", PlaceKind.LEARNING, listOf("大学"), "university", "college"),
         noun("映画館|映画", "映画館", PlaceKind.OUTING, listOf("映画", "シネマ", "シアター", "cinema"), "cinema", "movie"),
         noun("美術館|博物館|ミュージアム", "美術館・博物館", PlaceKind.OUTING, listOf("美術館", "博物館", "ミュージアム", "museum"), "museum", "gallery"),
@@ -67,8 +67,8 @@ object HistoryWords {
         noun("水族館", "水族館", PlaceKind.OUTING, listOf("水族館", "アクアリウム"), "aquarium"),
         noun("公園", "公園", PlaceKind.OUTING, listOf("公園", "緑地", "park"), "park", "garden"),
         noun("神社|お参り|初詣", "神社", null, listOf("神社", "神宮", "大社", "天満宮", "八幡宮"), "shrine"),
-        noun("お寺|寺院|寺", "寺", null, listOf("寺"), "temple"),
-        noun("銭湯|温泉|スーパー銭湯|サウナ", "銭湯・温泉", null, listOf("温泉", "銭湯", "の湯", "サウナ", "スパ"), "bath", "hot_spring", "onsen", "sauna", "spa"),
+        noun("お寺|寺院|寺", "寺", null, listOf("寺"), "temple", "buddhist_place"),
+        noun("銭湯|温泉|スーパー銭湯|サウナ", "銭湯・温泉", null, listOf("温泉", "銭湯", "の湯", "サウナ", "スパ"), "bath_house", "=public_bath", "hot_spring", "onsen", "sauna", "=spa", "health_and_beauty_service/spa", "lifestyle_services/spa"),
         noun("カラオケ", "カラオケ", null, listOf("カラオケ", "ビッグエコー", "まねきねこ"), "karaoke"),
         noun("スポーツジム|ジム|筋トレ", "ジム", PlaceKind.SPORTS, listOf("ジム", "フィットネス", "gym", "エニタイム", "chocozap"), "gym", "fitness"),
         noun("プール|水泳", "プール", PlaceKind.SPORTS, listOf("プール", "スイミング"), "swimming", "pool"),
@@ -76,9 +76,11 @@ object HistoryWords {
         noun("ホテル|旅館|宿泊|宿|泊ま(?:った|り|る)", null, PlaceKind.LODGING),
         noun("観光|遊び(?=に)", null, PlaceKind.OUTING),
         noun("空港", "空港", PlaceKind.TRANSIT, listOf("空港", "airport"), "airport"),
-        noun("駅(?=[にでへをのは]|$)", "駅", PlaceKind.TRANSIT, listOf("駅", "station"), "station"),
+        noun("駅(?=[にでへをのは]|$)", "駅", PlaceKind.TRANSIT, listOf("駅", "station"),
+            // station だけだと、ガソリンスタンド（gas_station）や充電スタンドも合ってしまう
+            "train_station", "rail_station", "metro_station", "subway_station", "tram_station", "=station", "openpoi:station", "wikipedia:station"),
         noun("ガソリンスタンド|ガソリン|給油", "ガソリンスタンド", null, listOf("ガソリン", "エネオス", "eneos", "出光", "apollostation", "コスモ石油"), "gas_station", "fuel_station", "fuel"),
-        noun("市役所|区役所|役場|役所", "役所", PlaceKind.PUBLIC, listOf("市役所", "区役所", "役場", "役所"), "city_hall", "townhall", "government"),
+        noun("市役所|区役所|役場|役所", "役所", PlaceKind.PUBLIC, listOf("市役所", "区役所", "役場", "役所"), "city_hall", "town_hall", "townhall", "government_department", "office=government"),
         noun("郵便局", "郵便局", PlaceKind.PUBLIC, listOf("郵便局"), "post_office"),
         noun("銀行", "銀行", PlaceKind.PUBLIC, listOf("銀行", "信用金庫"), "bank")
     )

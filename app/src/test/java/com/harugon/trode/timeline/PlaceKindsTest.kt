@@ -112,6 +112,39 @@ class PlaceKindsTest {
     }
 
     @Test
+    fun `同じ場所は、どの検索先のものでも同じ種類になる`() {
+        val community = "fsq:community_and_government"
+        val business = "fsq:business_and_professional_services"
+        val outdoors = "fsq:landmarks_and_outdoors"
+        val sports = "openplaces:sports_and_recreation"
+        val lifestyle = "openplaces:lifestyle_services"
+        for ((kind, types) in listOf(
+            PlaceKind.OUTING to listOf("$community/spiritual_center/shrine", "amenity=place_of_worship", "openplaces:cultural_and_historic/shinto_shrine", "wikipedia:article"),
+            PlaceKind.OUTING to listOf("$community/spiritual_center/buddhist_temple", "openplaces:cultural_and_historic/buddhist_place_of_worship"),
+            PlaceKind.OUTING to listOf("$business/health_and_beauty_service/bath_house", "amenity=public_bath", "$lifestyle/public_bath_house"),
+            PlaceKind.OUTING to listOf("$outdoors/hot_spring", "$lifestyle/onsen", "openplaces:geographic_entities/hot_springs"),
+            PlaceKind.OUTING to listOf("fsq:sports_and_recreation/sauna", "leisure=sauna", "$lifestyle/sauna"),
+            PlaceKind.OUTING to listOf("$outdoors/park/playground", "leisure=playground", "$sports/playground"),
+            PlaceKind.OUTING to listOf("$outdoors/park/national_park", "leisure=nature_reserve", "$sports/national_park"),
+            PlaceKind.SHOPPING to listOf("$business/health_and_beauty_service/hair_salon", "shop=hairdresser", "$lifestyle/hair_salon"),
+            PlaceKind.SHOPPING to listOf("$business/health_and_beauty_service/barbershop", "$lifestyle/barber"),
+            PlaceKind.SHOPPING to listOf("$business/health_and_beauty_service/nail_salon", "shop=beauty", "$lifestyle/nail_salon"),
+            PlaceKind.LEARNING to listOf("$business/child_care_service/daycare", "$community/education/nursery_school", "amenity=childcare", "amenity=kindergarten", "openplaces:services_and_business/child_care_and_day_care"),
+            PlaceKind.SPORTS to listOf("fsq:arts_and_entertainment/stadium/baseball_stadium", "leisure=stadium", "openplaces:arts_and_entertainment/baseball_stadium"),
+            PlaceKind.SPORTS to listOf("fsq:arts_and_entertainment/bowling_alley", "leisure=bowling_alley", "$sports/bowling_alley"),
+            PlaceKind.LODGING to listOf("$outdoors/campground", "tourism=camp_site", "openplaces:lodging/campground"),
+            PlaceKind.MEDICAL to listOf("fsq:health_and_medicine/veterinarian", "amenity=veterinary", "$lifestyle/veterinarian"),
+            PlaceKind.PUBLIC to listOf("$business/automotive_service/automotive_repair_shop", "shop=car_repair", "openplaces:travel_and_transportation/automotive_repair"),
+            PlaceKind.PUBLIC to listOf("$business/automotive_service/car_wash_and_detail", "amenity=car_wash", "openplaces:travel_and_transportation/car_wash"),
+            PlaceKind.PUBLIC to listOf("$business/laundromat", "shop=laundry", "openplaces:services_and_business/laundromat"),
+            PlaceKind.MEDICAL to listOf("fsq:retail/pharmacy", "amenity=pharmacy", "openplaces:shopping/pharmacy"),
+            PlaceKind.SHOPPING to listOf("fsq:retail/drugstore", "shop=chemist", "openplaces:shopping/drugstore"),
+            PlaceKind.TRANSIT to listOf("fsq:travel_and_transportation/fuel_station", "amenity=fuel", "openplaces:travel_and_transportation/gas_station"),
+            PlaceKind.PUBLIC to listOf("$community/government_building/city_hall", "amenity=townhall", "openplaces:community_and_government/town_hall", "openpoi:public_facility")
+        )) for (type in types) assertEquals(type, kind, PlaceKinds.ofType(type))
+    }
+
+    @Test
     fun `自宅・職場と、自動取得の施設名を使わない場所には種類を付けない`() {
         val cafe = base.copy(poiType = "amenity=cafe")
         assertEquals(PlaceKind.FOOD, PlaceKinds.of(cafe))
@@ -156,7 +189,7 @@ class PlaceKindsTest {
         assertEquals(PlaceKind.TRANSIT, PlaceKinds.ofType("openplaces:travel_and_transportation/train_station"))
         assertEquals(PlaceKind.MEDICAL, PlaceKinds.ofType("openplaces:health_care/hospital"))
         assertEquals(PlaceKind.LEARNING, PlaceKinds.ofType("openplaces:education/school"))
-        assertEquals(PlaceKind.PUBLIC, PlaceKinds.ofType("openplaces:lifestyle_services/hair_salon"))
+        assertEquals(PlaceKind.PUBLIC, PlaceKinds.ofType("openplaces:lifestyle_services/tattoo_and_piercing"))
         assertEquals(PlaceKind.OUTING, PlaceKinds.ofType("openplaces:arts_and_entertainment/karaoke"))
         assertEquals(PlaceKind.SPORTS, PlaceKinds.ofType("openplaces:sports_and_recreation/gym"))
         // 詳細カテゴリの方が先（OSM の対応表とそろえる）
