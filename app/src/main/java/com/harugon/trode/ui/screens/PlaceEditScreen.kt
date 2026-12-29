@@ -157,7 +157,7 @@ internal fun PlaceEditScreen(
         if (!searching) item(key = "search") {
             EditorItem(
                 0, 1, Icons.Default.Search, "近くの施設を検索",
-                if (searchAtOnce) "${nearbyQuery.source.label}で探します" else "検索先と範囲を選んで、施設の名前から選べます",
+                if (searchAtOnce) "${nearbyQuery.source.label}で探します" else "施設名を検索して選べます",
                 onClick = {
                     searching = true
                     if (searchAtOnce && nearby == NearbyPoiState.Idle) onSearchNearby(nearbyQuery)

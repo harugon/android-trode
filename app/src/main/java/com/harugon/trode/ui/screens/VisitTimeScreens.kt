@@ -223,15 +223,15 @@ private fun DurationCard(duration: Long, range: String, before: Long, beforeRang
     StatsHeroCard(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(detailDuration(duration), style = MaterialTheme.typography.displaySmallEmphasized)
-            Text(range, style = MaterialTheme.typography.titleMedium)
             Text(
-                "変更前 $beforeRange・${detailDuration(before)}" + when {
-                    change > 0 -> "（${change}分長くなります）"
-                    change < 0 -> "（${-change}分短くなります）"
+                range + when {
+                    change > 0 -> "（${change}分延長）"
+                    change < 0 -> "（${-change}分短縮）"
                     else -> ""
                 },
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.titleMedium
             )
+            Text("変更前 $beforeRange・${detailDuration(before)}", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -281,7 +281,7 @@ private fun ChangeItem(
                 minLines = 2
             )
         }
-    ) { Text(if (pending != null) before?.let(::detailTitle) ?: "再判定予定" else after?.let { knownTitle(it, now) } ?: "なし") }
+    ) { Text(if (pending != null) before?.let(::detailTitle) ?: "保存後に自動で決めます" else after?.let { knownTitle(it, now) } ?: "なし") }
 }
 
 /** 区間の名前（地図で見分けた電車・車などの名前は見通しに含まれないので、同じ移動手段で重なる今の区間から取る） */
@@ -350,7 +350,7 @@ internal fun SplitVisitScreen(
             val title = when {
                 second != null -> detailTitle(second)
                 outlook.forecast == Forecast.Calculating -> CALCULATING
-                else -> "再判定予定"
+                else -> "保存後に自動で決めます"
             }
             HalfItem(1, "後半", title, "${timeRangeText(at, item.endTime, item.isOngoing, zone)}・${detailDuration(spanDuration(at, item.endTime))}", second ?: item)
         }

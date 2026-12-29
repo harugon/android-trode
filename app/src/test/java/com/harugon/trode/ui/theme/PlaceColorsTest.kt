@@ -19,7 +19,7 @@ class PlaceColorsTest {
 
     private val light = activityColors(LightColorScheme, darkTheme = false, harmonize = false)
     private val dark = activityColors(DarkColorScheme, darkTheme = true, harmonize = false)
-    private val kinds = PlaceLook.entries - PlaceLook.PLACE
+    private val kinds = PlaceLook.entries - PlaceLook.PLACE - PlaceLook.FUEL // ガソリンスタンドは交通と同じ色
 
     private fun contrast(a: Color, b: Color): Float {
         val la = a.luminance()
@@ -73,13 +73,31 @@ class PlaceColorsTest {
                     val d = difference(colors.place(a).color, colors.place(b).color)
                     assertTrue("$name の $a と $b: $d", d >= 0.055f)
                 }
-                listOf(colors.walking, colors.running, colors.bicycle, colors.vehicle).forEach { mode ->
+                modes(colors).forEach { mode ->
                     val d = difference(colors.place(a).color, mode.color)
                     assertTrue("$name の $a と移動手段 ${mode.color}: $d", d >= 0.055f)
                 }
             }
         }
     }
+
+    @Test
+    fun `移動手段どうしの色は見分けられ、背景から3対1を超えて見える`() {
+        listOf("ライト" to (light to LightColorScheme), "ダーク" to (dark to DarkColorScheme)).forEach { (name, theme) ->
+            val modes = modes(theme.first)
+            modes.forEachIndexed { i, a ->
+                val ratio = contrast(a.color, theme.second.background)
+                assertTrue("$name の ${a.color}: $ratio", ratio >= 3f)
+                modes.drop(i + 1).forEach { b ->
+                    val d = difference(a.color, b.color)
+                    assertTrue("$name の ${a.color} と ${b.color}: $d", d >= 0.055f)
+                }
+            }
+        }
+    }
+
+    private fun modes(colors: ActivityColors) =
+        listOf(colors.walking, colors.running, colors.bicycle, colors.vehicle, colors.train, colors.unknownVehicle)
 
     @Test
     fun `自宅と種類の分からない場所は滞在の色にし、種類のある場所の塗りはダークでも濃いままにする`() {

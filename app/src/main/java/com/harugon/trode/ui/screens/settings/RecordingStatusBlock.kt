@@ -137,7 +137,7 @@ fun RecordingStatusBlock(viewModel: SettingsViewModel, onPermissions: () -> Unit
 internal fun formatLastLocation(time: Long, ageMs: Long, zone: ZoneId): String = when {
     ageMs < 60_000 -> "${ageMs / 1_000}秒前"
     ageMs < 3_600_000 -> "${ageMs / 60_000}分前"
-    else -> SimpleDateFormat("M月d日 HH:mm", Locale.getDefault()).inZone(zone).format(Date(time))
+    else -> SimpleDateFormat("M月d日 H:mm", Locale.getDefault()).inZone(zone).format(Date(time))
 }
 
 /**

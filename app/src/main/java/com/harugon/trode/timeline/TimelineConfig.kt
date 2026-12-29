@@ -92,8 +92,13 @@ object TimelineConfig {
     // 滞在検出（Stay-point detection）
     // ============================================================
 
-    /** 滞在と認める最小時間 */
-    const val STAY_MIN_DURATION_MS = 5 * 60 * 1000L
+    /**
+     * 滞在と認める最小時間（設定の「滞在とみなす時間」の標準）
+     *
+     * コンビニや給油のような短い立ち寄りも拾えるよう、短めにする（拾えなかった滞在は一覧に出ず気づきにくいが、
+     * 余計な滞在は見れば分かり、「移動の一部にする」で直せる）。信号の1周は長くても3分ほどで、赤だけならこれより短い。
+     */
+    const val STAY_MIN_DURATION_MS = 3 * 60 * 1000L
 
     /** 滞在半径の下限（メートル） */
     const val STAY_RADIUS_MIN_M = 50.0
@@ -159,6 +164,9 @@ object TimelineConfig {
 
     /** 間の移動がこの時間以内なら距離に関係なく結合 */
     const val VISIT_MERGE_MAX_GAP_MS = 3 * 60 * 1000L
+
+    /** 前後の滞在と同じ場所での位置のずれとみなす、短い滞在の長さの上限（[TimelineEngine.dropDriftStays]） */
+    const val DRIFT_STAY_MAX_MS = 5 * 60 * 1000L
 
     // ── 階の移動で滞在を分ける（[TimelineEngine.separateByHeight]） ──
 

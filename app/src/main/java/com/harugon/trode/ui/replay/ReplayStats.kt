@@ -14,7 +14,7 @@ import java.util.IdentityHashMap
  * @property tripTotalMeters 今の移動の距離（移動中だけ）
  * @property visitElapsedMs 今の滞在に着いてからの時間（滞在中だけ）
  * @property visitTotalMs 今の滞在の長さ（滞在中だけ）
- * @property visitIndex 今の滞在が、この日の何か所目か（1から。滞在中だけ）
+ * @property visitIndex 今の滞在が、この日の何番目か（1から。同じ場所に戻っても、別の滞在として数える。滞在中だけ）
  * @property visitCount この日の滞在の数
  * @property dayDoneMeters この日、ここまでに移動した距離
  * @property dayTotalMeters この日の移動の距離の合計

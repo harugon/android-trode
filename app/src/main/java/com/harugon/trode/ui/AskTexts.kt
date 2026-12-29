@@ -202,6 +202,17 @@ object AskTexts {
         else -> "${rank.count}回・合計${UiFormats.duration(rank.durationMs)}"
     }
 
+    /** 1位と比べた割合（並べた順に使った数で比べる。0〜1） */
+    fun rankShare(rank: HistoryRank, answer: HistoryAnswer): Float {
+        fun value(rank: HistoryRank): Double = when {
+            answer.query.ask == HistoryAsk.TOP_COUNT -> rank.count.toDouble()
+            answer.query.ask == HistoryAsk.TOP_DAY && answer.query.subject == HistorySubject.TRIP -> rank.meters
+            else -> rank.durationMs.toDouble()
+        }
+        val top = answer.ranks.firstOrNull()?.let(::value) ?: return 0f
+        return if (top > 0) (value(rank) / top).toFloat().coerceIn(0f, 1f) else 0f
+    }
+
     /** 右の札（いた時間・進んだ距離。メモにはない） */
     fun badge(hit: HistoryHit): String? = when {
         hit.note != null -> null

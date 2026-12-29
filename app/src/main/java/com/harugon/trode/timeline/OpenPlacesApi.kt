@@ -149,6 +149,22 @@ object OpenPlacesApi {
         "museum" to "博物館・美術館",
         "movie_theater" to "映画館",
         "shinto_shrine" to "神社",
+        "buddhist_place_of_worship" to "寺",
+        "barber" to "理容室",
+        "nail_salon" to "ネイルサロン",
+        "child_care_and_day_care" to "保育園・幼稚園",
+        "kindergarten" to "保育園・幼稚園",
+        "veterinarian" to "動物病院",
+        "animal_hospital" to "動物病院",
+        "public_bath_house" to "銭湯",
+        "onsen" to "温泉",
+        "hot_springs" to "温泉",
+        "sauna" to "サウナ",
+        "stadium" to "スタジアム",
+        "bowling_alley" to "ボウリング場",
+        "campground" to "キャンプ場",
+        "automotive_repair" to "車の修理",
+        "car_wash" to "洗車場",
         "place_of_worship" to "宗教施設"
     )
 

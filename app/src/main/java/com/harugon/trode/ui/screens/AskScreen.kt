@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,8 +34,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.AlertDialog
@@ -60,12 +63,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -91,8 +95,10 @@ import com.harugon.trode.ask.HistoryQuery
 import com.harugon.trode.ask.HistoryRank
 import com.harugon.trode.ask.HistorySuggestion
 import com.harugon.trode.ask.QuestionModelStatus
+import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.ui.AdaptiveLayout
+import com.harugon.trode.ui.AskLayout
 import com.harugon.trode.ui.AskResult
 import com.harugon.trode.ui.AskTexts
 import com.harugon.trode.ui.AskUiState
@@ -144,7 +150,8 @@ fun AskScreen(
         onRetry = viewModel::retry,
         onDownload = viewModel::downloadModel,
         onOpenHit = { viewModel.openHit(it, onOpenDay) },
-        onOpenRank = { rank -> rank.place?.let { onOpenPlace(it.placeId) } ?: viewModel.openDay(rank, onOpenDay) }
+        onOpenRank = { rank -> rank.place?.let { onOpenPlace(it.placeId) } ?: viewModel.openDay(rank, onOpenDay) },
+        onOpenPlace = onOpenPlace
     )
     if (!state.noticeRead) AskNoticeDialog(onAccept = viewModel::acceptNotice, onBack = onBack)
 }
@@ -177,14 +184,19 @@ internal fun AskContent(
     onRetry: () -> Unit,
     onDownload: () -> Unit,
     onOpenHit: (HistoryHit) -> Unit,
-    onOpenRank: (HistoryRank) -> Unit
+    onOpenRank: (HistoryRank) -> Unit,
+    onOpenPlace: (placeId: Long) -> Unit = {},
+    map: AskMap = AskPlacesMap
 ) {
     val asked = state.asked
     val list = rememberLazyListState()
     // 一覧の下まで見てから次を聞いたとき、新しい答えが見える位置に戻す
     LaunchedEffect(asked?.text, asked?.query) { list.scrollToItem(0) }
     var limit by rememberSaveable(asked?.text, asked?.query.toString()) { mutableIntStateOf(PAGE) }
+    // 開いたかどうか（まだ押していなければ、質問に合わせる）
+    var listOpen by rememberSaveable(asked?.text, asked?.query.toString()) { mutableStateOf<Boolean?>(null) }
     var editing by rememberSaveable { mutableStateOf<HistoryField?>(null) }
+    var viewing by remember { mutableStateOf<ViewedPhotos?>(null) }
 
     Scaffold(
         topBar = {
@@ -220,10 +232,22 @@ internal fun AskContent(
                     }
                 }
             } else if (result is AskResult.Done) {
+                val layout = AskLayout.of(result.answer)
+                val open = listOpen ?: layout.listOpen
                 item(key = "answer") {
-                    AnswerCard(asked, query, result.answer, state.model, state.suggesting, onEdit = { editing = it }, onQuery = onQuery)
+                    AnswerCard(asked, query, result.answer, state.model, state.suggesting, layout, onEdit = { editing = it }, onQuery = onQuery) {
+                        // 一覧を開いて出すときは、写真を各行に出す（答えと一覧の間が空かないように）
+                        if (!layout.listOpen) AnswerPhotos(layout, state.photos) { viewing = it }
+                        if (layout.pins.isNotEmpty()) map(
+                            layout.pins, onOpenPlace, Modifier.padding(top = 12.dp).fillMaxWidth().height(if (layout.listOpen) LIST_MAP_HEIGHT else MAP_HEIGHT).clip(MaterialTheme.shapes.large)
+                        )
+                        layout.answered?.let { hit -> TextButton(onClick = { onOpenHit(hit) }) { Text("この日を開く") } }
+                    }
                 }
-                records(result.answer, limit, onMore = { limit += PAGE }, onOpenHit, onOpenRank)
+                records(
+                    result.answer, limit, open, foldable = !layout.listOpen, state.photos,
+                    onToggle = { listOpen = !open }, onMore = { limit += PAGE }, onOpenHit, onOpenRank, onView = { viewing = it }
+                )
             } else {
                 item(key = "failed") {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -237,6 +261,7 @@ internal fun AskContent(
             }
         }
     }
+    viewing?.let { PhotoViewerDialog(it.photos, it.start, it.title, onDismiss = { viewing = null }, onRemove = null) }
     val field = editing
     if (field != null && asked?.query != null) {
         AskConditionSheet(
@@ -251,6 +276,23 @@ internal fun AskContent(
         )
     }
 }
+
+/** 全画面で見ている写真 */
+private class ViewedPhotos(val photos: List<LinkedPhoto>, val start: LinkedPhoto, val title: String?)
+
+/** 答えの訪問のときに撮った写真（新しい訪問から。めくると残りも見られる） */
+@Composable
+private fun AnswerPhotos(layout: AskLayout, photos: Map<Long, List<LinkedPhoto>>, onView: (ViewedPhotos) -> Unit) {
+    val hits = layout.photoHits.filter { it.start in photos }
+    val all = hits.flatMap { photos.getValue(it.start) }.distinctBy { it.uri }
+    // 場所の違う写真が混ざるときは、どれか1つの名前を題にしない
+    val title = hits.map { it.place?.displayName }.distinct().singleOrNull()
+    PhotoStrip(all) { onView(ViewedPhotos(all, it, title)) }
+}
+
+/** 答えの地図の高さ（一覧を開いて出すときは、一覧の頭が見えるように低くする） */
+private val MAP_HEIGHT = 200.dp
+private val LIST_MAP_HEIGHT = 160.dp
 
 /** 一度に出す行の数（全期間の移動は何万件にもなる） */
 private const val PAGE = 50
@@ -352,7 +394,7 @@ private fun QuestionBubble(text: String) {
     }
 }
 
-/** 答えのカード（答え・断り・調べた条件の札） */
+/** 答えのカード（答え・断り・[visual] の写真と地図・調べた条件の札） */
 @Composable
 private fun AnswerCard(
     asked: AskedQuestion,
@@ -360,8 +402,10 @@ private fun AnswerCard(
     answer: HistoryAnswer,
     model: QuestionModelStatus,
     suggesting: Boolean,
+    layout: AskLayout,
     onEdit: (HistoryField) -> Unit,
-    onQuery: (HistoryQuery) -> Unit
+    onQuery: (HistoryQuery) -> Unit,
+    visual: @Composable () -> Unit
 ) {
     val text = AskTexts.answer(answer, LocalAppClock.current.zone())
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -373,10 +417,16 @@ private fun AnswerCard(
         Column(Modifier.padding(horizontal = 14.dp, vertical = 16.dp)) {
             Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                 Text(text.caption, style = MaterialTheme.typography.bodySmall, color = quiet)
-                Text(text.headline, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text.headline,
+                    // 時間や距離だけを聞かれたら、数字だけを大きく出す
+                    style = if (layout.numberOnly && answer.hits.isNotEmpty()) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
                 text.detail?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 text.notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.padding(top = 4.dp)) }
             }
+            visual()
             if (answer.hits.isEmpty()) Suggestions(asked.suggestions, suggesting, onQuery)
             if (answer.relax.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
@@ -442,28 +492,39 @@ private fun ConditionChips(query: HistoryQuery, onEdit: (HistoryField) -> Unit) 
     }
 }
 
-/** 数えた記録の一覧（順位を聞かれたときは、場所ごと・日ごと） */
+/** 数えた記録の一覧（順位を聞かれたときは、場所ごと・日ごと。[foldable] なら、見出しのボタンで開く） */
 private fun androidx.compose.foundation.lazy.LazyListScope.records(
     answer: HistoryAnswer,
     limit: Int,
+    open: Boolean,
+    foldable: Boolean,
+    photos: Map<Long, List<LinkedPhoto>>,
+    onToggle: () -> Unit,
     onMore: () -> Unit,
     onOpenHit: (HistoryHit) -> Unit,
-    onOpenRank: (HistoryRank) -> Unit
+    onOpenRank: (HistoryRank) -> Unit,
+    onView: (ViewedPhotos) -> Unit
 ) {
     val size = if (answer.ranks.isEmpty()) answer.hits.size else answer.ranks.size
     if (size == 0) return
-    item(key = "records-title") {
+    if (foldable) item(key = "records-title") {
+        TextButton(onClick = onToggle, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Text(if (open) "${AskTexts.listTitle(answer.query)}を閉じる" else "${AskTexts.listTitle(answer.query)}を見る（${size}件）")
+            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+        }
+    } else item(key = "records-title") {
         Text(
             AskTexts.listTitle(answer.query),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 4.dp).semantics { heading() }
         )
     }
+    if (!open) return
     if (answer.ranks.isNotEmpty()) {
-        items(answer.ranks.take(limit), key = { "rank-${it.place?.placeId ?: "none"}-${it.date}" }) { RankRow(it, answer, onOpenRank) }
+        itemsIndexed(answer.ranks.take(limit), key = { _, it -> "rank-${it.place?.placeId ?: "none"}-${it.date}" }) { i, rank -> RankRow(i + 1, rank, answer, onOpenRank) }
     } else {
         // 取り込んだ移動には始まりも行き先も同じものがありうるので、記録の中身を鍵にしない（鍵が重なると落ちる）
-        items(answer.hits.take(limit)) { HitRow(it, answer.today, onOpenHit) }
+        items(answer.hits.take(limit)) { HitRow(it, answer.today, photos[it.start].orEmpty(), onOpenHit, onView) }
     }
     if (size > limit) item(key = "more") {
         TextButton(onClick = onMore, modifier = Modifier.fillMaxWidth().padding(8.dp)) { Text("さらに表示（残り${size - limit}件）") }
@@ -471,17 +532,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.records(
 }
 
 @Composable
-private fun HitRow(hit: HistoryHit, today: LocalDate, onOpen: (HistoryHit) -> Unit) {
+private fun HitRow(hit: HistoryHit, today: LocalDate, photos: List<LinkedPhoto>, onOpen: (HistoryHit) -> Unit, onView: (ViewedPhotos) -> Unit) {
     val colors = LocalActivityColors.current
     val zone = LocalAppClock.current.zone()
     val trip = hit.trip
     val style = if (trip == null) placeStyle(PlaceLook.of(hit.place), colors) else vehicleStyle(trip.name.mode, trip.name.vehicleKind, trip.name.detail, colors)
     AskRow(
-        icon = when {
-            hit.note != null -> Icons.Default.EditNote
-            else -> style.icon
+        leading = {
+            val photo = photos.firstOrNull()
+            if (photo != null) HitPhoto(photo) { onView(ViewedPhotos(photos, photo, hit.place?.displayName)) }
+            else TintedIcon(
+                if (hit.note != null) Icons.Default.EditNote else style.icon,
+                tint = if (hit.note != null) MaterialTheme.colorScheme.tertiary else style.color
+            )
         },
-        tint = if (hit.note != null) MaterialTheme.colorScheme.tertiary else style.color,
         title = AskTexts.date(hit.date, today),
         subtitle = AskTexts.title(hit) + if (hit.note == null) "・${AskTexts.times(hit, zone)}" else "",
         badge = AskTexts.badge(hit)?.let { { TintedLabel(it, style.color, style.contentColor()) } },
@@ -491,12 +555,12 @@ private fun HitRow(hit: HistoryHit, today: LocalDate, onOpen: (HistoryHit) -> Un
 }
 
 @Composable
-private fun RankRow(rank: HistoryRank, answer: HistoryAnswer, onOpen: (HistoryRank) -> Unit) {
+private fun RankRow(number: Int, rank: HistoryRank, answer: HistoryAnswer, onOpen: (HistoryRank) -> Unit) {
     val place = rank.place
     val style = placeStyle(PlaceLook.of(place))
     AskRow(
-        icon = if (place != null) style.icon else Icons.Default.CalendarToday,
-        tint = style.color,
+        leading = { RankNumber(number, style.containerColor(), style.contentColor()) },
+        bar = { RankBar(AskTexts.rankShare(rank, answer), style.color, Modifier.padding(top = 6.dp)) },
         title = rank.date?.let { AskTexts.date(it, answer.today) } ?: AskTexts.name(rank),
         subtitle = AskTexts.rankDetail(rank, answer.query),
         badge = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -507,13 +571,13 @@ private fun RankRow(rank: HistoryRank, answer: HistoryAnswer, onOpen: (HistoryRa
 
 @Composable
 private fun AskRow(
-    icon: ImageVector,
-    tint: Color,
+    leading: @Composable () -> Unit,
     title: String,
     subtitle: String,
     badge: (@Composable () -> Unit)?,
     onClickLabel: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    bar: (@Composable () -> Unit)? = null
 ) {
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = onClickLabel, onClick = onClick)
@@ -521,13 +585,14 @@ private fun AskRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        TintedIcon(icon, tint = tint)
+        leading()
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )
+            bar?.invoke()
         }
         badge?.invoke()
     }

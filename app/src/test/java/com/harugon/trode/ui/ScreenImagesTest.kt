@@ -1,6 +1,8 @@
 package com.harugon.trode.ui
 
 import android.graphics.Bitmap
+import android.os.Looper
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,22 +13,37 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.R
+import com.harugon.trode.ask.HistoryAnswers
+import com.harugon.trode.ask.HistoryQuestionRules
+import com.harugon.trode.ask.HistoryRecords
+import com.harugon.trode.ask.HistoryTrip
+import com.harugon.trode.ask.HistoryVocabulary
+import com.harugon.trode.ask.QuestionModelStatus
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.data.local.VisitEntity
 import com.harugon.trode.diagnostics.AnswerCheckReport
 import com.harugon.trode.diagnostics.AnswerScore
 import com.harugon.trode.diagnostics.Confirmations
@@ -35,9 +52,16 @@ import com.harugon.trode.diagnostics.JudgementVariant
 import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.diagnostics.SegmentOutline
+import com.harugon.trode.photos.LinkedPhoto
+import com.harugon.trode.time.FakeClock
+import com.harugon.trode.time.LocalAppClock
+import com.harugon.trode.timeline.DayIndex
 import com.harugon.trode.timeline.DaySummary
+import com.harugon.trode.timeline.FsqOsPlaces
 import com.harugon.trode.timeline.ModeTotal
 import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.PassName
+import com.harugon.trode.timeline.PlaceHistories
 import com.harugon.trode.timeline.PlaceKind
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.TimeRange
@@ -47,13 +71,19 @@ import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.timeline.VisitEdit
 import com.harugon.trode.ui.navigation.AdaptiveAppScaffold
 import com.harugon.trode.ui.navigation.Screen
+import com.harugon.trode.ui.replay.DayReplayState
 import com.harugon.trode.ui.screens.AnswerCheckCard
+import com.harugon.trode.ui.screens.AskContent
+import com.harugon.trode.ui.screens.AskMap
 import com.harugon.trode.ui.screens.AssignPlaceScreen
+import com.harugon.trode.ui.screens.DayReplayControls
 import com.harugon.trode.ui.screens.DaySummaryCard
 import com.harugon.trode.ui.screens.JoinVisitsScreen
 import com.harugon.trode.ui.screens.ModernDateSelector
+import com.harugon.trode.ui.screens.PhotoViewer
 import com.harugon.trode.ui.screens.PlaceEditScreen
 import com.harugon.trode.ui.screens.PlaceMap
+import com.harugon.trode.ui.screens.PlaceSummaryCard
 import com.harugon.trode.ui.screens.QualityContent
 import com.harugon.trode.ui.screens.QualitySelection
 import com.harugon.trode.ui.screens.RetimeVisitScreen
@@ -68,9 +98,15 @@ import com.harugon.trode.ui.screens.VisitReviewActions
 import com.harugon.trode.ui.screens.VisitReviewScreen
 import com.harugon.trode.ui.screens.VisitToTripScreen
 import com.harugon.trode.ui.screens.settings.SettingsSectionHeader
+import com.harugon.trode.ui.theme.LocalActivityColors
 import com.harugon.trode.ui.theme.TrodeTheme
 import com.harugon.trode.widget.RouteSketchRenderer
 import com.harugon.trode.widget.RouteSketches
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Calendar
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -79,11 +115,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.time.LocalDate
-import java.util.Calendar
 
 /**
  * 画面の見た目を画像に書き出す（架空の1日。値の確かめはほかのテストで行う）
@@ -185,6 +219,7 @@ class ScreenImagesTest {
             listOf(
                 trip(at(12, 0), at(12, 30), MovementMode.RUNNING, 5_000.0, 10.0),
                 trip(at(11, 0), at(11, 30), MovementMode.VEHICLE, 12_000.0, 24.0, VehicleKind.ROAD_VEHICLE, "国道 経由"),
+                trip(at(10, 30), at(11, 0), MovementMode.VEHICLE, 14_000.0, 28.0, VehicleKind.TRAIN, "しおさい線 経由"),
                 trip(at(10, 0), at(10, 30), MovementMode.VEHICLE, 9_000.0, 18.0),
                 TimelineItem(kind = TimelineItem.Kind.GAP, startTime = at(9, 0), endTime = at(10, 0)),
                 visit(at(8, 0), at(9, 0), "見本オフィス", 5, category = "WORK")
@@ -218,7 +253,7 @@ class ScreenImagesTest {
     }
 
     private val stayIssue = QualityIssue(
-        QualityKind.VISIT, market.startTime, market.endTime, "滞在中に毎分72歩、約240mの位置の変化を記録しました", placeId = market.placeId, title = "あさひ市場"
+        QualityKind.VISIT, market.startTime, market.endTime, "歩いていたかもしれません（1分に72歩・約240m移動）", placeId = market.placeId, title = "あさひ市場"
     )
 
     /** 滞在の編集画面（[name] は画像の名前の終わり） */
@@ -306,10 +341,13 @@ class ScreenImagesTest {
     @Config(qualifiers = "w740dp-h360dp-land-xhdpi")
     fun `横向きの滞在を分割`() = editor("split", suffix = "-land")
 
+    /** 電車か車か決めきれないときに、実際に出る文（JudgementsTest で確かめている） */
+    private val UNDECIDED = "線路と道路が近く、見分けられませんでした"
+
     private fun quality(name: String, dark: Boolean = false, problems: Boolean = false, select: Boolean = false) = shoot(name, dark) {
         val date = LocalDate.of(2026, 12, 26)
         val visit = QualityIssue(QualityKind.PLACE, market.startTime, market.endTime, "すぐ近くに、ほかの場所があります", placeId = 2, title = "あさひ市場", reasons = listOf("ほかの日に3回訪れている"))
-        val vehicle = QualityIssue(QualityKind.VEHICLE, at(8, 58), at(9, 12), "地図と照らし合わせても、決めきれませんでした", mode = MovementMode.VEHICLE.name, title = "車/電車")
+        val vehicle = QualityIssue(QualityKind.VEHICLE, at(8, 58), at(9, 12), UNDECIDED, mode = MovementMode.VEHICLE.name, title = "車/電車")
         val gap = QualityIssue(QualityKind.GAP, at(1, 0), at(3, 0), "端末の電源が切れていました")
         val state = QualityState(
             7, date, issues = mapOf(date to listOf(visit, vehicle, gap)), confirmed = mapOf(date to listOf(visit.copy(start = at(7, 30), end = at(8, 42), title = "自宅"))),
@@ -347,6 +385,68 @@ class ScreenImagesTest {
                 items = day, onEdit = {},
                 checks = mapOf((TimelineItem.Kind.VISIT to market.startTime) to QualityKind.PLACE, (TimelineItem.Kind.TRIP to at(8, 58)) to QualityKind.VEHICLE)
             )
+        }
+    }
+
+    private val clock = FakeClock.at(LocalDateTime.of(2026, 12, 26, 20, 0), ZoneId.systemDefault())
+
+    /** 家から給油に寄って戻った日（長い名前と、短い滞在） */
+    private val fuelStop = "見本石油 セルフ見本中央南SS"
+    private val errand = listOf(
+        visit(at(16, 57), at(19, 0), "自宅", 1, category = "HOME").copy(isPlaceNamed = false, address = "見本県見本市見本北１－２", centerLatitude = 35.0, centerLongitude = 139.0),
+        trip(at(16, 52), at(16, 57), MovementMode.VEHICLE, 2_100.0, 22.0, VehicleKind.ROAD_VEHICLE).copy(locations = drive(at(16, 52), at(16, 57), 35.02, 35.0)),
+        visit(at(16, 48), at(16, 52), fuelStop, 2, "ガソリンスタンド", PlaceKind.TRANSIT)
+            .copy(address = "見本県見本市見本南５丁目１－１", isVisitCorrected = true, isPlaceChosen = true, centerLatitude = 35.02, centerLongitude = 139.0),
+        trip(at(16, 44), at(16, 48), MovementMode.VEHICLE, 2_200.0, 30.0, VehicleKind.ROAD_VEHICLE).copy(locations = drive(at(16, 44), at(16, 48), 35.0, 35.02)),
+        visit(at(1, 12), at(16, 44), "自宅", 1, category = "HOME").copy(isPlaceNamed = false, address = "見本県見本市見本北１－２", centerLatitude = 35.0, centerLongitude = 139.0)
+    )
+
+    private fun drive(from: Long, to: Long, start: Double, end: Double) = (from..to step 5_000L).map {
+        val f = (it - from).toDouble() / (to - from)
+        // 出てすぐと着く前はゆっくり走る
+        fix(it, 0.0, 0.0, if (f < 0.15 || f > 0.85) 1.7f else 9.4f).copy(latitude = start + (end - start) * f, provider = "GPS")
+    }
+
+    /** 移動中（速い・遅い）・滞在中・記録なしの操作カードを縦に並べる（高さと、数字の位置がそろうか） */
+    private fun replayCards(name: String) = shoot(name, dark = false) {
+        val gap = TimelineItem(kind = TimelineItem.Kind.GAP, startTime = at(19, 0), endTime = at(20, 0))
+        val replay = DayReplay.of(errand + gap, ReplaySpeed.X60)!!
+        CompositionLocalProvider(LocalAppClock provides clock) {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceDim)) {
+                listOf(at(16, 46), at(16, 44) + 10_000, at(16, 49), at(19, 30)).forEach { time ->
+                    val state = remember { DayReplayState(initialSpeed = ReplaySpeed.X60).apply { start(replay); playing = false; this.time = time } }
+                    DayReplayControls(state, replay, onClose = null)
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h900dp-xhdpi")
+    fun `再生の操作カード`() = replayCards("replay-cards")
+
+    @Test
+    @Config(qualifiers = "w360dp-h1300dp-xhdpi", fontScale = 1.5f)
+    fun `大きな文字の再生の操作カード`() = replayCards("replay-cards-large")
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun `長い名前の滞在と、推定した自宅`() = shoot("timeline-errand", dark = false) {
+        Surface(Modifier.fillMaxSize()) { TimelineList(items = errand, onEdit = {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h400dp-xhdpi")
+    fun `場所のまとめ`() = shoot("place-summary", dark = false) {
+        val station = PlaceEntity(
+            placeId = 2, latitude = 35.02, longitude = 139.0, radiusMeters = 50.0, name = fuelStop, address = "見本県見本市見本南５丁目１－１",
+            externalPlaceSource = "fsq", externalPlaceType = FsqOsPlaces.typeOf("Travel and Transportation > Fuel Station"), createdAt = 0, updatedAt = 0
+        )
+        val visits = listOf(VisitEntity(placeId = 2, startTime = at(16, 48) - 86_400_000L, endTime = at(16, 52) - 86_400_000L, latitude = 35.02, longitude = 139.0))
+        CompositionLocalProvider(LocalAppClock provides clock) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
+                PlaceSummaryCard(PlaceHistories.of(station, visits, now = clock.millis(), zone = clock.zone()))
+            }
         }
     }
 
@@ -451,5 +551,163 @@ class ScreenImagesTest {
             ContextCompat.getDrawable(context, id)!!.apply { setBounds(0, 0, 432, 432) }.draw(canvas)
         }
         save("icon", bitmap)
+    }
+
+    // ---- 写真を大きく見る画面 ----
+
+    /** 見本の写真（読み込みはダウンロードした画像の置き場から行うので、そこに絵を描いて置く） */
+    private fun samplePhoto(name: String, takenAt: Long, width: Int, height: Int): LinkedPhoto {
+        val url = "https://example.com/$name.png"
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, 0xFF3E7CB1.toInt(), 0xFFF6C98F.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+        paint.color = 0xFFFFF1CF.toInt()
+        canvas.drawCircle(w * 0.7f, h * 0.42f, w * 0.07f, paint)
+        for ((color, top, bump) in listOf(Triple(0xFF6E8CA0.toInt(), 0.55f, 0.16f), Triple(0xFF3F6B5C.toInt(), 0.68f, 0.12f), Triple(0xFF24463B.toInt(), 0.82f, 0.08f))) {
+            paint.color = color
+            canvas.drawPath(android.graphics.Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, h * top)
+                cubicTo(w * 0.25f, h * (top - bump), w * 0.4f, h * (top + bump / 2), w * 0.6f, h * top)
+                cubicTo(w * 0.75f, h * (top - bump), w * 0.9f, h * (top - bump / 2), w, h * top)
+                lineTo(w, h)
+                close()
+            }, paint)
+        }
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(app.cacheDir, "images/" + java.security.MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) })
+        file.parentFile!!.mkdirs()
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return LinkedPhoto(url, takenAt)
+    }
+
+    private fun shootPhoto(name: String, content: @Composable () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { CompositionLocalProvider(LocalAppClock provides clock) { TrodeTheme(darkTheme = false, content = content) } }
+        repeat(100) {
+            compose.mainClock.advanceTimeBy(50)
+            shadowOf(Looper.getMainLooper()).idle()
+            if (compose.onAllNodes(hasContentDescription("写真", substring = true)).fetchSemanticsNodes().isEmpty()) Thread.sleep(50)
+        }
+        save(name, compose.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureToImage().asAndroidBitmap())
+    }
+
+    @Test
+    fun `写真を大きく見る画面`() = shootPhoto("photo-viewer") {
+        val photos = remember { listOf(samplePhoto("wide", at(9, 48), 1600, 1200), samplePhoto("tall", at(10, 5), 1200, 1600), samplePhoto("last", at(10, 21), 1600, 900)) }
+        PhotoViewer(photos, photos.first(), "あさひ市場", onDismiss = {}, onRemove = {})
+    }
+
+    @Test
+    fun `縦の写真を大きく見る画面`() = shootPhoto("photo-viewer-tall") {
+        val photos = remember { listOf(samplePhoto("wide", at(9, 48), 1600, 1200), samplePhoto("tall", at(10, 5), 1200, 1600)) }
+        PhotoViewer(photos, photos.last(), "あさひ市場", onDismiss = {}, onRemove = {})
+    }
+
+    // ---- 履歴に聞く ----
+
+    private val askZone = ZoneId.systemDefault()
+    private val askToday = LocalDate.of(2026, 12, 26)
+    private val askPlaces = listOf(
+        Triple("喫茶ノラ", "amenity=cafe", 35.012 to 139.004), Triple("麺処みほん", "amenity=restaurant", 35.004 to 139.016),
+        Triple("見本食堂", "amenity=restaurant", 35.007 to 138.995), Triple("駅前歯科", "amenity=dentist", 35.010 to 139.012),
+        Triple("あさひ市場", "shop=supermarket", 35.002 to 139.002)
+    ).mapIndexed { i, (name, type, at) ->
+        PlaceEntity(placeId = i + 1L, latitude = at.first, longitude = at.second, radiusMeters = 50.0, name = name, poiName = name, poiType = type, createdAt = 0, updatedAt = 0)
+    }
+
+    private fun askTime(month: Int, day: Int, hour: Int, minute: Int = 0) =
+        LocalDateTime.of(2026, month, day, hour, minute).atZone(askZone).toInstant().toEpochMilli()
+
+    private fun askRecords(): HistoryRecords {
+        val visits = listOf(
+            listOf(1, 12, 25, 10, 72), listOf(2, 12, 25, 13, 45), listOf(5, 12, 25, 16, 35), listOf(1, 12, 20, 11, 95), listOf(3, 12, 18, 19, 80),
+            listOf(1, 12, 13, 10, 60), listOf(2, 12, 11, 12, 40), listOf(3, 12, 5, 18, 70), listOf(1, 12, 2, 15, 55),
+            listOf(4, 10, 14, 17, 45), listOf(4, 6, 17, 17, 50), listOf(5, 11, 8, 10, 30), listOf(5, 11, 1, 10, 25), listOf(1, 11, 3, 14, 80)
+        ).mapIndexed { i, (place, month, day, hour, minutes) ->
+            val start = askTime(month, day, hour, 5)
+            VisitEntity(visitId = i + 1L, placeId = place.toLong(), startTime = start, endTime = start + minutes * 60_000L, latitude = 35.0, longitude = 139.0)
+        }
+        val trips = listOf(listOf(19, 9, 22, 1_600), listOf(19, 17, 31, 2_300), listOf(20, 10, 48, 3_700), listOf(20, 15, 26, 1_900)).map { (day, hour, minutes, meters) ->
+            val start = askTime(12, day, hour)
+            HistoryTrip(LocalDate.of(2026, 12, day), start, start + minutes * 60_000L, MovementMode.WALKING, meters.toDouble(), PassName("歩行", MovementMode.WALKING), askPlaces[0])
+        }
+        return HistoryRecords(DayIndex(emptyList(), askZone), askPlaces, visits, trips, emptyList())
+    }
+
+    private fun askState(question: String): AskUiState {
+        val records = askRecords()
+        val query = HistoryQuestionRules.read(question, HistoryVocabulary(askPlaces), askToday).query
+        val answer = HistoryAnswers.answer(query, records, askToday, askZone).copy(since = LocalDate.of(2025, 1, 1))
+        return AskUiState(AskedQuestion(question, query, byModel = true), AskResult.Done(answer), QuestionModelStatus.Ready)
+    }
+
+    private fun shootAsk(name: String, question: String) = shootPhoto(name) { AskSample(question) }
+
+    @Test
+    fun `履歴に聞く（いつ）`() = shootAsk("ask-latest", "最後に歯医者へ行ったのはいつ？")
+
+    @Test
+    fun `履歴に聞く（距離）`() = shootAsk("ask-distance", "先週末どれくらい歩いた？")
+
+    @Test
+    fun `履歴に聞く（回数）`() = shootAsk("ask-count", "今月の外食は？")
+
+    @Test
+    fun `履歴に聞く（よく行く場所）`() = shootAsk("ask-top", "今年いちばんよく行った場所は？")
+
+    @Test
+    fun `履歴に聞く（1日）`() = shootAsk("ask-list", "昨日は何してた？")
+
+    /** 見本の地図（JVM のテストでは地図を描けないので、道と印だけを描く） */
+    private val askMap: AskMap = { pins, _, modifier ->
+        val measurer = rememberTextMeasurer()
+        val label = MaterialTheme.typography.labelMedium
+        val mark = LocalActivityColors.current.visitOnMap
+        Canvas(modifier.background(Color(0xFFEFEDE6))) {
+            val road = Color.White
+            for (x in listOf(0.18f, 0.46f, 0.79f)) drawLine(road, Offset(size.width * x, 0f), Offset(size.width * (x + 0.08f), size.height), 9.dp.toPx())
+            for (y in listOf(0.24f, 0.62f)) drawLine(road, Offset(0f, size.height * y), Offset(size.width, size.height * (y + 0.12f)), 9.dp.toPx())
+            drawLine(Color(0xFFB9D6E3), Offset(0f, size.height * 0.95f), Offset(size.width, size.height * 0.80f), 18.dp.toPx())
+            val lats = pins.map { it.place.latitude }
+            val lngs = pins.map { it.place.longitude }
+            fun part(value: Double, all: List<Double>) = if (all.max() == all.min()) 0.5f else ((value - all.min()) / (all.max() - all.min())).toFloat()
+            pins.forEach { pin ->
+                val at = Offset(size.width * (0.17f + 0.6f * part(pin.place.longitude, lngs)), size.height * (0.78f - 0.58f * part(pin.place.latitude, lats)))
+                drawCircle(Color.White, 12.dp.toPx(), at)
+                drawCircle(mark, 10.dp.toPx(), at)
+                pin.order?.let { n ->
+                    // 実際の印と同じく、右上の小さな丸に番号を出す
+                    val badge = at + Offset(10.dp.toPx(), -10.dp.toPx())
+                    drawCircle(Color.White, 9.dp.toPx(), badge)
+                    drawCircle(Color(0xFF1F2937), 7.5.dp.toPx(), badge)
+                    val number = measurer.measure("$n", label.copy(color = Color.White, fontSize = 10.sp))
+                    drawText(number, topLeft = badge - Offset(number.size.width / 2f, number.size.height / 2f))
+                }
+                val name = measurer.measure(pin.place.displayName, label.copy(color = Color(0xFF1F2937)))
+                drawText(name, topLeft = at + Offset(-name.size.width / 2f, 11.dp.toPx()))
+            }
+        }
+    }
+
+    @Composable
+    private fun AskSample(question: String) {
+        val state = remember {
+            val start = askTime(12, 25, 10, 5)
+            askState(question).copy(
+                photos = mapOf(
+                    start to listOf(samplePhoto("ask1", start + 600_000, 1200, 900), samplePhoto("ask2", start + 900_000, 900, 1200)),
+                    askTime(12, 25, 13, 5) to listOf(samplePhoto("ask3", askTime(12, 25, 13, 12), 1200, 1200)),
+                    askTime(12, 20, 11, 5) to listOf(samplePhoto("ask4", askTime(12, 20, 11, 30), 1600, 900), samplePhoto("ask5", askTime(12, 20, 11, 40), 1200, 900)),
+                    askTime(10, 14, 17, 5) to listOf(samplePhoto("ask6", askTime(10, 14, 17, 48), 1200, 900))
+                )
+            )
+        }
+        AskContent(state, {}, {}, {}, {}, {}, {}, {}, map = askMap)
     }
 }

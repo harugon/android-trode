@@ -75,6 +75,12 @@ object PlaceKinds {
         return !name.contains(poi, ignoreCase = true) && !poi.contains(name, ignoreCase = true)
     }
 
+    /** ガソリンスタンドか（種類は [PlaceKind.TRANSIT] だが、駅の絵では取り違えるので見分ける） */
+    fun isFuelStation(place: PlaceEntity): Boolean =
+        typeOf(place)?.substringAfterLast('/')?.substringAfterLast(':')?.substringAfterLast('=') in FUEL_TYPES
+
+    private val FUEL_TYPES = setOf("gas_station", "fuel_station", "fuel")
+
     /**
      * 記録してある施設の種類
      *
@@ -189,7 +195,7 @@ object PlaceKinds {
         "travel_and_transportation" to PlaceKind.TRANSIT
     )
 
-    /** 大分類だけでは決めにくい FSQ OS Places の分類（OpenStreetMap・Open Places の対応表とそろえる） */
+    /** 大分類だけでは決めにくい FSQ OS Places の分類（OpenStreetMap・Open Places の対応表とそろえる。PlaceKindsTest で守る） */
     private val FSQ_DETAIL: Map<String, PlaceKind> = mapOf(
         "lodging" to PlaceKind.LODGING,
         "hotel" to PlaceKind.LODGING,
@@ -197,8 +203,19 @@ object PlaceKinds {
         "pharmacy" to PlaceKind.MEDICAL,
         "drugstore" to PlaceKind.SHOPPING,
         "gas_station" to PlaceKind.TRANSIT,
+        "fuel_station" to PlaceKind.TRANSIT,
         "library" to PlaceKind.LEARNING,
-        "education" to PlaceKind.LEARNING
+        "education" to PlaceKind.LEARNING,
+        "child_care_service" to PlaceKind.LEARNING,
+        "spiritual_center" to PlaceKind.OUTING,
+        "bath_house" to PlaceKind.OUTING,
+        "sauna" to PlaceKind.OUTING,
+        "campground" to PlaceKind.LODGING,
+        "stadium" to PlaceKind.SPORTS,
+        "bowling_alley" to PlaceKind.SPORTS,
+        "hair_salon" to PlaceKind.SHOPPING,
+        "barbershop" to PlaceKind.SHOPPING,
+        "nail_salon" to PlaceKind.SHOPPING
     )
 
     /** 名前に含まれていれば学びとする FSQ OS Places の分類 */
@@ -231,7 +248,7 @@ object PlaceKinds {
             .forEach { put("amenity=$it", PlaceKind.FOOD) }
         listOf("bakery", "confectionery", "pastry", "deli").forEach { put("shop=$it", PlaceKind.FOOD) }
         put("amenity=marketplace", PlaceKind.SHOPPING)
-        listOf("school", "kindergarten", "university", "college", "library", "language_school", "driving_school", "music_school")
+        listOf("school", "kindergarten", "university", "college", "library", "language_school", "driving_school", "music_school", "childcare")
             .forEach { put("amenity=$it", PlaceKind.LEARNING) }
         listOf("hospital", "clinic", "doctors", "dentist", "pharmacy", "veterinary")
             .forEach { put("amenity=$it", PlaceKind.MEDICAL) }
@@ -240,8 +257,10 @@ object PlaceKinds {
         put("railway=station", PlaceKind.TRANSIT)
         put("railway=halt", PlaceKind.TRANSIT)
         put("public_transport=station", PlaceKind.TRANSIT)
-        listOf("cinema", "theatre", "arts_centre", "karaoke_box", "planetarium")
+        listOf("cinema", "theatre", "arts_centre", "karaoke_box", "planetarium", "place_of_worship", "public_bath")
             .forEach { put("amenity=$it", PlaceKind.OUTING) }
+        // 店のタグでも、品物を売る店ではないもの
+        listOf("laundry", "dry_cleaning", "car_repair").forEach { put("shop=$it", PlaceKind.PUBLIC) }
         listOf("hotel", "hostel", "guest_house", "motel", "apartment", "camp_site", "chalet")
             .forEach { put("tourism=$it", PlaceKind.LODGING) }
         listOf("park", "garden", "playground", "nature_reserve", "beach_resort", "water_park")
@@ -288,15 +307,26 @@ object PlaceKinds {
     /**
      * 大カテゴリだけでは決めにくい Open Places の詳細カテゴリ（大カテゴリより先に見る）
      *
-     * OpenStreetMap の対応表とそろえる（公園は公園・観光、薬局は医療、ガソリンスタンドは駅・交通）。
+     * OpenStreetMap・FSQ OS Places の対応表とそろえる（公園は公園・観光、薬局は医療、ガソリンスタンドは駅・交通。PlaceKindsTest で守る）。
+     * 保存した種類に途中の階層は残らないので、下の分類も1つずつ書く。
      */
-    private val OPEN_PLACES_DETAIL: Map<String, PlaceKind> = mapOf(
-        "park" to PlaceKind.OUTING,
-        "pharmacy" to PlaceKind.MEDICAL,
-        "gas_station" to PlaceKind.TRANSIT,
-        "train_station" to PlaceKind.TRANSIT,
-        "bus_station" to PlaceKind.TRANSIT,
-        "airport" to PlaceKind.TRANSIT,
-        "gym" to PlaceKind.SPORTS
-    )
+    private val OPEN_PLACES_DETAIL: Map<String, PlaceKind> = buildMap {
+        put("pharmacy", PlaceKind.MEDICAL)
+        put("gym", PlaceKind.SPORTS)
+        listOf("gas_station", "train_station", "bus_station", "airport").forEach { put(it, PlaceKind.TRANSIT) }
+        listOf("park", "dog_park", "national_park", "state_park", "playground", "water_park").forEach { put(it, PlaceKind.OUTING) }
+        listOf("public_bath_house", "onsen", "sauna").forEach { put(it, PlaceKind.OUTING) }
+        listOf(
+            "stadium_arena", "stadium", "arena", "baseball_stadium", "basketball_stadium", "football_stadium",
+            "rugby_stadium", "soccer_stadium", "tennis_stadium", "track_stadium", "hockey_arena", "cricket_ground"
+        ).forEach { put(it, PlaceKind.SPORTS) }
+        listOf("hair_salon", "hair_stylist", "kids_hair_salon", "barber", "mens_grooming_salon", "beauty_salon", "nail_salon")
+            .forEach { put(it, PlaceKind.SHOPPING) }
+        listOf("child_care_and_day_care", "day_care_preschool").forEach { put(it, PlaceKind.LEARNING) }
+        listOf("veterinary_care", "veterinarian", "animal_hospital", "emergency_pet_hospital").forEach { put(it, PlaceKind.MEDICAL) }
+        listOf(
+            "automotive_service", "automotive_repair", "auto_body_shop", "auto_detailing", "car_wash", "car_inspection",
+            "oil_change_station", "tire_shop", "tire_dealer_and_repair", "motorcycle_repair"
+        ).forEach { put(it, PlaceKind.PUBLIC) }
+    }
 }

@@ -163,7 +163,7 @@ fun ModernTimelineCard(
     // 言語の設定を変えたら作り直す（Locale.getDefault() は Compose が変化を追えない）
     val locale = LocalLocale.current.platformLocale
     val zone = LocalAppClock.current.zone()
-    val timeFormat = remember(locale, zone) { SimpleDateFormat("HH:mm", locale).inZone(zone) }
+    val timeFormat = remember(locale, zone) { SimpleDateFormat("H:mm", locale).inZone(zone) }
     val style = activityStyle(item)
 
     // 1分に満たない区間は時間を出さない
@@ -496,18 +496,23 @@ private fun VisitContent(item: TimelineItem, live: Boolean, time: @Composable ()
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = modifier
         )
     }
-    // 種類のラベルは名前の右に添える。文字を大きくした端末では、縦に並べる
+    // 種類のラベルは名前の右に添え、名前と並べて入らなければ次の行へ送る（ラベルのために名前を縮めない）。
+    // 文字を大きくした端末では、縦に並べる
     if (isLargeText()) {
         name(Modifier)
         item.placeLabel?.let { PlaceLabel(it) }
     } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            name(Modifier.weight(1f, fill = false))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            name(Modifier)
             item.placeLabel?.let { PlaceLabel(it) }
         }
     }
@@ -517,7 +522,7 @@ private fun VisitContent(item: TimelineItem, live: Boolean, time: @Composable ()
 
     if (item.isVisitCorrected) EntryNote(Icons.Default.EditCalendar, "手で直した滞在")
     // 未命名の場所には命名を促す
-    if (item.placeId != null && !item.isPlaceNamed) EntryNote(Icons.Default.Edit, "名前が付いていません", MaterialTheme.colorScheme.tertiary)
+    if (item.needsPlaceName) EntryNote(Icons.Default.Edit, "名前なし", MaterialTheme.colorScheme.tertiary)
 }
 
 /**
@@ -769,7 +774,7 @@ private fun ModeDistanceBreakdown(summary: DaySummary, items: List<TimelineItem>
             shares.forEach { share ->
                 TrackBar(
                     shape = share.shape,
-                    color = modeStyle(share.mode, colors).color,
+                    color = vehicleStyle(share.mode, share.vehicleKind, null, colors).color,
                     modifier = Modifier.weight((share.meters / total).toFloat().coerceAtLeast(TRACK_BAR_MIN_SHARE))
                 )
             }
@@ -791,8 +796,10 @@ private fun ModeDistanceBreakdown(summary: DaySummary, items: List<TimelineItem>
     }
 }
 
-/** 1日の距離の帯の1区切り */
-internal data class TrackShare(val mode: MovementMode, val shape: TrackShape, val label: String, val meters: Double)
+/** 1日の距離の帯の1区切り（[vehicleKind] は、車か電車か分かっている分だけ） */
+internal data class TrackShare(val mode: MovementMode, val vehicleKind: VehicleKind?, val label: String, val meters: Double) {
+    val shape: TrackShape get() = TrackShape.of(mode, vehicleKind)
+}
 
 /**
  * 移動手段ごとの距離に、跡の形を付けたもの（距離の長い順）
@@ -801,14 +808,14 @@ internal data class TrackShare(val mode: MovementMode, val shape: TrackShape, va
  */
 internal fun trackShares(summary: DaySummary, items: List<TimelineItem>): List<TrackShare> =
     modeDistanceShares(summary).flatMap { (mode, meters) ->
-        if (mode != MovementMode.VEHICLE) return@flatMap listOf(TrackShare(mode, TrackShape.of(mode), mode.label, meters))
+        if (mode != MovementMode.VEHICLE) return@flatMap listOf(TrackShare(mode, null, mode.label, meters))
         val known = VehicleKind.entries.mapNotNull { kind ->
             val of = items.filter { it.mode == mode && it.vehicleKind == kind && it.inferenceLabel == null && it.importedDetail == null }
                 .sumOf { it.distanceMeters }
-            if (of < 1.0) null else TrackShare(mode, TrackShape.of(mode, kind), kind.label, of)
+            if (of < 1.0) null else TrackShare(mode, kind, kind.label, of)
         }
         val rest = meters - known.sumOf { it.meters }
-        if (rest < 1.0) known else known + TrackShare(mode, TrackShape.of(mode), mode.label, rest)
+        if (rest < 1.0) known else known + TrackShare(mode, null, mode.label, rest)
     }.sortedByDescending { it.meters }
 
 /** 移動手段ごとの距離（距離の長い順。距離のない手段は除く） */

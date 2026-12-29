@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.Commute
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Train
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.timeline.ImportedTripTypes
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.ui.components.MapCursorIcon
@@ -128,6 +129,25 @@ class MapCursorTest {
         assertEquals(Icons.Default.Train, tripStyle(vehicle.copy(vehicleKind = VehicleKind.TRAIN), colors).icon)
         assertEquals(Icons.Default.DirectionsCar, tripStyle(vehicle.copy(vehicleKind = VehicleKind.ROAD_VEHICLE), colors).icon)
         assertEquals(Icons.Default.Commute, tripStyle(vehicle.copy(vehicleKind = VehicleKind.ROAD_VEHICLE, inferenceLabel = "乗り物（推定）"), colors).icon)
+    }
+
+    @Test
+    fun `車・電車・決めきれない乗り物は色を分け、地図の線もタイムラインと同じ色にする`() {
+        val vehicle = trip.copy(mode = MovementMode.VEHICLE)
+        val car = vehicle.copy(vehicleKind = VehicleKind.ROAD_VEHICLE)
+        val train = vehicle.copy(vehicleKind = VehicleKind.TRAIN)
+        assertEquals(colors.vehicle.color, tripStyle(car, colors).color)
+        assertEquals(colors.train.color, tripStyle(train, colors).color)
+        assertEquals(colors.unknownVehicle.color, tripStyle(vehicle, colors).color)
+        // 推定の移動は、種類が分かっていても決めきれない色
+        assertEquals(colors.unknownVehicle.color, tripStyle(train.copy(inferenceLabel = "乗り物（推定）"), colors).color)
+        // 飛行機・ロープウェイなど、取り込み元の種類が分かっているものは淡くしない
+        listOf(ImportedTripTypes.Detail.AIRPLANE, ImportedTripTypes.Detail.ROPEWAY).forEach {
+            assertEquals(colors.vehicle.color, tripStyle(vehicle.copy(importedDetail = it), colors).color)
+        }
+        listOf(car, train, vehicle).forEach {
+            assertEquals(tripStyle(it, colors).color.toHex(), buildMapRoutes(listOf(it), colors).first().colorHex)
+        }
     }
 
     @Test

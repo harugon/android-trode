@@ -149,7 +149,7 @@ internal fun VisitMenuScreen(
         actions.restorePhotos?.let { MenuEntry(Icons.Default.Restore, "外した写真を戻す", "この時間に撮った写真のうち、外したもの", it) }
     )
     EditorScaffold(
-        title = "滞在を編集", subtitle = "変わる範囲ごとに分けています", onClose = onClose, save = save, onReload = onReload
+        title = "滞在を編集", subtitle = null, onClose = onClose, save = save, onReload = onReload
     ) {
         item(key = "visit") { VisitHeader(item, zone) }
         editorSection("この滞在だけを変更", "ほかの日の訪問は変わりません")

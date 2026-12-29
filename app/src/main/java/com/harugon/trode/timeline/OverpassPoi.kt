@@ -219,6 +219,13 @@ object OverpassPoi {
         "amenity=theatre" to "劇場",
         "amenity=fuel" to "ガソリンスタンド",
         "amenity=community_centre" to "公民館",
+        "amenity=childcare" to "保育園・幼稚園",
+        "amenity=veterinary" to "動物病院",
+        "amenity=public_bath" to "銭湯・温泉",
+        "amenity=car_wash" to "洗車場",
+        "shop=car_repair" to "車の修理",
+        "shop=laundry" to "コインランドリー",
+        "shop=dry_cleaning" to "クリーニング",
         "shop=convenience" to "コンビニ",
         "shop=supermarket" to "スーパー",
         "shop=department_store" to "百貨店",
@@ -240,6 +247,9 @@ object OverpassPoi {
         "leisure=fitness_centre" to "ジム",
         "leisure=sports_centre" to "スポーツ施設",
         "leisure=stadium" to "スタジアム",
+        "leisure=bowling_alley" to "ボウリング場",
+        "leisure=sauna" to "サウナ",
+        "tourism=camp_site" to "キャンプ場",
         "railway=station" to "駅",
         "public_transport=station" to "駅"
     )

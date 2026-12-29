@@ -118,12 +118,14 @@ class DevicePhotos @Inject constructor(
 
     /**
      * [start]〜[end] の区間に付ける写真を監視する（設定がオフ・権限がなければ空）
+     *
+     * @param longRange 何か月にもわたる区間か（写真が多いので、上限を上げて新しい方から読む）
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun observeLinks(start: Long, end: Long, slots: List<PhotoLinks.Slot>): Flow<Map<Long, List<LinkedPhoto>>> =
+    fun observeLinks(start: Long, end: Long, slots: List<PhotoLinks.Slot>, longRange: Boolean = false): Flow<Map<Long, List<LinkedPhoto>>> =
         settings.enabled.flatMapLatest { enabled ->
             if (!enabled || !hasAccess()) return@flatMapLatest flowOf(emptyMap())
-            combine(changes().map { query(start, end) }, photoOverrideDao.observeAll()) { photos, overrides ->
+            combine(changes().map { if (longRange) query(start, end, PLACE_LIMIT, newestFirst = true) else query(start, end) }, photoOverrideDao.observeAll()) { photos, overrides ->
                 PhotoLinks.assign(slots, photos, overrides)
             }
         }.flowOn(Dispatchers.IO)

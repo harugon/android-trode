@@ -143,7 +143,7 @@ fun UpdateSettingsCard(m: UpdateManager) {
             SettingsToggleItem(
                 icon = Icons.Default.NetworkWifi,
                 title = "Wi-Fi のときだけダウンロード",
-                subtitle = "自動アップデートのダウンロードは、従量制でない回線のときだけにします（確かめるのはどの回線でも）",
+                subtitle = "モバイル通信など従量制の回線では、更新の確認だけをします",
                 checked = s.unmeteredOnly,
                 onCheckedChange = { v -> scope.launch { m.updateSettings { it.copy(unmeteredOnly = v) } } }
             )

@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.timeline.TimelineConfig
 import com.harugon.trode.timeline.TimelineSettingsStore
 import com.harugon.trode.ui.SettingsViewModel
 import com.harugon.trode.ui.navigation.Routes
@@ -56,8 +57,8 @@ internal fun AdvancedSettingsScreen(
     if (showStayDialog) {
         OptionPickerDialog(
             title = "滞在とみなす時間",
-            description = "短くするとコンビニなどの短い立ち寄りも記録し、長くすると信号待ちや乗り換えを滞在にしません。",
-            options = TimelineSettingsStore.STAY_MIN_MINUTES_OPTIONS.map { it to "${it}分以上" + if (it == 5) "（標準）" else "" },
+            description = "短くするとコンビニなどの短い立ち寄りも記録し、長くすると渋滞や電車待ちを滞在にしにくくなります。",
+            options = TimelineSettingsStore.STAY_MIN_MINUTES_OPTIONS.map { it to "${it}分以上" + if (it * 60_000L == TimelineConfig.STAY_MIN_DURATION_MS) "（標準）" else "" },
             selected = (timelineParams.stayMinDurationMs / 60_000).toInt(),
             onSelect = {
                 viewModel.setStayMinMinutes(it)

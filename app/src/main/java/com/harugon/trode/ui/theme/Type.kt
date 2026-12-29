@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import com.harugon.trode.R
 
@@ -15,6 +16,18 @@ import com.harugon.trode.R
 
 /** 数字を等幅にする（時刻・距離・時間が縦にそろう） */
 private const val TABULAR_NUMBERS = "tnum"
+
+/**
+ * 改行の決まり: 日本語を文節で折り返す
+ *
+ * 決めないと日本語は文字の間ならどこでも折り返すので、「分かりま」「す」のように最後の1文字だけが次の行に落ちたり、
+ * 「比」「較」のように言葉の途中で切れたりする。
+ */
+private val PhraseLineBreak = LineBreak(
+    strategy = LineBreak.Strategy.HighQuality,
+    strictness = LineBreak.Strictness.Strict,
+    wordBreak = LineBreak.WordBreak.Phrase
+)
 
 /**
  * 大きな数字の書体（Google Sans Flex。SIL Open Font License 1.1、assets/licenses に同梱）
@@ -53,6 +66,7 @@ private val baseTypography = Typography(
         // display の段階は大きな数字（年のまとめ・統計の合計）にだけ使うので、数字の書体にする
         fontFamily = NumberFontFamily,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.Normal,
         fontSize = 57.sp,
         lineHeight = 64.sp,
@@ -62,6 +76,7 @@ private val baseTypography = Typography(
         // display の段階は大きな数字（年のまとめ・統計の合計）にだけ使うので、数字の書体にする
         fontFamily = NumberFontFamily,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.Normal,
         fontSize = 45.sp,
         lineHeight = 52.sp,
@@ -71,6 +86,7 @@ private val baseTypography = Typography(
         // display の段階は大きな数字（年のまとめ・統計の合計）にだけ使うので、数字の書体にする
         fontFamily = NumberFontFamily,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.Normal,
         fontSize = 36.sp,
         lineHeight = 44.sp,
@@ -81,6 +97,7 @@ private val baseTypography = Typography(
     headlineLarge = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.SemiBold,
         fontSize = 32.sp,
         lineHeight = 40.sp,
@@ -89,6 +106,7 @@ private val baseTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.SemiBold,
         fontSize = 28.sp,
         lineHeight = 36.sp,
@@ -97,6 +115,7 @@ private val baseTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
         lineHeight = 32.sp,
@@ -107,6 +126,7 @@ private val baseTypography = Typography(
     titleLarge = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
@@ -115,6 +135,7 @@ private val baseTypography = Typography(
     titleMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 24.sp,
@@ -123,6 +144,7 @@ private val baseTypography = Typography(
     titleSmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
@@ -133,6 +155,7 @@ private val baseTypography = Typography(
     bodyLarge = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 24.sp,
@@ -141,6 +164,7 @@ private val baseTypography = Typography(
     bodyMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
@@ -149,6 +173,7 @@ private val baseTypography = Typography(
     bodySmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
@@ -159,6 +184,7 @@ private val baseTypography = Typography(
     labelLarge = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp,
@@ -167,6 +193,7 @@ private val baseTypography = Typography(
     labelMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
@@ -175,6 +202,7 @@ private val baseTypography = Typography(
     labelSmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontFeatureSettings = TABULAR_NUMBERS,
+        lineBreak = PhraseLineBreak,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 16.sp,

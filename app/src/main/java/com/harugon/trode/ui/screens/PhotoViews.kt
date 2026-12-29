@@ -5,9 +5,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.Role
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,13 +14,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,21 +25,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.photos.PlaceImage
 import com.harugon.trode.photos.image
-import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.ui.PlaceLook
 import com.harugon.trode.ui.components.AsyncPhoto
 import com.harugon.trode.ui.theme.iconOn
-import java.time.Instant
-import java.time.format.DateTimeFormatter
-
-private val photoTime = DateTimeFormatter.ofPattern("yyyy/M/d H:mm")
 
 /**
  * 区間の写真（最大4枚。多いときは最後に残りの枚数）
@@ -80,63 +68,6 @@ fun PhotoStrip(photos: List<LinkedPhoto>, onClick: (LinkedPhoto) -> Unit) {
         // 枚数が少なくても大きくなりすぎないよう、残りの幅を空ける
         repeat(4 - shown.size) { Box(modifier = Modifier.weight(1f)) }
     }
-}
-
-/**
- * 写真を大きく見るダイアログ（写真アプリで開く・この区間から外す）
- */
-@Composable
-fun PhotoViewerDialog(
-    photo: LinkedPhoto,
-    onDismiss: () -> Unit,
-    onRemove: () -> Unit
-) {
-    val context = LocalContext.current
-    val zone = LocalAppClock.current.zone()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                photoTime.format(Instant.ofEpochMilli(photo.takenAt).atZone(zone)) +
-                        if (photo.attached) "（追加した写真）" else "",
-                style = MaterialTheme.typography.titleMedium
-            )
-        },
-        text = {
-            Column {
-                AsyncPhoto(
-                    photo.uri,
-                    sizePx = 1080,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).aspectRatio(1f),
-                    contentDescription = "写真"
-                )
-                Text(
-                    if (photo.attached) "外すと、この滞在への追加をやめます（写真は消えません）"
-                    else "外すと、この写真をタイムラインに出しません（写真は消えません。編集の履歴から戻せます）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                try {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(photo.uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    )
-                } catch (_: ActivityNotFoundException) {
-                }
-            }) { Text("写真アプリで開く") }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onRemove) { Text("外す", color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = onDismiss) { Text("閉じる") }
-            }
-        }
-    )
 }
 
 /**

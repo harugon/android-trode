@@ -35,6 +35,11 @@ class FsqOsPlacesTest {
         assertEquals("駅", PoiSource.typeLabel("fsq:travel_and_transportation/transport_hub/rail_station"))
         assertEquals("飲食店", PoiSource.typeLabel("fsq:dining_and_drinking/restaurant/peruvian_restaurant"))
         assertEquals("施設", PoiSource.typeLabel("fsq:unknown"))
+        val japanese = "fsq:dining_and_drinking/restaurant/asian_restaurant/japanese_restaurant"
+        assertEquals("うどん店", PoiSource.typeLabel("$japanese/udon_restaurant"))
+        assertEquals("ファミレス", PoiSource.typeLabel("$japanese/japanese_family_restaurant"))
+        assertEquals("名前のない細かい分類は、1つ上の名前", "和食店", PoiSource.typeLabel("$japanese/kaiseki_restaurant"))
+        assertEquals("診療所", PoiSource.typeLabel(FsqOsPlaces.typeOf("Health and Medicine > Physician > Doctor's Office")))
     }
 
     @Test

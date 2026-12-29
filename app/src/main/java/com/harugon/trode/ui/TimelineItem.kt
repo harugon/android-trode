@@ -3,6 +3,7 @@ package com.harugon.trode.ui
 import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.NoteEntity
+import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.TripStepCount
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.photos.PlaceImage
@@ -85,6 +86,9 @@ data class TimelineItem(
     val isGap: Boolean get() = kind == Kind.GAP
 
     /** 滞在先の見た目の種類（一覧の色を決める） */
+    /** 名前を付けるよう促すか（自宅・職場と推定できた場所は、そう表示できているので促さない） */
+    val needsPlaceName: Boolean
+        get() = placeId != null && !isPlaceNamed && placeCategory != PlaceEntity.CATEGORY_HOME && placeCategory != PlaceEntity.CATEGORY_WORK
     val placeLook: PlaceLook get() = PlaceLook.of(placeCategory, placeKind)
 
     /** 移動の表示名（推定した移動 > 取り込んだ細かい種類 > 手で直した・地図で見分けた乗り物 > 移動手段） */

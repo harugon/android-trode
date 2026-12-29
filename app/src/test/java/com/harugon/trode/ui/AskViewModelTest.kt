@@ -8,6 +8,8 @@ import com.harugon.trode.ask.HistoryAsk
 import com.harugon.trode.ask.HistoryQuestionReader
 import com.harugon.trode.ask.QuestionModelStatus
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.photos.DevicePhotos
+import com.harugon.trode.photos.PhotoSettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -50,7 +52,7 @@ class AskViewModelTest {
     }
 
     private fun viewModel(model: FakeQuestionModel, saved: SavedStateHandle = SavedStateHandle()) =
-        AskViewModel(saved, HistoryQuestionReader(fixture.records, model), fixture.records, model, consent)
+        AskViewModel(saved, HistoryQuestionReader(fixture.records, model), fixture.records, model, consent, DevicePhotos(fixture.context, fixture.db.photoOverrideDao(), PhotoSettingsStore(fixture.context)))
 
     /**
      * [ready] になるまで待つ

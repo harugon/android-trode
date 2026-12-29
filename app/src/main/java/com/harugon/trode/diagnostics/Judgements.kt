@@ -136,7 +136,7 @@ object Judgements {
         return when {
             rail?.confirmed == true || rail?.removed == true || rail?.wrong == true -> null
             kind == null && evidence != null -> issue(
-                QualityKind.VEHICLE, trip.mode.label, "電車か車かは、地図と照らし合わせても決めきれませんでした。${evidence.undecidedReason()}"
+                QualityKind.VEHICLE, trip.mode.label, evidence.undecidedSummary()
             )
             kind == VehicleKind.TRAIN && rail != null && rail.current == null && rail.choices.size >= 2 -> issue(
                 QualityKind.RAIL, VehicleKind.TRAIN.label,

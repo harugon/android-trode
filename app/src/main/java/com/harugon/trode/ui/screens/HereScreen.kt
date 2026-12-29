@@ -75,7 +75,6 @@ import com.harugon.trode.ui.components.mapControlContainerColor
 import com.harugon.trode.ui.components.mapControlFabElevation
 import com.harugon.trode.ui.components.tintedContainer
 import com.harugon.trode.ui.theme.LocalActivityColors
-import com.harugon.trode.ui.track.TrackShape
 import org.maplibre.android.geometry.LatLng
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -161,10 +160,12 @@ private fun HereMap(state: HereUiState, onMove: (Double, Double) -> Unit, bottom
     val area = state.area
     val areaHex = colors.visitOnMap.toHex()
     val routes = remember(state.rows, area, colors) {
-        state.rows.orEmpty().asSequence().flatMap { it.day.passes }.take(MAX_PASSES_ON_MAP).flatMap { pass ->
-            val hex = modeStyle(pass.mode, colors).color.toHex()
+        state.rows.orEmpty().asSequence().flatMap { it.day.passes.zip(it.passNames) }.take(MAX_PASSES_ON_MAP).flatMap { (pass, name) ->
+            // 一覧の行と同じ色と形（車か電車かも、分かっていれば分ける）
+            val hex = vehicleStyle(name.mode, name.vehicleKind, name.detail, colors).color.toHex()
+            val track = trackShape(name.mode, name.vehicleKind, name.detail)
             pass.paths.flatMap { VisitsHere.around(it, area) }.map { path ->
-                MapRoute(List(path.size) { LatLng(path.latitude(it), path.longitude(it)) }, hex, track = TrackShape.of(pass.mode))
+                MapRoute(List(path.size) { LatLng(path.latitude(it), path.longitude(it)) }, hex, track = track)
             }
         }.toList()
     }

@@ -160,7 +160,7 @@ class HeatAndQualityUiTest {
             list.performScrollToNode(hasText(label))
             compose.onNodeWithText(label).performClick()
         }
-        for (text in listOf("滞在先は合っていますか？", "駅の中の店", "ほかの日に3回訪れている", "前に確認したあとで、滞在先が変わりました")) {
+        for (text in listOf("滞在先は合っていますか？", "駅の中の店", "ほかの日に3回訪れている", "確認後に滞在先が変わりました")) {
             compose.onNodeWithText(text, useUnmergedTree = true).assertExists()
         }
         for (label in listOf("合っている", "修正する", "今回は保留する", "この日をまとめて確認")) press(label)

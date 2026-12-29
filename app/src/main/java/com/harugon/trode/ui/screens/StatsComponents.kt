@@ -88,15 +88,16 @@ internal fun StatLabel(icon: ImageVector, label: String) {
     }
 }
 
-/** 合計のカードの値（見出しと値を1つの項目として読む） */
+/** 合計のカードの値（見出しと値を1つの項目として読む。[spokenLabel] は、見出しを短くしたときの読み上げの言葉） */
 @Composable
 internal fun StatItem(
     value: String,
     label: String,
     icon: ImageVector,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    spokenLabel: String = label
 ) {
-    Column(modifier = modifier.semantics(mergeDescendants = true) { contentDescription = "$label $value" }) {
+    Column(modifier = modifier.semantics(mergeDescendants = true) { contentDescription = "$spokenLabel $value" }) {
         StatLabel(icon = icon, label = label)
         Spacer(modifier = Modifier.height(2.dp))
         Text(text = value, style = MaterialTheme.typography.titleLarge, maxLines = 1)

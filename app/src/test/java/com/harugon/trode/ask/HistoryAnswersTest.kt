@@ -289,6 +289,25 @@ class HistoryAnswersTest {
     private fun candidates(query: HistoryQuery, places: List<PlaceEntity>, visits: List<VisitEntity>): HistoryCandidates? =
         HistoryAnswers.candidates(query, HistoryRecords(DayIndex(emptyList(), tokyo), places, visits, emptyList(), emptyList()), tokyo)
 
+    @Test
+    fun `施設の種類で探すとき、分類の名前の一部が同じだけの施設は拾わない`() {
+        fun finds(word: String, type: String) = HistoryWords.wordOf(word).matches(
+            PlaceEntity(placeId = 1, latitude = 35.0, longitude = 139.0, radiusMeters = 50.0, poiName = "見本", poiType = type, createdAt = 0, updatedAt = 0)
+        )
+        for (type in listOf("fsq:travel_and_transportation/transport_hub/rail_station", "railway=station", "openpoi:station", "wikipedia:station", "openplaces:travel_and_transportation/train_station")) {
+            assertTrue(type, finds("駅", type))
+        }
+        for (type in listOf("fsq:travel_and_transportation/fuel_station", "fsq:travel_and_transportation/electric_vehicle_charging_station")) {
+            assertFalse(type, finds("駅", type))
+        }
+        for (type in listOf("fsq:business_and_professional_services/health_and_beauty_service/spa", "amenity=public_bath", "openplaces:lifestyle_services/onsen")) {
+            assertTrue(type, finds("温泉", type))
+        }
+        assertFalse("スペイン料理", finds("温泉", "fsq:dining_and_drinking/restaurant/spanish_restaurant"))
+        assertTrue(finds("役所", "fsq:community_and_government/government_building/city_hall"))
+        assertFalse("墓地", finds("役所", "fsq:community_and_government/cemetery"))
+    }
+
     private val dental = HistoryQuery(words = listOf(HistoryWords.wordOf("歯医者")), kind = PlaceKind.MEDICAL)
 
     @Test

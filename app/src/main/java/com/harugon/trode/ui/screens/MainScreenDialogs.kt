@@ -76,7 +76,10 @@ internal sealed interface TimelineDialog {
     data class LooseNote(val note: NoteEntity) : TimelineDialog
 
     /** 写真を大きく見る */
-    data class ViewPhoto(val photo: LinkedPhoto) : TimelineDialog
+    /** 写真を大きく見る（[photos] は、めくって見られる同じ区間の写真） */
+    data class ViewPhoto(val photo: LinkedPhoto, val photos: List<LinkedPhoto>, val title: String?) : TimelineDialog {
+        constructor(photo: LinkedPhoto, item: TimelineItem?) : this(photo, item?.photos.orEmpty(), item?.let(::detailTitle))
+    }
 }
 
 /**
@@ -247,10 +250,12 @@ internal fun MainScreenDialogs(
         )
 
         is TimelineDialog.ViewPhoto -> PhotoViewerDialog(
-            photo = dialog.photo,
+            photos = dialog.photos,
+            start = dialog.photo,
+            title = dialog.title,
             onDismiss = close,
             onRemove = {
-                viewModel.removePhoto(dialog.photo)
+                viewModel.removePhoto(it)
                 close()
             }
         )

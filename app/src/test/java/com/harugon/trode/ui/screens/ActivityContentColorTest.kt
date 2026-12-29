@@ -25,7 +25,7 @@ class ActivityContentColorTest {
     @Test
     fun `ライトでは、どの移動手段の札の文字も薄い背景の上で4・5対1を超える`() {
         val colors = activityColors(LightColorScheme, darkTheme = false, harmonize = false)
-        listOf(colors.walking, colors.running, colors.bicycle, colors.vehicle).forEach { c ->
+        listOf(colors.walking, colors.running, colors.bicycle, colors.vehicle, colors.train, colors.unknownVehicle).forEach { c ->
             val text = activityContentColor(c.color, LightColorScheme.onSurface)
             val ratio = contrast(text, c.lightColor)
             assertTrue("${c.color} の札の文字: $ratio", ratio >= 4.5f)
@@ -37,7 +37,7 @@ class ActivityContentColorTest {
     @Test
     fun `ダークでは、色を透かした暗い札の上で4・5対1を超える`() {
         val colors = activityColors(DarkColorScheme, darkTheme = true, harmonize = false)
-        listOf(colors.walking, colors.running, colors.bicycle, colors.vehicle).forEach { c ->
+        listOf(colors.walking, colors.running, colors.bicycle, colors.vehicle, colors.train, colors.unknownVehicle).forEach { c ->
             val text = activityContentColor(c.color, DarkColorScheme.onSurface)
             val container = c.color.copy(alpha = 0.24f).compositeOver(DarkColorScheme.surface)
             val ratio = contrast(text, container)

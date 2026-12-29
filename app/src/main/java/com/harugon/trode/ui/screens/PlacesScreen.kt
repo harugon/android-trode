@@ -732,7 +732,7 @@ private fun PlacesHeader(state: PlacesUiState, onSortChange: (PlaceSort) -> Unit
             subtitle = when {
                 state.filter.unnamedOnly -> "タップして名前を付けられます"
                 state.filter.city != null -> state.cities.firstOrNull { it.city.key == state.filter.city }?.city?.name?.let { "${it}の場所" }
-                state.shown.isNotEmpty() -> "地図を長押しすると、そこにいつ来たか分かります"
+                state.shown.isNotEmpty() -> "地図を長押しすると、来た日が分かります"
                 else -> null
             },
             modifier = Modifier.weight(1f)
