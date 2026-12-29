@@ -63,6 +63,12 @@ class OnboardingViewModel @Inject constructor(
         return started
     }
 
+    /** 端末ごとの省電力の設定を「設定した」と答えた */
+    fun confirmMaker() {
+        store.makerConfirmed = true
+        refresh()
+    }
+
     fun finish() {
         store.setDone(true)
     }
@@ -72,6 +78,9 @@ class OnboardingViewModel @Inject constructor(
 
     fun appDetailsIntent(): Intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+
+    /** 端末の設定の最初の画面（Galaxy のスリープの設定を直接開く、公開された方法はない） */
+    fun settingsIntent(): Intent = Intent(Settings.ACTION_SETTINGS)
 
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -87,6 +96,7 @@ class OnboardingViewModel @Inject constructor(
             ignoringBatteryOptimizations = power?.isIgnoringBatteryOptimizations(context.packageName) ?: true,
             backgroundRestricted = activity?.isBackgroundRestricted ?: false,
             isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true),
+            makerConfirmed = store.makerConfirmed,
             recording = serviceStateManager.isServiceEnabled.value
         )
     }

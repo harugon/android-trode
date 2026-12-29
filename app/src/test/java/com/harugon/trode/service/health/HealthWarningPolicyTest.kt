@@ -150,4 +150,13 @@ class HealthWarningPolicyTest {
         val issues = listOf(HealthIssue.BATTERY_OPTIMIZATION, HealthIssue.LOCATION_POWER_SAVE)
         assertTrue(HealthWarningPolicy.shouldNotify(issues, 0L, emptySet(), now - hour, notified, now))
     }
+
+    @Test
+    fun `案内で Galaxy の設定をしたと答えた人には、記録が途切れたときだけもう一度案内する`() {
+        val galaxy = healthy.copy(isSamsung = true)
+        fun detect(state: DeviceHealthState) = HealthWarningPolicy.detect(state, samsungAdviceSeen = false, samsungConfirmed = true)
+        assertEquals(emptyList<HealthIssue>(), detect(galaxy))
+        assertEquals(listOf(HealthIssue.BATTERY_OPTIMIZATION), detect(galaxy.copy(ignoringBatteryOptimizations = false)))
+        assertEquals(listOf(HealthIssue.SAMSUNG_SLEEP), detect(galaxy.copy(recordingStalled = true)))
+    }
 }

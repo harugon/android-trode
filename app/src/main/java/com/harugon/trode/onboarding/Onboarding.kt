@@ -35,11 +35,14 @@ data class SetupState(
     val ignoringBatteryOptimizations: Boolean = false,
     val backgroundRestricted: Boolean = false,
     val isSamsung: Boolean = false,
+    /** 端末ごとの省電力の設定を「設定した」と答えたか（アプリからは確かめられないので、本人の答えを使う） */
+    val makerConfirmed: Boolean = false,
     val recording: Boolean = false
 ) {
-    /** その手順が済んでいるか（WELCOME・MAKER は確かめられないので、見たら済み） */
+    /** その手順が済んでいるか（MAKER は確かめられないので、「設定した」と答えたら済み） */
     fun isDone(step: SetupStep): Boolean = when (step) {
-        SetupStep.WELCOME, SetupStep.MAKER -> false
+        SetupStep.WELCOME -> false
+        SetupStep.MAKER -> makerConfirmed
         SetupStep.LOCATION -> locationGranted && activityGranted
         SetupStep.NOTIFICATIONS -> notificationsGranted
         SetupStep.BACKGROUND -> backgroundGranted
@@ -51,9 +54,13 @@ data class SetupState(
     val steps: List<SetupStep>
         get() = SetupStep.entries.filter { it != SetupStep.MAKER || isSamsung }
 
-    /** 次に案内する手順（[current] より後で、まだ済んでいないもの） */
+    /**
+     * 次に案内する手順（[current] より後で、まだ済んでいないもの）
+     *
+     * MAKER は答えたあとも飛ばさない（設定が本当に効いているかは分からないので、開き直したときに手順を見直せるようにする）
+     */
     fun next(current: SetupStep): SetupStep? =
-        steps.dropWhile { it != current }.drop(1).firstOrNull { !isDone(it) }
+        steps.dropWhile { it != current }.drop(1).firstOrNull { it == SetupStep.MAKER || !isDone(it) }
 }
 
 /**
@@ -66,12 +73,18 @@ class OnboardingStore @Inject constructor(
     companion object {
         private const val PREFS_NAME = "onboarding"
         private const val KEY_DONE = "done"
+        private const val KEY_MAKER_CONFIRMED = "maker_confirmed"
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _done = MutableStateFlow(prefs.getBoolean(KEY_DONE, false))
     val done: StateFlow<Boolean> = _done.asStateFlow()
+
+    /** 端末ごとの省電力の設定（Galaxy のスリープ）を「設定した」と答えたか */
+    var makerConfirmed: Boolean
+        get() = prefs.getBoolean(KEY_MAKER_CONFIRMED, false)
+        set(value) = prefs.edit().putBoolean(KEY_MAKER_CONFIRMED, value).apply()
 
     fun setDone(done: Boolean) {
         prefs.edit().putBoolean(KEY_DONE, done).apply()

@@ -3,6 +3,7 @@ package com.harugon.trode.onboarding
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SetupStateTest {
@@ -17,6 +18,15 @@ class SetupStateTest {
     fun `Galaxy 以外では端末ごとの設定を案内しない`() {
         assertFalse(SetupStep.MAKER in SetupState(isSamsung = false).steps)
         assertEquals(SetupStep.MAKER, SetupState(isSamsung = true, ignoringBatteryOptimizations = true).next(SetupStep.BATTERY))
+    }
+
+    @Test
+    fun `端末ごとの設定は「設定した」と答えたら済みになり、開き直したときは見直せる`() {
+        assertFalse(SetupState(isSamsung = true).isDone(SetupStep.MAKER))
+        val confirmed = SetupState(isSamsung = true, makerConfirmed = true, ignoringBatteryOptimizations = true)
+        assertTrue(confirmed.isDone(SetupStep.MAKER))
+        assertEquals(SetupStep.MAKER, confirmed.next(SetupStep.BATTERY))
+        assertEquals(SetupStep.START, confirmed.next(SetupStep.MAKER))
     }
 
     @Test

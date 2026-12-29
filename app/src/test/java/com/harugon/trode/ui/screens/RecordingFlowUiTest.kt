@@ -2,6 +2,7 @@ package com.harugon.trode.ui.screens
 
 import android.Manifest
 import android.app.Application
+import android.os.Build
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
 import java.time.LocalDateTime
 
 @RunWith(RobolectricTestRunner::class)
@@ -96,6 +98,44 @@ class RecordingFlowUiTest {
         compose.runOnIdle { vm.goTo(SetupStep.BACKGROUND) }
         compose.onNodeWithText(RecordingPermissions.LOCATION_DISCLOSURE).assertExists()
         compose.onNodeWithText("設定する").assertExists()
+    }
+
+    private fun onboarding(app: Application): OnboardingViewModel {
+        val manager = ServiceStateManager(app, TrackerStateStore(app), FakeClock.at(LocalDateTime.of(2026, 1, 1, 12, 0)))
+        return OnboardingViewModel(app, OnboardingStore(app), manager)
+    }
+
+    @Test
+    fun 確認できないGalaxyの設定は開いたあと設定したと答えて進める() {
+        ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", "samsung")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = onboarding(app)
+        compose.setContent { TrodeTheme(false) { OnboardingScreen({}, vm) } }
+        compose.runOnIdle { vm.goTo(SetupStep.MAKER) }
+        compose.onNodeWithText("設定を開く").performClick()
+        // 戻ってきても「あとで」だけにならず、答えると先へ進んで済みになる
+        compose.onNodeWithText("設定した").performClick()
+        compose.runOnIdle {
+            assertEquals(SetupStep.START, vm.step.value)
+            assertTrue(vm.state.value.isDone(SetupStep.MAKER))
+            assertTrue("開き直しても覚えている", onboarding(app).state.value.isDone(SetupStep.MAKER))
+        }
+        compose.runOnIdle { vm.goTo(SetupStep.MAKER) }
+        compose.onNodeWithText("設定した").assertDoesNotExist()
+        compose.onNodeWithText("次へ").assertExists()
+    }
+
+    @Test
+    fun 設定を開いて戻っても確認できないときは次へ進める() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = onboarding(app)
+        compose.setContent { TrodeTheme(false) { OnboardingScreen({}, vm) } }
+        compose.runOnIdle { vm.goTo(SetupStep.BATTERY) }
+        compose.onNodeWithText("あとで").assertExists()
+        compose.onNodeWithText("設定する").performClick()
+        compose.onNodeWithText("もう一度設定する").assertExists()
+        compose.onNodeWithText("次へ").performClick()
+        compose.runOnIdle { assertEquals(SetupStep.START, vm.step.value) }
     }
 
     @Test

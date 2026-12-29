@@ -46,7 +46,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,6 +86,8 @@ fun OnboardingScreen(
 
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var denied by rememberSaveable { mutableStateOf(false) }
+    // 端末の設定を開いた手順。戻ってきても済みと確かめられないときに、同じボタンだけを出し続けず、先へ進めるようにする
+    var opened by rememberSaveable { mutableStateOf<SetupStep?>(null) }
     val warning by viewModel.locationWarning.collectAsStateWithLifecycle()
     if (showPrivacy) {
         BackHandler { showPrivacy = false }
@@ -113,13 +114,14 @@ fun OnboardingScreen(
 
     fun advance() {
         viewModel.refresh()
-        // はじめに・端末ごとの設定は確かめられないので、見たら済みとする
-        val done = step == SetupStep.WELCOME || step == SetupStep.MAKER || viewModel.state.value.isDone(step)
+        // はじめには、見たら済みとする
+        val done = step == SetupStep.WELCOME || viewModel.state.value.isDone(step)
         track(stepOf(step), if (done) StepResult.DONE else StepResult.SKIPPED)
         if (viewModel.next() == null) finish()
     }
 
     fun open(intent: Intent) {
+        opened = step
         try {
             context.startActivity(intent)
         } catch (e: ActivityNotFoundException) {
@@ -198,9 +200,14 @@ fun OnboardingScreen(
                     SetupStep.BATTERY -> StepBody(
                         Icons.Default.BatteryChargingFull,
                         "バッテリーの制限をなくす",
-                        "バッテリーの最適化の対象のままだと、しばらくするとシステムが記録を止めることがあります。" +
-                                "「許可」を選んで、このアプリを最適化の対象から外してください。\n\n" +
-                                "アプリ情報の「バッテリー」が「制限」になっているときは「制限なし」にしてください。" +
+                        // 2つの設定があるので、残っているほうだけを案内する（同じ画面に戻って見えないように）
+                        if (state.ignoringBatteryOptimizations && state.backgroundRestricted) {
+                            "最適化の対象からは外れています。あと1つ、アプリ情報の「バッテリー」が「制限」になっているので、" +
+                                    "「制限なし」にしてください。\n\n"
+                        } else {
+                            "バッテリーの最適化の対象のままだと、しばらくするとシステムが記録を止めることがあります。" +
+                                    "「許可」を選んで、このアプリを最適化の対象から外してください。\n\n"
+                        } +
                                 "記録中の電池の減り方は、設定 → 記録の確認と診断 で確認できます。",
                         done = state.isDone(SetupStep.BATTERY)
                     )
@@ -210,8 +217,8 @@ fun OnboardingScreen(
                         "Galaxy では、使っていないアプリを自動で「スリープ」にして記録を止めることがあります。\n\n" +
                                 "設定 → バッテリー → バックグラウンド使用の制限 で、このアプリが「スリープ中のアプリ」" +
                                 "「ディープスリープ中のアプリ」に入っていないか確認し、「スリープしないアプリ」に追加してください。" +
-                                "（この設定はアプリから確認できません）",
-                        done = false
+                                if (state.makerConfirmed) "" else "\n\nこの設定はアプリから確認できません。済んだら「設定した」を押してください。",
+                        done = state.isDone(SetupStep.MAKER)
                     )
                     SetupStep.START -> StepBody(
                         Icons.Default.PlayCircle,
@@ -233,6 +240,10 @@ fun OnboardingScreen(
                         warning?.takeIf { it.type == WarningType.SERVICE_START_FAILED }?.let {
                             Text(it.message, color = MaterialTheme.colorScheme.error)
                         }
+                    }
+                    val unconfirmed = step == SetupStep.BACKGROUND || (step == SetupStep.BATTERY && !state.ignoringBatteryOptimizations)
+                    if (unconfirmed && opened == step && !state.isDone(step)) {
+                        Text("まだ設定が確認できません。あとから、設定 → 記録とセンサー で変えられるので、このまま次へ進めます。")
                     }
                     if (step == SetupStep.LOCATION && denied && !state.isDone(step)) {
                         Text("許可されていない項目は、端末の設定で変更できます。")
@@ -276,8 +287,13 @@ fun OnboardingScreen(
                         track(Step.LOCATION, StepResult.SKIPPED)
                         viewModel.goTo(SetupStep.START)
                     }) { Text("あとで") }
-                } else if (step != SetupStep.WELCOME && step != SetupStep.START) {
-                    TextButton(onClick = ::advance) { Text(if (state.isDone(step)) "次へ" else "あとで") }
+                } else if (step != SetupStep.WELCOME && step != SetupStep.START && !state.isDone(step)) {
+                    TextButton(onClick = ::advance) { Text(if (opened == step && step != SetupStep.MAKER) "次へ" else "あとで") }
+                }
+                if (step != SetupStep.START && state.isDone(step)) {
+                    // 端末ごとの設定は、答えたあとも開き直せるようにする
+                    if (step == SetupStep.MAKER) TextButton(onClick = { open(viewModel.settingsIntent()) }) { Text("設定を開く") }
+                    Button(onClick = ::advance) { Text("次へ") }
                 }
                 when (step) {
                     SetupStep.WELCOME -> Button(onClick = ::advance) { Text("はじめる") }
@@ -291,11 +307,26 @@ fun OnboardingScreen(
                     SetupStep.BACKGROUND -> if (!state.isDone(step)) Button(onClick = {
                         if (state.locationGranted) singleLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                         else open(viewModel.appDetailsIntent())
-                    }) { Text("設定する") }
+                    }) { Text(if (opened == step) "もう一度設定する" else "設定する") }
                     SetupStep.BATTERY -> if (!state.isDone(step)) Button(onClick = {
                         open(if (!state.ignoringBatteryOptimizations) viewModel.batteryIntent() else viewModel.appDetailsIntent())
-                    }) { Text("設定する") }
-                    SetupStep.MAKER -> OutlinedButton(onClick = { open(viewModel.appDetailsIntent()) }) { Text("アプリ情報を開く") }
+                    }) {
+                        Text(when {
+                            state.ignoringBatteryOptimizations -> "アプリ情報を開く"
+                            opened == step -> "もう一度設定する"
+                            else -> "設定する"
+                        })
+                    }
+                    // 済んだかを確かめられないので、開いたあとは「設定した」と答えて進んでもらう
+                    SetupStep.MAKER -> if (!state.isDone(step)) {
+                        if (opened == step) {
+                            TextButton(onClick = { open(viewModel.settingsIntent()) }) { Text("設定を開く") }
+                            Button(onClick = { viewModel.confirmMaker(); advance() }) { Text("設定した") }
+                        } else {
+                            TextButton(onClick = { viewModel.confirmMaker(); advance() }) { Text("設定した") }
+                            Button(onClick = { open(viewModel.settingsIntent()) }) { Text("設定を開く") }
+                        }
+                    }
                     SetupStep.START -> if (!state.recording && state.isDone(SetupStep.LOCATION)) {
                         Button(onClick = {
                             if (viewModel.startRecording()) track(Step.START, StepResult.DONE)
