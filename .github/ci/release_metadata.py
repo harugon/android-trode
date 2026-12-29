@@ -5,10 +5,13 @@
   release_metadata.py generate --apk APP.apk --app-id trode --package-name com.example.app \
       --tag v1.2.0 --out update.json [--notes-file NOTES.md] [--commit SHA] [--channel stable] \
       [--build-tools $ANDROID_HOME/build-tools/37.0.0]
+  release_metadata.py next-version --published published.json
   release_metadata.py check-version --version-code 1012 --published published.json
 
 generate は apksigner で署名を検証し、aapt2 で APK のパッケージ名・versionCode・SDK を読み取る。
 引数とAPKの内容が食い違えば失敗する（いずれかの工程が失敗したらリリースを公開しない）。
+next-version は次のリリースの versionCode を決め、check-version は公開済みより大きいことを確かめる。
+どちらの --published も latest_update_json.sh が書くファイルで、空ならまだリリースがない。
 """
 from __future__ import annotations
 
@@ -20,9 +23,12 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 SCHEMA_VERSION = 1
+# versionCode の時刻の起点（2025-01-01 00:00 UTC）。app/build.gradle.kts の BuildHourVersionCode と同じ値にする
+VERSION_CODE_EPOCH = 1_735_689_600
 TAG_RE = re.compile(r"^v(\d{1,4}\.\d{1,4}\.\d{1,4})$")
 
 
@@ -139,9 +145,32 @@ def published_version_code(text: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def read_published(path: Path) -> int | None:
+    """公開済みの versionCode。リリースがまだなければ None。読めないときは「なし」とみなさず失敗する。"""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        raise MetadataError(f"could not read {path}") from e
+    if not text.strip():
+        return None
+    published = published_version_code(text)
+    if published is None:
+        raise MetadataError("the published update.json has no versionCode")
+    return published
+
+
+def next_version_code(published: int | None, now: float) -> int:
+    """ビルドした時刻から決めた番号。公開済み以下になるなら、公開済みの次の番号。"""
+    hours = int((now - VERSION_CODE_EPOCH) // 3600)
+    return hours if published is None else max(hours, published + 1)
+
+
+def cmd_next_version(a: argparse.Namespace) -> None:
+    print(next_version_code(read_published(Path(a.published)), time.time()))
+
+
 def cmd_check_version(a: argparse.Namespace) -> None:
-    text = Path(a.published).read_text(encoding="utf-8") if a.published and Path(a.published).exists() else ""
-    published = published_version_code(text) if text else None
+    published = read_published(Path(a.published))
     if published is not None and a.version_code <= published:
         raise MetadataError(f"versionCode {a.version_code} must be greater than the published {published}")
     print(f"versionCode {a.version_code} ok (published: {published})")
@@ -162,9 +191,12 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--build-tools")
     g.add_argument("--expected-cert", help="署名証明書の SHA-256（指定すると一致を確かめる）")
     g.set_defaults(func=cmd_generate)
+    n = sub.add_parser("next-version")
+    n.add_argument("--published", required=True, help="公開済み最新リリースの update.json（空なら、まだリリースがない）")
+    n.set_defaults(func=cmd_next_version)
     c = sub.add_parser("check-version")
     c.add_argument("--version-code", type=int, required=True)
-    c.add_argument("--published", help="公開済み最新リリースの update.json かリリースノート")
+    c.add_argument("--published", required=True, help="公開済み最新リリースの update.json（空なら、まだリリースがない）")
     c.set_defaults(func=cmd_check_version)
     a = p.parse_args(argv)
     try:

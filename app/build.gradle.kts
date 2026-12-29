@@ -55,6 +55,8 @@ val supportEmail: String = (localProperties.getProperty("support.email") ?: Syst
  * 入っているものより小さいと上書きで更新できず、Android Studio は「アンインストールして入れ直す」を勧めてくる
  * （記録が消える）ため、どちらで作っても、入っているものの上に入れられるようにする。
  * 同じ番号なら上書きできるので、1時間ごとで足りる（ビルドのたびに変えると、毎回 BuildConfig を作り直す）。
+ * 配信（release.yml）では、この番号が前回のリリース以下なら前回の次の番号を -Ptrode.versionCode で渡す
+ * （アプリ内の自動アップデートは、番号が大きいときだけ更新を出すため）。
  * 毎回のビルドで読み直すため ValueSource にする（設定のキャッシュを使っても古い時刻のままにならない）
  */
 abstract class BuildHourVersionCode : ValueSource<Int, ValueSourceParameters.None> {
