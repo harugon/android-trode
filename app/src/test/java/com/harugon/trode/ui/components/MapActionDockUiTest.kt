@@ -25,7 +25,7 @@ class MapActionDockUiTest {
     val compose = createComposeRule()
 
     @Test
-    fun `再生と経路の全体表示は文字で区別でき、それぞれ48dp以上で押せる`() {
+    fun `再生と経路の全体表示はアイコンのみで、それぞれ48dp以上で押せる`() {
         var played = 0
         var fitted = 0
         compose.setContent {
@@ -37,8 +37,8 @@ class MapActionDockUiTest {
             }
         }
 
-        compose.onNodeWithText("再生").assertExists()
-        compose.onNodeWithText("全体").assertExists()
+        compose.onNodeWithText("再生").assertDoesNotExist()
+        compose.onNodeWithText("全体").assertDoesNotExist()
         compose.onNodeWithContentDescription("この日を再生")
             .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithContentDescription("全体表示")
