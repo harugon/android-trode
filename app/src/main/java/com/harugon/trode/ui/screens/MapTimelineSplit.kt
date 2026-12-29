@@ -90,7 +90,7 @@ object MapSplitLayout {
     const val MIN_TIMELINE_DP = 220f
 
     /** マップ全画面のときにタイムラインに残す高さ（重なりと合わせて、境界のつまみと日付の切り替えが見える） */
-    const val FULL_PEEK_DP = 88f
+    const val FULL_PEEK_DP = 68f
 
     /** 地図の下端にタイムラインが重なる高さ */
     const val OVERLAP_DP = 20f
@@ -235,6 +235,14 @@ fun rememberMapSplitState(
 }
 
 /**
+ * 境界のつまみの高さ（つまみの上下の余白を含む）
+ *
+ * 48dp 取ると地図と日付の間が空きすぎるので低くする。代わりに横幅いっぱいで触れるようにし、タップと読み上げの操作も付ける。
+ * 変えたら [MapSplitLayout.FULL_PEEK_DP] も合わせる
+ */
+internal val MAP_SPLIT_HANDLE_HEIGHT = 28.dp
+
+/**
  * 地図とタイムラインの境界のつまみ
  *
  * 上下にドラッグして地図の高さを変え、離すと4段階のどれかに止まる。タップで [tapTarget] へ切り替える
@@ -283,8 +291,7 @@ fun MapSplitHandle(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // つまみは細いまま、触れる範囲を 48dp 取る
-            .height(48.dp)
+            .height(MAP_SPLIT_HANDLE_HEIGHT)
             .draggable(
                 state = dragState,
                 orientation = Orientation.Vertical,

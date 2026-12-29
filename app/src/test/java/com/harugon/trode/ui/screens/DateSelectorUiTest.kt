@@ -5,7 +5,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -147,12 +148,13 @@ class DateSelectorUiTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `右のボタンは、日付の行と上下の中心がそろう`() {
+    fun `右のボタンは、「昨日」などの言葉と日付を合わせた2行と上下の中心がそろう`() {
         show(SystemAppClock.today().minusDays(1), isToday = false)
+        val label = compose.onNodeWithText("昨日", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val date = compose.onNodeWithText("(", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
         for (name in listOf("今日に戻る", "前日", "翌日", "場所を検索")) {
             val button = compose.onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
-            val offset = (button.top + button.bottom) / 2 - (date.top + date.bottom) / 2
+            val offset = (button.top + button.bottom) / 2 - (label.top + date.bottom) / 2
             assertTrue("$name のずれ $offset", offset.value in -1f..1f)
         }
     }
@@ -171,12 +173,12 @@ class DateSelectorUiTest {
     }
 
     @Test
-    fun `地図とタイムラインの境界は 48dp の高さで触れる`() {
+    fun `地図とタイムラインの境界は、余白を詰めても横幅いっぱいで触れる`() {
         compose.setContent {
             TrodeTheme(darkTheme = false) {
                 MapSplitHandle(rememberMapSplitState(MapSplit.STANDARD, 760f) {}, MapSplit.STANDARD, MapSplit.MAP_FIRST)
             }
         }
-        compose.onNodeWithContentDescription("地図とタイムラインの境界").assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("地図とタイムラインの境界").assertHeightIsEqualTo(28.dp).assertWidthIsEqualTo(411.dp)
     }
 }

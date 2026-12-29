@@ -39,8 +39,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.HorizontalAlignmentLine
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -89,9 +87,6 @@ internal fun dateBarText(date: LocalDate, room: Float, readable: (String) -> Flo
     val short = shortDateFormat.format(date)
     return if (smallest(short) <= room) short else dayOnlyFormat.format(date)
 }
-
-/** 日付の行の上下の中心（右のボタンをそろえる線） */
-private val DateLineCenter = HorizontalAlignmentLine(::maxOf)
 
 /** 日付の帯の内側の余白（端の丸みが大きいので、角のカーブに文字やアイコンが近づかないように広く取る） */
 private val DATE_BAR_START = 24.dp
@@ -172,18 +167,18 @@ fun ModernDateSelector(
         val typography = MaterialTheme.typography
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(
-                // 下はボタンの触れる範囲（48dp）が余白を兼ねるので、上だけに余白を取って文字を上下の中ほどに置く
-                modifier = Modifier.fillMaxWidth().padding(start = if (onBack == null) DATE_BAR_START else DATE_BAR_END, end = DATE_BAR_END, top = 6.dp)
+                // 「今日」などの小さな言葉と日付の2行も、ボタンも、帯の上下の真ん中にそろえる
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+                    .padding(start = if (onBack == null) DATE_BAR_START else DATE_BAR_END, end = DATE_BAR_END, top = 3.dp, bottom = 3.dp)
             ) {
-                // ボタンの中心を、上の小さな言葉を含めた全体ではなく、日付の行の中心にそろえる
-                val onDateLine = Modifier.alignBy { it.measuredHeight / 2 }
                 if (onBack != null) {
-                    IconButton(onClick = onBack, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = onBack, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
                     }
                 }
                 // スワイプ中の日付を隣のボタンに重ねない。
-                Box(Modifier.weight(1f).clipToBounds().alignBy(DateLineCenter)) {
+                Box(Modifier.weight(1f).clipToBounds()) {
                     AnimatedContent(
                         targetState = selectedDate,
                         transitionSpec = {
@@ -272,35 +267,29 @@ fun ModernDateSelector(
                                     minFontSize = typography.titleSmall.fontSize,
                                     maxFontSize = typography.titleLarge.fontSize
                                 ),
-                                maxLines = 1,
-                                modifier = Modifier.layout { measurable, constraints ->
-                                    val placeable = measurable.measure(constraints)
-                                    layout(placeable.width, placeable.height, mapOf(DateLineCenter to placeable.height / 2)) {
-                                        placeable.place(0, 0)
-                                    }
-                                }
+                                maxLines = 1
                             )
                         }
                     }
                 }
                 // 今日に戻る（左端に出し入れするので、ほかのボタンは動かない）
                 if (!isToday) {
-                    IconButton(onClick = onToday, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = onToday, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.Today, contentDescription = "今日に戻る")
                     }
                 }
-                IconButton(onClick = onPreviousDay, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                IconButton(onClick = onPreviousDay, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "前日")
                 }
-                IconButton(onClick = onNextDay, modifier = onDateLine, enabled = !isToday, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                IconButton(onClick = onNextDay, enabled = !isToday, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "翌日")
                 }
                 if (!searchInMenu) {
-                    IconButton(onClick = onSearch, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = onSearch, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.Search, contentDescription = "場所を検索")
                     }
                 }
-                if (hasMenu) Box(onDateLine) {
+                if (hasMenu) Box {
                     IconButton(onClick = onMoreMenuToggle, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.MoreVert, contentDescription = "その他")
                     }
