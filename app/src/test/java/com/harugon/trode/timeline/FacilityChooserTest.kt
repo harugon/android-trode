@@ -43,13 +43,14 @@ class FacilityChooserTest {
     @Test
     fun `近くに1軒だけ、またはほかがはっきり遠ければ名前を付ける`() {
         assertEquals("カフェ見本", named(facility("カフェ見本", 30.0)))
-        assertEquals("カフェ見本", named(facility("カフェ見本", 10.0), facility("書店見本", 45.0)))
+        assertEquals("カフェ見本", named(facility("カフェ見本", 10.0), facility("書店見本", 31.0)))
     }
 
     @Test
     fun `似た距離に別の施設があれば決めない`() {
         assertNull(named(facility("カフェ見本", 8.0), facility("書店見本", 12.0)))
-        assertNull("離れたところどうしは、距離の差が同じでも見分けにくい", named(facility("カフェ見本", 40.0), facility("書店見本", 50.0)))
+        assertNull(named(facility("カフェ見本", 10.0), facility("書店見本", 29.0)))
+        assertNull("離れたところどうしは、距離の差が同じでも見分けにくい", named(facility("カフェ見本", 30.0), facility("書店見本", 40.0)))
         assertNull("別の支店は別の施設", named(facility("見本カフェ 駅前店", 8.0), facility("見本カフェ 本町店", 12.0)))
         assertNull("一番近くではない施設が並んでいても、近いほうと比べる", named(facility("カフェ見本", 8.0), facility("カフェ見本 本店", 9.0), facility("書店見本", 12.0)))
     }

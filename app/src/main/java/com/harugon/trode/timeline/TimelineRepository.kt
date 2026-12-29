@@ -225,8 +225,8 @@ class TimelineRepository @Inject constructor(
     }
 
     private companion object {
-        /** 滞在先の候補に出す近くの施設の数 */
-        const val MAX_FACILITIES = 4
+        /** 滞在先の候補に出す近くの施設の数（初めは数件だけ出し、残りは続きを開いたときに出す） */
+        const val MAX_FACILITIES = FacilityChooser.MAX_KEPT
 
         /** 同じ施設の場所を探す広さ（メートル） */
         const val SAME_FACILITY_M = 200.0
