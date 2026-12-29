@@ -27,6 +27,7 @@ import javax.inject.Singleton
  *
  * 記録の DB を丸ごと複製しないので、作っている間に要る空き容量は1か月分で済む。
  * 1か月置くたびに台帳を書くので、途中で止められても次は続きから置く。
+ * 月のファイルは本体を作ったときの記録に揃える（作っている間に足された記録は次に入れ、消された・書き換わったら本体から作り直す）。
  */
 @Singleton
 class MonthlyBackupManager @Inject constructor(
@@ -37,6 +38,9 @@ class MonthlyBackupManager @Inject constructor(
     companion object {
         private const val TAG = "MonthlyBackupManager"
         private const val BUFFER = 64 * 1024
+
+        /** 作っている間に記録が消された・書き換わったとき、作り直す回数の上限 */
+        private const val MAX_PASSES = 5
     }
 
     sealed interface Outcome {
@@ -52,8 +56,15 @@ class MonthlyBackupManager @Inject constructor(
 
     private data class MonthState(val fingerprint: String, val locations: Long)
 
-    /** 本体の DB を作ったときの記録の状態 */
-    private class Snapshot(val months: Map<String, MonthState>, val dbVersion: Int, val places: Long, val first: Long?, val last: Long?)
+    /**
+     * 本体の DB を作ったときの記録の状態
+     *
+     * @property lastIds 表ごとの最後の ID（これより後に足された行は、次のバックアップに入れる）
+     */
+    private class Snapshot(
+        val months: Map<String, MonthState>, val lastIds: Map<String, Long>,
+        val dbVersion: Int, val places: Long, val first: Long?, val last: Long?
+    )
 
     /**
      * 変わった月と本体を [target] に置き、古くなったものを消す
@@ -91,7 +102,7 @@ class MonthlyBackupManager @Inject constructor(
         check: suspend () -> Unit
     ): Outcome {
         val baseDb = File(work, "base.db")
-        val snapshot = exportBase(baseDb)
+        var snapshot = exportBase(baseDb)
         check()
         var ledger = readLedger()
         val stored = target.list()
@@ -110,8 +121,12 @@ class MonthlyBackupManager @Inject constructor(
         }
 
         var sent = 0
+        var pass = 1
         val months = mutableListOf<MonthFile>()
-        for ((month, state) in snapshot.months.toSortedMap()) {
+        val waiting = ArrayDeque(snapshot.months.keys.sorted())
+        while (waiting.isNotEmpty()) {
+            val month = waiting.removeFirst()
+            val state = snapshot.months.getValue(month)
             val before = placed[month]
             if (before != null && before.fingerprint == state.fingerprint) {
                 months += before
@@ -119,11 +134,21 @@ class MonthlyBackupManager @Inject constructor(
             }
             if (sent >= maxMonths) return Outcome.More(sent)
             check()
-            val file = exportMonth(work, month) ?: continue
-            val sha = MonthlyFormat.sha256(file.first)
-            val name = target.put(MonthlyFormat.monthFileName(month, sha), file.first)
-            val entry = MonthFile(month, name, sha, file.first.length(), file.second.fingerprint, file.second.locations)
-            file.first.delete()
+            val file = exportMonth(work, month, snapshot)
+            if (file == null) {
+                // 本体を作った後に、この月の記録が消された・書き換わった。前の本体と後の月を混ぜないよう、本体から作り直す
+                // （置けた月で変わっていないものは、そのまま使う）
+                if (pass++ >= MAX_PASSES) throw IOException("作っている間に記録が変わり続けたため、バックアップを揃えられませんでした")
+                snapshot = exportBase(baseDb)
+                months.clear()
+                waiting.clear()
+                waiting += snapshot.months.keys.sorted()
+                continue
+            }
+            val sha = MonthlyFormat.sha256(file)
+            val name = target.put(MonthlyFormat.monthFileName(month, sha), file)
+            val entry = MonthFile(month, name, sha, file.length(), state.fingerprint, state.locations)
+            file.delete()
             months += entry
             placed[month] = entry
             ledger = ledger.copy(months = placed.values.sortedBy { it.month })
@@ -183,16 +208,24 @@ class MonthlyBackupManager @Inject constructor(
         val prune = MonthlyFormat.prune(ledger, existing)
         // 今回置いたものが一覧に出ないなら、一覧が古い・途中なので消さない
         if (ledger.sets.last().let { it.name !in existing || !existing.containsAll(it.files) }) return
+        // 1つ消せなくても、ほかは消す（いつまでも消せないものがあっても、整理が止まらないようにする）
+        suspend fun delete(name: String) {
+            check()
+            try {
+                target.delete(name)
+            } catch (e: IOException) {
+                Log.w(TAG, "$name を消せませんでした", e)
+            }
+        }
         // 本体を先に消す（月のファイルを先に消すと、途中で終わったときに、月の欠けた本体が残る）
-        for (name in prune.bases) {
-            check()
-            target.delete(name)
-        }
-        writeLedger(ledger.copy(sets = prune.kept))
-        for (name in prune.months) {
-            check()
-            target.delete(name)
-        }
+        prune.bases.forEach { delete(it) }
+        // 消したはずの本体が残っていることがある（保存先のアプリが途中で落ちたなど）ので、一覧を読み直し、
+        // 残っている本体は台帳に残して、それが使う月のファイルを消さない
+        val left = if (prune.bases.isEmpty()) emptySet() else target.list().keys.intersect(prune.bases.toSet())
+        val sets = ledger.sets.filter { it in prune.kept || it.name in left }
+        writeLedger(ledger.copy(sets = sets))
+        val used = sets.flatMap { it.files }.toSet()
+        prune.months.filter { it !in used }.forEach { delete(it) }
     }
 
     /**
@@ -228,6 +261,7 @@ class MonthlyBackupManager @Inject constructor(
             sqlite.execSQL("INSERT INTO main.sqlite_sequence SELECT * FROM live.sqlite_sequence")
             val result = Snapshot(
                 months = monthStates(sqlite, null),
+                lastIds = MonthlyFormat.TABLES.associate { it.name to (sqlite.long("SELECT MAX(${it.id}) FROM live.`${it.name}`") ?: 0) },
                 dbVersion = version,
                 places = sqlite.long("SELECT COUNT(*) FROM live.places") ?: 0,
                 first = sqlite.long("SELECT MIN(fixTime) FROM live.raw_locations"),
@@ -241,8 +275,12 @@ class MonthlyBackupManager @Inject constructor(
         return snapshot
     }
 
-    /** [month] の記録を zip にする（その間にすべて消えていれば null） */
-    private fun exportMonth(work: File, month: String): Pair<File, MonthState>? {
+    /**
+     * [month] の記録を、本体を作ったとき（[snapshot]）のまま zip にする
+     *
+     * その後に足された行は入れない。消された・書き換わった行があって、同じ状態にならなければ null。
+     */
+    private fun exportMonth(work: File, month: String, snapshot: Snapshot): File? {
         val file = File(work, MonthlyFormat.MONTH_ENTRY)
         val state = withLive(file) { sqlite ->
             sqlite.execSQL("SAVEPOINT export")
@@ -250,37 +288,38 @@ class MonthlyBackupManager @Inject constructor(
                 sqlite.execSQL(tableSql(sqlite, table.name))
                 sqlite.execSQL(
                     "INSERT INTO main.`${table.name}` SELECT * FROM live.`${table.name}` " +
-                        "WHERE ${MonthlyFormat.monthCondition(table.time, month)} ORDER BY ${table.id}"
+                        "WHERE ${MonthlyFormat.monthCondition(table.time, month)} AND ${table.id} <= ${snapshot.lastIds.getValue(table.name)} ORDER BY ${table.id}"
                 )
             }
-            val state = monthStates(sqlite, month)[month]
+            val state = monthStates(sqlite, month, snapshot.lastIds)[month]
             sqlite.execSQL("RELEASE export")
             state
-        } ?: return null
+        }
+        if (state != snapshot.months[month]) return null
         checkIntegrity(file)
         val zip = File(work, "month.zip")
         writeZip(zip) { out -> out.entry(MonthlyFormat.MONTH_ENTRY) { o -> file.inputStream().use { it.copyTo(o, BUFFER) } } }
         checkZip(zip, MonthlyFormat.MONTH_ENTRY, file)
         file.delete()
-        return zip to state
+        return zip
     }
 
     private fun tableSql(sqlite: SQLiteDatabase, name: String): String =
         sqlite.rows("SELECT sql FROM live.sqlite_master WHERE type = 'table' AND name = '$name'").single()[0]!!
 
     /**
-     * 月ごとの記録の状態（[month] だけ、または null ならすべての月）
+     * 月ごとの記録の状態（[month] の [lastIds] までの行だけ、または null ならすべての月）
      *
      * 中身をすべて読み比べる代わりに、件数・ID の合計・時刻の合計・書き換わる列の合計で比べる。
      * ID は使い回さないので、足した・消した・書き換えたのどれでも変わる。表の形が変わったときも変わる。
      */
-    private fun monthStates(sqlite: SQLiteDatabase, month: String?): Map<String, MonthState> {
+    private fun monthStates(sqlite: SQLiteDatabase, month: String?, lastIds: Map<String, Long> = emptyMap()): Map<String, MonthState> {
         val parts = sortedMapOf<String, MutableList<String>>()
         val locations = mutableMapOf<String, Long>()
         val shape = MonthlyFormat.sha256(MonthlyFormat.TABLES.joinToString("\n") { tableSql(sqlite, it.name) }.byteInputStream()).take(12)
         for (t in MonthlyFormat.TABLES) {
             val expression = if (month == null) MonthlyFormat.monthExpression(t.time) else "'$month'"
-            val where = if (month == null) "" else "WHERE ${MonthlyFormat.monthCondition(t.time, month)}"
+            val where = if (month == null) "" else "WHERE ${MonthlyFormat.monthCondition(t.time, month)} AND ${t.id} <= ${lastIds.getValue(t.name)}"
             // 時刻はそのまま足すと桁あふれしうるので、余りを足す
             sqlite.rows(
                 "SELECT $expression AS m, COUNT(*), SUM(${t.id}), SUM(${t.time} % 1000000007), SUM(${t.flag}) " +

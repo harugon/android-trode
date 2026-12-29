@@ -106,7 +106,8 @@ internal class FolderMonthlyTarget(private val root: DocumentFolder, private val
 
     override suspend fun delete(name: String) {
         val id = ids[name] ?: return
-        if (folder().delete(id)) ids.remove(name)
+        if (!folder().delete(id)) throw IOException("保存先のファイルを消せませんでした")
+        ids.remove(name)
     }
 }
 

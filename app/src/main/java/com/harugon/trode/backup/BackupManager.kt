@@ -50,7 +50,7 @@ class BackupManager @Inject constructor(
     sealed interface Checked {
         /**
          * @property missingMonths 月ごとのバックアップで、位置などの記録を戻せない月
-         * @property olderSet いちばん新しいものは月のファイルが揃わないので、その前のものを使う
+         * @property olderSet いちばん新しいものは壊れている・月のファイルが揃わないので、その前のものを使う
          */
         data class Ok(val manifest: BackupManifest, val missingMonths: List<String> = emptyList(), val olderSet: Boolean = false) : Checked
         data class Invalid(val reason: String, val manifest: BackupManifest? = null, val missing: Set<String> = emptySet()) : Checked

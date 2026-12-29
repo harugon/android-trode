@@ -168,6 +168,7 @@ interface MonthlyTarget {
     /** 置いてあるものを読み直して、中身が [file] のままか確かめる（読み直せない保存先では true） */
     suspend fun intact(file: MonthFile): Boolean
 
+    /** 消す（消せなければ例外。消えたことにならない保存先もあるので、確かめるには [list] を読み直す） */
     suspend fun delete(name: String)
 }
 

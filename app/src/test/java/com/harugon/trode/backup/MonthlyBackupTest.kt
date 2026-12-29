@@ -11,6 +11,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsProvider
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.data.local.ActivityEntity
 import com.harugon.trode.data.local.AppDatabase
@@ -296,8 +297,9 @@ class MonthlyBackupTest {
     }
 
     @Test
-    fun `バックアップを作っている間も、記録を書ける`() = runBlocking {
+    fun `バックアップを作っている間も記録を書け、作り始めたときの記録で揃う`() = runBlocking {
         fill()
+        val before = live()
         val hook = object : MonthlyTarget by target {
             override suspend fun put(name: String, file: File): String {
                 db.locationDao().insert(location(time(2026, 12, 28) + target.puts.size))
@@ -307,11 +309,104 @@ class MonthlyBackupTest {
         backup(to = hook)
         assertEquals(8 + 8, db.locationDao().getAdoptedLocationsBetween(0, Long.MAX_VALUE).size)
         assertTrue(stage() is BackupManager.Checked.Ok)
+        assertSameDb(before, dump(stagedDb()))
+        // 途中で増えた分は、次のバックアップに入る
+        backup()
+        stage()
+        assertSameDb(live(), dump(stagedDb()))
+    }
+
+    @Test
+    fun `作っている間に記録を消したら、消す前の本体と消した後の月を混ぜない`() = runBlocking {
+        fill()
+        var deleted = false
+        val hook = object : MonthlyTarget by target {
+            override suspend fun put(name: String, file: File): String {
+                // 最初の月を置いている間に、場所と12月の位置を消す
+                if (!deleted) {
+                    deleted = true
+                    db.withTransaction {
+                        db.placeDao().deleteAllPlaces()
+                        db.locationDao().deleteLocationsBetween(time(2026, 12, 1), time(2026, 12, 31))
+                    }
+                }
+                return target.put(name, file)
+            }
+        }
+        backup(to = hook)
+        assertTrue(deleted)
+        assertEquals(emptyList<String>(), (stage() as BackupManager.Checked.Ok).missingMonths)
+        assertSameDb(live(), dump(stagedDb()))
+        assertEquals("作り直しても、置けていた月は置き直さない", target.puts.distinct(), target.puts)
+    }
+
+    @Test
+    fun `記録が書き換わり続けて揃わなければ、混ざったものを置かずに失敗とし、前のものを残す`() = runBlocking {
+        fill()
+        backup()
+        val first = live()
+        db.locationDao().insert(location(time(2026, 12, 20)))
+        clock.advance(24 * 60 * 60 * 1000L)
+        val result = runCatching {
+            MonthlyBackupManager(context, db, clock).run(target, { ledger }, { ledger = it }) {
+                db.openHelper.writableDatabase.execSQL("UPDATE raw_locations SET shouldSave = shouldSave + 1 WHERE fixTime = ${time(2026, 12, 28)}")
+            }
+        }
+        assertTrue(result.toString(), result.exceptionOrNull() is IOException)
+        assertEquals(1, target.dir.list()!!.count(MonthlyFormat::isBaseFile))
+        stage()
+        assertSameDb(first, dump(stagedDb()))
+    }
+
+    private fun damage(file: File) = file.writeBytes(file.readBytes().also { for (i in it.size / 2 until it.size / 2 + 8) it[i] = (it[i] + 1).toByte() })
+
+    @Test
+    fun `いちばん新しい方の月のファイルが壊れていたら、正常な前のものをすべて戻す`() = runBlocking {
+        fill()
+        backup()
+        val first = live()
+        db.locationDao().insert(location(time(2026, 12, 20)))
+        backup()
+        damage(File(target.dir, ledger.months.first { it.month == "2026-12" }.name))
+        val checked = stage() as BackupManager.Checked.Ok
+        assertEquals(emptyList<String>(), checked.missingMonths)
+        assertTrue(checked.olderSet)
+        assertEquals(8L, checked.manifest.locationCount)
+        assertSameDb(first, dump(stagedDb()))
+    }
+
+    @Test
+    fun `いちばん新しい本体が壊れていたら、正常な前のものをすべて戻す`() = runBlocking {
+        fill()
+        backup()
+        val first = live()
+        db.locationDao().insert(location(time(2026, 12, 20)))
+        backup()
+        val newest = target.dir.listFiles()!!.filter { MonthlyFormat.isBaseFile(it.name) }.maxBy { it.name }
+        val good = newest.readBytes()
+        damage(newest)
+        val checked = stage() as BackupManager.Checked.Ok
+        assertTrue(checked.olderSet)
+        assertSameDb(first, dump(stagedDb()))
+
+        // 途中で切れている
+        newest.writeBytes(good.copyOf(good.size * 2 / 3))
+        assertTrue((stage() as BackupManager.Checked.Ok).olderSet)
+        assertSameDb(first, dump(stagedDb()))
+
+        // 使える本体が1つもなければ、理由を出して断る
+        target.dir.listFiles()!!.filter { MonthlyFormat.isBaseFile(it.name) }.forEach(::damage)
+        assertTrue(stage() is BackupManager.Checked.Invalid)
+        assertFalse(PendingRestore.isStaged(context))
     }
 
     /** 端末の中のフォルダを見せる、テスト用の保存先のアプリ */
     class FolderProvider : DocumentsProvider() {
         lateinit var base: File
+        var refuseDelete: (String) -> Boolean = { false }
+
+        /** 消せないとき、エラーを返さず消したことにする（消している途中で保存先のアプリが落ちると、こう見える） */
+        var silent = false
         private fun file(id: String) = File(base, id)
         override fun onCreate() = true
         override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(projection ?: emptyArray())
@@ -335,25 +430,77 @@ class MonthlyBackupTest {
             if (mimeType == Document.MIME_TYPE_DIR) f.mkdirs() else f.createNewFile()
             return "$parentDocumentId/$displayName"
         }
-        override fun deleteDocument(documentId: String) { file(documentId).delete() }
+        override fun deleteDocument(documentId: String) {
+            if (refuseDelete(file(documentId).name)) {
+                if (silent) return
+                throw java.io.FileNotFoundException("消せません")
+            }
+            file(documentId).delete()
+        }
         override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
             ParcelFileDescriptor.open(file(documentId), ParcelFileDescriptor.parseMode(mode))
     }
 
-    @Test
-    fun `選んだフォルダの中に端末のフォルダを作って置き、フォルダを選んで復元できる`() = runBlocking {
-        val authority = "com.harugon.trode.test.documents"
+    private val folderAuthority = "com.harugon.trode.test.documents"
+
+    private fun folderProvider(): FolderProvider {
         val provider = Robolectric.buildContentProvider(FolderProvider::class.java).create(ProviderInfo().apply {
-            this.authority = authority
+            authority = folderAuthority
             exported = true
             grantUriPermissions = true
             readPermission = android.Manifest.permission.MANAGE_DOCUMENTS
             writePermission = android.Manifest.permission.MANAGE_DOCUMENTS
         }).get()
         provider.base = File(context.cacheDir, "documents").apply { deleteRecursively() }
-        val root = File(provider.base, "root").apply { mkdirs() }
-        val tree: Uri = DocumentsContract.buildTreeDocumentUri(authority, "root")
+        File(provider.base, "root").mkdirs()
         context.getSharedPreferences("backup_settings", Context.MODE_PRIVATE).edit().clear().commit()
+        return provider
+    }
+
+    @Test
+    fun `保存先が古い本体を消せなければ、その本体が使う月を消さず、消せるようになったら整理する`() = undeletable(silent = false)
+
+    @Test
+    fun `消したことになっても本体が残っていれば、その本体が使う月を消さず、消せるようになったら整理する`() = undeletable(silent = true)
+
+    private fun undeletable(silent: Boolean) = runBlocking {
+        val provider = folderProvider()
+        provider.silent = silent
+        val tree = DocumentsContract.buildTreeDocumentUri(folderAuthority, "root")
+        val settings = BackupSettingsStore(context).apply { setFolder(tree) }
+        val folderBackup = MonthlyFolderBackup(context, MonthlyBackupManager(context, db, clock), settings)
+        suspend fun next(i: Int) {
+            db.locationDao().insert(location(time(2026, 12, 1) + i))
+            clock.advance(24 * 60 * 60 * 1000L)
+            folderBackup.run(settings.config.value)
+        }
+        fill()
+        provider.refuseDelete = MonthlyFormat::isBaseFile
+        repeat(MonthlyFormat.KEEP_SETS + 3) { next(it) }
+        val device = File(provider.base, "root").listFiles()!!.single()
+        val names = device.list()!!.toSet()
+        assertEquals(MonthlyFormat.KEEP_SETS + 3, names.count(MonthlyFormat::isBaseFile))
+        assertEquals("残った本体の月もすべて残る", MonthlyFormat.KEEP_SETS + 3, names.count { it.startsWith("trode-2026-12") })
+
+        // いつまでも消せない本体が1つあっても、ほかは整理する
+        val stuck = names.filter(MonthlyFormat::isBaseFile).min()
+        provider.refuseDelete = { it == stuck }
+        next(50)
+        val partly = device.list()!!.toSet()
+        assertEquals(MonthlyFormat.KEEP_SETS + 1, partly.count(MonthlyFormat::isBaseFile))
+        assertEquals(MonthlyFormat.KEEP_SETS + 1, partly.count { it.startsWith("trode-2026-12") })
+
+        provider.refuseDelete = { false }
+        next(100)
+        val after = device.list()!!.toSet()
+        assertEquals(MonthlyFormat.KEEP_SETS, after.count(MonthlyFormat::isBaseFile))
+        assertEquals(after, settings.monthlyLedger(tree).sets.flatMap { it.files + it.name }.toSet())
+    }
+
+    @Test
+    fun `選んだフォルダの中に端末のフォルダを作って置き、フォルダを選んで復元できる`() = runBlocking {
+        val root = File(folderProvider().base, "root")
+        val tree: Uri = DocumentsContract.buildTreeDocumentUri(folderAuthority, "root")
         val settings = BackupSettingsStore(context)
         assertEquals(BackupLayout.MONTHLY, settings.config.value.layout)
         settings.setFolder(tree)
@@ -379,7 +526,7 @@ class MonthlyBackupTest {
         val manager = BackupManager(context, db, clock)
         assertTrue(manager.stageFolder(tree) is BackupManager.Checked.Ok)
         assertSameDb(live(), dump(stagedDb()))
-        assertTrue(manager.stageFolder(DocumentsContract.buildTreeDocumentUri(authority, "root/${device.name}")) is BackupManager.Checked.Ok)
+        assertTrue(manager.stageFolder(DocumentsContract.buildTreeDocumentUri(folderAuthority, "root/${device.name}")) is BackupManager.Checked.Ok)
 
         // 2台分あるときは、どちらかを勝手に選ばない
         device.copyRecursively(File(root, MonthlyFormat.DIR_PREFIX + "other"))

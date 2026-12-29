@@ -274,7 +274,7 @@ fun BackupScreen(
 
 /** 復元の確認で、先に伝えること（すべては戻せない・いちばん新しいものではない） */
 internal fun restoreWarning(s: BackupState.ReadyToRestore): String = buildString {
-    if (s.olderSet) append("いちばん新しいバックアップは月のファイルが揃っていないため、その前のものを使います。\n\n")
+    if (s.olderSet) append("いちばん新しいバックアップは、壊れているか月のファイルが揃っていないため、その前のものを使います。\n\n")
     if (s.missingMonths.isNotEmpty()) {
         val months = s.missingMonths.joinToString("、") { if (it == MonthlyFormat.OTHER) "日付の不明な記録" else "${it.take(4)}年${it.drop(5).toInt()}月" }
         append("⚠ 次の月は、ファイルがないか壊れているため、位置などの記録を戻せません: $months\n\n")
