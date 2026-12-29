@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -680,10 +681,15 @@ class ScreenImagesTest {
                 drawCircle(Color.White, 12.dp.toPx(), at)
                 drawCircle(mark, 10.dp.toPx(), at)
                 pin.order?.let { n ->
-                    val number = measurer.measure("$n", label.copy(color = Color.White))
-                    drawText(number, topLeft = at - Offset(number.size.width / 2f, number.size.height / 2f))
+                    // 実際の印と同じく、右上の小さな丸に番号を出す
+                    val badge = at + Offset(10.dp.toPx(), -10.dp.toPx())
+                    drawCircle(Color.White, 9.dp.toPx(), badge)
+                    drawCircle(Color(0xFF1F2937), 7.5.dp.toPx(), badge)
+                    val number = measurer.measure("$n", label.copy(color = Color.White, fontSize = 10.sp))
+                    drawText(number, topLeft = badge - Offset(number.size.width / 2f, number.size.height / 2f))
                 }
-                drawText(measurer.measure(pin.place.displayName, label.copy(color = Color(0xFF3A3336))), topLeft = at + Offset(15.dp.toPx(), -8.dp.toPx()))
+                val name = measurer.measure(pin.place.displayName, label.copy(color = Color(0xFF1F2937)))
+                drawText(name, topLeft = at + Offset(-name.size.width / 2f, 11.dp.toPx()))
             }
         }
     }

@@ -151,6 +151,7 @@ fun MiniMapView(
     // 地図の下端が隠れる高さ（タイムラインとグラデーション）。ロゴ・出典・全画面ボタンをこの上に置き、経路も収める
     bottomInset: Dp = 0.dp,
     showLabels: Boolean = false, // マーカーに名前を添えるか
+    markersInDetail: Boolean = false, // 引いた地図でも、マーカーを点にせず種類のアイコン・名前・番号を出すか（数が少ないとき。途中では変えない）
     onMarkerClick: ((id: String) -> Unit)? = null, // マーカーをタップしたとき（MapMarker.id を渡す）
     onLongPress: ((LatLng) -> Unit)? = null, // 地図を長押ししたとき（押した地点を渡す）
     area: MapArea? = null, // 経路の下に重ねる円（変わったら、円が収まるように寄せ直す）
@@ -198,6 +199,7 @@ fun MiniMapView(
                 topInset = topInset,
                 bottomInset = bottomInset,
                 showLabels = showLabels,
+                markersInDetail = markersInDetail,
                 onMarkerClick = onMarkerClick,
                 onLongPress = onLongPress,
                 area = area,
@@ -349,6 +351,7 @@ private fun ActualMapView(
     topInset: Dp = 0.dp,
     bottomInset: Dp = 0.dp,
     showLabels: Boolean = false,
+    markersInDetail: Boolean = false,
     onMarkerClick: ((String) -> Unit)? = null,
     onLongPress: ((LatLng) -> Unit)? = null,
     area: MapArea? = null,
@@ -467,7 +470,7 @@ private fun ActualMapView(
                                 addAreaToMap(style, currentArea)
                                 addColoredRoutesToMap(style, currentRoutes, mapSettings.effective.isDark)
                                 addAreaCenterToMap(style)
-                                addPlaceMarkersToMap(style, currentMarkers, mapSettings.effective, currentShowLabels)
+                                addPlaceMarkersToMap(style, currentMarkers, mapSettings.effective, currentShowLabels, markersInDetail)
                                 addCursorToMap(style, currentCursor(), context.resources.displayMetrics.density)
                             }
                             // 現在地モード：現在地の点を表示
@@ -1413,13 +1416,14 @@ private fun markerFeatures(markers: List<MapMarker>): FeatureCollection = Featur
  *
  * ラベルは重なると間引く（同じ場所に何度も滞在したときも1つだけ出る）。
  */
-private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, mapStyle: MapStyle, showLabels: Boolean) {
+private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, mapStyle: MapStyle, showLabels: Boolean, inDetail: Boolean) {
+    val detailZoom = if (inDetail) 0f else MARKER_DETAIL_ZOOM
     // マーカーがなくてもソースとレイヤーは作る（後から名前やマーカーが変わったときに入れ替えられるように）
     style.addSource(GeoJsonSource(PLACE_MARKERS_SOURCE, markerFeatures(markers)))
     style.addLayer(
         SymbolLayer(PLACE_LABELS_LAYER, PLACE_MARKERS_SOURCE).apply {
-            // 名前は寄ったときだけ
-            setMinZoom(MARKER_DETAIL_ZOOM)
+            // 名前は寄ったときだけ（[inDetail] なら引いていても出す）
+            setMinZoom(detailZoom)
             setProperties(
                 PropertyFactory.textField(Expression.get(MARKER_LABEL)),
                 PropertyFactory.textFont(mapStyle.labelFonts.toTypedArray()),
@@ -1438,7 +1442,7 @@ private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, mapStyl
     // 引いた地図では、滞在の場所は小さな点だけ（地図を騒がしくしない）
     style.addLayerBelow(
         CircleLayer(PLACE_DOTS_LAYER, PLACE_MARKERS_SOURCE).apply {
-            setMaxZoom(MARKER_DETAIL_ZOOM)
+            setMaxZoom(detailZoom)
             setProperties(
                 PropertyFactory.circleRadius(4.5f),
                 PropertyFactory.circleColor(Expression.toColor(Expression.get("color"))),
@@ -1451,7 +1455,7 @@ private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, mapStyl
     // 寄った地図では、種類のアイコンを入れた丸（MapMarkerImages）。重なっても間引かない（滞在の場所はすべて見せる）
     style.addLayer(
         SymbolLayer(PLACE_MARKERS_LAYER, PLACE_MARKERS_SOURCE).apply {
-            setMinZoom(MARKER_DETAIL_ZOOM)
+            setMinZoom(detailZoom)
             setProperties(
                 PropertyFactory.iconImage(Expression.get(MARKER_ICON)),
                 PropertyFactory.iconAllowOverlap(true),
@@ -1465,7 +1469,7 @@ private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, mapStyl
     style.addLayer(
         CircleLayer(PLACE_ORDER_BADGE_LAYER, PLACE_MARKERS_SOURCE).apply {
             setFilter(hasOrder)
-            setMinZoom(MARKER_DETAIL_ZOOM)
+            setMinZoom(detailZoom)
             setProperties(
                 PropertyFactory.circleRadius(7.5f),
                 PropertyFactory.circleColor(if (mapStyle.isDark) Color.parseColor("#F3F4F6") else Color.parseColor("#1F2937")),
@@ -1479,7 +1483,7 @@ private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, mapStyl
     style.addLayer(
         SymbolLayer(PLACE_ORDER_TEXT_LAYER, PLACE_MARKERS_SOURCE).apply {
             setFilter(hasOrder)
-            setMinZoom(MARKER_DETAIL_ZOOM)
+            setMinZoom(detailZoom)
             setProperties(
                 PropertyFactory.textField(Expression.toString(Expression.get(MARKER_ORDER))),
                 PropertyFactory.textFont(mapStyle.labelFonts.toTypedArray()),

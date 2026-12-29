@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,22 +36,31 @@ internal typealias AskMap = @Composable (pins: List<AskPin>, onOpenPlace: (Long)
 
 internal val AskPlacesMap: AskMap = { pins, onOpenPlace, modifier -> AskPlacesMapView(pins, onOpenPlace, modifier) }
 
+/** 引いた地図でも名前と番号を出す場所の数（これより多いと重なって読めないので、寄るまでは点で示す） */
+private const val MAX_DETAILED_PINS = 10
+
 @Composable
 private fun AskPlacesMapView(pins: List<AskPin>, onOpenPlace: (Long) -> Unit, modifier: Modifier) {
     val colors = LocalActivityColors.current
     val markers = remember(pins, colors) {
         pins.map { placeMarker(it.place, colors, id = it.place.placeId.toString(), label = it.place.displayName).copy(order = it.order) }
     }
-    MiniMapView(
-        locations = emptyList(),
-        modifier = modifier.semantics { contentDescription = "答えの場所の地図（${pins.size}か所）" },
-        showByDefault = true,
-        showLoadButton = false,
-        markers = markers,
-        showLabels = true,
-        onMarkerClick = { id -> id.toLongOrNull()?.let(onOpenPlace) },
-        fitKey = pins.map { it.place.placeId }.toSet()
-    )
+    // 町全体が入る縮尺でも、どこなのかと順位が分かるように（条件を直して数が変わったら、地図を作り直す）
+    val inDetail = pins.size <= MAX_DETAILED_PINS
+    key(inDetail) {
+        MiniMapView(
+            locations = emptyList(),
+            modifier = modifier.semantics { contentDescription = "答えの場所の地図（${pins.size}か所）" },
+            showByDefault = true,
+            showLoadButton = false,
+            markers = markers,
+            showLabels = true,
+            markersInDetail = inDetail,
+            onMarkerClick = { id -> id.toLongOrNull()?.let(onOpenPlace) },
+            fitKey = pins.map { it.place.placeId }.toSet()
+        )
+    }
+
 }
 
 /** 一覧の行の頭に、種類のアイコンの代わりに出す、そのとき撮った写真 */
