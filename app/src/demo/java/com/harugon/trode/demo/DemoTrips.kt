@@ -199,11 +199,15 @@ object DemoTrips {
     private const val METERS_PER_DEGREE = 111_195.0
 }
 
-/** [DemoTrips.NOW] から動き出す時計（起動からの経過時間は端末のまま） */
+/**
+ * [DemoTrips.NOW] で止まっている時計（起動からの経過時間は端末のまま）
+ *
+ * 進めると、撮るのに時間がかかったときに「位置情報が11分間取得されていません」などの表示が出る。
+ */
 class DemoClock : AppClock {
-    private val shift = DemoTrips.NOW.atZone(DemoTrips.ZONE).toInstant().toEpochMilli() - System.currentTimeMillis()
+    private val now = DemoTrips.NOW.atZone(DemoTrips.ZONE).toInstant().toEpochMilli()
 
-    override fun millis(): Long = System.currentTimeMillis() + shift
+    override fun millis(): Long = now
     override fun zone(): ZoneId = DemoTrips.ZONE
     override fun elapsedRealtime(): Long = android.os.SystemClock.elapsedRealtime()
 }

@@ -36,5 +36,7 @@ done
 "$adb" shell wm size 1080x2424
 "$adb" shell wm density 420
 "$adb" shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
+# ホーム画面などが固まったときの知らせを、撮る画面に被せない
+"$adb" shell settings put global hide_error_dialogs 1
 "$adb" shell settings put system screen_off_timeout 1800000
 "$adb" shell settings put secure show_ime_with_hard_keyboard 0

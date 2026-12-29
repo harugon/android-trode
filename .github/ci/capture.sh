@@ -15,7 +15,8 @@ device="/sdcard/Android/media/$app/store"
 "$adb" shell cmd locale set-app-locales "$app" --locales ja-JP
 "$adb" shell dumpsys deviceidle whitelist "+$app" > /dev/null
 
-# ステータスバーの表示を固定する（時刻・電波・電池。通知のアイコンは出さない）
+# ステータスバーは時刻と電池だけにする（電波のアイコンは命令で出すと、二重になったり出なかったりする）
+"$adb" shell settings put secure icon_blacklist wifi,mobile
 "$adb" shell settings put global sysui_demo_allowed 1
 demo() { "$adb" shell am broadcast -a com.android.systemui.demo -e command "$@" > /dev/null; }
 status_bar() { "$adb" shell dumpsys activity service com.android.systemui/.SystemUIService DemoModeController | tr -d '\r'; }
@@ -27,8 +28,6 @@ for attempt in 1 2 3 4 5 6; do
   # 始めた直後の命令は一部だけ捨てられることがあるので、間を空けて重ねて送る
   for _ in 1 2 3; do
     demo clock -e hhmm 1000
-    demo network -e wifi show -e level 4 -e fully true
-    demo network -e mobile hide
     demo battery -e level 100 -e plugged false
     demo notifications -e visible false
     sleep 2
