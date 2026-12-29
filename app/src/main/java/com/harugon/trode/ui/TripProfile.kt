@@ -34,7 +34,7 @@ data class TripProfile(
 /**
  * 移動の上り下り
  *
- * @property up / down 累積の上り・下り（m。TrackAltitudes.MIN_CLIMB_M 以上の上下だけを数える）
+ * @property up / down 累積の上り・下り（m。TrackAltitudes.MIN_CLIMB_M 以上の上下だけを、続けて記録できた区間ごとに数えて足す）
  * @property highest / lowest 最高・最低地点の時刻と高さ
  */
 data class TripClimb(val up: Double, val down: Double, val highest: ProfilePoint, val lowest: ProfilePoint)
@@ -73,14 +73,21 @@ object TripProfiles {
             maxSpeedKmh = speed.flatten().maxOfOrNull { it.value },
             modalSpeedKmh = modalSpeed(speed),
             // GPS だけの高さは揺れが大きく、足すと水増しされるので、上り下りは出さない
-            climb = if (fused == null) null else climbOf(profile)
+            climb = if (fused == null) null else climbOf(altitude)
         )
     }
 
-    private fun climbOf(profile: List<ProfilePoint>): TripClimb? {
-        val climb = TrackAltitudes.climb(profile.map { it.value })
-        if (climb.up == 0.0 && climb.down == 0.0) return null
-        return TripClimb(climb.up, climb.down, profile.maxBy { it.value }, profile.minBy { it.value })
+    /**
+     * @param segments 途切れたところで分けた高さ（[splitAtGaps]）。途切れた間（トンネルなど）の道の高さは測れていないので、
+     *   前後の高さの差は上り下りに数えない（グラフの線も、そこで切れている）
+     */
+    private fun climbOf(segments: List<List<ProfilePoint>>): TripClimb? {
+        val climbs = segments.map { segment -> TrackAltitudes.climb(segment.map { it.value }) }
+        val up = climbs.sumOf { it.up }
+        val down = climbs.sumOf { it.down }
+        if (up == 0.0 && down == 0.0) return null
+        val points = segments.flatten()
+        return TripClimb(up, down, points.maxBy { it.value }, points.minBy { it.value })
     }
 
     /**

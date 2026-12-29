@@ -232,4 +232,37 @@ class TripProfileTest {
         val flat = (0L..1800L step 5).map { point(it, altitude = 20 + 3 * Math.sin(it * 0.7)) }
         assertNull(TripProfiles.of(flat, pressure { 20.0 }).climb)
     }
+
+    /** 0〜10分に [first]、20〜30分に [second] の高さ（分 → m）の道。間の10分は位置が取れない（気圧は取れ続ける） */
+    private fun withTunnel(first: (Double) -> Double, second: (Double) -> Double): TripProfile {
+        fun height(t: Long): Double {
+            val m = t.coerceIn(0, 1800) / 60.0
+            return if (m <= 10) first(m) else if (m >= 20) second(m - 20) else first(10.0) + (second(0.0) - first(10.0)) * (m - 10) / 10
+        }
+        val points = ((0L..600L step 5) + (1200L..1800L step 5)).map { point(it, altitude = height(it), speedMs = 10f) }
+        return TripProfiles.of(points, pressure(::height))
+    }
+
+    @Test
+    fun `位置が途切れた前後の高さの差は、累積の上り下りに数えない`() {
+        // 平らな道 → トンネルの中で 100m 上る → 平らな道
+        val flat = withTunnel({ 100.0 }, { 200.0 })
+        assertEquals(2, flat.altitude.size)
+        assertNull(flat.climb)
+
+        // 30m 上る → トンネルの中で 100m 上る → 20m 下る。続けて記録できた区間ごとに数えて足す
+        val climb = withTunnel({ 100 + 3 * it }, { 230 - 2 * it }).climb!!
+        assertEquals(30.0, climb.up, 1.0)
+        assertEquals(20.0, climb.down, 1.0)
+        // 最高・最低地点は、記録のある点の全体から選ぶ
+        assertEquals(230.0, climb.highest.value, 1.0)
+        assertEquals(100.0, climb.lowest.value, 1.0)
+    }
+
+    @Test
+    fun `短い途切れ（3分まで）は、続けて記録できたとみなして数える`() {
+        val points = hill.filter { it.fixTime / second !in 401..579 }
+        assertEquals(1, TripProfiles.of(points).altitude.size)
+        assertEquals(100.0, TripProfiles.of(points, pressure { height(it.coerceIn(0, 1800)) }).climb!!.up, 4.0)
+    }
 }
