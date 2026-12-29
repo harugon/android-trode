@@ -1,0 +1,5 @@
+First public release.
+- Automatic recording of trips and stays
+- A daily map and timeline
+- Replay, statistics, visited municipalities and railways
+- Backup, and export to GPX / CSV / JSON

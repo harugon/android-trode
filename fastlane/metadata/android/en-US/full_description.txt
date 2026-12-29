@@ -1,0 +1,40 @@
+Your day, in tracks.
+
+Trode automatically records the paths you take and the places you stay, and turns each day into a map and a timeline. Set it up once, then just carry your phone. The app's interface is in Japanese.
+
+AUTOMATIC RECORDING
+- Detects walking, running, cycling, car/train rides and the places where you stay
+- Draws each mode as its own kind of track on the map: shoe soles, tire marks, rails
+- Matches train rides to railway lines in Japan using data bundled in the app
+
+EASY TO CORRECT
+- Change the travel mode, stay times, places and boundaries later
+- Your corrections are kept even when a day is analyzed again
+
+LOOK BACK
+- Replay a day on the map
+- Daily, weekly, monthly and yearly statistics, plus a year in review
+- See the Japanese municipalities you visited and the railways you rode
+- Search by place name or note
+- Add notes and tags to visits, trips, days and places
+- Home screen widgets
+
+YOUR DATA IS YOURS
+- Locations and timelines are stored on your device and are not sent to the developer (there is no developer server)
+- No ads, no account
+- Export to GPX, CSV or JSON, with backup and restore
+- Import a Google Maps Timeline export file
+- Optionally send data to your own server with webhooks
+
+The app contacts external services to show maps, look up addresses, and run features you turn on. The privacy policy lists what is sent, where and when.
+
+HOW LOCATION IS USED
+Trode collects location data to record your trips and stays automatically, even when the app is closed or not in use. A notification is shown while recording. You can stop recording in the app at any time.
+
+REQUIREMENTS
+- Android 15 or later
+- Google Play services
+
+Continued use of GPS uses battery. Positions may drift or be missing in tunnels and areas with poor reception, and travel modes and places may be detected incorrectly.
+
+Trode's source code is available on GitHub.
