@@ -68,7 +68,7 @@ class CommuteFixture(useWifi: Boolean = false) : AutoCloseable {
         timeline, db.locationDao(),
         RecordingGapRepository(db.locationDao(), db.diagnosticsDao(), ServiceStateManager(context, TrackerStateStore(context), clock), clock),
         StepIntervalRepository(db.diagnosticsDao()), db.vehicleKindCorrectionDao(), db.confirmationDao(),
-        JudgementRepository(db.placeDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), sections, rails, settings, clock, placeMatching(db, clock, wifi), facilityChooser())
+        JudgementRepository(db.placeDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), sections, rails, settings, clock, placeMatching(db, clock, wifi))
     )
 
     override fun close() {

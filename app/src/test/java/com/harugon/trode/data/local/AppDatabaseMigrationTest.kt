@@ -194,4 +194,17 @@ class AppDatabaseMigrationTest {
         dao.insertVisitCorrection(VisitCorrectionEntity(startTime = 4000, endTime = 5000, asTrip = true, createdAt = 6000))
         assertEquals(listOf(false, true), dao.getVisitCorrections(0, Long.MAX_VALUE).map { it.asTrip })
     }
+
+    @Test
+    fun `v3 の場所は残り、決められなかった施設の候補を残せるようになる`() = runBlocking {
+        createDatabase(3) { insertPlace() }
+
+        val dao = migrateAndOpen().placeDao()
+
+        assertEquals(listOf("いつものカフェ" to null), dao.getPlaces().map { it.name to it.poiHeld })
+        dao.updatePoi(1, null, null, null, 2000, held = "[]")
+        assertEquals("[]", dao.getPlace(1)!!.poiHeld)
+        dao.updatePoi(1, "カフェ", "amenity=cafe", null, 3000)
+        assertNull("名前が決まったら候補は消す", dao.getPlace(1)!!.poiHeld)
+    }
 }

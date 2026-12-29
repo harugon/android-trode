@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.TimelineDayEntity
 import com.harugon.trode.data.local.TimelineItemEntity
@@ -50,13 +51,24 @@ class FacilityChooserTest {
         assertNull(named(facility("カフェ見本", 8.0), facility("書店見本", 12.0)))
         assertNull("離れたところどうしは、距離の差が同じでも見分けにくい", named(facility("カフェ見本", 40.0), facility("書店見本", 50.0)))
         assertNull("別の支店は別の施設", named(facility("見本カフェ 駅前店", 8.0), facility("見本カフェ 本町店", 12.0)))
-        assertNull("一番近くではない施設が並んでいても、近いほうと比べる", named(facility("カフェ見本", 8.0), facility("カフェ見本 別館", 9.0), facility("書店見本", 12.0)))
+        assertNull("一番近くではない施設が並んでいても、近いほうと比べる", named(facility("カフェ見本", 8.0), facility("カフェ見本 本店", 9.0), facility("書店見本", 12.0)))
     }
 
     @Test
     fun `同じ施設が別の名前で2つ入っていても、競っているとはみなさない`() {
         assertEquals("見本カフェ", named(facility("見本カフェ", 8.0), facility("見本カフェ　駅前店", 12.0)))
         assertEquals("ＡＢＣ-Mart", named(facility("ＡＢＣ-Mart", 8.0), facility("abc mart 見本店", 9.0)))
+        assertEquals("名前が同じなら、種類が違っても付く名前は同じ", "見本モール", named(facility("見本モール", 8.0, "fsq:retail"), facility("見本 モール", 9.0, "fsq:unknown")))
+    }
+
+    @Test
+    fun `名前の一部が同じだけの別の施設とは、競っているとみなす`() {
+        val market = facility("見本スーパー", 8.0, "fsq:retail/supermarket")
+        assertNull(named(market, facility("見本スーパー銀行", 12.0, "fsq:business/bank")))
+        assertNull("支店名が付いていても、種類が違えば別の施設", named(market, facility("見本スーパー薬局 本町店", 12.0, "fsq:retail/pharmacy")))
+        assertNull("種類が同じでも、支店名でなければ別の施設", named(market, facility("見本スーパー別館", 12.0, "fsq:retail/supermarket")))
+        assertNull("種類の分からないものどうしは、同じとみなさない", named(facility("見本", 8.0, "openpoi:unknown"), facility("見本酒店", 12.0, "openpoi:unknown")))
+        assertNull("前に別の言葉が付いたもの", named(facility("カフェ", 8.0), facility("見本カフェ", 12.0)))
     }
 
     @Test
@@ -78,15 +90,20 @@ class FacilityChooserTest {
     }
 
     @Test
-    fun `調べたのに名前を付けなかった場所だけを、決めなかった場所とみなす`() {
-        val place = PlaceEntity(latitude = 35.0, longitude = 139.0, radiusMeters = 50.0, poiAttemptedAt = 1, createdAt = 0, updatedAt = 0)
-        assertTrue(FacilityChooser.isUndecided(place))
-        assertFalse("まだ調べていない", FacilityChooser.isUndecided(place.copy(poiAttemptedAt = null)))
-        assertFalse("自分で名前を付けた", FacilityChooser.isUndecided(place.copy(name = "行きつけ")))
-        assertFalse("施設名が付いている", FacilityChooser.isUndecided(place.copy(poiName = "カフェ")))
-        assertFalse("自動の施設名を断った", FacilityChooser.isUndecided(place.copy(poiDismissedAt = 1)))
-        assertFalse("自宅", FacilityChooser.isUndecided(place.copy(autoCategory = PlaceEntity.CATEGORY_HOME)))
-        assertFalse("取り込んだだけ", FacilityChooser.isUndecided(place.copy(importedAt = 1)))
+    fun `決めなかったときの候補は、名前のないままの場所からだけ、保存したとおりに読む`() {
+        val saved = listOf(facility("カフェ見本", 8.0, "openpoi:cafe").copy(attribution = "{}", externalId = "jff/1,2"), facility("書店見本", 30.0, "shop=books").copy(isArea = true, wikidata = "Q1"))
+        val place = PlaceEntity(latitude = 35.0, longitude = 139.0, radiusMeters = 50.0, poiHeld = FacilityChooser.encode(saved), createdAt = 0, updatedAt = 0)
+        fun held(place: PlaceEntity) = FacilityChooser.heldFacilities(place)
+        assertEquals(saved.map { it.copy(isHeld = true) }, held(place))
+        assertEquals(listOf(PoiSource.OPEN_POI, PoiSource.OPEN_STREET_MAP), held(place).map { PoiSource.ofType(it.type) })
+        val none = emptyList<PoiCandidate>()
+        assertEquals("候補がない", none, held(place.copy(poiHeld = null)))
+        assertEquals("読めない", none, held(place.copy(poiHeld = "{")))
+        assertEquals("自分で名前を付けた", none, held(place.copy(name = "行きつけ")))
+        assertEquals("施設名が付いている", none, held(place.copy(poiName = "カフェ")))
+        assertEquals("自動の施設名を断った", none, held(place.copy(poiDismissedAt = 1)))
+        assertEquals("自宅", none, held(place.copy(autoCategory = PlaceEntity.CATEGORY_HOME)))
+        assertEquals("取り込んだだけ", none, held(place.copy(importedAt = 1)))
     }
 
     /** 端末内の施設データに、緯度 36.0 から北へ [facilities]（名前と距離）を入れる */
@@ -150,10 +167,35 @@ class FacilityChooserTest {
                 listOf("近くに「カフェ見本」「書店見本」などがあり、どこにいたかを自動では決めませんでした。行っていれば選んでください"),
                 f.placeIssues().map { it.reason }
             )
-            assertEquals("選ぶ画面には、近い順に出す", listOf("カフェ見本", "書店見本", "薬局見本"), facilityChooser(store).heldFacilities(place).map { it.name })
+            assertEquals(listOf("カフェ見本", "書店見本", "薬局見本"), FacilityChooser.heldFacilities(place).map { it.name })
 
             f.settings.setPoiLookupEnabled(false)
             assertTrue("自動取得をオフにしたら聞かない", f.placeIssues().isEmpty())
+        }
+    }
+
+    @Test
+    fun `端末内のデータがなくても、外の検索先で決められなかった候補を挙げ、選ぶとその出どころで残す`() = runBlocking {
+        CommuteFixture().use { f ->
+            f.stayAtUnnamed()
+            f.settings.setPoiLookupEnabled(true)
+            fun shop(name: String, category: String, meters: Double) = PoiCandidate(
+                name, "openpoi:$category", 36.0 + meters / 111_320, 139.0, meters, attribution = """{"licenses":["CC0"]}""", externalId = "jff/36.0,139.0"
+            )
+            val saved = listOf(shop("カフェ見本", "cafe", 8.0), shop("書店見本", "book_store", 12.0))
+            f.db.placeDao().updatePoi(3, null, null, null, f.clock.millis(), FacilityChooser.encode(saved))
+
+            assertEquals(
+                listOf("近くに「カフェ見本」「書店見本」があり、どこにいたかを自動では決めませんでした。行っていれば選んでください"),
+                f.placeIssues().map { it.reason }
+            )
+            val choices = f.timeline.nearbyFacilities(36.0, 139.0, placeId = 3)
+            assertEquals(listOf("カフェ見本", "書店見本"), choices.map { it.name })
+
+            val (cafe, _) = f.timeline.placeForFacility(36.0, 139.0, 0, choices[0])
+            assertEquals(ExternalPlaceRef("openpoi", "jff/36.0,139.0", """{"licenses":["CC0"]}""", "openpoi:cafe"), cafe.externalPlace)
+            val (books, _) = f.timeline.placeForFacility(36.0, 139.0, 0, choices[1])
+            assertEquals("座標が同じでも、名前の違う施設は別の場所にする", "書店見本", books.name)
         }
     }
 

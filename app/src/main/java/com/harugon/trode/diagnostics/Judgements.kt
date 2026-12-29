@@ -173,8 +173,7 @@ class JudgementRepository @Inject constructor(
     private val rails: RailRepository,
     private val settings: TimelineSettingsStore,
     private val clock: AppClock,
-    private val matching: PlaceMatching,
-    private val facilities: FacilityChooser
+    private val matching: PlaceMatching
 ) {
     suspend fun sections(): SectionKinds = sections.load()
 
@@ -263,10 +262,11 @@ class JudgementRepository @Inject constructor(
     }
 
     /** 場所 [place] の近くにあり、どれか自動では決めなかった施設の名前（自宅かもしれない場所・自動取得がオフなら空） */
-    private suspend fun heldFacilities(place: PlaceEntity, visits: List<VisitEntity>, zone: ZoneId): List<String> {
-        if (!settings.poiLookupEnabled.value || !FacilityChooser.isUndecided(place)) return emptyList()
+    private fun heldFacilities(place: PlaceEntity, visits: List<VisitEntity>, zone: ZoneId): List<String> {
+        val held = FacilityChooser.heldFacilities(place)
+        if (held.isEmpty() || !settings.poiLookupEnabled.value) return emptyList()
         if (PlacePoiNamer.isHomeCandidate(visits.filter { it.placeId == place.placeId }, TimeZone.getTimeZone(zone))) return emptyList()
-        return facilities.heldFacilities(place).map { it.name }
+        return held.map { it.name }
     }
 
     private suspend fun tripIssues(day: TimelineDay, entries: List<TimelineEntry>, loadSections: suspend () -> SectionKinds): List<QualityIssue> {

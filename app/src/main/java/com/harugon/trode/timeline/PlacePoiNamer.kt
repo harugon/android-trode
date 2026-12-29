@@ -317,13 +317,14 @@ class PlacePoiNamer @Inject constructor(
                     placeDao.getPlace(placeId)?.let { needsLookup(it, clock.millis(), settingsStore.poiSourceChangedAt) } == true
         } ?: return
         if (result is PoiSearchResult.Found) {
-            // 決められなければ「見つからなかった」と同じに残し、住所で表示する（場所の中心が訪問から定まってきた頃に調べ直す）
+            // 決められなければ、名前を付けずに候補を残し、住所で表示する（場所の中心が訪問から定まってきた頃に調べ直す）
             val choice = chooser.choose(result.candidates, place.latitude, place.longitude)
             val best = (choice as? FacilityChoice.Named)?.facility
-            placeDao.updatePoi(placeId, best?.name, best?.type, best?.attribution, clock.millis())
+            val held = (choice as? FacilityChoice.Held)?.let { FacilityChooser.encode(it.facilities) }
+            placeDao.updatePoi(placeId, best?.name, best?.type, best?.attribution, clock.millis(), held)
             // 有名な施設なら Wikidata の ID で場所の画像を引ける（PlaceImageFetcher。位置は送らない）
             placeDao.updatePoiWikidata(placeId, best?.wikidata)
-            Log.d(TAG, "施設名を取得: placeId=$placeId ${best?.name ?: if (choice is FacilityChoice.Held) "（決めきれず）" else "（見つからず）"}")
+            Log.d(TAG, "施設名を取得: placeId=$placeId ${best?.name ?: if (held != null) "（決めきれず）" else "（見つからず）"}")
         }
     }
 

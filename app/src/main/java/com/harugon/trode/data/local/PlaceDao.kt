@@ -125,13 +125,13 @@ interface PlaceDao {
     suspend fun deleteUnusedImportedPlaces(): Int
 
     /**
-     * 自動取得の施設名（問い合わせの間にユーザーが「使わない」にした場所には書かない）
+     * 自動取得の施設名（問い合わせの間にユーザーが「使わない」にした場所には書かない。[held] は決められなかったときの候補）
      */
     @Query(
-        "UPDATE places SET poiName = :poiName, poiType = :poiType, poiAttribution = :poiAttribution, " +
+        "UPDATE places SET poiName = :poiName, poiType = :poiType, poiAttribution = :poiAttribution, poiHeld = :held, " +
                 "poiAttemptedAt = :attemptedAt, updatedAt = :attemptedAt WHERE placeId = :placeId AND poiDismissedAt IS NULL"
     )
-    suspend fun updatePoi(placeId: Long, poiName: String?, poiType: String?, poiAttribution: String?, attemptedAt: Long)
+    suspend fun updatePoi(placeId: Long, poiName: String?, poiType: String?, poiAttribution: String?, attemptedAt: Long, held: String? = null)
 
     @Query("UPDATE places SET poiWikidata = :wikidata WHERE placeId = :placeId AND poiDismissedAt IS NULL")
     suspend fun updatePoiWikidata(placeId: Long, wikidata: String?)
@@ -141,7 +141,7 @@ interface PlaceDao {
      */
     @Query(
         "UPDATE places SET poiName = :poiName, poiType = :poiType, poiAttribution = :poiAttribution, " +
-                "poiWikidata = :poiWikidata, poiAttemptedAt = :poiAttemptedAt, imageUrl = :imageUrl, " +
+                "poiHeld = :poiHeld, poiWikidata = :poiWikidata, poiAttemptedAt = :poiAttemptedAt, imageUrl = :imageUrl, " +
                 "imageAttribution = :imageAttribution, imageAttemptedAt = :imageAttemptedAt, " +
                 "poiDismissedAt = :dismissedAt, updatedAt = :updatedAt WHERE placeId = :placeId"
     )
@@ -150,6 +150,7 @@ interface PlaceDao {
         poiName: String?,
         poiType: String?,
         poiAttribution: String?,
+        poiHeld: String?,
         poiWikidata: String?,
         poiAttemptedAt: Long?,
         imageUrl: String?,

@@ -2,6 +2,8 @@ package com.harugon.trode.timeline
 
 import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.photos.WikidataRef
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -18,7 +20,9 @@ import kotlin.math.roundToInt
  * @property externalId 検索先での施設の ID（OpenStreetMap は node/123456789 のような要素の種類と番号。
  *                      OpenPOI は ID を返さないので、データの出どころと座標。例: jff/35.681236,139.767124。
  *                      Wikipedia は記事の pageid。例: jawiki/12345。FSQ OS Places は fsq_place_id）
+ * @property isHeld 自動では決められず、確かめてもらう候補か（保存した候補を読んだときだけ付ける。[FacilityChooser]）
  */
+@Serializable
 data class PoiCandidate(
     val name: String,
     val type: String,
@@ -28,7 +32,8 @@ data class PoiCandidate(
     val isArea: Boolean = false,
     val attribution: String? = null,
     val wikidata: String? = null,
-    val externalId: String? = null
+    val externalId: String? = null,
+    @Transient val isHeld: Boolean = false
 ) {
     /** ユーザーがこの候補を選んだときに、場所の名前と一緒に保存する出どころ（[source] は問い合わせた検索先） */
     fun externalRef(source: PoiSource): ExternalPlaceRef = ExternalPlaceRef(

@@ -77,6 +77,14 @@ enum class PoiSource(
         /** 自動取得の検索先の設定を読む（自動取得に使えないものは既定に戻す） */
         fun fromKey(key: String?): PoiSource = AUTO_LOOKUP.firstOrNull { it.key == key } ?: DEFAULT
 
+        /** 近くの施設の種類 [type] の書式から、どの検索先で見つけたかを見分ける（Open Places は近くの施設に出ないので含まない） */
+        fun ofType(type: String): PoiSource = when {
+            type.startsWith(OpenPoiApi.TYPE_PREFIX) -> OPEN_POI
+            type.startsWith(WikipediaGeoSearch.TYPE_PREFIX) -> WIKIPEDIA
+            type.startsWith(FsqOsPlaces.TYPE_PREFIX) -> FSQ_OS_PLACES
+            else -> OPEN_STREET_MAP
+        }
+
         /** 施設の種類（poiType・候補から選んだ施設の種類）の表示名。保存した種類の書式から検索先を見分ける */
         fun typeLabel(type: String): String = when {
             type.startsWith(OpenPoiApi.TYPE_PREFIX) -> OpenPoiApi.typeLabel(type)

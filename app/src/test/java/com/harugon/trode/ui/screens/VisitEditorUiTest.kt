@@ -420,6 +420,18 @@ class VisitEditorUiTest {
     }
 
     @Test
+    fun `確かめている施設は、前に行った店が多くても近くの候補に出し、検索先を添える`() {
+        val candidates = (11L..15L).map { place(it, "前の店$it") to it * 2.0 }
+        val facilities = listOf(
+            PoiCandidate("甲", "openpoi:cafe", 35.0, 139.0, 20.0, isHeld = true), PoiCandidate("乙", "shop=books", 35.0, 139.0, 60.0, isArea = true, isHeld = true),
+            PoiCandidate("丙", "openpoi:cafe", 35.0, 139.0, 30.0, isHeld = true)
+        )
+        show { AssignPlaceScreen(cafe, candidates, facilities, onClose = {}, onAnswer = {}) }
+        for (text in listOf("甲", "約20m ・ 近くの施設（OpenPOI", "乙", "ほかの場所", "前の店15")) scrollTo(text)
+        compose.onNodeWithText("丙").assertDoesNotExist()
+    }
+
+    @Test
     fun `確かめている途中の滞在先には、合っているとも保留するとも答えられる`() {
         val done = mutableListOf<PlaceAnswer>()
         show { AssignPlaceScreen(cafe, null, emptyList(), onClose = {}, onAnswer = { done += it }, allowNotHere = true, asking = true) }

@@ -260,7 +260,7 @@ class QualityViewModel @Inject constructor(
     /** 滞在先に選べる場所（近い順に、場所と距離） */
     suspend fun placeChoices(issue: QualityIssue): List<Pair<PlaceEntity, Double>> = choices { stayFixes.places(issue.toItem()) }
 
-    /** 滞在先に選べる、近くの施設（端末内のデータから） */
+    /** 滞在先に選べる、近くの施設（自動で決められなかったときの候補と、端末内のデータから） */
     suspend fun facilityChoices(issue: QualityIssue): List<PoiCandidate> = choices { stayFixes.facilities(issue.toItem()) }
 
     /** 候補を読めなければ、空の一覧にする（新しい場所か「現在の候補ではない」は選べる） */

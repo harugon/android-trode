@@ -1,6 +1,8 @@
 package com.harugon.trode.timeline
 
 import com.harugon.trode.data.local.PlaceEntity
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import java.text.Normalizer
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,27 +29,17 @@ sealed interface FacilityChoice {
  * - 店の集まる場所（[ShopDensity]）: 隣の店や上下の階と見分けられないので、付けない
  * - ほかの施設との距離の差が小さい（[isClose]）: 付けない
  *
- * 位置は端末の外へ送らない（店の数も候補も、端末内の FSQ OS Places で調べる）。
+ * 決められなかったときの候補は、場所と一緒に保存して確かめるときに出す（[encode]・[heldFacilities]）。
+ * 検索先ごとに載っている施設が違い、外の検索先なら調べ直すたびに位置を送ることになるので、後から求め直さない。
+ *
+ * ここから位置を端末の外へは送らない（店の数は、端末内の FSQ OS Places で数える）。
  */
 @Singleton
-class FacilityChooser @Inject constructor(private val store: FsqPlacesStore, private val density: ShopDensity) {
+class FacilityChooser @Inject constructor(private val density: ShopDensity) {
 
     /** 検索先が返した [candidates]（優先する順）から、[latitude]・[longitude] を中心とする場所の名前を選ぶ */
     suspend fun choose(candidates: List<PoiCandidate>, latitude: Double, longitude: Double): FacilityChoice =
         choose(candidates) { density.isCrowded(latitude, longitude) }
-
-    /**
-     * 自動では名前を決めなかった場所 [place] の、近くの施設（近い順。決めなかったのでなければ空）
-     *
-     * 決めなかったことは保存せず、端末内のデータから求め直す（データがなければ、選ぶ候補も出せないので空）。
-     */
-    suspend fun heldFacilities(place: PlaceEntity): List<PoiCandidate> {
-        if (!isUndecided(place) || !store.isAvailable) return emptyList()
-        val radius = PlacePoiNamer.searchRadius(place)
-        val rows = store.queryNearby(place.latitude, place.longitude, radius) ?: return emptyList()
-        val candidates = FsqOsPlaces.toCandidates(rows, place.latitude, place.longitude, radius)
-        return (choose(candidates, place.latitude, place.longitude) as? FacilityChoice.Held)?.facilities.orEmpty()
-    }
 
     companion object {
         /**
@@ -58,17 +50,35 @@ class FacilityChooser @Inject constructor(private val store: FsqPlacesStore, pri
          */
         const val CLOSE_MARGIN = 2.0
 
+        /** 決めなかったときに残しておく候補の数（選ぶ画面に出す数より多めに。前に行った場所と重なるものは除くため） */
+        private const val MAX_KEPT = 8
+
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /** 決めなかった候補 [facilities] を、場所に保存する形にする（検索先は施設の種類の書式で分かる。[PoiSource.ofType]） */
+        internal fun encode(facilities: List<PoiCandidate>): String = json.encodeToString(facilities.take(MAX_KEPT))
+
+        /** 自動では名前を決めなかった場所 [place] の、そのときの候補（優先する順。決めなかったのでなければ空） */
+        internal fun heldFacilities(place: PlaceEntity): List<PoiCandidate> {
+            val saved = place.poiHeld?.takeIf { isUndecided(place) } ?: return emptyList()
+            return try {
+                json.decodeFromString<List<PoiCandidate>>(saved).map { it.copy(isHeld = true) }
+            } catch (_: SerializationException) {
+                emptyList()
+            }
+        }
+
         internal suspend fun choose(candidates: List<PoiCandidate>, isCrowded: suspend () -> Boolean): FacilityChoice {
             val best = candidates.firstOrNull() ?: return FacilityChoice.None
             if (isStation(best.type)) return FacilityChoice.Named(best)
-            val rivals = candidates.drop(1).filterNot { isSameFacility(it.name, best.name) }
+            val rivals = candidates.drop(1).filterNot { isSameFacility(it, best) }
             return if (rivals.any { isClose(best, it) } || isCrowded()) FacilityChoice.Held(candidates) else FacilityChoice.Named(best)
         }
 
-        /** 調べたが名前を付けなかった、名前も種別もない場所か（断った場所・取り込んだだけの場所は除く） */
-        internal fun isUndecided(place: PlaceEntity): Boolean =
+        /** 名前も種別もないままの場所か（自動の施設名を断った場所・取り込んだだけの場所は除く） */
+        private fun isUndecided(place: PlaceEntity): Boolean =
             place.name.isNullOrBlank() && place.poiName.isNullOrBlank() && place.effectiveCategory == PlaceEntity.CATEGORY_NONE &&
-                    place.poiAttemptedAt != null && place.poiDismissedAt == null && place.importedAt == null
+                    place.poiDismissedAt == null && place.importedAt == null
 
         /** 滞在の中心のずれ（2次元の正規分布）を考えると、[best] と [other] のどちらにいたか見分けられないか */
         private fun isClose(best: PoiCandidate, other: PoiCandidate): Boolean {
@@ -77,15 +87,27 @@ class FacilityChooser @Inject constructor(private val store: FsqPlacesStore, pri
         }
 
         /**
-         * 同じ施設が別の名前で2つ入っているか（「見本カフェ」と「見本カフェ 駅前店」。どちらかがもう一方を含む）
+         * 同じ施設が2つ入っているか（同じ名前か、「見本カフェ」と「見本カフェ 駅前店」のように、支店名が付いただけのもの）
          *
-         * 別の支店（「見本カフェ 駅前店」と「見本カフェ 本町店」）は、別の施設とみなす。
+         * 名前の一部が同じだけでは決めない。「見本スーパー」と「見本スーパー銀行」は別の施設なので、
+         * 支店名を除いて同じ名前で、施設の種類も同じときだけ同じとみなす。別の支店どうしは別の施設とする。
+         * 施設の ID は、同じ施設が2つ入っていても別々に付くので、手がかりにならない。
+         * 迷うときは別の施設とみなす（名前を付けずに確かめるだけで、間違った名前は残らない）。
          */
-        private fun isSameFacility(a: String, b: String): Boolean {
-            val x = normalize(a)
-            val y = normalize(b)
-            return x.isNotEmpty() && y.isNotEmpty() && (x in y || y in x)
+        private fun isSameFacility(a: PoiCandidate, b: PoiCandidate): Boolean {
+            val x = normalize(a.name)
+            val y = normalize(b.name)
+            if (x.isEmpty() || y.isEmpty()) return false
+            if (x == y) return true
+            val (short, long) = if (x.length < y.length) x to y else y to x
+            return a.type == b.type && !a.type.endsWith(UNKNOWN_TYPE) && long.startsWith(short) && long.endsWith(BRANCH_SUFFIX)
         }
+
+        /** 支店名の終わり（駅前店・本町支店など） */
+        private const val BRANCH_SUFFIX = "店"
+
+        /** 検索先が種類を返さなかった施設（fsq:unknown・openpoi:unknown） */
+        private const val UNKNOWN_TYPE = ":unknown"
 
         private fun normalize(name: String): String =
             Normalizer.normalize(name, Normalizer.Form.NFKC).lowercase().filter { it.isLetterOrDigit() }

@@ -127,7 +127,7 @@ abstract class AppDatabase : RoomDatabase() {
          * 端末の DB がこれより新しい（新しい版のアプリで上げたあとに、古い版を上書きで入れた）ときは、
          * Room で開かない（[DatabaseGate]）。Room は下げるマイグレーションがないと例外を投げて落ちる。
          */
-        const val VERSION = 3
+        const val VERSION = 4
 
         /**
          * v1 → v2: みちびきの数と衛星の高さの列・車につながっていた時間の表を追加し、1日まとめて付けた印を分ける
@@ -162,7 +162,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v3 → v4: 自動では施設名を決められなかった場所に、近くの施設の候補を残せるようにする（これまでの場所は null） */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `places` ADD COLUMN `poiHeld` TEXT")
+            }
+        }
+
         /** すべてのマイグレーション（既存の記録を残す。位置の記録は取り戻せないので、消して作り直すことはしない） */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
     }
 }

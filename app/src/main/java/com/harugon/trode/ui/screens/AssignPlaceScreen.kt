@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.PoiCandidate
+import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.VisitSave
 import com.harugon.trode.ui.components.AppLoadingIndicator
@@ -176,14 +177,20 @@ private fun LazyListScope.rows(
     item(key = row.key) { ChoiceItem(i, rows.size + extra, row.key == selected, row.title, row.detail, number(row)) { onSelect(row.key) } }
 }
 
-/** 前に行った店を先に、残りを端末内のデータの近くの施設で埋める（場所を読み終えるまでは出さない。選んだ後で並びが変わらないように） */
+/**
+ * 前に行った店を先に、残りを近くの施設で埋める（場所を読み終えるまでは出さない。選んだ後で並びが変わらないように）
+ *
+ * 自動で決められずに確かめている施設は、前に行った店が多くても [HELD_COUNT] 件まで必ず出す（あふれた店は「ほかの場所」に出る）。
+ */
 private fun nearRows(candidates: List<Pair<PlaceEntity, Double>>?, facilities: List<PoiCandidate>, current: String?): List<PlaceRow> {
     val likely = candidates?.filter { (place, distance) -> !place.name.isNullOrBlank() && distance <= LIKELY_M }?.take(LIKELY_COUNT) ?: return emptyList()
     val known = likely.map { it.first.displayName } + current
-    return likely.map { (place, distance) -> placeRow(place, distance) } +
-            facilities.filterNot { it.name in known }.take(LIKELY_COUNT - likely.size).map { poi ->
+    val fresh = facilities.filterNot { it.name in known }
+    val visited = likely.take(LIKELY_COUNT - fresh.count { it.isHeld }.coerceAtMost(HELD_COUNT))
+    return visited.map { (place, distance) -> placeRow(place, distance) } +
+            fresh.take(LIKELY_COUNT - visited.size).map { poi ->
                 PlaceRow(
-                    "facility:${poi.externalId}:${poi.name}", poi.name, "約${poi.distanceM.roundToInt()}m ・ 近くの施設（FSQ OS Places）",
+                    "facility:${poi.externalId}:${poi.name}", poi.name, listOfNotNull("約${poi.distanceM.roundToInt()}m".takeIf { !poi.isArea }, "近くの施設（${PoiSource.ofType(poi.type).label}）").joinToString(" ・ "),
                     PlaceAnswer.Facility(poi), "「${poi.name}」に変更", position = poi.latitude to poi.longitude
                 )
             }
@@ -200,8 +207,9 @@ private const val NEW = "new"
 private const val NOT_HERE = "not-here"
 private const val HOLD = "hold"
 
-/** 「近くの候補」に出す数と、前に行った場所を出す距離（メートル） */
+/** 「近くの候補」に出す数と、そのうち確かめている施設に空けておく数、前に行った場所を出す距離（メートル） */
 private const val LIKELY_COUNT = 4
+private const val HELD_COUNT = 2
 private const val LIKELY_M = 150.0
 
 /** 「ほかの場所」を初めに出す数 */

@@ -91,6 +91,13 @@ data class PlaceEntity(
     val poiAttribution: String? = null,
 
     /**
+     * 自動では施設名を決められなかったときの、近くの施設の候補（PoiCandidate の配列の JSON。施設ごとの出典も含む）
+     *
+     * 「記録の確認」で挙げ、滞在先を選ぶ画面に出す（[com.harugon.trode.timeline.FacilityChooser]）。名前が決まったら null。
+     */
+    val poiHeld: String? = null,
+
+    /**
      * 周辺施設の Wikidata の ID（OpenStreetMap の wikidata タグ。例: Q801124）。場所の画像を Wikimedia Commons から引くのに使う
      *
      * 施設に ID がなければ、チェーン店のブランドの ID を brand:Q… の形で入れる（ロゴを引く。[com.harugon.trode.photos.WikidataRef]）

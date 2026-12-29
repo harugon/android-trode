@@ -25,4 +25,4 @@ fun wifiTrial(clock: AppClock): WifiTrialStore {
 }
 
 /** テスト用: 端末内の施設データ（同梱か、取り込んだもの）で、自動の施設名を決める */
-fun facilityChooser(store: FsqPlacesStore = FsqPlacesStore(ApplicationProvider.getApplicationContext())) = FacilityChooser(store, ShopDensity(store))
+fun facilityChooser(store: FsqPlacesStore = FsqPlacesStore(ApplicationProvider.getApplicationContext())) = FacilityChooser(ShopDensity(store))

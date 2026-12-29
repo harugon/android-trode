@@ -338,7 +338,7 @@ class TimelineMaterializerTest {
             com.harugon.trode.diagnostics.JudgementRepository(
                 db.placeDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(),
                 SectionKindRepository(repository, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock),
-                RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), settings, clock, placeMatching(db, clock), facilityChooser()
+                RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), settings, clock, placeMatching(db, clock)
             ))
         repeat(5) { i ->
             val time = day.start + i * 60_000L
@@ -737,7 +737,7 @@ class TimelineMaterializerTest {
         val dao = db.placeDao()
         val placeId = dao.getPlaces().first().placeId
         dao.updateAddress(placeId, "東京都千代田区見本1丁目", "千代田区見本1丁目", 1000)
-        dao.updatePoi(placeId, "違うカフェ", "amenity=cafe", null, 2000)
+        dao.updatePoi(placeId, "違うカフェ", "amenity=cafe", null, 2000, held = "[]")
         dao.updatePoiWikidata(placeId, "Q1")
         dao.updateImage(placeId, "https://example.com/a.jpg", "作者", 3000)
 
@@ -745,6 +745,7 @@ class TimelineMaterializerTest {
         dao.getPlace(placeId)!!.let {
             assertEquals(null, it.poiName)
             assertEquals(null, it.poiWikidata)
+            assertEquals(null, it.poiHeld)
             assertEquals(null, it.imageUrl)
             assertNotNull(it.poiDismissedAt)
             assertEquals("住所で表示する", "千代田区見本1丁目", it.displayName)
@@ -763,6 +764,7 @@ class TimelineMaterializerTest {
             assertEquals("違うカフェ", it.poiName)
             assertEquals("amenity=cafe", it.poiType)
             assertEquals("Q1", it.poiWikidata)
+            assertEquals("[]", it.poiHeld)
             assertEquals("https://example.com/a.jpg", it.imageUrl)
             assertEquals(null, it.poiDismissedAt)
         }
