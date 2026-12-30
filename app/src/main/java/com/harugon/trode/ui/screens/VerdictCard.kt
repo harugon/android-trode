@@ -26,11 +26,15 @@ import androidx.compose.ui.unit.dp
 import com.harugon.trode.R
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.time.LocalAppClock
+import com.harugon.trode.timeline.PlaceLookup
 import com.harugon.trode.timeline.RailCheck
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.ui.DetailQuestion
 import com.harugon.trode.ui.PlaceCheck
 import com.harugon.trode.ui.TimelineItem
+import java.time.Instant
+import java.time.ZoneId
 
 /** 自動で決めた場所・移動手段・路線に「合っている」「修正する」と答える操作 */
 internal class VerdictActions(
@@ -79,7 +83,10 @@ internal fun PlaceVerdict(item: TimelineItem, check: PlaceCheck, actions: Verdic
                 }
             // 住所しか分かっていない場所には、合っているかを聞かない（候補があって確かめたいときだけ、決めないままにもできる）
             placed && !check.named && item.isPlaceUnknown ->
-                VerdictCard(if (check.confirmed) txt(R.string.marked_as_checked_without_choosing_a) else UNKNOWN_PLACE, note = question?.issue?.reason.takeIf { !check.confirmed }) {
+                VerdictCard(
+                    if (check.confirmed) txt(R.string.marked_as_checked_without_choosing_a) else lookupTitle(check.lookup),
+                    note = unknownNote(check.lookup, question?.issue?.reason, LocalAppClock.current.zone()).takeIf { !check.confirmed }
+                ) {
                     FilledTonalButton(onClick = fix) { Text(CHOOSE_PLACE) }
                     if (question != null && !check.confirmed) {
                         OutlinedButton(onClick = { actions.onPlaceCorrect(item) }) { Text(KEEP_UNKNOWN) }
@@ -165,6 +172,41 @@ internal fun AnswerButtons(spoken: String? = null, onCorrect: () -> Unit, onFix:
 private fun HoldButton(question: DetailQuestion?, actions: VerdictActions) {
     if (question?.isOpen == true) TextButton(onClick = { actions.onHold(question) }) { Text(txt(R.string.put_off_for_now)) }
 }
+
+/** 名前の分からない場所の、施設名の調べ具合（まだなのか、決められなかったのか、調べないのかを見分けられるように言う） */
+private fun lookupTitle(lookup: PlaceLookup?): String = when (lookup) {
+    null -> UNKNOWN_PLACE
+    PlaceLookup.AfterLeaving, is PlaceLookup.Waiting, PlaceLookup.Soon, PlaceLookup.NeedsRegionData -> txt(R.string.lookup_not_yet)
+    is PlaceLookup.Undecided -> txt(R.string.lookup_undecided)
+    PlaceLookup.NotFound -> txt(R.string.lookup_not_found)
+    PlaceLookup.NoCountryData, PlaceLookup.MaybeHome, PlaceLookup.Imported, PlaceLookup.Dismissed, PlaceLookup.Off -> txt(R.string.lookup_never)
+}
+
+/** 調べ具合のわけや、次にいつ調べるか */
+private fun lookupNote(lookup: PlaceLookup?, zone: ZoneId): String? = when (lookup) {
+    null -> null
+    PlaceLookup.AfterLeaving -> txt(R.string.lookup_after_leaving)
+    is PlaceLookup.Waiting -> Instant.ofEpochMilli(lookup.until).atZone(zone).let {
+        txt(R.string.lookup_waiting, dayFormat.format(it), "${it.hour}:${"%02d".format(it.minute)}")
+    }
+    PlaceLookup.Soon -> txt(R.string.lookup_soon)
+    PlaceLookup.NeedsRegionData -> txt(R.string.lookup_needs_data)
+    is PlaceLookup.Undecided -> txt(R.string.lookup_nearby, lookup.names.take(NEARBY_NAMES).joinToString(txt(R.string.list_separator)))
+    PlaceLookup.NotFound -> txt(R.string.lookup_choose_yourself)
+    PlaceLookup.NoCountryData -> txt(R.string.lookup_no_country_data)
+    PlaceLookup.MaybeHome -> txt(R.string.lookup_maybe_home)
+    PlaceLookup.Imported -> txt(R.string.lookup_imported)
+    PlaceLookup.Dismissed -> txt(R.string.lookup_dismissed, txt(R.string.dont_use_the_automatic_venue_name))
+    PlaceLookup.Off -> txt(R.string.lookup_off, txt(R.string.get_venue_names_automatically))
+}
+
+/** 調べ具合のわけに、「記録の確認」で聞くわけ [reason] を添える（近くの候補は [reason] にも挙がるので、重ねない） */
+private fun unknownNote(lookup: PlaceLookup?, reason: String?, zone: ZoneId): String? =
+    listOfNotNull(lookupNote(lookup, zone).takeUnless { lookup is PlaceLookup.Undecided && !reason.isNullOrEmpty() }, reason?.ifEmpty { null })
+        .joinToString("\n").ifEmpty { null }
+
+/** 近くの候補のうち、名前を挙げる数 */
+private const val NEARBY_NAMES = 3
 
 /** 特定できていない場所の言い方（タイムラインの詳細・「記録の確認」・「滞在先を変更」で同じものを使う） */
 internal val UNKNOWN_PLACE: String get() = txt(R.string.where_you_were_isnt_known)

@@ -157,6 +157,53 @@ class TimelineMaterializerTest {
     }
 
     @Test
+    fun `できたばかりの場所でも、離れたら端末内の施設データで名前を付ける`() = runBlocking {
+        val file = File(context.cacheDir, "facilities.sqlite").apply { delete() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { data ->
+            data.execSQL("CREATE TABLE places (fsq_place_id TEXT PRIMARY KEY, name TEXT, lat REAL, lng REAL, category TEXT)")
+            data.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            data.execSQL("INSERT INTO places VALUES ('a', 'カフェ見本', ${cafe.lat}, ${cafe.lon}, 'Dining and Drinking > Café')")
+            data.execSQL("INSERT INTO meta VALUES ('schema_version', '${FsqOsPlaces.SCHEMA_VERSION}'), ('release', '2026-12-01'), ('built_at', '2026-12-12T00:00:00Z'), ('row_count', '1')")
+        }
+        val store = FsqPlacesStore(context)
+        assertTrue(store.import(android.net.Uri.fromFile(file)) is FsqImportResult.Imported)
+        try {
+            val date = LocalDate.of(2026, 12, 10)
+            recordDay(date)
+            val day = TimelineDay.of(date, zone)
+            val later = db.locationDao().getAllLocationsBetween(day.start, day.end)
+            db.locationDao().deleteAll()
+            val time = FakeClock.at(date.atTime(10, 40), zone)
+            val built = createRepository(time)
+
+            /** [hour]:[minute] までの記録で今日を計算し、カフェの場所を返す */
+            suspend fun cafeAt(hour: Int, minute: Int): PlaceEntity {
+                val from = db.locationDao().getAllLocationsBetween(day.start, day.end).maxOfOrNull { it.fixTime } ?: 0
+                time.now = date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+                later.filter { it.fixTime > from && it.fixTime <= time.now }.forEach { db.locationDao().insert(it) }
+                assertTrue(built.materializer.materialize(date, zone))
+                return db.placeDao().getPlaces().single { GeoMath.distance(it.latitude, it.longitude, cafe.lat, cafe.lon) < 100 }
+            }
+
+            cafeAt(10, 40)
+            val homeId = db.placeDao().getPlaces().single { GeoMath.distance(it.latitude, it.longitude, home.lat, home.lon) < 100 }.placeId
+            built.materializer.setPlaceCategory(homeId, PlaceEntity.CATEGORY_HOME)
+            built.settings.setPoiLookupEnabled(true)
+
+            cafeAt(10, 50)
+            kotlinx.coroutines.delay(1_000)
+            assertNull("まだいる間は調べない", cafeAt(10, 50).poiAttemptedAt)
+
+            val left = cafeAt(12, 0)
+            withTimeout(20_000) { while (db.placeDao().getPlace(left.placeId)?.poiName == null) kotlinx.coroutines.delay(20) }
+            assertEquals("カフェ見本", db.placeDao().getPlace(left.placeId)?.poiName)
+            assertNull("自宅は調べない", db.placeDao().getPlace(homeId)?.poiAttemptedAt)
+        } finally {
+            store.delete()
+        }
+    }
+
+    @Test
     fun `まだ DB に書けていない記録も、消した範囲は後から戻らない`() = runBlocking {
         var full = true
         val dao = object : LocationDao by db.locationDao() {

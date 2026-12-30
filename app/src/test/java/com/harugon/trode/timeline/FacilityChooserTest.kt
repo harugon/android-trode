@@ -10,7 +10,11 @@ import com.harugon.trode.data.local.TimelineDayEntity
 import com.harugon.trode.data.local.TimelineItemEntity
 import com.harugon.trode.data.local.VisitEntity
 import com.harugon.trode.diagnostics.QualityKind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -217,6 +221,104 @@ class FacilityChooserTest {
             f.stayAtUnnamed(hour = 1, minutes = 180)
             assertNull(f.lookUp(store).poiName)
             assertTrue(f.placeIssues().isEmpty())
+        }
+    }
+
+    private fun entry(place: Long?, segment: TimelineSegment) =
+        TimelineEntry(segment, place?.let { PlaceEntity(placeId = it, latitude = 36.0, longitude = 139.0, radiusMeters = 50.0, createdAt = 0, updatedAt = 0) })
+
+    private fun visit(place: Long) = entry(place, VisitSegment(0, 1, 36.0, 139.0, 30.0, emptyList()))
+
+    private val trip = entry(null, TripSegment(0, 1, MovementMode.WALKING, emptyList(), 100.0, 1.0, 1.0))
+    private val gap = entry(null, GapSegment(0, 1))
+
+    @Test
+    fun `最後にいる場所は、測位が途切れて滞在中の印がなくても、離れたとみなさない`() {
+        assertEquals(setOf(1L), PlacePoiNamer.leftPlaceIds(listOf(visit(1), trip, visit(2))))
+        assertEquals("移動中なら、どこからも離れている", setOf(1L, 2L), PlacePoiNamer.leftPlaceIds(listOf(visit(1), trip, visit(2), trip)))
+        assertEquals("記録が途切れただけ", emptySet<Long>(), PlacePoiNamer.leftPlaceIds(listOf(visit(1), gap)))
+        assertEquals("一度離れて戻ってきた", setOf(2L), PlacePoiNamer.leftPlaceIds(listOf(visit(1), trip, visit(2), trip, visit(1))))
+    }
+
+    /** できたばかりの場所 3 を、離れた（[hasLeft]）として調べた結果（調べなければ null） */
+    private suspend fun CommuteFixture.lookUpNew(
+        hasLeft: Boolean, source: PoiSource = PoiSource.FSQ_OS_PLACES, isHomeKnown: Boolean = true, hour: Int = 12, minutes: Int = 5
+    ): PlaceEntity? {
+        val store = store("カフェ見本" to 10.0, "書店見本" to 50.0)
+        stayAtUnnamed(hour, minutes)
+        val dao = db.placeDao()
+        dao.updatePlace(dao.getPlace(3)!!.copy(createdAt = clock.millis() - 60 * 60_000L))
+        if (isHomeKnown) dao.updateAutoCategory(1, PlaceEntity.CATEGORY_HOME)
+        settings.setPoiLookupEnabled(true)
+        settings.setPoiSource(source)
+        val job = SupervisorJob()
+        PlacePoiNamer(context, dao, settings, CoroutineScope(job + Dispatchers.Default), clock, OverpassClient(clock), store, facilityChooser(store))
+            .ensurePoiNames(listOf(dao.getPlace(3)!!), if (hasLeft) setOf(3L) else emptySet())
+        withTimeout(20_000) { job.children.toList().forEach { it.join() } }
+        return dao.getPlace(3)!!.takeIf { it.poiAttemptedAt != null }
+    }
+
+    @Test
+    fun `端末の中で探すなら、離れた場所には1日待たずに名前を付ける`() = runBlocking {
+        CommuteFixture().use { assertEquals("カフェ見本", it.lookUpNew(hasLeft = true)?.poiName) }
+        CommuteFixture().use { assertNull("まだいるかもしれない", it.lookUpNew(hasLeft = false)) }
+        CommuteFixture().use { assertNull("自宅がまだ分からない", it.lookUpNew(hasLeft = true, isHomeKnown = false)) }
+        CommuteFixture().use { f ->
+            val night = f.lookUpNew(hasLeft = true, hour = 1, minutes = 180)
+            assertTrue("夜に過ごした場所は調べたことにして、名前は付けない", night != null && night.poiName == null)
+        }
+    }
+
+    @Test
+    fun `まだ調べていないのか、決められないのか、調べないのかを見分ける`() = runBlocking {
+        val store = store("カフェ見本" to 8.0, "書店見本" to 12.0)
+        CommuteFixture().use { f ->
+            val dao = f.db.placeDao()
+            f.stayAtUnnamed()
+            val created = f.clock.millis() - 60 * 60_000L
+            suspend fun change(edit: (PlaceEntity) -> PlaceEntity) = dao.updatePlace(edit(dao.getPlace(3)!!))
+            change { it.copy(createdAt = created) }
+            f.settings.setPoiLookupEnabled(true)
+            val namer = PlacePoiNamer(context, dao, f.settings, f.scope, f.clock, OverpassClient(f.clock), store, facilityChooser(store))
+            suspend fun state(hasLeft: Boolean = false) = namer.observeLookup(3, hasLeft).first()
+
+            val waiting = PlaceLookup.Waiting(created + 24 * 60 * 60_000L)
+            assertEquals("自宅がまだ分からなければ、離れても1日待つ", waiting, state(hasLeft = true))
+            dao.updateAutoCategory(1, PlaceEntity.CATEGORY_HOME)
+            assertEquals(PlaceLookup.AfterLeaving, state())
+            assertEquals(PlaceLookup.Soon, state(hasLeft = true))
+            f.settings.setPoiSource(PoiSource.OPEN_POI)
+            assertEquals("外へ送る検索先では、離れても1日待つ", waiting, state(hasLeft = true))
+            f.settings.setPoiSource(PoiSource.FSQ_OS_PLACES)
+
+            dao.updatePoi(3, null, null, null, f.clock.millis() + 1)
+            assertEquals(PlaceLookup.NotFound, state())
+            dao.updatePoi(3, null, null, null, f.clock.millis() + 1, FacilityChooser.encode(listOf(facility("カフェ見本", 8.0), facility("書店見本", 12.0))))
+            assertEquals(PlaceLookup.Undecided(listOf("カフェ見本", "書店見本")), state())
+            f.settings.setPoiLookupEnabled(false)
+            assertEquals(PlaceLookup.Off, state())
+            f.settings.setPoiLookupEnabled(true)
+            change { it.copy(poiDismissedAt = 1) }
+            assertEquals(PlaceLookup.Dismissed, state())
+            change { it.copy(poiDismissedAt = null, importedAt = 1) }
+            assertEquals(PlaceLookup.Imported, state())
+            change { it.copy(importedAt = null, name = "行きつけ") }
+            assertNull("名前が分かっている", state())
+            change { it.copy(name = null) }
+            f.stayAtNight()
+            assertEquals(PlaceLookup.MaybeHome, state())
+        }
+    }
+
+    /** 場所 3 に夜の3時間の滞在を足す */
+    private suspend fun CommuteFixture.stayAtNight() = db.placeDao().insertVisits(
+        listOf(VisitEntity(placeId = 3, startTime = at(date(13), 1), endTime = at(date(13), 4), latitude = 36.0, longitude = 139.0))
+    )
+
+    @Test
+    fun `位置を外へ送る検索先では、離れた場所でも1日待つ`() = runBlocking {
+        CommuteFixture().use { f ->
+            assertNull(f.lookUpNew(hasLeft = true, source = PoiSource.OPEN_POI))
         }
     }
 }

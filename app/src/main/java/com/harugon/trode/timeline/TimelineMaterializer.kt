@@ -1404,14 +1404,14 @@ class TimelineMaterializer @Inject constructor(
             }
             persistVisits(dayStart, dayEnd, visitsOf(entries))
             if (finalParams != null) saveSnapshot(day, zone, entries, finalParams, now)
-            assigned.filterNotNull() to places
+            Triple(assigned.filterNotNull(), places, PlacePoiNamer.leftPlaceIds(entries))
         } ?: return false
-        val (assigned, allPlaces) = written
+        val (assigned, allPlaces, left) = written
 
         if (assigned.isNotEmpty()) {
             placeGeocoder.ensureAddresses(assigned.distinctBy { it.placeId })
-            // 施設名はできたばかりの場所を1日待ってから問い合わせるので、処理中の日に限らず全体から拾う
-            placePoiNamer.ensurePoiNames(allPlaces)
+            // 施設名は、できたばかりの場所を1日待ってから問い合わせることがあるので、処理中の日に限らず全体から拾う
+            placePoiNamer.ensurePoiNames(allPlaces, left)
         }
         if (now - lastInferenceAt >= INFERENCE_INTERVAL_MS) inferCategories(now)
         return true

@@ -29,6 +29,7 @@ import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.photos.PlaceImage
+import com.harugon.trode.timeline.PlaceLookup
 import com.harugon.trode.timeline.ContinuedStay
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.RailCheck
@@ -457,6 +458,19 @@ class TimelineItemDetailUiTest {
         // 候補がなければ、答えは求めずに選べるようにだけする
         scrollTo("場所を選ぶ")
         compose.onNodeWithText("滞在先を特定できていません").assertExists()
+        // 調べ具合が分かれば、まだなのか・決められなかったのか・調べないのかを言い分ける
+        for ((lookup, texts) in listOf(
+            PlaceLookup.AfterLeaving to listOf("まだ調べていません", "この場所を離れると、自動で調べます"),
+            PlaceLookup.Undecided(listOf("カフェ", "書店")) to listOf("近くの候補から、1つに決められませんでした", "近くにカフェ、書店があります"),
+            PlaceLookup.NotFound to listOf("近くに施設が見つかりませんでした"),
+            PlaceLookup.Off to listOf("自動では調べません", "設定の「施設名を自動で取得」がオフです")
+        )) {
+            check = PlaceCheck(lookup = lookup)
+            scrollTo("場所を選ぶ")
+            texts.forEach { compose.onNodeWithText(it).assertExists() }
+            compose.onNodeWithText("滞在先を特定できていません").assertDoesNotExist()
+        }
+        check = PlaceCheck()
         for (text in listOf("合っています", "合っている", "修正する", "このままでよい", "今回は保留する")) compose.onNodeWithText(text, substring = true).assertDoesNotExist()
 
         question = DetailQuestion(issue)

@@ -791,6 +791,9 @@ class TimelineRepository @Inject constructor(
     /** 場所 */
     suspend fun getPlace(placeId: Long): PlaceEntity? = placeDao.getPlace(placeId)
 
+    /** 名前の分からない場所の、施設名の調べ具合（[PlacePoiNamer.observeLookup]） */
+    fun observePlaceLookup(placeId: Long, hasLeft: Boolean): Flow<PlaceLookup?> = placePoiNamer.observeLookup(placeId, hasLeft)
+
     /**
      * [radiusMeters] 以内の場所（近い順に、場所と距離）
      */

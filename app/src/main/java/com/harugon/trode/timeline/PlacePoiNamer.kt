@@ -12,6 +12,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -64,6 +67,8 @@ sealed interface PoiSearchResult {
  * 自宅の座標は外部に送らないよう、自宅と判定された場所に加えて、自宅と推定される前の
  * 「夜に過ごした場所」も自動では問い合わせない（自宅の推定には複数日の実績が要るため）。
  * 判定に必要な夜の滞在が記録されるよう、できたばかりの場所は1日待ってから問い合わせる。
+ * 端末の中で探すときは位置を送らないので、その場所を離れていれば待たない（[needsLookup]）。ただし、自宅がまだ分からない間は、
+ * 自宅に近所の店の名前が付かないよう、同じように1日待つ。
  * 近くに似た距離の施設がいくつもある・店の集まる場所なら、名前を付けずに住所で表示する（[FacilityChooser]）。
  * 名前を選び直す画面では、ユーザーの操作をきっかけに近くの施設を一覧する（searchNearby。検索先と半径は画面で選ぶ）。
  * 取得した名前は表示名の候補にとどめ、ユーザーが付けた名前を上書きしない。
@@ -168,15 +173,27 @@ class PlacePoiNamer @Inject constructor(
          * 夜の滞在による自宅候補の判定は、訪問の読み込みが要るので lookup で行う。
          *
          * @param sourceChangedAt 検索先を切り替えた時刻。これより前に見つからなかった場所は待たずに調べ直す
+         * @param skipsWait できたばかりの場所でも待たないか（離れた場所を、端末の中で探すとき）
          */
-        fun needsLookup(place: PlaceEntity, now: Long, sourceChangedAt: Long = 0L): Boolean {
+        fun needsLookup(place: PlaceEntity, now: Long, sourceChangedAt: Long = 0L, skipsWait: Boolean = false): Boolean {
             if (place.name != null || place.poiName != null) return false
             if (place.poiDismissedAt != null) return false
             if (place.importedAt != null) return false
             if (place.effectiveCategory == PlaceEntity.CATEGORY_HOME) return false
-            if (now - place.createdAt < MIN_PLACE_AGE_MS) return false
+            if (!skipsWait && now - place.createdAt < MIN_PLACE_AGE_MS) return false
             val attemptedAt = place.poiAttemptedAt ?: return true
             return attemptedAt < sourceChangedAt || now - attemptedAt > NOT_FOUND_RETRY_MS
+        }
+
+        /**
+         * 1日のタイムライン [entries] のうち、もう離れた場所
+         *
+         * 最後にいる場所は、まだいるかもしれないので含めない。滞在中でも測位が途切れれば [VisitSegment.isOngoing] は外れ、
+         * 日をまたぐ滞在は日付で切れるので、その後に移動か別の場所の滞在が続いていることで見分ける。
+         */
+        internal fun leftPlaceIds(entries: List<TimelineEntry>): Set<Long> {
+            val last = entries.lastOrNull { it.segment !is GapSegment }?.place?.placeId
+            return entries.mapNotNullTo(HashSet()) { it.place?.placeId }.apply { remove(last) }
         }
     }
 
@@ -203,14 +220,16 @@ class PlacePoiNamer @Inject constructor(
 
     /**
      * 施設名が未取得の場所について、バックグラウンドで施設名を補完する
+     *
+     * @param left もう離れたと分かっている場所（[leftPlaceIds]。端末の中で探せれば、できたばかりでも待たない）
      */
-    fun ensurePoiNames(places: Collection<PlaceEntity>) {
+    fun ensurePoiNames(places: Collection<PlaceEntity>, left: Set<Long> = emptySet()) {
         if (!settingsStore.poiLookupEnabled.value) return
         if (!settingsStore.poiSource.value.autoLookup) return
         val now = clock.millis()
         val sourceChangedAt = settingsStore.poiSourceChangedAt
         places
-            .filter { needsLookup(it, now, sourceChangedAt) }
+            .filter { needsLookup(it, now, sourceChangedAt, skipsWait = it.placeId in left) }
             .forEach { place ->
                 if (!inFlight.add(place.placeId)) return@forEach
                 applicationScope.launch {
@@ -218,7 +237,7 @@ class PlacePoiNamer @Inject constructor(
                         val source = sourceFor(place.latitude, place.longitude) ?: return@launch
                         mutexes.getValue(source).withLock {
                             // ユーザーが待っている検索を先に通す（譲った場所は次の再計算で再び試す）
-                            if (pendingUserSearches.get() == 0) lookup(place.placeId, source)
+                            if (pendingUserSearches.get() == 0) lookup(place.placeId, source, hasLeft = place.placeId in left)
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -244,12 +263,10 @@ class PlacePoiNamer @Inject constructor(
     suspend fun sourceFor(latitude: Double, longitude: Double): PoiSource? {
         val chosen = settingsStore.poiSource.value
         if (chosen != PoiSource.FSQ_OS_PLACES) return chosen.takeIf(settingsStore::isAllowed)
-        return withContext(Dispatchers.Default) {
-            when (fsqPlacesStore.coverage(countries.at(latitude, longitude), latitude, longitude)) {
-                FsqCoverage.READY -> PoiSource.FSQ_OS_PLACES
-                FsqCoverage.NOT_INSTALLED -> null
-                FsqCoverage.NO_DATA -> PoiSource.OPEN_STREET_MAP.takeIf { settingsStore.osmFallback.value }
-            }
+        return when (coverageAt(latitude, longitude)) {
+            FsqCoverage.READY -> PoiSource.FSQ_OS_PLACES
+            FsqCoverage.NOT_INSTALLED -> null
+            FsqCoverage.NO_DATA -> PoiSource.OPEN_STREET_MAP.takeIf { settingsStore.osmFallback.value }
         }
     }
 
@@ -310,13 +327,14 @@ class PlacePoiNamer @Inject constructor(
         return named
     }
 
-    private suspend fun lookup(placeId: Long, source: PoiSource) {
+    private suspend fun lookup(placeId: Long, source: PoiSource, hasLeft: Boolean) {
         // 待っている間に命名・種別変更・取得済みになっていることがあるので読み直す
         val place = placeDao.getPlace(placeId) ?: return
         val now = clock.millis()
         // 待っている間に検索先を切り替えたら、新しい検索先で次の再計算のときに調べる
         if (source != sourceFor(place.latitude, place.longitude)) return
-        if (!settingsStore.poiLookupEnabled.value || !needsLookup(place, now, settingsStore.poiSourceChangedAt)) return
+        val skipsWait = hasLeft && !source.sendsLocation && isHomeKnown()
+        if (!settingsStore.poiLookupEnabled.value || !needsLookup(place, now, settingsStore.poiSourceChangedAt, skipsWait)) return
         if (isBusy(source) || now < (failedUntil[source] ?: 0L)) return
         if (requestsUsedToday(source, now) >= dailyRequestLimit(source)) return
 
@@ -348,6 +366,48 @@ class PlacePoiNamer @Inject constructor(
             Log.d(TAG, "施設名を取得: placeId=$placeId ${best?.name ?: if (held != null) "（決めきれず）" else "（見つからず）"}")
         }
     }
+
+    /**
+     * 場所 [placeId] の施設名の調べ具合（名前の分かっている場所・消えた場所は null。読むだけで、問い合わせない）
+     *
+     * @param hasLeft もう離れたか（[leftPlaceIds]）
+     */
+    fun observeLookup(placeId: Long, hasLeft: Boolean): Flow<PlaceLookup?> =
+        combine(placeDao.observePlace(placeId), settingsStore.poiLookupEnabled, settingsStore.poiSource, settingsStore.osmFallback) { place, _, _, _ ->
+            place?.let { lookupOf(it, hasLeft) }
+        }.distinctUntilChanged()
+
+    /** [lookup] と同じ条件を、同じ順に見る */
+    private suspend fun lookupOf(place: PlaceEntity, hasLeft: Boolean): PlaceLookup? {
+        if (place.isIdentified) return null
+        if (place.poiDismissedAt != null) return PlaceLookup.Dismissed
+        if (place.importedAt != null) return PlaceLookup.Imported
+        if (!settingsStore.poiLookupEnabled.value) return PlaceLookup.Off
+        if (isHomeCandidate(placeDao.getVisitsForPlace(place.placeId), TimeZone.getTimeZone(clock.zone()))) return PlaceLookup.MaybeHome
+        val held = FacilityChooser.heldFacilities(place)
+        if (held.isNotEmpty()) return PlaceLookup.Undecided(held.map { it.name })
+
+        val now = clock.millis()
+        val sourceChangedAt = settingsStore.poiSourceChangedAt
+        if (!needsLookup(place, now, sourceChangedAt, skipsWait = true)) return PlaceLookup.NotFound
+        val source = sourceFor(place.latitude, place.longitude)
+            ?: return if (settingsStore.poiSource.value != PoiSource.FSQ_OS_PLACES) null
+            else if (coverageAt(place.latitude, place.longitude) == FsqCoverage.NOT_INSTALLED) PlaceLookup.NeedsRegionData
+            else PlaceLookup.NoCountryData
+        val canSkipWait = !source.sendsLocation && isHomeKnown()
+        return when {
+            needsLookup(place, now, sourceChangedAt, skipsWait = canSkipWait && hasLeft) -> PlaceLookup.Soon
+            canSkipWait -> PlaceLookup.AfterLeaving
+            else -> PlaceLookup.Waiting(place.createdAt + MIN_PLACE_AGE_MS)
+        }
+    }
+
+    private suspend fun coverageAt(latitude: Double, longitude: Double): FsqCoverage = withContext(Dispatchers.Default) {
+        fsqPlacesStore.coverage(countries.at(latitude, longitude), latitude, longitude)
+    }
+
+    /** 自宅が分かっているか（指定したか、推定できたか） */
+    private suspend fun isHomeKnown(): Boolean = placeDao.getPlaces().any { it.effectiveCategory == PlaceEntity.CATEGORY_HOME }
 
     /**
      * 検索先に問い合わせて候補を返す（その検索先の mutex の内側で呼ぶ）
