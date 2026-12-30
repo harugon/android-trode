@@ -358,6 +358,7 @@
     <string name="central">%1$s（中部）</string>
     <string name="east">%1$s（東部）</string>
     <string name="part_from_the_west">%1$s（西から %2$s）</string>
+    <string name="show_all_countries">入っている国と地域をすべて見る（%1$d）</string>
     <string name="couldnt_download_check_your_connection">ダウンロードできませんでした。通信状況を確認してください</string>
     <string name="there_isnt_enough_free_space_on_the">端末の空き容量が足りません</string>
     <string name="the_downloaded_data_was_damaged_try">受け取ったデータが壊れていました。もう一度お試しください</string>

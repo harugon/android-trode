@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import com.harugon.trode.region.RegionCatalog
 import com.harugon.trode.region.RegionFixture
 import com.harugon.trode.region.RegionStatus
 import com.harugon.trode.region.RegionDownload
@@ -28,7 +29,7 @@ import java.io.File
 @Config(qualifiers = "ja-rJP-w400dp-h1600dp")
 class RegionSettingsUiTest {
     @get:Rule val compose = createComposeRule()
-    private val regions = RegionFixture(ApplicationProvider.getApplicationContext())
+    private var regions = RegionFixture(ApplicationProvider.getApplicationContext())
 
     private fun show(manualImport: Boolean = true) {
         val vm = RegionViewModel(regions.packs, regions.advisor, regions.store, regions.settings)
@@ -55,6 +56,17 @@ class RegionSettingsUiTest {
         compose.onNodeWithText("削除").performClick()
         compose.onNodeWithText("やめる").performClick()
         assertTrue("jp" in regions.source.states.value)
+    }
+
+    @Test
+    fun 国の多いパックは_入っている国をすべて見られる() {
+        val oceania = RegionFixture.JP.copy(id = "oceania", countries = listOf("AU", "NZ", "GU", "FJ", "NC", "TO"))
+        regions = RegionFixture(ApplicationProvider.getApplicationContext(), catalog = RegionCatalog(listOf(RegionFixture.JP, oceania)))
+        show()
+        compose.onNodeWithText("オーストラリア・ニュージーランド・グアム・フィジーなど").assertExists()
+        compose.onNodeWithText("トンガ", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("入っている国と地域をすべて見る（6）").performClick()
+        compose.onNodeWithText("トンガ", substring = true).assertExists()
     }
 
     @Test
