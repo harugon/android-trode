@@ -79,6 +79,11 @@ class MovieTrackTest {
         }
     }
 
+    @Test fun countryRangeNamesThePrefectureInsteadOfTheCity() {
+        val gifu = MovieArea("岐阜市", "岐阜県")
+        assertEquals(listOf("岐阜市", "岐阜県", "岐阜市"), MovieRange.entries.map { it.label(gifu) })
+    }
+
     /** 画面の短い辺に入る距離（km） */
     private fun MovieTrack.spanKm(camera: Double = 1.0) =
         40_075 * Math.cos(Math.toRadians(latitude)) * SIZE / (512 * Math.pow(2.0, zoom) * camera)

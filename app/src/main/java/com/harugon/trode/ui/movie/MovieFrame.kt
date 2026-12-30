@@ -167,7 +167,7 @@ internal class MovieFrame(
         ink.color = tint
         canvas.drawCircle(51f, 51f, 7f, ink)
         text(canvas, leg.date, 69f, 59f, 24f, 180f)
-        text(canvas, leg.area?.name ?: "Trode", 44f, 91f, 26f, w-345)
+        text(canvas, leg.area?.let(options.range::label) ?: "Trode", 44f, 91f, 26f, w-345)
         text(canvas, leg.mode.label, w-45, 54f, 21f, 225f, true, 0xffc5cfdf.toInt())
         text(canvas, String.format(Locale.ROOT, "%,.2f km", meters / 1000), w-45, 91f, 32f, 265f, true)
         ink.color = panel

@@ -34,6 +34,9 @@ internal enum class MovieRange(val spanKm: Double?) {
     COUNTRY(2_000.0),
     ROUTE(null);
 
+    /** 左上に出す地名（国くらいの広さでは、市区町村ではなく都道府県。海外はどちらも国） */
+    fun label(area: MovieArea): String = if (this == COUNTRY) area.region else area.name
+
     /** 緯度 [latitude] を中心にするとき、寄ってよいズームの上限 */
     fun maxZoom(latitude: Double): Double =
         spanKm?.let { log2(EQUATOR_KM * cos(Math.toRadians(latitude)) * SIZE / (512 * it)).coerceAtLeast(0.0) } ?: Double.POSITIVE_INFINITY
