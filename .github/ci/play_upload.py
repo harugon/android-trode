@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AAB を Google Play のテスト用のトラックに上げて公開する（Google Play Developer API v3）。
 
-使い方: PLAY_ACCESS_TOKEN=… play_upload.py --aab app.aab --version-name 0.1.15 [--notes notes.txt] [--track internal]
+使い方: PLAY_ACCESS_TOKEN=… play_upload.py --aab app.aab --version-name 0.1.15 [--notes notes.txt] [--track alpha]
 
 変更は「編集」にまとめ、最後の確定（commit）で一度に反映する。途中で失敗したら編集を捨てるので、Play Console の中身は変わらない。
 """
@@ -22,6 +22,8 @@ LANGUAGE = "ja-JP"
 NOTES_LIMIT = 500
 # まだ一度も公開していないアプリでは、下書きのリリースしか作れない
 DRAFT_APP = "draft app"
+# Play Console の「クローズド テスト - Alpha」。内部テストは internal
+CLOSED_TEST = "alpha"
 
 
 class PlayError(Exception):
@@ -113,7 +115,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--aab", type=Path, required=True)
     parser.add_argument("--version-name", required=True)
     parser.add_argument("--notes", type=Path)
-    parser.add_argument("--track", default="internal")
+    parser.add_argument("--track", default=CLOSED_TEST)
     args = parser.parse_args(argv)
     token = os.environ.get("PLAY_ACCESS_TOKEN", "")
     if not token:

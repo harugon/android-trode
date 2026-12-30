@@ -52,7 +52,7 @@ class PlayUploadTest(unittest.TestCase):
             aab = Path(d) / "app.aab"
             aab.write_bytes(b"bundle")
             play = play_upload.Play("token", f"http://127.0.0.1:{server.server_port}")
-            return play.publish(aab, "internal", "0.1.15", "- 直した")
+            return play.publish(aab, play_upload.CLOSED_TEST, "0.1.15", "- 直した")
 
     def calls(self) -> list[tuple[str, str]]:
         return [(method, path) for method, path, _, _ in self.requests]
@@ -62,11 +62,11 @@ class PlayUploadTest(unittest.TestCase):
         self.assertEqual([
             ("POST", APP),
             ("POST", f"/upload{APP}/e1/bundles?uploadType=media"),
-            ("PUT", f"{APP}/e1/tracks/internal"),
+            ("PUT", f"{APP}/e1/tracks/alpha"),
             ("POST", f"{APP}/e1:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW"),
         ], self.calls())
         self.assertEqual(b"bundle", self.requests[1][2])
-        self.assertEqual({"track": "internal", "releases": [{
+        self.assertEqual({"track": "alpha", "releases": [{
             "name": "0.1.15", "versionCodes": ["42"], "status": "completed",
             "releaseNotes": [{"language": "ja-JP", "text": "- 直した"}],
         }]}, json.loads(self.requests[2][2]))

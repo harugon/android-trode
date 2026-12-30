@@ -68,7 +68,7 @@ Mapbox の地図は、アプリの設定で自分の公開トークン（`pk.`�
 
 署名鍵は自分で作り、**リポジトリには絶対に入れないでください**。`local.properties` の `release.storeFile`・`release.storePassword`・`release.keyAlias`・`release.keyPassword`
 （または [release.yml](.github/workflows/release.yml) に書いた GitHub の Secrets）で渡します。渡さなければ、署名のない APK ができます。
-main に入ると、同じ鍵で署名した APK を GitHub Releases に置きます。配信先の URL を渡して作った配布版は、アプリの中から新しい版を入れられます。手順は [docs/release.md](docs/release.md) にあります。
+`release` ブランチに入ると、同じ鍵で署名した APK を GitHub Releases に置きます。配信先の URL を渡して作った配布版は、アプリの中から新しい版を入れられます。手順は [docs/release.md](docs/release.md) にあります。
 
 ```bash
 keytool -genkeypair -v -keystore ~/trode-release.jks -alias trode -keyalg RSA -keysize 4096 -validity 10000
