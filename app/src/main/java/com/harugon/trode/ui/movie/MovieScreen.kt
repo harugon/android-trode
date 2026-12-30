@@ -135,7 +135,7 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
                     context.startActivity(Intent.createChooser(send, txt(R.string.movie_share)))
                 }) { Text(txt(R.string.movie_share_saved)) }
             }
-            Text(txt(if (options.style == MovieMap.ATLAS) R.string.movie_atlas_info else R.string.movie_info), style = MaterialTheme.typography.bodySmall)
+            Text(options.custom?.let { txt(R.string.cm_active, it.name, it.credit) } ?: txt(if (options.style == MovieMap.ATLAS) R.string.movie_atlas_info else R.string.movie_info), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -156,8 +156,12 @@ private fun MovieSettings(o: MovieOptions, enabled: Boolean, change: (MovieOptio
             Choices(R.string.movie_format, MovieFormat.entries.map { it.ratio }, o.format.ordinal, enabled) {
                 change(o.copy(format = MovieFormat.entries[it]))
             }
-            Choices(R.string.movie_theme, listOf(txt(R.string.dark), txt(R.string.light), txt(R.string.movie_color), txt(R.string.movie_atlas)), o.style.ordinal, enabled) {
-                change(o.copy(style = MovieMap.entries[it]))
+            val custom = com.harugon.trode.ui.components.LocalMapSettings.current.customMaps.filter { it.allowMovie }
+            val styles = listOf(txt(R.string.dark), txt(R.string.light), txt(R.string.movie_color), txt(R.string.movie_atlas))
+            val selected = o.custom?.let { styles.size + custom.indexOf(it) } ?: o.style.ordinal
+            Choices(R.string.movie_theme, styles + custom.map { it.name }, selected, enabled) {
+                if (it < styles.size) change(o.copy(style = MovieMap.entries[it], custom = null))
+                else change(o.copy(style = MovieMap.DARK, custom = custom[it - styles.size]))
             }
             Choices(R.string.movie_camera, listOf(txt(R.string.movie_auto), txt(R.string.movie_follow), txt(R.string.movie_overview)), o.camera.ordinal, enabled) {
                 change(o.copy(camera = CameraMode.entries[it]))

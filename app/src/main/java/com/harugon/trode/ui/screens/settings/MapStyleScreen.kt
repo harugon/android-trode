@@ -84,6 +84,7 @@ fun MapStyleScreen(
                 onSetToken = openTokenDialog
             )
         }
+        item { CustomMapManager(settings, viewModel.mapSettingsStore) }
         items(MapStyle.entries, key = { it.key }) { style ->
             MapStyleOption(
                 style = style,
@@ -118,7 +119,7 @@ internal fun AppliedStyleCard(
         SettingsInfoItem(
             icon = Icons.Default.Visibility,
             title = txt(R.string.current_map),
-            value = settings.effective.label,
+            value = settings.custom?.name ?: settings.effective.label,
             supporting = when (override) {
                 MapStyleOverride.NONE -> txt(R.string.showing_the_style_you_chose)
                 MapStyleOverride.NO_TOKEN ->
@@ -137,7 +138,7 @@ internal fun AppliedStyleCard(
             showChevron = false
         )
         // ダークのときの切り替えは、トークンがあるときだけ効く
-        if (settings.mapboxToken != null) {
+        if (settings.custom == null && settings.mapboxToken != null) {
             SettingsDivider()
             SettingsToggleItem(
                 icon = Icons.Default.DarkMode,
@@ -163,8 +164,8 @@ internal fun MapStyleOption(
     onSetToken: () -> Unit
 ) {
     val enabled = style.styleUri(settings.mapboxToken) != null
-    val selected = style == settings.selected
-    val applied = style == settings.effective
+    val selected = settings.custom == null && style == settings.selected
+    val applied = settings.custom == null && style == settings.effective
     OutlinedCard(
         shape = MaterialTheme.shapes.large,
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)

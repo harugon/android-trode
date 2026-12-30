@@ -23,6 +23,7 @@ internal enum class CameraMode { AUTO, FOLLOW, OVERVIEW }
 internal enum class TrailColor { MODE, MONTH, PINK }
 
 internal data class MovieOptions(
+    val custom: com.harugon.trode.map.CustomMap? = null,
     val format: MovieFormat = MovieFormat.SQUARE,
     val style: MovieMap = MovieMap.DARK,
     val camera: CameraMode = CameraMode.AUTO,

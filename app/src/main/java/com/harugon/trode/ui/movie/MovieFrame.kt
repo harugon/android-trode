@@ -15,11 +15,11 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import java.util.Locale
 
-internal suspend fun loadMap(context: Context, track: MovieTrack, style: MovieMap): Bitmap = withTimeout(30_000) {
+internal suspend fun loadMap(context: Context, track: MovieTrack, selection: MovieOptions): Bitmap = withTimeout(30_000) {
     MapLibre.getInstance(context)
     val options = MapSnapshotter.Options(track.format.videoWidth, track.format.videoHeight)
         .withPixelRatio(1f)
-        .withStyleBuilder(Style.Builder().fromUri(style.url))
+        .withStyleBuilder(Style.Builder().fromUri(selection.custom?.styleUri(context) ?: selection.style.url))
         .withCameraPosition(CameraPosition.Builder()
             .target(LatLng(track.latitude, track.longitude)).zoom(track.zoom + log2(1.5)).build())
         .withLogo(false).withAttribution(false)
@@ -53,7 +53,8 @@ internal class MovieFrame(
         Color.HSVToColor(floatArrayOf((335f + it * 30) % 360, 0.82f, if (options.style == MovieMap.DARK || options.style == MovieMap.ATLAS) 1f else 0.72f))
     }
     private val ranks = track.regions.entries.sortedByDescending { it.value }.take(4)
-    private val credit = if (options.style == MovieMap.ATLAS) "Natural Earth   ·   MLIT Japan N03 (modified, CC BY 4.0)"
+    private val credit = if (options.custom != null) options.custom.credit + "   ·   MLIT Japan N03 (modified, CC BY 4.0)"
+        else if (options.style == MovieMap.ATLAS) "Natural Earth   ·   MLIT Japan N03 (modified, CC BY 4.0)"
         else "OpenFreeMap © OpenMapTiles © OpenStreetMap contributors   ·   MLIT Japan N03 (modified, CC BY 4.0)"
     private fun color(index: Int): Int {
         val leg = track.legs[index]

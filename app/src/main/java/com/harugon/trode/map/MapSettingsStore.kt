@@ -1,6 +1,8 @@
 package com.harugon.trode.map
 
 import android.content.Context
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
 import com.harugon.trode.R
 import com.harugon.trode.i18n.txt
 import com.harugon.trode.region.HomeCountry
@@ -24,6 +26,9 @@ data class MapSettings(
     val dark: Boolean = false,
     val language: MapLanguage = MapLanguage.JAPANESE,
     /** 選んでいないとき・選んだ地図を表示できないときのスタイル（使い始めた国で決まる） */
+    val customMaps: List<CustomMap> = emptyList(),
+    val custom: CustomMap? = null,
+    val movieMap: CustomMap? = null,
     val default: MapStyle = MapStyle.DEFAULT
 ) {
     /**
@@ -31,13 +36,14 @@ data class MapSettings(
      * ダークでトークンがあれば Mapbox Dark。国土地理院には暗い地図がないので、トークンがなければそのまま）
      */
     val effective: MapStyle
-        get() = if (dark && MapStyle.MAPBOX_DARK.styleUri(mapboxToken) != null) MapStyle.MAPBOX_DARK
+        get() = if (custom != null) MapStyle.DEFAULT_WORLD
+        else if (dark && MapStyle.MAPBOX_DARK.styleUri(mapboxToken) != null) MapStyle.MAPBOX_DARK
         else MapStyle.effective(selected, mapboxToken, default)
 
     /** 選んだスタイルと実際に表示しているスタイルが違う理由 */
     val override: MapStyleOverride
         get() = when {
-            effective == selected -> MapStyleOverride.NONE
+            custom != null || effective == selected -> MapStyleOverride.NONE
             dark && effective == MapStyle.MAPBOX_DARK -> MapStyleOverride.DARK_THEME
             else -> MapStyleOverride.NO_TOKEN
         }
@@ -46,7 +52,7 @@ data class MapSettings(
      * 設定の一覧に出す説明（選んだスタイルと、違うときは実際に表示しているスタイルとその理由）
      */
     val summary: String
-        get() = when (override) {
+        get() = custom?.name ?: when (override) {
             MapStyleOverride.NONE -> txt(R.string.label_with_description, effective.label, effective.description)
             MapStyleOverride.NO_TOKEN -> txt(R.string.showing_because_no_token_is_set, selected.label, effective.label)
             MapStyleOverride.DARK_THEME -> txt(R.string.showing_in_dark_theme, selected.label, effective.label)
@@ -101,6 +107,35 @@ class MapSettingsStore @Inject constructor(
     private val region: Region = Region.entries.firstOrNull { it.key == prefs.getString(KEY_REGION, null) }
         ?: decideRegion().also { prefs.edit().putString(KEY_REGION, it.key).apply() }
 
+    private val customPrefs = context.getSharedPreferences("custom_maps", Context.MODE_PRIVATE)
+    private var catalog = runCatching {
+        Json.decodeFromString<List<CustomMap>>(customPrefs.getString("catalog", null) ?: "[]")
+            .filter { it.file(context, "json").isFile }
+    }.getOrDefault(emptyList())
+
+    internal fun addCustom(map: CustomMap) {
+        require(map.file(context, "json").isFile)
+        catalog = catalog + map
+        customPrefs.edit().putString("catalog", Json.encodeToString(catalog)).apply()
+        _settings.value = load()
+    }
+
+    fun selectCustom(map: CustomMap?, movie: Boolean) {
+        require(map == null || (map in catalog && (!movie || map.allowMovie)))
+        customPrefs.edit().putString(if (movie) "movie" else "normal", map?.id).apply()
+        _settings.value = load()
+    }
+
+    fun removeCustom(map: CustomMap) {
+        if (map !in catalog) return
+        catalog = catalog - map
+        val edit = customPrefs.edit().putString("catalog", Json.encodeToString(catalog))
+        for (key in listOf("normal", "movie")) if (customPrefs.getString(key, null) == map.id) edit.remove(key)
+        edit.apply()
+        _settings.value = load()
+        map.discard(context)
+    }
+
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<MapSettings> = _settings.asStateFlow()
 
@@ -109,6 +144,7 @@ class MapSettingsStore @Inject constructor(
      */
     fun setStyle(style: MapStyle) {
         if (style.styleUri(_settings.value.mapboxToken) == null) return
+        customPrefs.edit().remove("normal").apply()
         prefs.edit().putString(KEY_STYLE, style.key).apply()
         _settings.value = load()
     }
@@ -137,6 +173,9 @@ class MapSettingsStore @Inject constructor(
     }
 
     private fun load() = MapSettings(
+        customMaps = catalog,
+        custom = catalog.find { it.id == customPrefs.getString("normal", null) },
+        movieMap = catalog.find { it.allowMovie && it.id == customPrefs.getString("movie", null) },
         default = region.style,
         language = MapLanguage.fromKey(prefs.getString(KEY_LANGUAGE, null), region.language),
         selected = MapStyle.fromKey(prefs.getString(KEY_STYLE, null), region.style),

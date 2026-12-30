@@ -41,11 +41,12 @@ internal class MovieViewModel @Inject constructor(
     private val places: PlaceDao,
     private val boundaries: MunicipalityRepository,
     private val countries: CountryFinder,
+    private val maps: com.harugon.trode.map.MapSettingsStore,
     clock: AppClock
 ) : ViewModel() {
     private val zone = clock.zone()
     val today = clock.today(zone)
-    val state = MutableStateFlow(MovieState(today.minusDays(6), today))
+    val state = MutableStateFlow(MovieState(today.minusDays(6), today, MovieOptions(custom = maps.settings.value.movieMap)))
     private var loading: Job? = null
     private var export: Job? = null
 
@@ -54,6 +55,7 @@ internal class MovieViewModel @Inject constructor(
     fun configure(options: MovieOptions) {
         val s = state.value
         if (s.exporting != null || options == s.options) return
+        if (s.options.custom != options.custom) maps.selectCustom(options.custom, movie = true)
         val previous = s.options
         if (options.copy(camera = previous.camera, color = previous.color, ending = previous.ending) == previous && !s.loading) {
             state.value = s.copy(options = options, saved = null, message = if (s.track != null) "" else s.message)
@@ -106,7 +108,7 @@ internal class MovieViewModel @Inject constructor(
                 state.value = initial.copy(message = txt(R.string.movie_map))
                 val map = if (options.style == MovieMap.ATLAS) withContext(Dispatchers.Default) {
                     movieAtlas(track, boundaries.world(), boundaries.map())
-                } else loadMap(context, track, options.style)
+                } else loadMap(context, track, options)
                 state.value = initial.copy(track = track, map = map, loading = false, message = "")
             } catch (e: Exception) {
                 ensureActive()

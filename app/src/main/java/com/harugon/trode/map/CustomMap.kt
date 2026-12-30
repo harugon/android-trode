@@ -1,0 +1,160 @@
+package com.harugon.trode.map
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.URI
+import java.util.UUID
+import javax.net.ssl.HttpsURLConnection
+
+enum class MapInput { STYLE, XYZ, VECTOR, PMTILES }
+
+@Serializable
+data class CustomMap(
+    val id: String,
+    val name: String,
+    val credit: String,
+    val hosts: List<String>,
+    val allowMovie: Boolean
+) {
+    fun styleUri(context: Context) = Uri.fromFile(file(context, "json")).toString()
+    internal fun file(context: Context, extension: String): File {
+        require(UUID.fromString(id).toString() == id)
+        return File(context.noBackupFilesDir, "map-$id.$extension")
+    }
+    internal fun discard(context: Context) {
+        file(context, "json").delete()
+        file(context, "pmtiles").delete()
+    }
+}
+
+internal object MapImporter {
+    private const val LIMIT = 2 * 1024 * 1024
+
+    private fun https(value: String): URI {
+        val uri = URI(value.replace(Regex("\\{[a-zA-Z0-9_-]+}"), "0"))
+        require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null)
+        return uri
+    }
+
+    private fun download(url: String): String {
+        val connection = https(url).toURL().openConnection() as HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 10000
+            connection.readTimeout = 15000
+            require(connection.responseCode == 200)
+            return connection.inputStream.use { input ->
+                val bytes = input.readNBytes(LIMIT + 1)
+                require(bytes.size <= LIMIT)
+                bytes.decodeToString()
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    // A style is imported once. Reject file paths and app-specific URL schemes in its dependencies.
+    internal fun hosts(style: JSONObject): List<String> {
+        require(style.getInt("version") == 8 && style.getJSONArray("layers").length() > 0)
+        val hosts = sortedSetOf<String>()
+        fun add(url: String) {
+            val address = https(url.removePrefix("pmtiles://"))
+            hosts += address.host
+        }
+        if (style.has("glyphs")) add(style.getString("glyphs"))
+        when (val sprite = style.opt("sprite")) {
+            is String -> add(sprite)
+            is JSONArray -> for (i in 0 until sprite.length()) add(sprite.getJSONObject(i).getString("url"))
+        }
+        val sources = style.getJSONObject("sources")
+        for (key in sources.keys()) {
+            val source = sources.getJSONObject(key)
+            require(source.getString("type") in setOf("vector", "raster", "raster-dem", "geojson", "image"))
+            if (source.has("url")) add(source.getString("url"))
+            if (source.opt("data") is String) add(source.getString("data"))
+            source.optJSONArray("tiles")?.let { tiles ->
+                for (i in 0 until tiles.length()) add(tiles.getString(i))
+            }
+        }
+        return hosts.toList()
+    }
+
+    internal fun tiles(template: String, layer: String?, archive: Boolean): JSONObject {
+        val type = if (layer == null) "raster" else "vector"
+        val source = JSONObject().put("type", type)
+        if (archive) source.put("url", "pmtiles://$template")
+        else {
+            require(listOf("{z}", "{x}", "{y}").all { it in template })
+            https(template)
+            source.put("tiles", JSONArray().put(template))
+        }
+        val layers = JSONArray()
+        if (layer == null) {
+            source.put("tileSize", 256)
+            layers.put(JSONObject().put("id", "base-raster").put("type", "raster").put("source", "base"))
+        } else {
+            require(layer.isNotBlank())
+            for ((geometry, kind) in listOf("Polygon" to "fill", "LineString" to "line", "Point" to "circle")) {
+                layers.put(JSONObject().put("id", "base-$kind").put("type", kind)
+                    .put("source", "base").put("source-layer", layer)
+                    .put("filter", JSONArray().put("==").put("\$type").put(geometry))
+                    .put("paint", JSONObject().put("$kind-color", if (kind == "fill") "#b4d6d3" else "#45778d")))
+            }
+        }
+        return JSONObject().put("version", 8).put("sources", JSONObject().put("base", source)).put("layers", layers)
+    }
+
+    suspend fun prepare(context: Context, input: MapInput, name: String, credit: String, allowMovie: Boolean,
+                        value: String, layer: String, document: Uri?): CustomMap {
+        require(name.isNotBlank() && name.length <= 48 && credit.isNotBlank() && credit.length <= 80)
+        val map = CustomMap(UUID.randomUUID().toString(), name.trim(), credit.trim(), emptyList(), allowMovie)
+        try {
+            return withContext(Dispatchers.IO) {
+                val data = value.trim()
+                val style = when (input) {
+                    MapInput.STYLE -> {
+                        require(data.length <= LIMIT)
+                        JSONObject(if (data.startsWith("{")) data else download(data))
+                    }
+                    MapInput.XYZ -> tiles(data, null, false)
+                    MapInput.VECTOR -> tiles(data, layer.trim(), false)
+                    MapInput.PMTILES -> {
+                        val file = map.file(context, "pmtiles")
+                        require(document?.scheme == "content")
+                        val header = ByteArray(127)
+                        context.contentResolver.openInputStream(checkNotNull(document))!!.buffered().use { stream ->
+                            java.io.DataInputStream(stream).readFully(header)
+                            require(String(header, 0, 7, Charsets.US_ASCII) == "PMTiles" && header[7].toInt() == 3)
+                            require(header[99].toInt() in 1..4)
+                            if (header[99].toInt() == 1) require(layer.isNotBlank())
+                            file.outputStream().use { output ->
+                                output.write(header)
+                                val buffer = ByteArray(65536)
+                                while (true) {
+                                    ensureActive()
+                                    val n = stream.read(buffer)
+                                    if (n < 0) break
+                                    output.write(buffer, 0, n)
+                                }
+                            }
+                        }
+                        tiles(Uri.fromFile(file).toString(), layer.trim().takeIf { header[99].toInt() == 1 }, true)
+                    }
+                }
+                val domains = if (input == MapInput.PMTILES) emptyList() else hosts(style)
+                map.file(context, "json").writeText(style.toString())
+                map.copy(hosts = domains)
+            }
+        } catch (e: Exception) {
+            map.discard(context)
+            throw e
+        }
+    }
+}
