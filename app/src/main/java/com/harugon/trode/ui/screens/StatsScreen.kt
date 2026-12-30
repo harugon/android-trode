@@ -50,6 +50,7 @@ import com.harugon.trode.ui.theme.LocalActivityColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(
+    onOpenMovie: () -> Unit = {},
     viewModel: StatsViewModel = hiltViewModel(),
     onOpenPlace: (Long) -> Unit = {},
     onOpenYearRecap: (year: Int) -> Unit = {},
@@ -97,6 +98,7 @@ fun StatsScreen(
         topBar = {
             TopAppBar(
                 title = { Text("統計") },
+                actions = { TextButton(onClick = onOpenMovie) { Text("旅のムービー") } },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )

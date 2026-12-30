@@ -7,6 +7,8 @@ import com.harugon.trode.time.AppClock
 import dagger.hilt.android.scopes.ActivityRetainedScoped
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 /**
@@ -31,6 +33,12 @@ class HeatmapRepository @Inject constructor(
         val last = timeline.today(zone)
         val earliest = timeline.firstRecordedDate(zone) ?: return emptyList()
         val first = period.days?.let { maxOf(earliest, last.minusDays(it - 1)) } ?: earliest
+        return loadRange(first, last, zone, progress)
+    }
+
+    suspend fun loadRange(
+        first: LocalDate, last: LocalDate, zone: ZoneId, progress: (Int, Int) -> Unit
+    ): List<MovementLines.Day> {
         if (first > last) return emptyList()
         val headers = snapshots.getDaysByLocalDate(first.toEpochDay(), last.toEpochDay())
             .filterNot { it.stale }.associateBy { it.localDate }
