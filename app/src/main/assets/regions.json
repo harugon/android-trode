@@ -2,11 +2,582 @@
   "packs": [
     {
       "id": "jp",
-      "countries": ["JP"],
+      "countries": [
+        "JP"
+      ],
       "tag": "fsq-jp-57f9341c5feed656c50e25faec0df11a8ed457468530059feadeb4c8a4d731b7",
       "sha256": "57f9341c5feed656c50e25faec0df11a8ed457468530059feadeb4c8a4d731b7",
       "size": 147158529,
       "places": 4529960,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "us-1",
+      "countries": [
+        "US"
+      ],
+      "west": -359,
+      "east": -97.9,
+      "part": "1/4",
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "4b2791f2e0a114587ad6c9a0b2fbf5c38b702ae69ba0eddc0c036802f4d179f3",
+      "size": 168750728,
+      "places": 5381110,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "us-2",
+      "countries": [
+        "US"
+      ],
+      "west": -97.9,
+      "east": -86.8,
+      "part": "2/4",
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "2414e7eacb0662450399839196e135b79fb864c53ec00a625506abd5bb95193b",
+      "size": 174249298,
+      "places": 5390450,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "us-3",
+      "countries": [
+        "US"
+      ],
+      "west": -86.8,
+      "east": -80.1,
+      "part": "3/4",
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "b01b566613a746887aa956b0dad4f9a059a448eec1b602250140b0ef51e9ca79",
+      "size": 174791755,
+      "places": 5431345,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "us-4",
+      "countries": [
+        "US"
+      ],
+      "west": -80.1,
+      "east": -64,
+      "part": "4/4",
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "12b9a4061c0463a815158447f687d51e7cf20c0010dab71b2d6a74ca38bb58db",
+      "size": 175846447,
+      "places": 5569753,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "east-asia",
+      "countries": [
+        "KR",
+        "TW",
+        "HK",
+        "CN",
+        "MO",
+        "MN",
+        "KP"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "d07e4b6dc24cf4cace15780bbf2632361d638e0ebbefc727694bced18cdb7b15",
+      "size": 96919136,
+      "places": 3057287,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "southeast-asia",
+      "countries": [
+        "TH",
+        "VN",
+        "KH",
+        "LA",
+        "MM"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "99a8d0fa3c922e0b8ece409ac423b5e4bf0da407c9108e1f16c9d536b95e032f",
+      "size": 84676954,
+      "places": 2419984,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "malay",
+      "countries": [
+        "MY",
+        "PH",
+        "SG",
+        "BN"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "2d77f795998d45b66d99ad678b8647d37419b64f3d099d52acbd151eab374eb8",
+      "size": 96379814,
+      "places": 3166747,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "id-west",
+      "countries": [
+        "ID",
+        "TL"
+      ],
+      "west": 91,
+      "east": 107.6,
+      "part": "west",
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "28cd85e50a1058ec60e48694f82eee097494e38c5e0012ffc9eacdc768ec03a2",
+      "size": 123121031,
+      "places": 4396753,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "id-east",
+      "countries": [
+        "ID",
+        "TL"
+      ],
+      "west": 107.6,
+      "east": 142,
+      "part": "east",
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "d08492d183c546f6262105bd98abf6664458aa7c458938872276c489e299ef0c",
+      "size": 124319699,
+      "places": 4354913,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "south-asia",
+      "countries": [
+        "IN",
+        "LK",
+        "PK",
+        "MV",
+        "NP",
+        "BD",
+        "BT",
+        "AF",
+        "IO"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "a357dad425d404aba6aa4bd3a82ee809c1dd220c072e48c57f5fc0732100992d",
+      "size": 61124125,
+      "places": 1869202,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "oceania",
+      "countries": [
+        "AU",
+        "NZ",
+        "GU",
+        "FJ",
+        "NC",
+        "PF",
+        "MP",
+        "PG",
+        "VU",
+        "WS",
+        "SB",
+        "PW",
+        "FM",
+        "TO",
+        "CK",
+        "AS",
+        "KI",
+        "MH",
+        "NR",
+        "TV",
+        "NU",
+        "NF",
+        "CX",
+        "CC",
+        "WF",
+        "TK",
+        "PN",
+        "UM",
+        "HM",
+        "AQ"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "b15162a07146de1ff73773e757c4957d48cd72319e4bc3f5f152fffb4a9bfd54",
+      "size": 49356919,
+      "places": 1584006,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "ca",
+      "countries": [
+        "CA",
+        "PM"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "15f20d99563509e8e60bdc2f060f05905877e64095fcec89f23f5976ab59d6b1",
+      "size": 72006179,
+      "places": 2255652,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "central-america",
+      "countries": [
+        "MX",
+        "CR",
+        "PR",
+        "PA",
+        "DO",
+        "GT",
+        "SV",
+        "HN",
+        "NI",
+        "BZ",
+        "CU",
+        "JM",
+        "TT",
+        "BS",
+        "BB",
+        "HT",
+        "CW",
+        "AW",
+        "BM",
+        "KY",
+        "VI",
+        "VG",
+        "TC",
+        "LC",
+        "GD",
+        "VC",
+        "AG",
+        "DM",
+        "KN",
+        "AI",
+        "MS",
+        "SX",
+        "MF",
+        "BL"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "ec32d0f3c854dc6e4bfa880be1474a5cfb08d6afcb3c659aca4c18249e13634d",
+      "size": 108031279,
+      "places": 3487176,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "br",
+      "countries": [
+        "BR"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "029d5186574304a2277d5ac07541338e0a4d1c569ffcc0221a1f8249801b50f7",
+      "size": 165414193,
+      "places": 5345151,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "south-america",
+      "countries": [
+        "CL",
+        "CO",
+        "AR",
+        "PY",
+        "PE",
+        "VE",
+        "EC",
+        "UY",
+        "BO",
+        "GY",
+        "SR",
+        "FK",
+        "GS"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "618b60db25232043f4fcdfcf9e600dc154bf9e53b5a80313b5185ed85f7c13be",
+      "size": 65355135,
+      "places": 2101654,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "uk",
+      "countries": [
+        "GB",
+        "IE",
+        "IM",
+        "JE",
+        "GG"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "6b3ca8ee209e06f9f86d5f68cd31a1a047ad3724a7e992d9c4ff531e8a6fa3a6",
+      "size": 124019588,
+      "places": 4056892,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "fr",
+      "countries": [
+        "FR",
+        "MC",
+        "MQ",
+        "RE",
+        "GP",
+        "GF",
+        "YT"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "1d725ff5e2f4000bbff773c89687d114177391235aabc65b53ccc2a247816d03",
+      "size": 100983398,
+      "places": 3181480,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "benelux",
+      "countries": [
+        "BE",
+        "NL",
+        "LU",
+        "BQ"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "a0cb09ff6fdc164b9847428f486d460b7cfa2f0217b5f7942652a4c15accac79",
+      "size": 64897425,
+      "places": 2135689,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "de",
+      "countries": [
+        "DE"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "0fa134b314d8a11e812c5586e98f4376b78f3828dadd14484a0200636aa8f440",
+      "size": 166826381,
+      "places": 4828653,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "central-europe",
+      "countries": [
+        "PL",
+        "AT",
+        "CH",
+        "CZ",
+        "HU",
+        "SK",
+        "SI",
+        "LI"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "8e9cb7ab067035d605ae894aebdc99d112899df95cd1763192584362c57af9f1",
+      "size": 130228708,
+      "places": 3695104,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "iberia",
+      "countries": [
+        "ES",
+        "PT",
+        "AD",
+        "GI"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "18f9ef6b650724c338c8d0f821528d5802ca2a893487f5d1b1b00946c9c239c8",
+      "size": 68800427,
+      "places": 2185238,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "it",
+      "countries": [
+        "IT",
+        "MT",
+        "SM",
+        "VA"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "5b0f9015572faffabb5d70a55d4a3dc1cd7ac76a0bf4b52f038d920479d0bdd1",
+      "size": 89730073,
+      "places": 2742870,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "nordic",
+      "countries": [
+        "SE",
+        "FI",
+        "DK",
+        "NO",
+        "LV",
+        "EE",
+        "LT",
+        "IS",
+        "FO",
+        "GL",
+        "AX",
+        "SJ",
+        "BV"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "5a6a8bc3a7763cfdd7ff4baa5b2a2cf442b10519102f28b6538734f8bf924a24",
+      "size": 82986962,
+      "places": 2575800,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "southeast-europe",
+      "countries": [
+        "UA",
+        "GR",
+        "RO",
+        "HR",
+        "BG",
+        "RS",
+        "MK",
+        "CY",
+        "BA",
+        "AL",
+        "MD",
+        "ME",
+        "XK"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "cfa4e40b1062d1da52f1d649dc08acb76cf3f2ac54880a9ba6c36e0cf28046f2",
+      "size": 70798480,
+      "places": 2136694,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "ru",
+      "countries": [
+        "RU",
+        "BY"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "5e668047468900b011207a3c83ba9fb4685297e84ca0c685807f4779bca3867e",
+      "size": 98211827,
+      "places": 2830761,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "tr-west",
+      "countries": [
+        "TR"
+      ],
+      "west": 25,
+      "east": 30.3,
+      "part": "west",
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "5c39360335a60eb87b6a7503e885ffa7fe69945a6212696119545a0d2eb93b0a",
+      "size": 115336557,
+      "places": 3829166,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "tr-east",
+      "countries": [
+        "TR"
+      ],
+      "west": 30.3,
+      "east": 45,
+      "part": "east",
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "790800601a2fcb7d87ba8af874a9a05a1fa7df6c5b5f8d899910123a998c55c4",
+      "size": 115921124,
+      "places": 3776137,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "middle-east",
+      "countries": [
+        "SA",
+        "IR",
+        "AE",
+        "KW",
+        "IL",
+        "LB",
+        "QA",
+        "OM",
+        "JO",
+        "BH",
+        "IQ",
+        "SY",
+        "YE",
+        "PS",
+        "KZ",
+        "AZ",
+        "GE",
+        "AM",
+        "UZ",
+        "KG",
+        "TJ",
+        "TM"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "fa3f9e1dbfffc31f30a01c8f61ee4621ab79a0834fb358fee5ad24415fb82ba3",
+      "size": 65876675,
+      "places": 1958457,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "africa",
+      "countries": [
+        "ZA",
+        "EG",
+        "TN",
+        "KE",
+        "MA",
+        "NG",
+        "MU",
+        "GH",
+        "TZ",
+        "DZ",
+        "SN",
+        "UG",
+        "CI",
+        "ZW",
+        "ZM",
+        "MZ",
+        "AO",
+        "NA",
+        "BW",
+        "ET",
+        "CM",
+        "RW",
+        "SC",
+        "CV",
+        "MG",
+        "LY",
+        "SD",
+        "SS",
+        "SO",
+        "DJ",
+        "ER",
+        "BJ",
+        "BF",
+        "TG",
+        "ML",
+        "NE",
+        "GN",
+        "GM",
+        "SL",
+        "LR",
+        "GW",
+        "GA",
+        "CG",
+        "CD",
+        "GQ",
+        "ST",
+        "CF",
+        "TD",
+        "BI",
+        "MW",
+        "LS",
+        "SZ",
+        "KM",
+        "MR",
+        "SH",
+        "EH",
+        "TF"
+      ],
+      "tag": "fsq-2026-12-17-3",
+      "sha256": "d8c8a1c9de6c40e8a96013bfa0826cc1d353a6e559273f940976fd1f9feae0e0",
+      "size": 27467687,
+      "places": 817841,
       "release": "2026-12-17"
     }
   ]
