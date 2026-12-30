@@ -16,5 +16,5 @@ LANG=C.UTF-8 LC_ALL=C.UTF-8 ./gradlew -I gradle/mirror.init.gradle.kts :app:test
 
 ## ブランチと配信
 
-- 変更は `main` へのプルリクエストにする。main に入れても配信はされない
-- `release` に入れると、利用者に配信される（GitHub Releases と Google Play）。持ち主に頼まれたときだけ、main から `release` へのプルリクエストで入れる。詳しくは [docs/release.md](docs/release.md)
+- 変更は `main` へのプルリクエストにする。main に入ると、GitHub 版（GitHub Releases の APK）が利用者に配信される
+- `release` に入れると、ストア版（Google Play）が配信される。持ち主に頼まれたときだけ、main から `release` へのプルリクエストで入れる。詳しくは [docs/release.md](docs/release.md)

@@ -106,6 +106,18 @@ class ReleaseMetadataTest(unittest.TestCase):
         # 先に進んだ番号に時刻が追いつくまでは、1つずつ増やす
         self.assertEqual(17454, meta.next_version_code(third, now + 3600))
 
+    def test_next_version_code_is_above_both_channels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            github, store, empty = (Path(tmp) / name for name in ("github", "store", "empty"))
+            github.write_text('{"versionCode": 90000000}', encoding="utf-8")
+            store.write_text("versionCode: 90000005", encoding="utf-8")
+            empty.write_text("", encoding="utf-8")
+            for paths, expected in (((github, store), "90000006"), ((github, empty), "90000001")):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(0, meta.main(["next-version", "--published", *map(str, paths)]))
+                self.assertEqual(expected, out.getvalue().strip())
+
     def test_epoch_matches_gradle(self):
         gradle = (Path(__file__).resolve().parents[2] / "app/build.gradle.kts").read_text(encoding="utf-8")
         m = re.search(r"currentTimeMillis\(\) / 1000 - ([\d_]+)L\) / 3600", gradle)
