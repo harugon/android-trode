@@ -4,6 +4,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -201,11 +202,18 @@ internal fun RegionPackItem(
 ) {
     val download = status.download
     val installed = status.file != null
+    var showAll by rememberSaveable(pack.id) { mutableStateOf(false) }
     ListItem(
         headlineContent = { Text(RegionTexts.name(pack)) },
         supportingContent = {
             Column {
                 Text(txt(R.string.release_2, RegionTexts.size(pack.size), pack.release))
+                if (RegionTexts.hasMore(pack)) {
+                    if (showAll) Text(RegionTexts.countries(pack))
+                    else TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(0.dp)) {
+                        Text(txt(R.string.show_all_countries, pack.countries.size))
+                    }
+                }
                 when {
                     download != null -> {
                         Text(downloadText(download.step, download.fraction))

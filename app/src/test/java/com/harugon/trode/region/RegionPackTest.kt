@@ -56,6 +56,10 @@ class RegionPackTest {
         assertEquals("日本", RegionTexts.name(jp))
         assertEquals("アメリカ合衆国（西部）", RegionTexts.name(west))
         assertEquals("アメリカ合衆国（西から 1/4）", RegionTexts.name(west.copy(part = "1/4")))
+        val many = pack("oceania", "AU", "NZ", "GU", "FJ", "NC", "TO")
+        assertEquals("オーストラリア・ニュージーランド・グアム・フィジーなど", RegionTexts.name(many))
+        assertTrue(RegionTexts.hasMore(many) && !RegionTexts.hasMore(pack("uk", "GB", "IE", "IM", "JE")))
+        assertEquals(many.countries.map { countryName(it) }.toSet(), RegionTexts.countries(many).split("・").toSet())
         assertEquals("147MB", RegionTexts.size(jp.size))
         assertEquals("1MB", RegionTexts.size(80_000))
     }

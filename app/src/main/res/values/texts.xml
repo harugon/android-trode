@@ -363,6 +363,7 @@
     <string name="central">%1$s (Central)</string>
     <string name="east">%1$s (East)</string>
     <string name="part_from_the_west">%1$s (part %2$s from the west)</string>
+    <string name="show_all_countries">Show all %1$d countries and regions</string>
     <string name="couldnt_download_check_your_connection">Couldn\'t download. Check your connection</string>
     <string name="there_isnt_enough_free_space_on_the">There isn\'t enough free space on the device</string>
     <string name="the_downloaded_data_was_damaged_try">The downloaded data was damaged. Try again</string>
