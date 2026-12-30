@@ -92,7 +92,7 @@ internal class MovieViewModel @Inject constructor(
                     ensureActive()
                     val japan = boundaries.map()
                     val labels = mutableMapOf<String, MovieArea>()
-                    MovieTrack.build(visible, zone, options.format) { lat, lon ->
+                    MovieTrack.build(visible, zone, options.format, options.range) { lat, lon ->
                         val city = japan.at(lat, lon)
                         if (city != null) labels.getOrPut(city.code.toString()) {
                             MovieArea(city.name, japan.prefectureName(city.prefecture))

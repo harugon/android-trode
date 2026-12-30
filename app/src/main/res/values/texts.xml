@@ -2810,4 +2810,9 @@
     <string name="lookup_imported">This place comes from imported records</string>
     <string name="lookup_dismissed">“%1$s” is on for this place</string>
     <string name="lookup_off">“%1$s” is off in Settings</string>
+    <string name="movie_range">Map range</string>
+    <string name="movie_range_prefecture">Regional (~150 km)</string>
+    <string name="movie_range_country">Country (~2,000 km)</string>
+    <string name="movie_range_route">Fit the route</string>
+    <string name="movie_range_warning">Short routes may be shown close enough to make out streets and buildings. Choose another range for videos you share publicly.</string>
 </resources>

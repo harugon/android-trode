@@ -79,6 +79,27 @@ class MovieTrackTest {
         }
     }
 
+    /** 画面の短い辺に入る距離（km） */
+    private fun MovieTrack.spanKm(camera: Double = 1.0) =
+        40_075 * Math.cos(Math.toRadians(latitude)) * SIZE / (512 * Math.pow(2.0, zoom) * camera)
+
+    @Test fun shortRoutesNeverZoomInPastTheChosenRange() {
+        val walk = listOf(path(0, 136.71, 35.40, 136.72, 35.41))
+        for (format in MovieFormat.entries) {
+            val prefecture = MovieTrack.build(walk, ZoneOffset.UTC, format, MovieRange.PREFECTURE)!!
+            assertEquals(150.0, prefecture.spanKm(), 0.1)
+            assertEquals("これ以上は寄らない", 1f, prefecture.maxCamera, 0.001f)
+            assertEquals(2000.0, MovieTrack.build(walk, ZoneOffset.UTC, format, MovieRange.COUNTRY)!!.spanKm(), 1.0)
+            assertTrue(MovieTrack.build(walk, ZoneOffset.UTC, format)!!.spanKm() < 5)
+        }
+        // 経路のほうが広ければ全体を入れ、カメラが寄るのは選んだ広さまで
+        val long = listOf(path(0, 136.7, 35.4, 139.7, 35.7))
+        val track = MovieTrack.build(long, ZoneOffset.UTC, range = MovieRange.PREFECTURE)!!
+        assertEquals(MovieTrack.build(long, ZoneOffset.UTC)!!.zoom, track.zoom, 0.0)
+        assertTrue(track.maxCamera > 1.5f)
+        assertEquals(150.0, track.spanKm(track.maxCamera.toDouble()), 0.1)
+    }
+
     // 東京〜ロンドンを縦長にすると、画面が世界の上端の外まで広がる
     @Test fun snapshotStaysInsideTheWorldAndLinesUpWithTheTrail() {
         val far = listOf(path(0, 139.7, 35.7, 100.0, 50.0, 0.0, 51.5))

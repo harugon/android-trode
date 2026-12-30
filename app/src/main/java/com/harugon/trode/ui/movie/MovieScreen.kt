@@ -163,6 +163,10 @@ private fun MovieSettings(o: MovieOptions, enabled: Boolean, change: (MovieOptio
                 if (it < styles.size) change(o.copy(style = MovieMap.entries[it], custom = null))
                 else change(o.copy(style = MovieMap.DARK, custom = custom[it - styles.size]))
             }
+            Choices(R.string.movie_range, listOf(txt(R.string.movie_range_prefecture), txt(R.string.movie_range_country), txt(R.string.movie_range_route)), o.range.ordinal, enabled) {
+                change(o.copy(range = MovieRange.entries[it]))
+            }
+            if (o.range == MovieRange.ROUTE) Text(txt(R.string.movie_range_warning), style = MaterialTheme.typography.bodySmall)
             Choices(R.string.movie_camera, listOf(txt(R.string.movie_auto), txt(R.string.movie_follow), txt(R.string.movie_overview)), o.camera.ordinal, enabled) {
                 change(o.copy(camera = CameraMode.entries[it]))
             }

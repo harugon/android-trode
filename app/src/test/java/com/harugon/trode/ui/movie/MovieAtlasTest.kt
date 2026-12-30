@@ -19,6 +19,24 @@ import java.time.ZoneOffset
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "ja-rJP")
 class MovieAtlasTest {
+    @Test fun shortWalkIsShownWithinThePrefecture() {
+        val japan = MunicipalityMap.load()
+        val world = CountryMap.load().paintable { it }
+        val walk = listOf(MovementPath(MovementMode.WALKING, doubleArrayOf(136.71, 35.40, 136.73, 35.41, 136.75, 35.42), 0))
+        for (range in MovieRange.entries) {
+            val options = MovieOptions(style = MovieMap.ATLAS, range = range)
+            val track = MovieTrack.build(walk, ZoneOffset.UTC, options.format, range) { lat, lon ->
+                japan.at(lat, lon)?.let { MovieArea(it.name, japan.prefectureName(it.prefecture)) }
+            }!!
+            assertEquals(listOf("岐阜県"), track.regions.keys.toList())
+            val output = Bitmap.createBitmap(1080, 1080, Bitmap.Config.ARGB_8888)
+            MovieFrame(track, movieAtlas(track, world, japan), options).draw(Canvas(output).apply { scale(1.5f, 1.5f) }, 0.5f)
+            // Create this directory before running the test to look at the frames.
+            val dir = File("build/movie-range")
+            if (dir.isDirectory) File(dir, "$range.png").outputStream().use { check(output.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        }
+    }
+
     @Test fun twoDayTripAcrossTokyoAndKanagawa() {
         val japan = MunicipalityMap.load()
         val world = CountryMap.load().paintable { it }

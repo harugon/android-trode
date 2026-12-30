@@ -19,6 +19,30 @@ internal enum class MovieMap(val url: String) {
     ATLAS("")
 }
 
+/**
+ * 地図に入れる広さ
+ *
+ * まとめの動画は人に見せるので、短い旅でも、家のまわりの道が分かるほどは寄らないようにする。
+ *
+ * @property spanKm 画面の短い辺に、少なくともこの距離を入れる（カメラが寄ったときも。null なら経路の広さに合わせる）
+ */
+internal enum class MovieRange(val spanKm: Double?) {
+    /** 県がひとつ入るくらい */
+    PREFECTURE(150.0),
+
+    /** 日本の本州・四国・九州が入るくらい */
+    COUNTRY(2_000.0),
+    ROUTE(null);
+
+    /** 緯度 [latitude] を中心にするとき、寄ってよいズームの上限 */
+    fun maxZoom(latitude: Double): Double =
+        spanKm?.let { log2(EQUATOR_KM * cos(Math.toRadians(latitude)) * SIZE / (512 * it)).coerceAtLeast(0.0) } ?: Double.POSITIVE_INFINITY
+
+    private companion object {
+        const val EQUATOR_KM = 40_075.0
+    }
+}
+
 internal enum class CameraMode { AUTO, FOLLOW, OVERVIEW }
 internal enum class TrailColor { MODE, MONTH, PINK }
 
@@ -26,6 +50,7 @@ internal data class MovieOptions(
     val custom: com.harugon.trode.map.CustomMap? = null,
     val format: MovieFormat = MovieFormat.SQUARE,
     val style: MovieMap = MovieMap.DARK,
+    val range: MovieRange = MovieRange.PREFECTURE,
     val camera: CameraMode = CameraMode.AUTO,
     val color: TrailColor = TrailColor.MODE,
     val radius: Int = 500,

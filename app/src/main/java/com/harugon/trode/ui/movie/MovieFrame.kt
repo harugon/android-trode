@@ -114,8 +114,8 @@ internal class MovieFrame(
             sx += point(d, index, 0) * (6 - abs(i))
             sy += point(d, index, 1) * (6 - abs(i))
         }
-        val zoom = if (options.camera == CameraMode.FOLLOW) 2.5f
-            else 1f + 1.1f * smooth(t / 0.14f) * smooth((1f - t) / 0.17f)
+        val zoom = if (options.camera == CameraMode.FOLLOW) min(2.5f, track.maxCamera)
+            else 1f + min(1.1f, track.maxCamera - 1f) * smooth(t / 0.14f) * smooth((1f - t) / 0.17f)
         fun offset(center: Float, cursor: Float, size: Float): Float {
             val margin = (size / 2 - 120) / zoom
             val focus = (center / 36).coerceIn(cursor - margin, cursor + margin)

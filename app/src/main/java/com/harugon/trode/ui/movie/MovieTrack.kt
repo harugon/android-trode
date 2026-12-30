@@ -24,8 +24,11 @@ internal class MapSlice(val top: Int, val height: Int, val latitude: Double)
 internal class MovieTrack private constructor(
     val lines: FloatArray, val ends: DoubleArray, val legs: List<MovieLeg>,
     val format: MovieFormat, val regions: Map<String, Int>,
-    val latitude: Double, val longitude: Double, val zoom: Double
+    val latitude: Double, val longitude: Double, val zoom: Double, range: MovieRange
 ) {
+    /** カメラが寄ってよい倍率（1 なら寄らない） */
+    val maxCamera: Float = 2.0.pow(range.maxZoom(latitude) - zoom).coerceAtLeast(1.0).toFloat()
+
     val dates get() = legs.map { it.date }
     val days = legs.mapTo(mutableSetOf()) { it.date }.size
     fun segment(meters: Double): Int {
@@ -50,6 +53,7 @@ internal class MovieTrack private constructor(
     companion object {
         fun build(paths: List<MovementPath>, zone: ZoneId,
                   format: MovieFormat = MovieFormat.SQUARE,
+                  range: MovieRange = MovieRange.ROUTE,
                   locate: (Double, Double) -> MovieArea? = { _, _ -> null }): MovieTrack? {
             val sorted = paths.sortedBy { it.startTime }
             val count = sorted.sumOf { (it.size - 1).coerceAtLeast(0) }
@@ -83,7 +87,7 @@ internal class MovieTrack private constructor(
             val center = (west + east) * 180 - 180
             fun offsetX(lon: Double) = GeoMath.longitudeDelta(center, lon) / 360
             val cy = (north + south) / 2
-            val zoom = log2(min(0.74 * width / (east - west), (height - 248.0) / (south - north)) / 512).coerceIn(0.0, 16.0)
+            val zoom = log2(min(0.74 * width / (east - west), (height - 248.0) / (south - north)) / 512).coerceIn(0.0, min(16.0, range.maxZoom(mercatorLatitude(cy))))
             val scale = 512 * 2.0.pow(zoom)
             var meters = 0.0
             var nextLookup = 0.0
@@ -112,7 +116,7 @@ internal class MovieTrack private constructor(
             }
             if (legs.isEmpty()) return null
             return MovieTrack(lines, ends.copyOf(legs.size), legs, format, regions.mapValues { it.value.size },
-                mercatorLatitude(cy), GeoMath.normalizeLongitude(center), zoom)
+                mercatorLatitude(cy), GeoMath.normalizeLongitude(center), zoom, range)
         }
     }
 }

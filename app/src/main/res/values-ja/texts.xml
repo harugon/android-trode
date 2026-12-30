@@ -2768,4 +2768,9 @@
     <string name="lookup_imported">取り込んだ記録の場所のためです</string>
     <string name="lookup_dismissed">「%1$s」を選んでいます</string>
     <string name="lookup_off">設定の「%1$s」がオフです</string>
+    <string name="movie_range">地図の範囲</string>
+    <string name="movie_range_prefecture">県くらい</string>
+    <string name="movie_range_country">国くらい</string>
+    <string name="movie_range_route">経路に合わせる</string>
+    <string name="movie_range_warning">短い経路では、道や建物が分かるほど寄ることがあります。公開する動画では、ほかの範囲をおすすめします。</string>
 </resources>
