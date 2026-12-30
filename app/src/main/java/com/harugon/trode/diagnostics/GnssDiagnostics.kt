@@ -1,26 +1,31 @@
 package com.harugon.trode.diagnostics
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.i18n.txt
 import java.time.LocalDate
 
 /**
  * 衛星の受信の強さの帯（測位点を分ける）
  */
-enum class GnssBand(val label: String) {
+enum class GnssBand(@param:StringRes private val labelRes: Int) {
     /** 衛星の状態がない（GNSS が動いていなかった測位・おおよその位置だけの権限） */
-    NO_STATUS("衛星の状態なし（Wi-Fi・基地局の測位など）"),
+    NO_STATUS(R.string.no_satellite_status_wi_fi_cell_towers),
 
     /** GNSS は動いていたが、衛星で位置を出せなかった */
-    NO_FIX("衛星で測れず（0機）"),
+    NO_FIX(R.string.no_satellite_fix_0_satellites),
 
     /** 上位4機の平均 C/N0 が 25dB-Hz 未満（屋内・ビルの谷間・ポケットの中など。反射した電波を拾いやすい） */
-    WEAK("弱い（25dB-Hz未満）"),
+    WEAK(R.string.weak_under_25_db_hz),
 
     /** 25〜35dB-Hz */
-    FAIR("ふつう（25〜35dB-Hz）"),
+    FAIR(R.string.fair_25_35_db_hz),
 
     /** 35dB-Hz 以上（空が開けている） */
-    STRONG("強い（35dB-Hz以上）");
+    STRONG(R.string.strong_35_db_hz_or_more);
+
+    val label: String get() = txt(labelRes)
 
     companion object {
         const val WEAK_BELOW = 25f

@@ -18,6 +18,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.ui.components.pressScale
 import com.harugon.trode.ui.components.PRESSED_SCALE_WIDE
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -169,41 +172,41 @@ fun ModernTimelineCard(
     // 1分に満たない区間は時間を出さない
     val durationText = UiFormats.duration(item.dayDurationMs, underMinute = "")
         // 前後の日へ続く滞在の長さは、通しの長さと取り違えないようにする（通しの長さは詳細に出す）
-        .let { if (item.continued != null && it.isNotEmpty()) "この日 $it" else it }
+        .let { if (item.continued != null && it.isNotEmpty()) txt(R.string.this_day_2, it) else it }
 
     val start = timeFormat.format(Date(item.startTime))
     val end = timeFormat.format(Date(item.endTime))
     // 日付の変わり目で切っただけの端は、来た・出た時刻のように「00:00」「23:59」とは出さない
     val openEnd = item.isOngoing || item.continuesToNextDay
     val timeText = when {
-        item.continuesFromPreviousDay && item.continuesToNextDay -> "終日"
-        item.continuesFromPreviousDay && openEnd -> "前日から"
-        item.continuesFromPreviousDay -> "$end まで"
-        openEnd -> "$start から"
+        item.continuesFromPreviousDay && item.continuesToNextDay -> txt(R.string.all_day)
+        item.continuesFromPreviousDay && openEnd -> txt(R.string.from_the_day_before)
+        item.continuesFromPreviousDay -> txt(R.string.until, end)
+        openEnd -> txt(R.string.from, start)
         else -> "$start–$end"
     }
 
     // 読み上げでは、種類と時刻を先に伝えてから中身（場所名・移動手段・時間）を読む。
     // 行全体を1つの項目にし、タップの対象も行全体にする（左のアイコンと跡の列も含む）
-    val spokenStart = if (item.continuesFromPreviousDay) "前日から" else "${start}から"
+    val spokenStart = if (item.continuesFromPreviousDay) txt(R.string.from_the_day_before) else txt(R.string.from_2, start)
     val spokenTime = spokenStart + when {
-        live -> "現在まで"
-        unknownEnd -> "、終わりは不明"
-        item.continuesToNextDay -> "翌日へ続く"
-        else -> "${end}まで"
+        live -> txt(R.string.until_now)
+        unknownEnd -> txt(R.string.end_unknown)
+        item.continuesToNextDay -> txt(R.string.continues_the_next_day)
+        else -> txt(R.string.until_2, end)
     }
     val spokenKind = when (item.kind) {
-        TimelineItem.Kind.VISIT -> "滞在"
-        TimelineItem.Kind.TRIP -> "移動"
-        TimelineItem.Kind.GAP -> "記録なし"
+        TimelineItem.Kind.VISIT -> txt(R.string.stay_3)
+        TimelineItem.Kind.TRIP -> txt(R.string.trip_2)
+        TimelineItem.Kind.GAP -> txt(R.string.no_records)
     }
     // タップで区間の詳細を開く（編集は詳細の編集ボタンから）。
     // 押している間は右側の中身を少し縮める（左の跡は縮めない。縮めると上下の行との続きが途切れて見える）
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
     val clickModifier = when (item.kind) {
-        TimelineItem.Kind.VISIT -> Modifier.clickable(interactionSource, indication, onClickLabel = "滞在の詳細を開く", role = Role.Button) { onOpenDetail(item) }
-        TimelineItem.Kind.TRIP -> Modifier.clickable(interactionSource, indication, onClickLabel = "移動の詳細を開く", role = Role.Button) { onOpenDetail(item) }
+        TimelineItem.Kind.VISIT -> Modifier.clickable(interactionSource, indication, onClickLabel = txt(R.string.open_stay_details), role = Role.Button) { onOpenDetail(item) }
+        TimelineItem.Kind.TRIP -> Modifier.clickable(interactionSource, indication, onClickLabel = txt(R.string.open_trip_details), role = Role.Button) { onOpenDetail(item) }
         TimelineItem.Kind.GAP -> Modifier.semantics(mergeDescendants = true) { }
     }
 
@@ -247,7 +250,7 @@ fun ModernTimelineCard(
             Box(
                 modifier = Modifier
                     .width(railWidth)
-                    .clearAndSetSemantics { text = AnnotatedString("$spokenKind、$spokenTime") },
+                    .clearAndSetSemantics { text = AnnotatedString(txt(R.string.name_and_summary, spokenKind, spokenTime)) },
                 contentAlignment = Alignment.Center
             ) {
                 // 移動の途中なら、跡の上に今の手段のアイコンを置く（ふだんの移動のアイコンは、名前の横に出す）
@@ -269,7 +272,7 @@ fun ModernTimelineCard(
             if (onEdit != null && editable) {
                 IconButton(onClick = { onEdit(item) }) {
                     Icon(
-                        Icons.Outlined.Edit, contentDescription = "${detailTitle(item)}（$spokenTime）を編集",
+                        Icons.Outlined.Edit, contentDescription = txt(R.string.edit_2, detailTitle(item), spokenTime),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)
                     )
                 }
@@ -281,7 +284,12 @@ fun ModernTimelineCard(
                 onClick = { onCheck(item, check) },
                 label = { Text(checkLabel(check, item.isPlaceUnknown)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
-                modifier = Modifier.padding(start = railWidth + RAIL_CONTENT_GAP, bottom = 4.dp).semantics { contentDescription = "${checkLabel(check, item.isPlaceUnknown)}（$spokenKind、$spokenTime）" }
+                modifier = Modifier.padding(start = railWidth + RAIL_CONTENT_GAP, bottom = 4.dp).semantics { contentDescription = txt(
+                    R.string.check_with_kind_and_time,
+                    checkLabel(check, item.isPlaceUnknown),
+                    spokenKind,
+                    spokenTime,
+                ) }
             )
         }
 
@@ -300,11 +308,11 @@ fun ModernTimelineCard(
 
 /** まだ確かめていない区間に出す、確かめることの名前（[placeUnknown] は、滞在先を特定できていないか） */
 internal fun checkLabel(kind: QualityKind, placeUnknown: Boolean = false): String = when (kind) {
-    QualityKind.VISIT -> "滞在を確認"
-    QualityKind.PLACE -> if (placeUnknown) "滞在先を選ぶ" else "滞在先を確認"
-    QualityKind.VEHICLE -> "電車か車かを確認"
-    QualityKind.RAIL -> "路線を確認"
-    else -> "移動手段を確認"
+    QualityKind.VISIT -> txt(R.string.check_stay_2)
+    QualityKind.PLACE -> if (placeUnknown) txt(R.string.choose_place) else txt(R.string.check_place_2)
+    QualityKind.VEHICLE -> txt(R.string.check_car_or_train)
+    QualityKind.RAIL -> txt(R.string.check_rail_line_2)
+    else -> txt(R.string.check_travel_mode_2)
 }
 
 /** 目立たせるときの色の濃さ（中身の文字や移動時間の札が読める薄さにする） */
@@ -516,13 +524,13 @@ private fun VisitContent(item: TimelineItem, live: Boolean, time: @Composable ()
             item.placeLabel?.let { PlaceLabel(it) }
         }
     }
-    if (live) SupportingText("滞在中")
+    if (live) SupportingText(txt(R.string.staying))
     // 住所はタイトルと重複しない場合のみ
     (item.address ?: item.addressShort)?.takeIf { it != title }?.let { SupportingText(it) }
 
-    if (item.isVisitCorrected) EntryNote(Icons.Default.EditCalendar, "手で直した滞在")
+    if (item.isVisitCorrected) EntryNote(Icons.Default.EditCalendar, txt(R.string.stay_edited_by_you))
     // 未命名の場所には命名を促す
-    if (item.needsPlaceName) EntryNote(Icons.Default.Edit, "名前なし", MaterialTheme.colorScheme.tertiary)
+    if (item.needsPlaceName) EntryNote(Icons.Default.Edit, txt(R.string.no_name), MaterialTheme.colorScheme.tertiary)
 }
 
 /**
@@ -539,7 +547,7 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
         }
         // 移動は滞在（場所名）より一段小さくし、場所を軸に1日をたどれるようにする
         Text(
-            text = if (live) "${title}（移動中）" else title,
+            text = if (live) txt(R.string.moving, title) else title,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -548,7 +556,7 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
     }
 
     // 経由した道路・路線（地図と照らし合わせて分かったとき）か、乗り物を推定したこと
-    (item.routeVia ?: item.vehicleEstimate?.let { "同じ区間の移動から推定" })?.let { SupportingText(it) }
+    (item.routeVia ?: item.vehicleEstimate?.let { txt(R.string.estimated_from_trips_on_the_same_section) })?.let { SupportingText(it) }
 
     val distance = item.distanceMeters
     if (distance > 0) {
@@ -558,7 +566,7 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
             if (speed != null && speed >= 1.0 && item.getDurationMinutes() >= 1) {
                 // 幅が足りないとき（文字を大きくした端末）は、「88km/」「h」と単位の途中で折り返さず、少し小さくして1行に収める
                 Text(
-                    text = "平均 ${speed.toInt()}km/h",
+                    text = txt(R.string.average_km_h, speed.toInt()),
                     maxLines = 1,
                     softWrap = false,
                     autoSize = TextAutoSize.StepBased(minFontSize = SPEED_MIN_SIZE, maxFontSize = MaterialTheme.typography.bodySmall.fontSize),
@@ -570,14 +578,14 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
         }
     }
 
-    if (item.isModeCorrected) EntryNote(Icons.Default.Edit, "手で直した移動手段")
-    if (item.hasFormerStay) EntryNote(Icons.Default.EditCalendar, "移動の一部にした滞在を含みます")
+    if (item.isModeCorrected) EntryNote(Icons.Default.Edit, txt(R.string.travel_mode_edited_by_you))
+    if (item.hasFormerStay) EntryNote(Icons.Default.EditCalendar, txt(R.string.includes_a_stay_merged_into_the_trip))
 
     // 推定した移動の説明（推定の区間の距離は直線距離である旨も伝える。途中で測れた部分は実際の経路で測っている）。
     // 測った移動の一部だけ推定したとき（トンネルなど）はその長さを伝える
     val inferredMinutes = item.inferredMs / 60_000
-    val inferenceNote = item.inferenceDescription?.let { "$it（位置が取れなかった区間の距離は直線距離）" }
-        ?: if (inferredMinutes >= 1) "うち約${inferredMinutes}分は位置が取れず、前後の位置を直線で結んでいます" else null
+    val inferenceNote = item.inferenceDescription?.let { txt(R.string.straight_line_distance_where_there_was, it) }
+        ?: if (inferredMinutes >= 1) txt(R.string.for_about_min_there_was_no_location_so, inferredMinutes) else null
     inferenceNote?.let {
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -594,11 +602,11 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
 @Composable
 private fun GapContent(reason: String?, time: @Composable () -> Unit) = EntryContent(time) {
     Text(
-        text = "記録なし",
+        text = txt(R.string.no_records),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    listOfNotNull("端末の省電力などで位置情報が取得できなかった時間です", reason).forEach {
+    listOfNotNull(txt(R.string.location_wasnt_available_during_this), reason).forEach {
         Text(
             text = it,
             style = MaterialTheme.typography.labelSmall,
@@ -612,16 +620,16 @@ private fun GapContent(reason: String?, time: @Composable () -> Unit) = EntryCon
 internal fun WifiNoticeCard(onAnswer: (keep: Boolean) -> Unit, modifier: Modifier = Modifier) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
-            Text("Wi-Fi でも店と滞在を見分けます", style = MaterialTheme.typography.titleSmall)
+            Text(txt(R.string.wi_fi_also_helps_tell_shops_and_stays), style = MaterialTheme.typography.titleSmall)
             Text(
-                "まわりの Wi-Fi を端末の中にだけ残し、ビルや地下街の店の見分けと、出発の検知に使います。Wi-Fi の名前は残さず、外へも送りません。設定 → 記録とセンサー でいつでも変えられます。",
+                txt(R.string.trode_keeps_nearby_wi_fi_only_on_your),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { onAnswer(false) }) { Text("使わない") }
-                TextButton(onClick = { onAnswer(true) }) { Text("わかりました") }
+                TextButton(onClick = { onAnswer(false) }) { Text(txt(R.string.dont_use)) }
+                TextButton(onClick = { onAnswer(true) }) { Text(txt(R.string.got_it)) }
             }
         }
     }
@@ -633,9 +641,9 @@ private const val QUALITY_KINDS_SHOWN = 2
 /** 確認候補の種類ごとの件数（例: 確認したい移動 1件、確認したい場所 1件） */
 internal fun qualitySummaryParts(counts: Map<QualityKind, Int>): List<String> {
     val kinds = QualityKind.entries.filter { (counts[it] ?: 0) > 0 }
-    val shown = kinds.take(QUALITY_KINDS_SHOWN).map { "${it.summary} ${counts[it]}件" }
+    val shown = kinds.take(QUALITY_KINDS_SHOWN).map { txt(R.string.summary_count, it.summary, counts[it]) }
     val rest = kinds.drop(QUALITY_KINDS_SHOWN).sumOf { counts.getValue(it) }
-    return shown + listOfNotNull("ほか ${rest}件".takeIf { rest > 0 })
+    return shown + listOfNotNull(txt(R.string.more_2, rest).takeIf { rest > 0 })
 }
 
 /**
@@ -650,7 +658,7 @@ internal fun QualitySummaryRow(counts: Map<QualityKind, Int>, onClick: () -> Uni
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = "記録の確認を開く", role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = txt(R.string.open_check_records), role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -662,7 +670,7 @@ internal fun QualitySummaryRow(counts: Map<QualityKind, Int>, onClick: () -> Uni
         FlowRow(modifier = Modifier.weight(1f)) {
             val parts = qualitySummaryParts(counts)
             parts.forEachIndexed { i, part ->
-                Text(if (i < parts.lastIndex) "$part・" else part, style = MaterialTheme.typography.bodySmall, color = color)
+                Text(if (i < parts.lastIndex) txt(R.string.part_prefix, part) else part, style = MaterialTheme.typography.bodySmall, color = color)
             }
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
@@ -688,7 +696,7 @@ fun DaySummaryCard(
     items: List<TimelineItem> = emptyList()
 ) {
     if (summary == null) return
-    val movingText = UiFormats.duration(summary.movingMs, underMinute = "0分")
+    val movingText = UiFormats.duration(summary.movingMs, underMinute = txt(R.string.n0_min))
 
     Surface(
         modifier = modifier
@@ -708,9 +716,9 @@ fun DaySummaryCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     itemVerticalAlignment = Alignment.CenterVertically
                 ) {
-                    CompactStat(Icons.Default.Route, "移動距離", UiFormats.distance(summary.distanceMeters), emphasized = true)
-                    CompactStat(Icons.Default.Schedule, "移動時間", movingText)
-                    CompactStat(Icons.Default.Place, "訪問", "${summary.placeCount}か所")
+                    CompactStat(Icons.Default.Route, txt(R.string.distance_traveled_2), UiFormats.distance(summary.distanceMeters), emphasized = true)
+                    CompactStat(Icons.Default.Schedule, txt(R.string.travel_time), movingText)
+                    CompactStat(Icons.Default.Place, txt(R.string.visits_2), txtCount(R.plurals.places_2, summary.placeCount, summary.placeCount))
                 }
             } else {
                 Row(
@@ -718,7 +726,7 @@ fun DaySummaryCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        SummaryLabel("移動距離")
+                        SummaryLabel(txt(R.string.distance_traveled_2))
                         // 1日の距離をカードでいちばん大きく見せる（display の段階）。
                         // 文字を大きくした端末や狭い幅では、1行に収まるまで小さくする（見出しの段階まで）
                         Text(
@@ -737,8 +745,8 @@ fun DaySummaryCard(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        SummaryStat(label = "移動時間", value = movingText)
-                        SummaryStat(label = "訪問", value = "${summary.placeCount}か所")
+                        SummaryStat(label = txt(R.string.travel_time), value = movingText)
+                        SummaryStat(label = txt(R.string.visits_2), value = txtCount(R.plurals.places_2, summary.placeCount, summary.placeCount))
                     }
                 }
                 ModeDistanceBreakdown(
@@ -919,7 +927,7 @@ fun LocationDetailItem(
             // 精度情報があれば表示
             if (location.accuracy != null) {
                 Text(
-                    text = "精度: ${location.accuracy.toInt()}m",
+                    text = txt(R.string.accuracy_m, location.accuracy.toInt()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

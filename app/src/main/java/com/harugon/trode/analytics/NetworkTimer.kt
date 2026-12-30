@@ -25,7 +25,7 @@ object NetworkTimer {
     private val HOSTS = setOf(
         "overpass-api.de", "overpass.private.coffee", "overpass.osm.jp",
         "api.openpoiapi.com", "api.openplacesapi.com",
-        "ja.wikipedia.org", "www.wikidata.org", "commons.wikimedia.org", "upload.wikimedia.org"
+        "ja.wikipedia.org", "en.wikipedia.org", "www.wikidata.org", "commons.wikimedia.org", "upload.wikimedia.org"
     )
 
     /** 計測する仕組み（同意している間だけ入る）。引数はホスト名までの URL と HTTP メソッド */

@@ -1,18 +1,23 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ActivityEntity
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.i18n.txt
 
 /**
  * 移動手段
  *
  * label は画面・エクスポート・Webhook の表示用の日本語表記。区別には enum そのものを使い、label を識別子にしない。
  */
-enum class MovementMode(val label: String) {
-    WALKING("歩行"),
-    RUNNING("走行"),
-    BICYCLE("自転車"),
-    VEHICLE("車/電車");
+enum class MovementMode(@param:StringRes private val labelRes: Int) {
+    WALKING(R.string.walking),
+    RUNNING(R.string.running),
+    BICYCLE(R.string.cycling),
+    VEHICLE(R.string.car_train);
+
+    val label: String get() = txt(labelRes)
 
     companion object {
         /**
@@ -31,14 +36,17 @@ enum class MovementMode(val label: String) {
 /**
  * 移動の推定理由（位置が取れなかった区間を前後から推定した場合）
  */
-enum class TripInference(val label: String, val description: String) {
+enum class TripInference(@param:StringRes private val labelRes: Int, @param:StringRes private val descriptionRes: Int) {
     /**
      * 地下鉄・トンネル: 基地局・駅Wi-Fiの粗い測位だけが続いた区間
      *
      * 電車か車かは区別できない（トンネルを抜ける車もある）ので、表示名では乗り物の種類を言わない。
      * 名前は保存値（TimelineItemEntity.inference）なので変えない。
      */
-    UNDERGROUND("乗り物（推定）", "地下やトンネルで正確な位置が取れなかった区間を、前後の位置と粗い測位から推定しています")
+    UNDERGROUND(R.string.vehicle_estimated, R.string.accurate_positions_werent_available);
+
+    val label: String get() = txt(labelRes)
+    val description: String get() = txt(descriptionRes)
 }
 
 /**

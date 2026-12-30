@@ -1,7 +1,9 @@
 package com.harugon.trode.timeline
 
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.VisitEntity
+import com.harugon.trode.i18n.txt
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -93,7 +95,7 @@ object VisitsHere {
         val near = places.map { it to distance(area, it.latitude, it.longitude) }
             .filter { it.second <= area.radiusMeters }.sortedBy { it.second }.map { it.first }
         val named = near.firstOrNull { it.name != null || it.poiName != null || PlaceEntity.categoryLabel(it.effectiveCategory) != null }
-        return named?.let { "${it.displayName}のまわり" } ?: near.firstNotNullOfOrNull { it.addressShort }?.let { "${it}のあたり" }
+        return named?.let { txt(R.string.around, it.displayName) } ?: near.firstNotNullOfOrNull { it.addressShort }?.let { txt(R.string.near, it) }
     }
 
     /**

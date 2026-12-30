@@ -3,7 +3,9 @@ package com.harugon.trode.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceDao
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.CountryMap
 import com.harugon.trode.timeline.HeatmapRepository
@@ -96,8 +98,8 @@ class MunicipalitiesViewModel @Inject constructor(
         val checking = if (visited.abroad) CHECKING_COUNTRIES else CHECKING
         fun report(progress: String) { if (before == null) trySend(Passes(progress = progress)) }
         if (before == null) report(checking) else send(Passes(before))
-        val days = heatmaps.load(PlacesPeriod.ALL) { done, total -> report("$checking　${done}日 / ${total}日") }
-        fun count(done: Int, total: Int) = report("$checking　${done}日 / ${total}日")
+        val days = heatmaps.load(PlacesPeriod.ALL) { done, total -> report(txt(R.string.days, checking, done, total)) }
+        fun count(done: Int, total: Int) = report(txt(R.string.days, checking, done, total))
         val result = Found(
             municipalities = if (visited.japan) municipalities.passes(days, ::count) else emptyList(),
             countries = if (visited.abroad) municipalities.countryPasses(days, ::count) else emptyList()
@@ -175,7 +177,7 @@ class MunicipalitiesViewModel @Inject constructor(
         const val SCOPE_AUTO = -1
         const val SCOPE_NATION = 0
         const val SCOPE_WORLD = -2
-        const val CHECKING = "通過した市区町村を調べています"
-        const val CHECKING_COUNTRIES = "通過した所を調べています"
+        val CHECKING: String get() = txt(R.string.checking_the_municipalities_you_passed)
+        val CHECKING_COUNTRIES: String get() = txt(R.string.checking_the_areas_you_passed_through)
     }
 }

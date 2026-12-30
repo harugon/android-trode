@@ -27,7 +27,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.photos.PlaceImage
 import com.harugon.trode.photos.image
@@ -52,9 +54,9 @@ fun PhotoStrip(photos: List<LinkedPhoto>, onClick: (LinkedPhoto) -> Unit) {
                     .weight(1f)
                     .aspectRatio(1f)
                     .clip(MaterialTheme.shapes.extraSmall)
-                    .clickable(onClickLabel = "写真を大きく見る", role = Role.Button) { onClick(photo) }
+                    .clickable(onClickLabel = txt(R.string.view_photo_larger), role = Role.Button) { onClick(photo) }
             ) {
-                AsyncPhoto(photo.uri, sizePx = 256, modifier = Modifier.matchParentSize(), contentDescription = "写真")
+                AsyncPhoto(photo.uri, sizePx = 256, modifier = Modifier.matchParentSize(), contentDescription = txt(R.string.photos))
                 if (index == shown.lastIndex && photos.size > shown.size) {
                     Box(
                         modifier = Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)),
@@ -100,14 +102,14 @@ fun PlaceHeaderImage(
                         sizePx = 320,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.matchParentSize(),
-                        contentDescription = "チェーン店のロゴ"
+                        contentDescription = txt(R.string.chain_store_logo)
                     )
                 }
                 attribution?.let { ImageAttribution(it, Modifier.padding(top = 4.dp)) }
             }
             return@Box
         }
-        AsyncPhoto(model, sizePx = 1080, modifier = Modifier.matchParentSize(), contentDescription = "場所の画像")
+        AsyncPhoto(model, sizePx = 1080, modifier = Modifier.matchParentSize(), contentDescription = txt(R.string.image_of_the_place))
         attribution?.let { ImageAttribution(it, Modifier.align(Alignment.BottomStart)) }
     }
 }
@@ -124,7 +126,7 @@ internal fun PlaceImageBanner(image: PlaceImage, modifier: Modifier = Modifier) 
             sizePx = 1080,
             contentScale = if (image.isLogo) ContentScale.Fit else ContentScale.Crop,
             modifier = if (image.isLogo) Modifier.matchParentSize().background(Color.White).padding(32.dp) else Modifier.matchParentSize(),
-            contentDescription = if (image.isLogo) "チェーン店のロゴ" else "場所の画像"
+            contentDescription = if (image.isLogo) txt(R.string.chain_store_logo) else txt(R.string.image_of_the_place)
         )
         image.attribution?.let { ImageAttribution(it, Modifier.align(Alignment.BottomStart)) }
     }

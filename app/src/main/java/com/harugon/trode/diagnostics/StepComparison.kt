@@ -1,5 +1,7 @@
 package com.harugon.trode.diagnostics
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.GapSegment
 import com.harugon.trode.timeline.TimelineEntry
 import com.harugon.trode.timeline.TripSegment
@@ -41,14 +43,14 @@ object StepComparison {
             when (segment) {
                 is VisitSegment -> StepComparisonRow(
                     segment.startTime, segment.endTime, StepComparisonRow.Kind.VISIT,
-                    "滞在: ${entry.place?.displayName ?: "場所なし"}", steps
+                    txt(R.string.stay, entry.place?.displayName ?: txt(R.string.no_place)), steps
                 )
                 is TripSegment -> StepComparisonRow(
                     segment.startTime, segment.endTime, StepComparisonRow.Kind.TRIP,
-                    "移動: ${segment.displayLabel}", steps, segment.medianSpeedMps
+                    txt(R.string.trip, segment.displayLabel), steps, segment.medianSpeedMps
                 )
                 is GapSegment -> StepComparisonRow(
-                    segment.startTime, segment.endTime, StepComparisonRow.Kind.GAP, "記録なし", steps
+                    segment.startTime, segment.endTime, StepComparisonRow.Kind.GAP, txt(R.string.no_records), steps
                 )
             }
         }

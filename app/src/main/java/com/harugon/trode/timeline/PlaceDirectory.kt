@@ -1,7 +1,10 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.VisitEntity
+import com.harugon.trode.i18n.txt
 
 /**
  * 場所タブの1行（期間の中の訪問の集計）
@@ -22,17 +25,21 @@ data class PlaceListing(
 }
 
 /** 場所タブで集計する期間 */
-enum class PlacesPeriod(val label: String, val days: Long?) {
-    MONTH("30日", 30),
-    YEAR("1年", 365),
-    ALL("全期間", null)
+enum class PlacesPeriod(@param:StringRes private val labelRes: Int, val days: Long?) {
+    MONTH(R.string.n30_days, 30),
+    YEAR(R.string.n1_year, 365),
+    ALL(R.string.all_time, null);
+
+    val label: String get() = txt(labelRes)
 }
 
 /** 場所タブの並べ方 */
-enum class PlaceSort(val label: String) {
-    RECENT("最近"),
-    VISITS("回数"),
-    DURATION("合計時間")
+enum class PlaceSort(@param:StringRes private val labelRes: Int) {
+    RECENT(R.string.recent),
+    VISITS(R.string.visits),
+    DURATION(R.string.total_time);
+
+    val label: String get() = txt(labelRes)
 }
 
 /**

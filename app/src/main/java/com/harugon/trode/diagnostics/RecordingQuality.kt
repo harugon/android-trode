@@ -1,7 +1,10 @@
 package com.harugon.trode.diagnostics
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.QualityFix
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.service.filter.RejectReason
 import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.timeline.MovementMode
@@ -17,18 +20,21 @@ import kotlin.math.roundToInt
  * @property isJudgement アプリの判定（滞在・移動手段）で、合っているかを答えられるもの。途切れや測位の問題は起きたことの知らせなので、
  *                       一覧に出すだけで、確認は求めない（印も付けない）
  */
-enum class QualityKind(val label: String, val summary: String = label, val isJudgement: Boolean = false) {
-    GAP("記録の途切れ"), MODE("移動手段の確認", "確認したい移動", isJudgement = true), ACCURACY("測位精度の低下"),
-    JUMP("位置の急変"), VISIT("滞在の確認", "確認したい滞在", isJudgement = true),
+enum class QualityKind(@param:StringRes private val labelRes: Int, @param:StringRes private val summaryRes: Int = labelRes, val isJudgement: Boolean = false) {
+    GAP(R.string.gaps_in_recording), MODE(R.string.check_travel_mode, R.string.trips_to_check, isJudgement = true), ACCURACY(R.string.low_location_accuracy),
+    JUMP(R.string.sudden_position_jumps), VISIT(R.string.check_stay, R.string.stays_to_check, isJudgement = true),
 
     /** 自動で当てはめた場所を、取り違えているかもしれない */
-    PLACE("場所の確認", "確認したい場所", isJudgement = true),
+    PLACE(R.string.check_place, R.string.places_to_check, isJudgement = true),
 
     /** 電車か車かを決めきれなかった（「正しい」と答えるものがないので、選んでもらう） */
-    VEHICLE("電車か車かの確認", "電車か車か分からない移動", isJudgement = true),
+    VEHICLE(R.string.car_or_train, R.string.trips_that_could_be_car_or_train, isJudgement = true),
 
     /** 電車の路線を決めきれなかった（同じく選んでもらう） */
-    RAIL("路線の確認", "路線が分からない移動", isJudgement = true);
+    RAIL(R.string.check_rail_line, R.string.trips_with_an_unknown_rail_line, isJudgement = true);
+
+    val label: String get() = txt(labelRes)
+    val summary: String get() = txt(summaryRes)
 
     /** 自動で決めた答えがあり、「正しい」「正しくない」を付けられるか */
     val hasAnswer: Boolean get() = this == MODE || this == VISIT || this == PLACE
@@ -76,10 +82,10 @@ object RecordingQuality {
                 count++
             }
             if (reason == RejectReason.POOR_ACCURACY.name && count >= 3 && last - first.fixTime >= 3 * MINUTE) {
-                add(QualityIssue(QualityKind.ACCURACY, first.fixTime, last, "精度不足で${count}回続けて位置を採用できませんでした"))
+                add(QualityIssue(QualityKind.ACCURACY, first.fixTime, last, txt(R.string.fixes_in_a_row_couldnt_be_used_because, count)))
             }
             if (reason == RejectReason.WARP.name && count >= 2) {
-                add(QualityIssue(QualityKind.JUMP, first.fixTime, last, "位置が急に飛んだため、${count}回続けて測位点を除外しました"))
+                add(QualityIssue(QualityKind.JUMP, first.fixTime, last, txt(R.string.the_position_jumped_suddenly_so_fixes_in, count)))
             }
         }
     }
@@ -119,7 +125,7 @@ object RecordingQuality {
                     s.inference == null && s.medianSpeedMps in 0.5..2.5 && s.averageSpeedKmh <= 10
                 ) {
                     issues += QualityIssue(QualityKind.MODE, start, end,
-                        "歩いていたかもしれません（1分に${cadence.roundToInt()}歩・平均時速${s.averageSpeedKmh.roundToInt()}km）", mode = s.mode.name)
+                        txt(R.string.you_may_have_been_walking_steps_min, cadence.roundToInt(), s.averageSpeedKmh.roundToInt()), mode = s.mode.name)
                 }
                 is VisitSegment -> {
                     val points = s.points.filter {
@@ -136,7 +142,7 @@ object RecordingQuality {
                             StepCounts.counted(steps.intervals, from, to) >= 50.0 * (to - from) / MINUTE
                         }) {
                         issues += QualityIssue(QualityKind.VISIT, start, end,
-                            "歩いていたかもしれません（1分に${cadence.roundToInt()}歩・約${distance.roundToInt()}m移動）", entry.place?.placeId)
+                            txt(R.string.you_may_have_been_walking_steps_min_2, cadence.roundToInt(), distance.roundToInt()), entry.place?.placeId)
                     }
                 }
                 else -> Unit

@@ -1,5 +1,9 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.ui.UiFormats
 import com.harugon.trode.ui.components.SingleLinePlaceholder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -49,12 +53,14 @@ private val querySaver = Saver<NearbyPoiQuery, List<String>>(
 
 // 場所の名前・種別の編集（同じ場所への訪問すべてに反映する）
 
-private val categories = listOf(
-    PlaceEntity.CATEGORY_NONE to "自動",
-    PlaceEntity.CATEGORY_HOME to "自宅",
-    PlaceEntity.CATEGORY_WORK to "職場",
-    PlaceEntity.CATEGORY_OTHER to "その他"
-)
+private val categories by localized {
+    listOf(
+        PlaceEntity.CATEGORY_NONE to txt(R.string.automatic_2),
+        PlaceEntity.CATEGORY_HOME to txt(R.string.home),
+        PlaceEntity.CATEGORY_WORK to txt(R.string.work),
+        PlaceEntity.CATEGORY_OTHER to txt(R.string.other)
+    )
+}
 
 /**
  * 場所の名前・種別を編集
@@ -143,8 +149,8 @@ internal fun PlaceEditScreen(
     }
 
     EditorScaffold(
-        title = "場所の名前・種別", subtitle = "同じ場所への訪問すべてに反映します", onClose = onClose, nested = nested, changed = changed, save = save,
-        action = EditorAction(if (changed) "すべての訪問に反映" else "変更はありません", enabled = changed) {
+        title = txt(R.string.place_name_or_type), subtitle = txt(R.string.applies_to_all_visits_to_the_same_place), onClose = onClose, nested = nested, changed = changed, save = save,
+        action = EditorAction(if (changed) txt(R.string.apply_to_all_visits) else txt(R.string.no_changes), enabled = changed) {
             onSave(name.ifBlank { null }, category, selected?.ref, autoPoiDismissed)
         }
     ) {
@@ -160,27 +166,27 @@ internal fun PlaceEditScreen(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("名前") },
-                placeholder = { SingleLinePlaceholder(autoName.takeUnless { autoPoiDismissed } ?: "例: 駅前のカフェ") },
+                label = { Text(txt(R.string.name)) },
+                placeholder = { SingleLinePlaceholder(autoName.takeUnless { autoPoiDismissed } ?: txt(R.string.example_cafe_by_the_station)) },
                 supportingText = {
                     Text(
-                        selected?.let { "${externalSourceLabel(it.ref.source)}の施設として保存します。書き換えると自由入力になります" }
-                            ?: "空欄にすると、施設名か住所で表示します"
+                        selected?.let { txt(R.string.saved_as_a_venue_from_if_you_edit_it_it, externalSourceLabel(it.ref.source)) }
+                            ?: txt(R.string.if_empty_the_venue_name_or_address_is)
                     )
                 },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
             )
         }
-        editorSection("種別", "「自動」にすると、滞在の履歴から自宅と職場を推定します")
+        editorSection(txt(R.string.type), txt(R.string.with_automatic_home_and_work_are))
         item(key = "category") {
             ChoiceButtons(categories.map { it.second }, categories.indexOfFirst { it.first == category }, { category = categories[it].first })
         }
-        editorSection("施設から名前を選ぶ")
+        editorSection(txt(R.string.choose_a_name_from_venues))
         if (!searching) item(key = "search") {
             EditorItem(
-                0, 1, Icons.Default.Search, "近くの施設を検索",
-                if (searchAtOnce) "${nearbyQuery.source.label}で探します" else "施設名を検索して選べます",
+                0, 1, Icons.Default.Search, txt(R.string.search_nearby_venues),
+                if (searchAtOnce) txt(R.string.searches, nearbyQuery.source.label) else txt(R.string.search_for_a_venue_and_choose_its_name),
                 onClick = {
                     searching = true
                     if (searchAtOnce && nearby == NearbyPoiState.Idle) onSearchNearby(nearbyQuery)
@@ -218,14 +224,14 @@ internal fun PlaceEditScreen(
         }
         // 自動取得の施設名がある（または使わないにした）場所だけ出す
         if (item.autoPoiName != null || item.isAutoPoiDismissed) {
-            editorSection("自動取得の施設名")
+            editorSection(txt(R.string.automatic_venue_name))
             item(key = "auto") { AutoPoiDismissRow(item.autoPoiName, autoPoiDismissed) { autoPoiDismissed = it } }
         }
-        editorSection("この滞在だけ場所が違うとき")
+        editorSection(txt(R.string.if_only_this_stay_is_at_a_different))
         item(key = "assign") {
             EditorItem(
-                0, 1, Icons.Default.AddLocationAlt, "滞在先を変更",
-                if (changed) "先に、この画面の変更を反映するか元に戻してください" else "この場所の名前はそのまま、この滞在の場所だけを選び直します",
+                0, 1, Icons.Default.AddLocationAlt, txt(R.string.change_place),
+                if (changed) txt(R.string.apply_or_undo_the_changes_on_this_screen) else txt(R.string.keeps_this_places_name_and_chooses),
                 onAssignPlace.takeUnless { changed }
             )
         }
@@ -234,11 +240,11 @@ internal fun PlaceEditScreen(
 
 /** いま出ている名前の決まり方 */
 private fun nameOrigin(item: TimelineItem, userName: String?): String = when {
-    userName != null -> "自分で付けた名前"
-    item.isPlaceNamed -> "種別で表示しています"
-    item.hasPoiName -> "自動取得の施設名"
-    item.placeCategory == PlaceEntity.CATEGORY_HOME || item.placeCategory == PlaceEntity.CATEGORY_WORK -> "滞在の履歴からの推定"
-    else -> "名前がないので、住所で表示しています"
+    userName != null -> txt(R.string.name_you_gave_it)
+    item.isPlaceNamed -> txt(R.string.shown_by_type)
+    item.hasPoiName -> txt(R.string.automatic_venue_name)
+    item.placeCategory == PlaceEntity.CATEGORY_HOME || item.placeCategory == PlaceEntity.CATEGORY_WORK -> txt(R.string.estimated_from_your_stays)
+    else -> txt(R.string.it_has_no_name_so_the_address_is_shown)
 }
 
 /**
@@ -283,21 +289,20 @@ private fun NearbyPoiSection(
             NearbyPoiState.Idle, is NearbyPoiState.NeedsConsent -> OutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("近くの施設を探す")
+                Text(txt(R.string.find_nearby_venues))
             }
             is NearbyPoiState.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    "${state.query.source.label}で${radiusLabel(state.query.radiusM)}以内を探しています…",
+                    txt(R.string.searching_within, state.query.source.label, radiusLabel(state.query.radiusM)),
                     style = MaterialTheme.typography.bodySmall,
                     color = dimmed
                 )
             }
             is NearbyPoiState.Loaded -> if (state.candidates.isEmpty()) {
                 Text(
-                    text = "${radiusLabel(state.query.radiusM)}以内に登録された施設が見つかりませんでした。" +
-                            "検索先や範囲を変えるか、名前を入力してください",
+                    text = txt(R.string.no_venues_found_within_change_the_search, radiusLabel(state.query.radiusM)),
                     style = MaterialTheme.typography.bodySmall,
                     color = dimmed
                 )
@@ -305,21 +310,21 @@ private fun NearbyPoiSection(
                 PickList(state.candidates.map { PlacePick(it.name, it.externalRef(state.source)) to poiDetail(it) }, selected, onPick)
                 if (state.source == PoiSource.WIKIPEDIA) {
                     Text(
-                        text = "記事の座標は施設の代表点で、入口とは限りません（距離は目安）",
+                        text = txt(R.string.article_coordinates_are_a_typical_point),
                         style = MaterialTheme.typography.labelSmall,
                         color = dimmed
                     )
                 }
             }
             is NearbyPoiState.Busy -> RetryRow(
-                "${state.query.source.label}が混雑しています。しばらくしてから試すか、ほかの検索先に切り替えてください",
+                txt(R.string.is_busy_try_again_in_a_while_or_switch, state.query.source.label),
                 onSearch
             )
             is NearbyPoiState.Failed -> RetryRow(
                 if (state.query.source == PoiSource.FSQ_OS_PLACES) {
-                    "${state.query.source.label}のデータを読めませんでした。設定 → 場所と移動 で取り込むか、ほかの検索先に切り替えてください"
+                    txt(R.string.couldnt_read_the_data_import_it_in, state.query.source.label)
                 } else {
-                    "${state.query.source.label}から施設を取得できませんでした。通信状況を確認するか、ほかの検索先に切り替えてください"
+                    txt(R.string.couldnt_get_venues_from_check_your, state.query.source.label)
                 },
                 onSearch
             )
@@ -328,7 +333,7 @@ private fun NearbyPoiSection(
         if (state is NearbyPoiState.Loaded && state.candidates.isNotEmpty()) {
             val uriHandler = LocalUriHandler.current
             Text(
-                text = "施設データ ${state.source.credit}",
+                text = txt(R.string.venue_data_2, state.source.credit),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.clickable { uriHandler.openUri(state.source.creditUrl) }
@@ -341,7 +346,7 @@ private const val OPEN_PLACES_LABEL = "Open Places API"
 
 /** 例: 300m・1km */
 private fun radiusLabel(radiusM: Int): String =
-    if (radiusM >= 1_000 && radiusM % 1_000 == 0) "${radiusM / 1_000}km" else "${radiusM}m"
+    if (radiusM >= 1_000 && radiusM % 1_000 == 0) txt(R.string.distance_in_kilometers, radiusM / 1_000) else UiFormats.meters(radiusM)
 
 /**
  * 編集画面の「Open Placesで検索」: 大カテゴリを選んで、滞在場所の中心から100m以内の施設を近い順に出す
@@ -377,12 +382,12 @@ private fun OpenPlacesSection(
             ) {
                 Icon(Icons.Default.TravelExplore, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Open Placesで検索")
+                Text(txt(R.string.search_with_open_places))
             }
             return@Column
         }
 
-        Text(text = "Open Placesで検索（100m以内）", style = MaterialTheme.typography.labelMedium)
+        Text(text = txt(R.string.search_with_open_places_within_100_m), style = MaterialTheme.typography.labelMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
             ExposedDropdownMenuBox(
                 expanded = menuOpen,
@@ -394,8 +399,8 @@ private fun OpenPlacesSection(
                     onValueChange = {},
                     readOnly = true,
                     singleLine = true,
-                    label = { Text("カテゴリ") },
-                    placeholder = { SingleLinePlaceholder(if (state.categories.isEmpty()) "読み込み中…" else "選んでください") },
+                    label = { Text(txt(R.string.category)) },
+                    placeholder = { SingleLinePlaceholder(if (state.categories.isEmpty()) txt(R.string.loading_2) else txt(R.string.choose_one)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuOpen) },
                     modifier = Modifier
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
@@ -417,7 +422,7 @@ private fun OpenPlacesSection(
             Button(
                 onClick = { category?.let { onSearch(it.slug) } },
                 enabled = category != null && !loading
-            ) { Text("検索") }
+            ) { Text(txt(R.string.search)) }
         }
 
         when (val search = state.search) {
@@ -425,19 +430,19 @@ private fun OpenPlacesSection(
             is OpenPlacesSearch.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("探しています…", style = MaterialTheme.typography.bodySmall, color = dimmed)
+                Text(txt(R.string.searching), style = MaterialTheme.typography.bodySmall, color = dimmed)
             }
             is OpenPlacesSearch.Loaded -> if (search.places.isEmpty()) {
                 Text(
-                    text = "100m以内に見つかりませんでした。別のカテゴリを選ぶか、名前を入力してください",
+                    text = txt(R.string.nothing_found_within_100_m_choose),
                     style = MaterialTheme.typography.bodySmall,
                     color = dimmed
                 )
             } else {
-                PickList(search.places.map { PlacePick(it.name, it.externalRef()) to "${it.categoryLabel} ・ ${it.distanceM.roundToInt()}m" }, selected, onPick)
+                PickList(search.places.map { PlacePick(it.name, it.externalRef()) to txt(R.string.m, it.categoryLabel, it.distanceM.roundToInt()) }, selected, onPick)
                 val uriHandler = LocalUriHandler.current
                 Text(
-                    text = "施設データ ${OpenPlacesApi.CREDIT}",
+                    text = txt(R.string.venue_data_2, OpenPlacesApi.CREDIT),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.clickable { uriHandler.openUri(OpenPlacesApi.CREDIT_URL) }
@@ -445,16 +450,16 @@ private fun OpenPlacesSection(
             }
             is OpenPlacesSearch.Failed -> when (search.error) {
                 OpenPlacesError.AUTH -> Text(
-                    text = "Open Places API の認証に失敗しました。APIキーを確認してください",
+                    text = txt(R.string.open_places_api_authentication_failed),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
                 OpenPlacesError.LIMIT -> Text(
-                    text = "Open Places API の利用制限に達しました。しばらくしてからお試しください",
+                    text = txt(R.string.the_open_places_api_limit_was_reached),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
-                OpenPlacesError.NETWORK -> RetryRow("施設を取得できませんでした。通信状況を確認してください") {
+                OpenPlacesError.NETWORK -> RetryRow(txt(R.string.couldnt_get_venues_check_your_connection)) {
                     onSearch(search.category)
                 }
             }
@@ -485,14 +490,14 @@ private fun AutoPoiDismissRow(autoPoiName: String?, dismissed: Boolean, onChange
         supportingContent = {
             Text(
                 when {
-                    autoPoiName != null -> "「$autoPoiName」を消して住所で表示します。この場所は、今後も施設名を自動で調べません"
-                    dismissed -> "住所で表示しています。オフにすると、名前がないときに施設名を自動で調べ直します"
-                    else -> "名前がないときに、施設名を自動で調べ直します"
+                    autoPoiName != null -> txt(R.string.removes_and_shows_the_address_the_venue, autoPoiName)
+                    dismissed -> txt(R.string.shown_by_address_turn_this_off_to_look)
+                    else -> txt(R.string.when_there_is_no_name_a_venue_name_is)
                 }
             )
         },
         trailingContent = { Switch(dismissed, onCheckedChange = null) }
-    ) { Text("自動取得の施設名を使わない") }
+    ) { Text(txt(R.string.dont_use_the_automatic_venue_name)) }
 }
 
 @Composable
@@ -504,7 +509,7 @@ private fun RetryRow(message: String, onRetry: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
-        TextButton(onClick = onRetry) { Text("再試行") }
+        TextButton(onClick = onRetry) { Text(txt(R.string.retry)) }
     }
 }
 
@@ -515,13 +520,13 @@ private fun externalSourceLabel(source: String): String = when (source) {
     ExternalPlaceRef.SOURCE_OPEN_POI -> PoiSource.OPEN_POI.label
     ExternalPlaceRef.SOURCE_WIKIPEDIA -> PoiSource.WIKIPEDIA.label
     ExternalPlaceRef.SOURCE_FSQ -> PoiSource.FSQ_OS_PLACES.label
-    else -> "検索"
+    else -> txt(R.string.search)
 }
 
 /** 例: カフェ ・ 30m（建物・敷地は距離が目安にならないので種類だけ） */
 private fun poiDetail(candidate: PoiCandidate): String {
     val label = PoiSource.typeLabel(candidate.type)
-    return if (candidate.isArea) label else "$label ・ ${candidate.distanceM.roundToInt()}m"
+    return if (candidate.isArea) label else txt(R.string.m, label, candidate.distanceM.roundToInt())
 }
 
 private fun NearbyPoiState.placeIdOrNull(): Long? = when (this) {

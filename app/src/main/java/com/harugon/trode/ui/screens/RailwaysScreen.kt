@@ -69,6 +69,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.today
 import com.harugon.trode.timeline.RailLine
@@ -129,7 +134,7 @@ internal fun RailwaysScreen(
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) {
         viewModel.messages.collect {
-            if (snackbar.showSnackbar(it.text, actionLabel = "元に戻す", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) viewModel.undo(it)
+            if (snackbar.showSnackbar(it.text, actionLabel = txt(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) viewModel.undo(it)
         }
     }
     val actions = remember(viewModel, onOpenDay) {
@@ -196,7 +201,7 @@ internal fun RailwaysContent(
     ) else MapSheetScaffold(modifier, map = { MapPanel(0.dp, it, Modifier.fillMaxSize()) }, sheet = { Sheet(it) })
 }
 
-private const val LOAD_FAILED = "乗った鉄道を調べられませんでした"
+private val LOAD_FAILED: String get() = txt(R.string.couldnt_check_the_railways_you_rode)
 
 /** 初めに並べる「確かめてほしい移動」の数（続きは「すべて見る」で出す） */
 private const val QUESTION_LIMIT = 2
@@ -216,21 +221,21 @@ private fun LineList(network: RailNetwork, state: RailwaysUiState, actions: Rail
         if (state.progress != null || state.failed) item(key = "progress") { PassProgress(state.progress, state.failed, LOAD_FAILED, actions.onRetry) }
         records.newest?.let { (ride, lines) -> item(key = "newest") { NewestBand(ride, lines, today) { actions.onSelect(lines.first().id) } } }
         if (records.questions.isNotEmpty()) {
-            title("確かめてほしい移動（${records.questions.size}）")
+            title(txt(R.string.trips_to_check_2, records.questions.size))
             items(if (allQuestions) records.questions else records.questions.take(QUESTION_LIMIT), key = { "question-${it.id}" }) {
                 QuestionCard(network, it, today, actions)
             }
             if (!allQuestions && records.questions.size > QUESTION_LIMIT) showAll("questions", records.questions.size) { allQuestions = true }
-            if (records.lines.isNotEmpty()) title("乗った路線")
+            if (records.lines.isNotEmpty()) title(txt(R.string.lines_you_rode))
         }
         items(records.lines, key = { "line-${it.line.id}" }) { LineRow(it) { actions.onSelect(it.line.id) } }
         if (records.lines.isEmpty() && records.questions.isEmpty() && state.progress == null && !state.failed) item(key = "empty") {
-            StatsEmpty(Icons.Default.Train, "電車の移動を記録すると、乗った路線がここから塗られていきます")
+            StatsEmpty(Icons.Default.Train, txt(R.string.when_you_record_train_trips_the_lines))
         }
         if (records.rejections.isNotEmpty()) {
             item(key = "rejections") {
                 TextButton(onClick = { showRejections = !showRejections }, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) {
-                    Text(if (showRejections) "外した移動を閉じる" else "外した移動（${records.rejections.size}）")
+                    Text(if (showRejections) txt(R.string.close_removed_trips) else txt(R.string.removed_trips, records.rejections.size))
                 }
             }
             if (showRejections) items(records.rejections, key = { "rejection-${it.decisionIds}-${it.ride.start}" }) { RejectionRow(network, it, today, actions) }
@@ -238,7 +243,7 @@ private fun LineList(network: RailNetwork, state: RailwaysUiState, actions: Rail
         item(key = "credit") {
             // 出典を示すことが利用の条件
             Text(
-                "線路との照らし合わせは、この端末の中だけで行います。線路と駅は「国土数値情報（鉄道）」（国土交通省）を加工したもので、2025年の路線です。",
+                txt(R.string.lines_are_matched_only_on_this_device),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
@@ -252,7 +257,7 @@ private fun LazyListScope.title(text: String) = item(key = text) {
 }
 
 private fun LazyListScope.showAll(key: String, count: Int, onClick: () -> Unit) = item(key = "all-$key") {
-    TextButton(onClick = onClick, modifier = Modifier.padding(horizontal = 4.dp)) { Text("すべて見る（${count}件）") }
+    TextButton(onClick = onClick, modifier = Modifier.padding(horizontal = 4.dp)) { Text(txt(R.string.see_all, count)) }
 }
 
 @Composable
@@ -260,16 +265,16 @@ private fun Summary(totalMeters: Long, riddenMeters: Long, completed: Int) {
     val ridden = kmText(riddenMeters)
     val total = "%,d".format(Locale.ROOT, totalMeters / 1000)
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "全国の鉄道 ${total}キロのうち、${ridden}キロに乗りました" }) {
-            Text("乗った鉄道・全国", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = txt(R.string.rode_of_km_of_railways_in_japan, total, ridden) }) {
+            Text(txt(R.string.railways_ridden_in_japan), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row {
                 Text(ridden, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, modifier = Modifier.alignByBaseline())
                 Text(" / $total km", style = MaterialTheme.typography.titleMedium, modifier = Modifier.alignByBaseline())
             }
         }
-        Column(Modifier.padding(bottom = 4.dp).clearAndSetSemantics { contentDescription = "完乗 ${completed}路線" }, horizontalAlignment = Alignment.End) {
-            Text("完乗", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("${completed}路線", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Column(Modifier.padding(bottom = 4.dp).clearAndSetSemantics { contentDescription = txt(R.string.lines_completed, completed) }, horizontalAlignment = Alignment.End) {
+            Text(txt(R.string.completed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(txtCount(R.plurals.lines, completed, completed), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -297,12 +302,12 @@ private fun NewestBand(ride: RailRide, lines: List<RailLine>, today: LocalDate, 
             Icon(Icons.Default.AutoAwesome, contentDescription = null)
             Text(
                 buildAnnotatedString {
-                    append("${dateText(ride.date, today)}の移動から")
+                    append(txt(R.string.from_trip_on, dateText(ride.date, today)))
                     lines.forEachIndexed { i, line ->
-                        if (i > 0) append("と")
+                        if (i > 0) append(txt(R.string.and))
                         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(line.title) }
                     }
-                    append("を自動で塗りました")
+                    append(txt(R.string.colored_in_automatically))
                 },
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -322,15 +327,15 @@ private fun QuestionCard(network: RailNetwork, question: RailQuestion, today: Lo
     ) {
         Column(Modifier.padding(bottom = 8.dp)) {
             Row(
-                Modifier.fillMaxWidth().clickable(onClickLabel = "この日を開く") { actions.onOpenRide(ride) }.heightIn(min = 48.dp)
+                Modifier.fillMaxWidth().clickable(onClickLabel = txt(R.string.open_this_day)) { actions.onOpenRide(ride) }.heightIn(min = 48.dp)
                     .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(RailRides.span(ride.legs), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                     Text(
-                        dateText(ride.date, today) + (if (question.rides.size > 1) "・ほか${question.rides.size - 1}回も同じ区間" else "") +
-                            if (question.partial) "・残りの区間も乗りましたか？" else "・どの路線に乗りましたか？",
+                        dateText(ride.date, today) + (if (question.rides.size > 1) txt(R.string.same_section_more_times, question.rides.size - 1) else "") +
+                            if (question.partial) txt(R.string.did_you_ride_the_rest_too) else txt(R.string.which_line_did_you_ride_2),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -345,7 +350,7 @@ private fun QuestionCard(network: RailNetwork, question: RailQuestion, today: Lo
                         leadingIcon = { Icon(Icons.Default.Train, contentDescription = null, tint = LocalActivityColors.current.train.color) }
                     )
                 }
-                AssistChip(onClick = { actions.onReject(question) }, label = { Text(if (question.partial) "乗っていない" else "鉄道ではない") })
+                AssistChip(onClick = { actions.onReject(question) }, label = { Text(if (question.partial) txt(R.string.didnt_ride) else txt(R.string.not_by_rail)) })
             }
         }
     }
@@ -357,7 +362,7 @@ private fun LineRow(record: RailLineRecord, onClick: () -> Unit) {
     val line = record.line
     val rail = LocalActivityColors.current.train.color
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "乗った区間を見る", onClick = onClick).heightIn(min = 56.dp)
+        Modifier.fillMaxWidth().clickable(onClickLabel = txt(R.string.see_sections_ridden), onClick = onClick).heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 9.dp).semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -395,7 +400,7 @@ private fun Share(record: RailLineRecord) {
         // 濃い青（ライト）には白、明るい青（ダーク）には黒の文字（差の大きい方）
         contentColor = if (fill.luminance() > 0.18f) Color.Black else Color.White
     ) {
-        Text("完乗", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp))
+        Text(txt(R.string.completed), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp))
     } else {
         // ほんの少しの区間でも 0% とは書かず、残りがあるうちは 100% とも書かない
         Text("${(record.share * 100).toInt().coerceIn(1, 99)}%", style = MaterialTheme.typography.bodyMedium)
@@ -421,7 +426,7 @@ private fun LineDetail(network: RailNetwork, detail: RailLineDetail, actions: Ra
         item(key = "header") {
             Column(Modifier.padding(end = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { actions.onSelect(null) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "路線の一覧に戻る") }
+                    IconButton(onClick = { actions.onSelect(null) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back_to_the_list_of_lines)) }
                     Column(Modifier.weight(1f)) {
                         Text(line.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(line.operator, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -435,13 +440,13 @@ private fun LineDetail(network: RailNetwork, detail: RailLineDetail, actions: Ra
             }
         }
         if (detail.rest.isNotEmpty()) {
-            title("まだの区間")
+            title(txt(R.string.sections_left))
             sections(if (allSections) detail.rest else detail.rest.take(DETAIL_LIMIT), "rest")
             if (!allSections && detail.rest.size > DETAIL_LIMIT) showAll("rest", detail.rest.size) { allSections = true }
-            title("乗った区間")
+            title(txt(R.string.sections_ridden))
             sections(detail.ridden, "ridden")
         }
-        title("乗った日（${record.rides.size}回）")
+        title(txt(R.string.days_ridden, record.rides.size))
         items(if (allRides) record.rides else record.rides.take(DETAIL_LIMIT), key = { "ride-${it.start}" }) { RideRow(network, it, line.id, today, actions) }
         if (!allRides && record.rides.size > DETAIL_LIMIT) showAll("rides", record.rides.size) { allRides = true }
     }
@@ -455,10 +460,10 @@ private fun LazyListScope.sections(sections: List<RailSection>, key: String) = i
 }
 
 private fun sectionText(section: RailSection): String = when (section.ends.size) {
-    0 -> "駅の間"
-    1 -> "${section.ends[0]}を通る区間"
-    2 -> section.ends.joinToString(" 〜 ")
-    else -> "${section.ends.joinToString("・")}の間"
+    0 -> txt(R.string.between_stations)
+    1 -> txt(R.string.section_through, section.ends[0])
+    2 -> section.ends.joinToString(txt(R.string.range_separator))
+    else -> txt(R.string.between, section.ends.joinToString(txt(R.string.dot_separator)))
 }
 
 @Composable
@@ -476,24 +481,24 @@ private fun RideRow(network: RailNetwork, ride: RailRide, line: Int, today: Loca
         )
     }
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "この日を開く") { actions.onOpenRide(ride) }.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().clickable(onClickLabel = txt(R.string.open_this_day)) { actions.onOpenRide(ride) }.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(RailRides.span(ride.legs, line).ifEmpty { "駅の間" }, style = MaterialTheme.typography.bodyLarge)
+            Text(RailRides.span(ride.legs, line).ifEmpty { txt(R.string.between_stations) }, style = MaterialTheme.typography.bodyLarge)
             Text(
-                "${dateText(ride.date, today)}・${if (ride.confirmed) "合っていると確かめた路線" else "自動"}",
+                txt(R.string.pack_and_size, dateText(ride.date, today), if (ride.confirmed) txt(R.string.confirmed_line) else txt(R.string.automatic_2)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "この移動の操作") }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = txt(R.string.options_for_this_trip)) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (!ride.confirmed) DropdownMenuItem(text = { Text("この路線で合っている") }, onClick = { menu = false; actions.onCorrect(ride) })
-                DropdownMenuItem(text = { Text("修正する") }, onClick = { menu = false; fixing = true })
-                if (ride.confirmed) DropdownMenuItem(text = { Text("自動の判定に戻す") }, onClick = { menu = false; actions.onAskAgain(ride) })
-                DropdownMenuItem(text = { Text("この移動を外す") }, onClick = { menu = false; actions.onRemove(ride) })
+                if (!ride.confirmed) DropdownMenuItem(text = { Text(txt(R.string.this_line_is_correct)) }, onClick = { menu = false; actions.onCorrect(ride) })
+                DropdownMenuItem(text = { Text(txt(R.string.edit)) }, onClick = { menu = false; fixing = true })
+                if (ride.confirmed) DropdownMenuItem(text = { Text(txt(R.string.set_back_to_automatic_2)) }, onClick = { menu = false; actions.onAskAgain(ride) })
+                DropdownMenuItem(text = { Text(txt(R.string.remove_this_trip)) }, onClick = { menu = false; actions.onRemove(ride) })
             }
         }
     }
@@ -503,24 +508,24 @@ private fun RideRow(network: RailNetwork, ride: RailRide, line: Int, today: Loca
 private fun RejectionRow(network: RailNetwork, rejection: RailRejection, today: LocalDate, actions: RailwaysActions) {
     val ride = rejection.ride
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "この日を開く") { actions.onOpenRide(ride) }.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().clickable(onClickLabel = txt(R.string.open_this_day)) { actions.onOpenRide(ride) }.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(RailRides.span(ride.legs), style = MaterialTheme.typography.bodyLarge)
             Text(
-                dateText(ride.date, today) + "・" + ride.legs.map { network.lines[it.line].title }.distinct().joinToString(" → ") +
-                    if (rejection.count > 1) "・同じ区間${rejection.count}回" else "",
+                dateText(ride.date, today) + txt(R.string.dot_separator) + ride.legs.map { network.lines[it.line].title }.distinct().joinToString(" → ") +
+                    if (rejection.count > 1) txt(R.string.same_section_times, rejection.count) else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        TextButton(onClick = { actions.onRestore(rejection) }) { Text("元に戻す") }
+        TextButton(onClick = { actions.onRestore(rejection) }) { Text(txt(R.string.undo)) }
     }
 }
 
-private val thisYear = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPANESE)
-private val otherYear = DateTimeFormatter.ofPattern("yyyy年M月d日(E)", Locale.JAPANESE)
+private val thisYear by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
+private val otherYear by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d_yyyy), textLocale()) }
 
 private fun dateText(date: LocalDate, today: LocalDate): String = date.format(if (date.year == today.year) thisYear else otherYear)
 

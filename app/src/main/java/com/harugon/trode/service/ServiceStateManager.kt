@@ -5,7 +5,10 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.location.LocationManager
 import android.util.Log
+import com.harugon.trode.R
 import com.harugon.trode.data.local.DatabaseGate
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.tracker.PendingRecords
 import com.harugon.trode.tracker.TrackerStateStore
@@ -266,7 +269,7 @@ class ServiceStateManager @Inject constructor(
         if (timeSinceLastLocation > LOCATION_WARNING_THRESHOLD_MS) {
             _locationWarning.value = LocationWarning(
                 type = WarningType.NO_LOCATION_UPDATE,
-                message = "位置情報が ${timeSinceLastLocation / 60000}分間 取得されていません",
+                message = txtCount(R.plurals.no_location_for_minutes, (timeSinceLastLocation / 60000).toInt(), timeSinceLastLocation / 60000),
                 lastLocationTime = lastTime
             )
         } else if (_locationWarning.value?.type == WarningType.NO_LOCATION_UPDATE) {
@@ -323,7 +326,7 @@ class ServiceStateManager @Inject constructor(
         if (_isServiceEnabled.value && !isRunning) {
             _locationWarning.value = LocationWarning(
                 type = WarningType.SERVICE_NOT_RUNNING,
-                message = "記録サービスが停止しています"
+                message = txt(R.string.the_recording_service_has_stopped)
             )
         }
 

@@ -1,17 +1,22 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.VisitEntity
+import com.harugon.trode.i18n.txt
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.ceil
 
 /** 市区町村の塗りの濃さ（薄い順。どれでもなければ「まだ」） */
-enum class MunicipalityLevel(val label: String) {
-    PASSED("通過した"),
-    STAYED("立ち寄った"),
-    SLEPT("泊まった")
+enum class MunicipalityLevel(@param:StringRes private val labelRes: Int) {
+    PASSED(R.string.passed_through),
+    STAYED(R.string.visited),
+    SLEPT(R.string.stayed_overnight);
+
+    val label: String get() = txt(labelRes)
 }
 
 /**

@@ -1,8 +1,11 @@
 package com.harugon.trode.ui
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.photos.CityImageFetcher
 import com.harugon.trode.photos.CommonsImage
 import com.harugon.trode.photos.PlaceImageFetcher
@@ -48,7 +51,7 @@ data class HeatState(
     val period: PlacesPeriod,
     val filter: HeatFilter = HeatFilter.ALL,
     val overlay: MovementOverlay? = null,
-    val progress: String? = "集計中…",
+    val progress: String? = txt(R.string.calculating),
     val failed: Boolean = false
 )
 
@@ -81,14 +84,16 @@ data class PlacesUiState(
 }
 
 /** 場所タブで見るもの（鉄道は日本だけなので、日本の記録がない人には出さない） */
-enum class PlacesMode(val label: String) {
-    PLACES("場所"),
-    LINES("移動の線"),
-    RAILWAYS("鉄道"),
-    MUNICIPALITIES("市区町村");
+enum class PlacesMode(@param:StringRes private val labelRes: Int) {
+    PLACES(R.string.places),
+    LINES(R.string.trips),
+    RAILWAYS(R.string.rail),
+    MUNICIPALITIES(R.string.municipalities);
+
+    val label: String get() = txt(labelRes)
 
     /** 切り替えのボタンに出す名前（日本の外の記録があれば、国の塗り分けが先に出る） */
-    fun label(visited: Visited): String = if (this == MUNICIPALITIES && visited.abroad) "訪れた国" else label
+    fun label(visited: Visited): String = if (this == MUNICIPALITIES && visited.abroad) txt(R.string.countries) else label
 
     companion object {
         fun available(visited: Visited): List<PlacesMode> = entries.filter { it != RAILWAYS || visited.japan }
@@ -131,7 +136,7 @@ class PlacesViewModel @Inject constructor(
         channelFlow {
             send(HeatState(p, heatFilter.value))
             val days = heatmaps.load(p) { done, total ->
-                trySend(HeatState(p, heatFilter.value, progress = "集計中　${done}日 / ${total}日"))
+                trySend(HeatState(p, heatFilter.value, progress = txt(R.string.calculating_days, done, total)))
             }
             heatFilter.mapLatest { filter ->
                 val lines = MovementLines.lines(days, filter)

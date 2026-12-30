@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.components.MapArea
@@ -70,7 +72,7 @@ private fun CandidateMapView(state: PlaceMapState, modifier: Modifier) {
     }
     MiniMapView(
         locations = emptyList(),
-        modifier = modifier.semantics { contentDescription = "滞在の位置と、候補${state.pins.size}件の地図" },
+        modifier = modifier.semantics { contentDescription = txt(R.string.map_of_the_stay_and_candidates, state.pins.size) },
         showByDefault = true,
         showLoadButton = false,
         markers = markers,

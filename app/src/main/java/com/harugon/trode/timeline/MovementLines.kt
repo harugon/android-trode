@@ -1,6 +1,9 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.i18n.txt
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -28,11 +31,13 @@ class MovementLineSet(val paths: List<MovementPath>, val days: Int) {
     val isEmpty get() = paths.isEmpty()
 }
 
-enum class HeatFilter(val label: String, private vararg val modes: MovementMode) {
-    ALL("すべて"),
-    FOOT("徒歩・走行", MovementMode.WALKING, MovementMode.RUNNING),
-    BIKE("自転車", MovementMode.BICYCLE),
-    VEHICLE("車・電車", MovementMode.VEHICLE);
+enum class HeatFilter(@param:StringRes private val labelRes: Int, private vararg val modes: MovementMode) {
+    ALL(R.string.all),
+    FOOT(R.string.walking_and_running, MovementMode.WALKING, MovementMode.RUNNING),
+    BIKE(R.string.cycling, MovementMode.BICYCLE),
+    VEHICLE(R.string.car_and_train, MovementMode.VEHICLE);
+
+    val label: String get() = txt(labelRes)
 
     internal fun includes(mode: MovementMode) = modes.isEmpty() || mode in modes
 }

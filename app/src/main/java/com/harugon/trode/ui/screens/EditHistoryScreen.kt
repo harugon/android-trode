@@ -1,5 +1,7 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,10 +77,10 @@ fun EditHistoryScreen(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { result ->
             when (result) {
-                is UndoResult.Done -> snackbarHostState.showSnackbar("取り消しました　${result.summary}")
+                is UndoResult.Done -> snackbarHostState.showSnackbar(txt(R.string.undone_2, result.summary))
                 is UndoResult.Blocked -> {
                     val target = result.conflictId
-                    val action = snackbarHostState.showSnackbar(result.reason, target?.let { "編集へ" }, withDismissAction = true)
+                    val action = snackbarHostState.showSnackbar(result.reason, target?.let { txt(R.string.go_to_edit) }, withDismissAction = true)
                     if (action == SnackbarResult.ActionPerformed && target != null) {
                         val index = edits?.indexOfFirst { it.editId == target } ?: -1
                         if (index >= 0) {
@@ -94,24 +96,24 @@ fun EditHistoryScreen(
     confirming?.let { edit ->
         AlertDialog(
             onDismissRequest = { confirming = null },
-            title = { Text("この編集を取り消しますか？") },
+            title = { Text(txt(R.string.undo_this_edit)) },
             text = { Text(edit.summary) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.undo(edit)
                     confirming = null
-                }) { Text("取り消す") }
+                }) { Text(txt(R.string.undo_2)) }
             },
-            dismissButton = { TextButton(onClick = { confirming = null }) { Text("キャンセル") } }
+            dismissButton = { TextButton(onClick = { confirming = null }) { Text(txt(R.string.cancel_2)) } }
         )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("編集の履歴") },
+                title = { Text(txt(R.string.edit_history)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back)) }
                 }
             )
         },
@@ -132,7 +134,7 @@ fun EditHistoryScreen(
                 Icon(Icons.Default.History, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
                 Spacer(modifier = Modifier.padding(4.dp))
                 Text(
-                    "まだ編集はありません。場所の名前を変える・滞在や移動手段を直す・写真を外すと、ここから取り消せます（記録の削除は取り消せません）",
+                    txt(R.string.no_edits_yet_when_you_rename_a_place),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -145,7 +147,7 @@ fun EditHistoryScreen(
             ) {
                 item {
                     Text(
-                        "新しい順に並んでいます。後の編集が同じものを直しているときは、新しい方から取り消してください",
+                        txt(R.string.newest_first_if_a_later_edit_changed_the),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -172,7 +174,7 @@ private fun EditHistoryRow(edit: EditHistoryEntity, highlighted: Boolean, onUndo
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = runCatching { EditKind.valueOf(edit.kind).label }.getOrDefault(edit.kind) +
-                            " ・ " + editTimeFormat.format(Instant.ofEpochMilli(edit.createdAt).atZone(zone)),
+                            txt(R.string.dot_separator_wide) + editTimeFormat.format(Instant.ofEpochMilli(edit.createdAt).atZone(zone)),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -188,7 +190,7 @@ private fun EditHistoryRow(edit: EditHistoryEntity, highlighted: Boolean, onUndo
                 }
                 if (undone) {
                     Text(
-                        "取り消し済み",
+                        txt(R.string.undone_3),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline
                     )
@@ -196,7 +198,7 @@ private fun EditHistoryRow(edit: EditHistoryEntity, highlighted: Boolean, onUndo
             }
             if (!undone && undoable) {
                 Spacer(modifier = Modifier.width(8.dp))
-                OutlinedButton(onClick = onUndo) { Text("取り消す") }
+                OutlinedButton(onClick = onUndo) { Text(txt(R.string.undo_2)) }
             }
         }
     }
@@ -204,19 +206,19 @@ private fun EditHistoryRow(edit: EditHistoryEntity, highlighted: Boolean, onUndo
 
 internal fun EditHistoryEntity.changeLine(zone: java.time.ZoneId): String? {
     fun category(value: String) = when (value) {
-        PlaceEntity.CATEGORY_NONE -> "自動判定"
-        else -> PlaceEntity.categoryLabel(value) ?: "その他"
+        PlaceEntity.CATEGORY_NONE -> txt(R.string.automatic)
+        else -> PlaceEntity.categoryLabel(value) ?: txt(R.string.other)
     }
     if (kind != EditKind.EDIT_PLACE.name) return null
     val edited = editTimeFormat.format(Instant.ofEpochMilli(createdAt).atZone(zone))
     return when (val change = EditHistory.decode(this)) {
         is EditPayload.EditPlace -> when {
             change.beforeName != change.afterName ->
-                "$edited　${change.beforeName ?: "名称未設定"} → ${change.afterName ?: "名称未設定"}"
+                "$edited　${change.beforeName ?: txt(R.string.unnamed)} → ${change.afterName ?: txt(R.string.unnamed)}"
             change.beforeCategory != change.afterCategory ->
                 "$edited　${category(change.beforeCategory)} → ${category(change.afterCategory)}"
-            change.autoPoi?.dismissed == true -> "$edited　施設名を使用 → 不使用"
-            change.autoPoi != null -> "$edited　施設名を不使用 → 使用"
+            change.autoPoi?.dismissed == true -> txt(R.string.venue_name_used_not_used, edited)
+            change.autoPoi != null -> txt(R.string.venue_name_not_used_used, edited)
             else -> null
         }
         else -> null

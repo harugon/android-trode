@@ -9,7 +9,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import com.harugon.trode.R
 import com.harugon.trode.cloud.DropboxSettingsStore
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.ui.navigation.AppDestination
 import com.harugon.trode.ui.navigation.AppLinks
@@ -42,7 +47,7 @@ class BackupHealthMonitor @Inject constructor(
         /** 通知をタップしたときの PendingIntent（ほかの通知のものと重ならない値） */
         private const val REQUEST_OPEN = 300
 
-        private val dayFormat = DateTimeFormatter.ofPattern("M月d日")
+        private val dayFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.mmm_d), textLocale()) }
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -105,10 +110,10 @@ class BackupHealthMonitor @Inject constructor(
     private fun notify(problems: List<BackupProblem>): Boolean {
         if (!canNotify()) return false
         val zone = clock.zone()
-        val title = "バックアップが${problems.maxOf { it.days }}日間できていません"
+        val title = txtCount(R.plurals.no_backup_for_days, problems.maxOf { it.days }, problems.maxOf { it.days })
         val lines = problems.joinToString("\n") { problem ->
             val last = problem.lastSuccess.takeIf { it > 0 }
-                ?.let { "最後にできたのは${dayFormat.format(Instant.ofEpochMilli(it).atZone(zone))}" } ?: "まだ一度もできていません"
+                ?.let { txt(R.string.last_successful_backup, dayFormat.format(Instant.ofEpochMilli(it).atZone(zone))) } ?: txt(R.string.no_backup_has_succeeded_yet)
             "${problem.target.label}: $last"
         }
         fun builder(text: String) = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -116,12 +121,12 @@ class BackupHealthMonitor @Inject constructor(
             .setContentTitle(title)
             .setContentText(text)
         val notification = builder(lines.substringBefore('\n'))
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$lines\nタップすると、理由と設定を確認できます"))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(txt(R.string.tap_to_see_why_and_check_the_settings, lines)))
             .setContentIntent(AppLinks.pendingIntent(context, AppDestination.BACKUP, REQUEST_OPEN))
             .setAutoCancel(true)
             // ロック画面では、行き先までは出さない
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(builder("タップして確認してください").build())
+            .setPublicVersion(builder(txt(R.string.tap_to_check)).build())
             .build()
         return try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
@@ -134,8 +139,8 @@ class BackupHealthMonitor @Inject constructor(
 
     /** 記録の警告とは別のチャンネルにする（個別にオフにできるように） */
     fun createNotificationChannel() {
-        val channel = NotificationChannel(CHANNEL_ID, "バックアップの警告", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "自動バックアップが何日もできていないときにお知らせします（7日に1回まで）"
+        val channel = NotificationChannel(CHANNEL_ID, txt(R.string.backup_warnings), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = txt(R.string.lets_you_know_when_automatic_backup_has)
         }
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
     }

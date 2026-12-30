@@ -59,6 +59,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.today
 import com.harugon.trode.timeline.MunicipalityEvent
@@ -145,7 +149,7 @@ internal fun MunicipalitiesContent(
         }
         // 出典を示すことが利用の条件
         Text(
-            if (world != null) "Natural Earth を加工" else "国土数値情報（行政区域）を加工",
+            if (world != null) txt(R.string.made_with_natural_earth) else txt(R.string.based_on_mlit_national_land_numerical),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = bottomInset).padding(horizontal = 12.dp, vertical = 4.dp)
@@ -179,8 +183,8 @@ internal fun MunicipalitiesContent(
     ) else MapSheetScaffold(modifier, map = { MapPanel(0.dp, it, Modifier.fillMaxSize()) }, sheet = { Sheet(it) })
 }
 
-private const val LOAD_FAILED = "通過した市区町村を調べられませんでした"
-private const val WORLD_LOAD_FAILED = "通過した所を調べられませんでした"
+private val LOAD_FAILED: String get() = txt(R.string.couldnt_check_the_municipalities_you)
+private val WORLD_LOAD_FAILED: String get() = txt(R.string.couldnt_check_the_areas_you_passed)
 
 /** 初めに並べる「新しく塗った」の数（続きは「すべて見る」で出す） */
 private const val PAINTED_LIMIT = 5
@@ -207,9 +211,9 @@ private fun MunicipalityList(
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     val count = targets.count { it.code in records.levels }
-                    val name = prefecture?.let(map::prefectureName) ?: "全国"
+                    val name = prefecture?.let(map::prefectureName) ?: txt(R.string.all_japan)
                     Column(
-                        Modifier.weight(1f).clearAndSetSemantics { contentDescription = "$name。${targets.size}${unit}のうち${count}を塗りました" }
+                        Modifier.weight(1f).clearAndSetSemantics { contentDescription = txt(R.string.of_colored_in, name, targets.size, unit, count) }
                     ) {
                         Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row {
@@ -217,35 +221,35 @@ private fun MunicipalityList(
                             Text(" / %,d %s".format(Locale.ROOT, targets.size, unit), style = MaterialTheme.typography.titleMedium, modifier = Modifier.alignByBaseline())
                         }
                     }
-                    if (prefecture != null) ScopeChip("全国を見る", Icons.Default.Map) { onSelectPrefecture(null) }
-                    else if (state.world != null) ScopeChip("世界を見る", Icons.Default.Public, onShowWorld)
+                    if (prefecture != null) ScopeChip(txt(R.string.all_japan_2), Icons.Default.Map) { onSelectPrefecture(null) }
+                    else if (state.world != null) ScopeChip(txt(R.string.world), Icons.Default.Public, onShowWorld)
                 }
                 LevelSummary(remember(records, targets) { LEVELS.map { it to records.count(targets, it) } })
             }
         }
         if (state.progress != null || state.failed) item(key = "progress") { PassProgress(state.progress, state.failed, LOAD_FAILED, onRetry) }
         if (painted.isNotEmpty()) {
-            sectionTitle("新しく塗った$unit")
+            sectionTitle(txt(R.string.newly_colored, unit))
             items(if (showAll) painted else painted.take(PAINTED_LIMIT), key = { "${it.code}-${it.level}" }) { event ->
                 PaintedRow(map, event, today, showPrefecture = prefecture == null, onOpen = { onOpenEvent(event) })
             }
             if (!showAll && painted.size > PAINTED_LIMIT) item(key = "all") {
-                TextButton(onClick = { showAll = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("すべて見る（${painted.size}件）") }
+                TextButton(onClick = { showAll = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(txt(R.string.see_all, painted.size)) }
             }
         } else if (state.progress == null && !state.failed) item(key = "empty") {
-            StatsEmpty(Icons.Default.Map, if (prefecture == null) "訪れた市区町村が、ここから塗られていきます" else "${map.prefectureName(prefecture)}で訪れた${unit}はまだありません")
+            StatsEmpty(Icons.Default.Map, if (prefecture == null) txt(R.string.municipalities_you_visit_are_colored_in) else txt(R.string.you_havent_visited_any_in_yet, map.prefectureName(prefecture), unit))
         }
         if (prefecture == null) {
-            sectionTitle("都道府県")
+            sectionTitle(txt(R.string.prefectures))
             items((1..MunicipalityMap.PREFECTURE_COUNT).toList(), key = { "prefecture-$it" }) { PrefectureRow(map, records, it) { onSelectPrefecture(it) } }
         } else {
             val rest = targets.filter { it.code !in records.levels }
             // 通過を調べ終えるまでは、通っただけの市区町村が「まだ」に混ざるので出さない
             if (rest.isNotEmpty() && painted.isNotEmpty() && state.progress == null && !state.failed) {
-                sectionTitle("まだの$unit（${rest.size}）")
+                sectionTitle(txt(R.string.not_visited_yet, unit, rest.size))
                 item(key = "rest") {
                     Text(
-                        rest.joinToString("・") { it.name },
+                        rest.joinToString(txt(R.string.dot_separator)) { it.name },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp)
@@ -273,11 +277,11 @@ private fun CountryList(
         item(key = "summary") {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "訪れた国と地域 ${records.levels.size}" }) {
-                        Text("訪れた国と地域", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = txt(R.string.countries_and_regions_visited, records.levels.size) }) {
+                        Text(txt(R.string.countries_and_regions_visited_2), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${records.levels.size}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
                     }
-                    if (state.japan) ScopeChip("日本の市区町村", Icons.Default.Map, onShowJapan)
+                    if (state.japan) ScopeChip(txt(R.string.japan_by_municipality), Icons.Default.Map, onShowJapan)
                 }
                 if (records.levels.isNotEmpty()) LevelSummary(
                     remember(records) { LEVELS.filterNotNull().map { level -> level to records.levels.values.count { it == level } } }
@@ -286,15 +290,15 @@ private fun CountryList(
         }
         if (state.progress != null || state.failed) item(key = "progress") { PassProgress(state.progress, state.failed, WORLD_LOAD_FAILED, onRetry) }
         if (records.painted.isNotEmpty()) {
-            sectionTitle("新しく塗った国と地域")
+            sectionTitle(txt(R.string.newly_colored_countries_and_regions))
             items(if (showAll) records.painted else records.painted.take(PAINTED_LIMIT), key = { "${it.code}-${it.level}" }) { event ->
                 PaintedRow(world.map, event, today, showPrefecture = false, onOpen = { onOpenEvent(event) })
             }
             if (!showAll && records.painted.size > PAINTED_LIMIT) item(key = "all") {
-                TextButton(onClick = { showAll = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("すべて見る（${records.painted.size}件）") }
+                TextButton(onClick = { showAll = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(txt(R.string.see_all, records.painted.size)) }
             }
         } else if (state.progress == null && !state.failed) item(key = "empty") {
-            StatsEmpty(Icons.Default.Public, "訪れた国が、ここから塗られていきます")
+            StatsEmpty(Icons.Default.Public, txt(R.string.countries_you_visit_are_colored_in_here))
         }
     }
 }
@@ -319,7 +323,7 @@ private fun LazyListScope.sectionTitle(text: String) = item(key = text) {
 private fun LevelSummary(counts: List<Pair<MunicipalityLevel?, Int>>) {
     Column(
         Modifier.fillMaxWidth().clearAndSetSemantics {
-            contentDescription = counts.joinToString("、") { (level, count) -> "${level?.label ?: "まだ"} $count" }
+            contentDescription = counts.joinToString(txt(R.string.list_separator)) { (level, count) -> "${level?.label ?: txt(R.string.not_yet)} $count" }
         },
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -329,7 +333,7 @@ private fun LevelSummary(counts: List<Pair<MunicipalityLevel?, Int>>) {
                 // 数の桁が多くて詰まるときは、くっつけずに折り返す
                 Row(Modifier.padding(end = if (level == null) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Spacer(Modifier.size(8.dp).background(levelColor(level), CircleShape))
-                    Text("${level?.label ?: "まだ"} ${"%,d".format(Locale.ROOT, count)}", style = MaterialTheme.typography.bodySmall)
+                    Text("${level?.label ?: txt(R.string.not_yet)} ${"%,d".format(Locale.ROOT, count)}", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -349,8 +353,8 @@ private fun LevelBar(counts: List<Pair<MunicipalityLevel?, Int>>, height: Dp, mo
 private fun levelColor(level: MunicipalityLevel?): Color =
     if (level == null) MaterialTheme.colorScheme.surfaceContainerHighest else MunicipalityColors.of(MaterialTheme.colorScheme).of(level)
 
-private val thisYear = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPANESE)
-private val otherYear = DateTimeFormatter.ofPattern("yyyy年M月d日(E)", Locale.JAPANESE)
+private val thisYear by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
+private val otherYear by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d_yyyy), textLocale()) }
 
 private fun dateText(date: LocalDate, today: LocalDate): String = date.format(if (date.year == today.year) thisYear else otherYear)
 
@@ -363,7 +367,7 @@ private fun levelIcon(level: MunicipalityLevel): ImageVector = when (level) {
 @Composable
 private fun PaintedRow(map: MunicipalityMap, event: MunicipalityEvent, today: LocalDate, showPrefecture: Boolean, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "この日を開く", onClick = onOpen).heightIn(min = 60.dp)
+        Modifier.fillMaxWidth().clickable(onClickLabel = txt(R.string.open_this_day), onClick = onOpen).heightIn(min = 60.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -372,7 +376,7 @@ private fun PaintedRow(map: MunicipalityMap, event: MunicipalityEvent, today: Lo
         Column(Modifier.weight(1f)) {
             Text((if (showPrefecture) map.prefectureName(event.code / 1000) + " " else "") + map[event.code]?.name.orEmpty(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(
-                "${dateText(event.date, today)}・初めて${event.level.label}",
+                txt(R.string.for_the_first_time, dateText(event.date, today), event.level.label),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -388,7 +392,7 @@ private fun PrefectureRow(map: MunicipalityMap, records: MunicipalityRecords, pr
     val counts = remember(records, targets) { LEVELS.map { it to records.count(targets, it) } }
     val painted = targets.size - counts.last().second
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "地図で見る", onClick = onClick).heightIn(min = 56.dp)
+        Modifier.fillMaxWidth().clickable(onClickLabel = txt(R.string.show_on_the_map), onClick = onClick).heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -399,7 +403,7 @@ private fun PrefectureRow(map: MunicipalityMap, records: MunicipalityRecords, pr
             "$painted / ${targets.size}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.semantics { contentDescription = "${targets.size}${MunicipalityMap.unit(prefecture)}のうち${painted}を塗りました" }
+            modifier = Modifier.semantics { contentDescription = txt(R.string.of_colored_in_2, targets.size, MunicipalityMap.unit(prefecture), painted) }
         )
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
     }
@@ -423,7 +427,7 @@ private fun SelectedMunicipality(
         color = mapControlContainerColor(),
         shadowElevation = 3.dp,
         modifier = modifier.then(
-            if (event != null) Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "この日を開く") { onOpenEvent(event) } else Modifier
+            if (event != null) Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = txt(R.string.open_this_day)) { onOpenEvent(event) } else Modifier
         )
     ) {
         Row(
@@ -435,7 +439,7 @@ private fun SelectedMunicipality(
             Column {
                 Text(municipality.name, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (event == null) "まだ行っていません" else "${dateText(event.date, today)}に初めて${event.level.label}",
+                    if (event == null) txt(R.string.not_visited_yet_2) else txt(R.string.for_the_first_time_on, dateText(event.date, today), event.level.label),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

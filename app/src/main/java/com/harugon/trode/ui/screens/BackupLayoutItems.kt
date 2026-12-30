@@ -8,14 +8,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.harugon.trode.R
 import com.harugon.trode.backup.AutoBackupConfig
 import com.harugon.trode.backup.BackupLayout
 import com.harugon.trode.backup.MonthlyFormat
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.screens.settings.OptionPickerDialog
 import com.harugon.trode.ui.screens.settings.SettingsClickableItem
 import com.harugon.trode.ui.screens.settings.SettingsDivider
 
-private fun keepText(keep: Int) = if (keep == 1) "最新の1個だけ" else "新しい${keep}個"
+private fun keepText(keep: Int) = if (keep == 1) txt(R.string.only_the_latest_one) else txt(R.string.the_latest, keep)
 
 /** 自動バックアップの「分け方」と「残す数」の行（フォルダと Dropbox で同じものを使う） */
 @Composable
@@ -29,11 +31,9 @@ internal fun BackupLayoutItems(
     var choosingKeep by rememberSaveable { mutableStateOf(false) }
     if (choosingLayout) {
         OptionPickerDialog(
-            title = "バックアップの分け方",
-            description = "月ごとに分けると、変わった月だけを置くので、容量と通信量が少なく済みます。復元ではフォルダごと選びます。" +
-                "1つのファイルは、復元でそのファイルを選ぶだけですが、毎回すべての記録を置きます。" +
-                "\n\n分け方を変えても、前に置いたファイルは消しません。要らなくなったら保存先で消してください。",
-            options = listOf(BackupLayout.MONTHLY to "月ごとに分ける（おすすめ）", BackupLayout.FULL to "毎回、1つのファイルにまとめる"),
+            title = txt(R.string.how_to_split_backups),
+            description = txt(R.string.splitting_by_month_saves_only_the_months),
+            options = listOf(BackupLayout.MONTHLY to txt(R.string.split_by_month_recommended), BackupLayout.FULL to txt(R.string.one_file_every_time)),
             selected = layout,
             onSelect = { choosingLayout = false; onLayoutChange(it) },
             onDismiss = { choosingLayout = false }
@@ -41,8 +41,8 @@ internal fun BackupLayoutItems(
     }
     if (choosingKeep) {
         OptionPickerDialog(
-            title = "残す数",
-            description = "減らすと、次のバックアップのあとに古いものを消します。1個だけにすると、間違って消した記録を前のバックアップから戻せないことがあります。",
+            title = txt(R.string.backups_to_keep),
+            description = txt(R.string.if_you_lower_this_older_backups_are),
             options = (AutoBackupConfig.KEEP_CHOICES + keep).distinct().sorted().map { it to keepText(it) },
             selected = keep,
             onSelect = { choosingKeep = false; onKeepChange(it) },
@@ -52,10 +52,10 @@ internal fun BackupLayoutItems(
     SettingsClickableItem(
         showChevron = false,
         icon = Icons.Default.CalendarMonth,
-        title = "分け方",
+        title = txt(R.string.how_to_split),
         subtitle = when (layout) {
-            BackupLayout.MONTHLY -> "月ごとに分ける。直近${MonthlyFormat.KEEP_SETS}回分の状態を残します"
-            BackupLayout.FULL -> "毎回、1つのファイルにまとめる"
+            BackupLayout.MONTHLY -> txt(R.string.split_by_month_keeps_the_last_versions, MonthlyFormat.KEEP_SETS)
+            BackupLayout.FULL -> txt(R.string.one_file_every_time)
         },
         onClick = { choosingLayout = true }
     )
@@ -64,7 +64,7 @@ internal fun BackupLayoutItems(
         SettingsClickableItem(
             showChevron = false,
             icon = Icons.Default.Layers,
-            title = "残す数",
+            title = txt(R.string.backups_to_keep),
             subtitle = keepText(keep),
             onClick = { choosingKeep = true }
         )

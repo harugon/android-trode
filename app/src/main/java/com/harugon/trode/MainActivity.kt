@@ -23,6 +23,7 @@ import com.harugon.trode.analytics.LocalAnalytics
 import com.harugon.trode.backup.PendingRestore
 import com.harugon.trode.data.local.DatabaseGate
 import com.harugon.trode.backup.RestartActivity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.map.MapSettingsStore
 import com.harugon.trode.onboarding.OnboardingStore
 import com.harugon.trode.region.RegionAdvisor
@@ -299,7 +300,7 @@ class MainActivity : ComponentActivity() {
         if (recoveryMode) return
         recordingHealthMonitor.isAppVisible = false
         // アプリを閉じたら、ホーム画面のウィジェットを今の状態にする（アプリで記録の設定を変えたかもしれない）
-        recordingStatusUpdater.onStatusChecked(force = true, reason = "アプリを閉じた")
+        recordingStatusUpdater.onStatusChecked(force = true, reason = txt(R.string.closed_the_app))
     }
 
     /** 元のデータに戻す画面（戻せたらアプリを再起動して、元のデータで起動し直す） */

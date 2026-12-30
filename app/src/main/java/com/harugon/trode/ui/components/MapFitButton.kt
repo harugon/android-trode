@@ -15,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 
 /**
  * タイムラインの地図で、動かした地図をその日の全体の表示に戻すボタン（地図を動かしたときだけ出す）
@@ -38,7 +40,7 @@ internal fun MapFitButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
             modifier = Modifier.size(48.dp)
         ) {
-            Icon(Icons.Default.ZoomOutMap, contentDescription = "全体表示", modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.ZoomOutMap, contentDescription = txt(R.string.show_all), modifier = Modifier.size(20.dp))
         }
     }
 }

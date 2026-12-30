@@ -1,5 +1,8 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import androidx.compose.foundation.background
@@ -66,27 +69,27 @@ fun StatsScreen(
         val zone = LocalAppClock.current.zone()
         AlertDialog(
             onDismissRequest = { showTrips = false },
-            title = { Text("移動距離の内訳") },
+            title = { Text(txt(R.string.distance_by_travel_mode)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 440.dp)) {
                     items(uiState.trips) { trip ->
                         val whole by produceState<Double?>(null, trip, day) {
                             value = viewModel.wholeDistance(day, trip)
                         }
-                        Column(Modifier.fillMaxWidth().clickable(onClickLabel = "移動を開く") {
+                        Column(Modifier.fillMaxWidth().clickable(onClickLabel = txt(R.string.open_trip)) {
                             showTrips = false
                             viewModel.openTrip(day.date, trip, onOpenTrip)
                         }.padding(vertical = 12.dp)) {
                             Text(EditHistory.timeRangeLabel(trip.startTime, trip.endTime, zone) + "　" + trip.mode.label)
                             val distance = UiFormats.distance(trip.distanceMeters)
-                            Text(whole?.let { "当日 $distance ・ 移動全体 ${UiFormats.distance(it)}" } ?: distance,
+                            Text(whole?.let { txt(R.string.this_day_whole_trip, distance, UiFormats.distance(it)) } ?: distance,
                                 color = MaterialTheme.colorScheme.primary)
                         }
                         HorizontalDivider()
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showTrips = false }) { Text("閉じる") } }
+            confirmButton = { TextButton(onClick = { showTrips = false }) { Text(txt(R.string.close)) } }
         )
     }
 
@@ -96,7 +99,7 @@ fun StatsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("統計") },
+                title = { Text(txt(R.string.stats)) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
@@ -137,18 +140,18 @@ fun StatsScreen(
                     item(key = "summary") { SummaryCard(summary = summary.total, footnote = periodFootnote(summary.total, summary.recordedDays)) }
                     item(key = "chart") { PeriodDistanceChart(summary) }
                     item(key = "breakdown") {
-                        StatsSection("アクティビティ別") { ActivityBreakdownCard(rows = breakdownRows(summary.total, activityColors)) }
+                        StatsSection(txt(R.string.by_activity)) { ActivityBreakdownCard(rows = breakdownRows(summary.total, activityColors)) }
                     }
                     // 1週間の過ごし方（月・年。週では1日ずつしかないので出さない）
                     summary.week?.takeIf { period != StatsPeriod.WEEK && it.hasData }?.let { week ->
                         item(key = "week") {
-                            StatsSection("1週間の過ごし方", subtitle = "曜日と時刻ごとに、いちばん長かったもの") { WeekPatternCard(week) }
+                            StatsSection(txt(R.string.how_you_spend_your_week), subtitle = txt(R.string.what_took_longest_for_each_day_and_hour)) { WeekPatternCard(week) }
                         }
                     }
-                    item(key = "places") { StatsSection("よく滞在した場所") { PeriodPlacesCard(summary, onOpenPlace) } }
+                    item(key = "places") { StatsSection(txt(R.string.where_you_stayed_most)) { PeriodPlacesCard(summary, onOpenPlace) } }
                     // 場所の種類（施設の種類から）
                     item(key = "kinds") {
-                        StatsSection("場所の種類", subtitle = "施設の種類が分かる場所（自宅・職場を除く）の滞在時間") { PlaceKindsCard(summary.kinds) }
+                        StatsSection(txt(R.string.types_of_places), subtitle = txt(R.string.time_at_places_with_a_known_type_except)) { PlaceKindsCard(summary.kinds) }
                     }
                 }
                 return@StatsGrid
@@ -161,15 +164,15 @@ fun StatsScreen(
 
             // 1日の過ごし方（滞在と移動手段ごとの時間）
             item(key = "breakdown") {
-                StatsSection("1日の過ごし方", subtitle = "滞在と移動手段ごとの時間（記録なしの時間は含めない）") { ActivityBreakdownCard(rows = rows) }
+                StatsSection(txt(R.string.how_you_spent_the_day), subtitle = txt(R.string.time_by_stay_and_travel_mode_time)) { ActivityBreakdownCard(rows = rows) }
             }
 
             // 訪問した場所
-            item(key = "places") { StatsSection("訪問した場所") { PlacesCard(places = uiState.places, onOpenPlace = onOpenPlace) } }
+            item(key = "places") { StatsSection(txt(R.string.places_visited_2)) { PlacesCard(places = uiState.places, onOpenPlace = onOpenPlace) } }
 
             // よく行く場所（直近30日）
             item(key = "frequent") {
-                StatsSection("よく行く場所", subtitle = "直近30日の滞在時間の長い順") { FrequentPlacesCard(places = frequentPlaces, onOpenPlace = onOpenPlace) }
+                StatsSection(txt(R.string.places_you_go_often), subtitle = txt(R.string.longest_stays_in_the_last_30_days)) { FrequentPlacesCard(places = frequentPlaces, onOpenPlace = onOpenPlace) }
             }
         }
     }
@@ -230,7 +233,7 @@ internal fun StatsSection(title: String, subtitle: String? = null, card: @Compos
 /** 週・月・年の合計に添える一言（記録した日数と1日平均の移動距離） */
 internal fun periodFootnote(total: DaySummary, recordedDays: Int): String? {
     if (recordedDays <= 0) return null
-    return "記録した日 ${recordedDays}日・1日平均 ${UiFormats.distance(total.distanceMeters / recordedDays)}"
+    return txt(R.string.days_recorded_daily_average, recordedDays, UiFormats.distance(total.distanceMeters / recordedDays))
 }
 
 /**
@@ -246,9 +249,9 @@ fun SummaryCard(summary: DaySummary, footnote: String? = null, onDistance: (() -
     StatsHeroCard {
         Column(modifier = Modifier.padding(20.dp)) {
             val distance = UiFormats.distance(summary.distanceMeters)
-            val tap = if (onDistance == null) Modifier else Modifier.clickable(onClickLabel = "内訳を開く", onClick = onDistance)
-            Column(modifier = tap.semantics(mergeDescendants = true) { contentDescription = "移動距離 $distance" }) {
-                StatLabel(icon = Icons.Default.Route, label = if (onDistance == null) "移動距離" else "移動距離　内訳を見る ›")
+            val tap = if (onDistance == null) Modifier else Modifier.clickable(onClickLabel = txt(R.string.open_details), onClick = onDistance)
+            Column(modifier = tap.semantics(mergeDescendants = true) { contentDescription = txt(R.string.distance_traveled, distance) }) {
+                StatLabel(icon = Icons.Default.Route, label = if (onDistance == null) txt(R.string.distance_traveled_2) else txt(R.string.distance_traveled_see_details))
                 Text(
                     text = heroNumber(distance, unitColor = MaterialTheme.colorScheme.onPrimaryContainer),
                     style = MaterialTheme.typography.displaySmallEmphasized,
@@ -258,14 +261,14 @@ fun SummaryCard(summary: DaySummary, footnote: String? = null, onDistance: (() -
             Spacer(modifier = Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 StatItem(
-                    value = UiFormats.duration(summary.movingMs, underMinute = "0分"),
-                    label = "移動時間",
+                    value = UiFormats.duration(summary.movingMs, underMinute = txt(R.string.n0_min)),
+                    label = txt(R.string.travel_time),
                     icon = Icons.Default.Schedule,
                     modifier = Modifier.weight(1f)
                 )
                 StatItem(
-                    value = "${summary.placeCount}か所",
-                    label = "訪問場所",
+                    value = txtCount(R.plurals.places_2, summary.placeCount, summary.placeCount),
+                    label = txt(R.string.places_visited_3),
                     icon = Icons.Default.Place,
                     modifier = Modifier.weight(1f)
                 )
@@ -285,7 +288,7 @@ fun SummaryCard(summary: DaySummary, footnote: String? = null, onDistance: (() -
 fun ActivityBreakdownCard(rows: List<BreakdownRow>) {
     StatsCard {
         if (rows.isEmpty()) {
-            StatsEmpty(icon = Icons.Default.Timeline, text = "記録がありません")
+            StatsEmpty(icon = Icons.Default.Timeline, text = txt(R.string.there_are_no_records))
             return@StatsCard
         }
         val totalMs = rows.sumOf { it.durationMs }
@@ -309,7 +312,7 @@ fun ActivityTypeRow(
     totalMs: Long
 ) {
     val style = row.style
-    val duration = UiFormats.duration(row.durationMs, underMinute = "0分")
+    val duration = UiFormats.duration(row.durationMs, underMinute = txt(R.string.n0_min))
     val percent = UiFormats.percent(row.durationMs, totalMs)
 
     Row(
@@ -366,7 +369,7 @@ fun ActivityTypeRow(
 fun PlacesCard(places: List<PlaceTime>, onOpenPlace: (Long) -> Unit = {}) {
     StatsCard {
         if (places.isEmpty()) {
-            StatsEmpty(icon = Icons.Default.LocationOff, text = "この日の滞在の記録はありません")
+            StatsEmpty(icon = Icons.Default.LocationOff, text = txt(R.string.no_stays_on_this_day))
             return@StatsCard
         }
         val longest = places.maxOf { it.durationMs }.coerceAtLeast(1L)
@@ -392,7 +395,7 @@ fun PlacesCard(places: List<PlaceTime>, onOpenPlace: (Long) -> Unit = {}) {
 fun FrequentPlacesCard(places: List<FrequentPlace>, onOpenPlace: (Long) -> Unit = {}) {
     StatsCard {
         if (places.isEmpty()) {
-            StatsEmpty(icon = Icons.Default.Place, text = "滞在の記録が貯まると表示されます")
+            StatsEmpty(icon = Icons.Default.Place, text = txt(R.string.shown_after_you_have_recorded_some_stays))
             return@StatsCard
         }
         val longest = places.maxOf { it.stats.totalDurationMs }.coerceAtLeast(1L)
@@ -421,7 +424,7 @@ internal fun placeSupporting(place: PlaceEntity?, visits: Int): String {
         PlaceEntity.CATEGORY_HOME, PlaceEntity.CATEGORY_WORK -> PlaceEntity.categoryLabel(c)
         else -> null
     }
-    return listOfNotNull(category?.takeIf { it != place?.displayName }, "${visits}回").joinToString("・")
+    return listOfNotNull(category?.takeIf { it != place?.displayName }, txt(R.string.scan_count, visits)).joinToString(txt(R.string.dot_separator))
 }
 
 /**
@@ -439,7 +442,7 @@ internal fun breakdownRows(summary: DaySummary, colors: ActivityColors): List<Br
         .sortedByDescending { it.durationMs }
 
 /** 滞在の行の名前（タイムライン・区間の詳細と同じ言葉にする） */
-internal const val VISIT_LABEL = "滞在"
+internal val VISIT_LABEL: String get() = txt(R.string.stay_3)
 
 /**
  * 統計画面から年間のまとめを開く案内
@@ -464,8 +467,8 @@ private fun YearRecapBanner(year: Int, onClick: () -> Unit) {
             Icon(Icons.Default.AutoAwesome, contentDescription = null)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("${year}年のまとめ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("移動した距離・訪れた場所・この1年の記録を振り返る", style = MaterialTheme.typography.bodySmall)
+                Text(txt(R.string.in_review, year), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(txt(R.string.look_back_on_the_distance_places_and), style = MaterialTheme.typography.bodySmall)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }

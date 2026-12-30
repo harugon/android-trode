@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.map.MapSettings
 import com.harugon.trode.map.MapStyle
 import com.harugon.trode.map.MapStyleOverride
@@ -73,7 +75,7 @@ fun MapStyleScreen(
     }
 
     val snackbarHostState = rememberSettingsSnackbar(viewModel.messages)
-    SettingsScaffold(title = "地図のスタイル", onBack = onBack, snackbarHostState = snackbarHostState) {
+    SettingsScaffold(title = txt(R.string.map_style), onBack = onBack, snackbarHostState = snackbarHostState) {
         item {
             AppliedStyleCard(
                 settings = settings,
@@ -92,8 +94,7 @@ fun MapStyleScreen(
         }
         item {
             Text(
-                text = "見本は東京駅のあたり（ズーム${MapStyle.PREVIEW_ZOOM}）です。見本にあなたの位置は使いません。" +
-                        "地図の上の出典（i ボタン）と Mapbox のロゴは、地図の利用条件のため常に表示します。",
+                text = txt(R.string.the_samples_show_the_area_around_tokyo, MapStyle.PREVIEW_ZOOM),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
@@ -116,22 +117,22 @@ internal fun AppliedStyleCard(
     SettingsCard {
         SettingsInfoItem(
             icon = Icons.Default.Visibility,
-            title = "表示中の地図",
+            title = txt(R.string.current_map),
             value = settings.effective.label,
             supporting = when (override) {
-                MapStyleOverride.NONE -> "選んだスタイルで表示しています"
+                MapStyleOverride.NONE -> txt(R.string.showing_the_style_you_chose)
                 MapStyleOverride.NO_TOKEN ->
-                    "「${settings.selected.label}」を選んでいますが、Mapbox のアクセストークンが未設定のため${settings.effective.label}で表示しています"
+                    txt(R.string.you_chose_but_is_shown_because_no_mapbox, settings.selected.label, settings.effective.label)
                 MapStyleOverride.DARK_THEME ->
-                    "「${settings.selected.label}」を選んでいますが、ダークで表示中のため${settings.effective.label}で表示しています"
+                    txt(R.string.you_chose_but_is_shown_because_of_dark, settings.selected.label, settings.effective.label)
             }
         )
         SettingsDivider()
         SettingsClickableItem(
             icon = Icons.Default.Key,
-            title = "Mapbox アクセストークン",
-            subtitle = settings.mapboxToken?.let { "設定済み（${maskToken(it)}）" }
-                ?: "Mapbox の地図やダーク表示を使う場合に設定します",
+            title = txt(R.string.mapbox_access_token),
+            subtitle = settings.mapboxToken?.let { txt(R.string.set, maskToken(it)) }
+                ?: txt(R.string.set_this_to_use_mapbox_maps_or_the_dark),
             onClick = onSetToken,
             showChevron = false
         )
@@ -140,8 +141,8 @@ internal fun AppliedStyleCard(
             SettingsDivider()
             SettingsToggleItem(
                 icon = Icons.Default.DarkMode,
-                title = "ダークのときは地図も暗くする",
-                subtitle = "オンにすると、ダークの間は選んだスタイルより Mapbox Dark を優先します",
+                title = txt(R.string.darken_the_map_in_dark_mode),
+                subtitle = txt(R.string.when_on_mapbox_dark_is_used_in_dark_mode),
                 checked = darkMapEnabled,
                 onCheckedChange = onDarkMapChange
             )
@@ -192,13 +193,13 @@ internal fun MapStyleOption(
             Column(modifier = Modifier.weight(1f).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = style.label + if (style == settings.default) "（標準）" else "",
+                        text = style.label + if (style == settings.default) txt(R.string.standard_2) else "",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (applied) {
                         Spacer(modifier = Modifier.width(8.dp))
-                        StatusLabel("表示中")
+                        StatusLabel(txt(R.string.showing))
                     }
                 }
                 Text(
@@ -208,7 +209,7 @@ internal fun MapStyleOption(
                 )
                 if (!style.hasPreview) {
                     Text(
-                        text = "このスタイルには見本の画像がありません。選んでから地図で確かめてください",
+                        text = txt(R.string.there_is_no_sample_image_for_this_style),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -218,12 +219,12 @@ internal fun MapStyleOption(
                     text = style.usageNote
                 )
                 Text(
-                    text = "出典: ${style.credit}",
+                    text = txt(R.string.source, style.credit),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (!enabled) {
-                    TextButton(onClick = onSetToken) { Text("トークンを設定すると選べます") }
+                    TextButton(onClick = onSetToken) { Text(txt(R.string.available_after_you_set_a_token)) }
                 }
             }
         }

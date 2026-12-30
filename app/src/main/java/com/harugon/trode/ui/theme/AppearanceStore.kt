@@ -1,6 +1,9 @@
 package com.harugon.trode.ui.theme
 
 import android.content.Context
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -9,10 +12,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** 画面の明るさ */
-enum class ThemeMode(val key: String, val label: String) {
-    SYSTEM("system", "端末の設定に合わせる"),
-    LIGHT("light", "ライト"),
-    DARK("dark", "ダーク");
+enum class ThemeMode(val key: String, @param:StringRes private val labelRes: Int) {
+    SYSTEM("system", R.string.match_device_settings),
+    LIGHT("light", R.string.light),
+    DARK("dark", R.string.dark);
+
+    val label: String get() = txt(labelRes)
 
     companion object {
         fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: SYSTEM

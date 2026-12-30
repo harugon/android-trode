@@ -5,7 +5,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.util.Log
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.R
 import com.harugon.trode.data.local.AppDatabase
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -39,8 +41,7 @@ class BackupManager @Inject constructor(
     companion object {
         private const val TAG = "BackupManager"
         private const val BUFFER = 64 * 1024
-        private const val MONTHLY_PART =
-            "月ごとに分けたバックアップの一部です。「月ごとのバックアップから復元」で、フォルダごと選んでください"
+        private val MONTHLY_PART: String get() = txt(R.string.this_is_one_part_of_a_monthly_backup_use)
     }
 
     /** バックアップを作る処理を1つずつにする（手動と自動が重なっても、DB の複製や作業の場所を取り合わない） */
@@ -157,13 +158,13 @@ class BackupManager @Inject constructor(
     private fun finishStaging(dir: File, manifest: BackupManifest?): Checked {
         val dbFile = File(dir, PendingRestore.DB_FILE)
         val problem = BackupFormat.problem(manifest, db.openHelper.readableDatabase.version)
-            ?: if (!dbFile.exists()) "記録の DB が入っていません" else checkDatabase(dbFile, manifest!!.dbVersion)
+            ?: if (!dbFile.exists()) txt(R.string.the_records_database_is_missing) else checkDatabase(dbFile, manifest!!.dbVersion)
         if (problem != null) return Checked.Invalid(problem)
         val declared = manifest!!.prefs.intersect(BackupFormat.BACKUP_PREFS)
         val present = BackupFormat.BACKUP_PREFS.filter { File(dir, "$it.xml").isFile }.toSet()
         val missing = declared - present
         if (missing.isNotEmpty() || (present - declared).isNotEmpty()) {
-            return Checked.Invalid("設定の一覧と中身が一致しないため、復元できません", manifest, missing)
+            return Checked.Invalid(txt(R.string.cant_restore_because_the_settings_list), manifest, missing)
         }
         File(dir, BackupFormat.MANIFEST).writeText(BackupFormat.encode(manifest))
         return Checked.Ok(manifest)
@@ -207,9 +208,9 @@ class BackupManager @Inject constructor(
                 }
             }
             BackupFormat.problem(manifest, db.openHelper.readableDatabase.version)
-                ?: if (!dbFile.exists()) "記録の DB が入っていません" else checkDatabase(dbFile, manifest!!.dbVersion)
+                ?: if (!dbFile.exists()) txt(R.string.the_records_database_is_missing) else checkDatabase(dbFile, manifest!!.dbVersion)
         } catch (e: Exception) {
-            "バックアップを読めませんでした（${e.message ?: e.javaClass.simpleName}）"
+            txt(R.string.couldnt_read_the_backup, e.message ?: e.javaClass.simpleName)
         } finally {
             dir.deleteRecursively()
         }
@@ -218,11 +219,11 @@ class BackupManager @Inject constructor(
     suspend fun stage(uri: Uri): Checked = withContext(Dispatchers.IO) {
         try {
             context.contentResolver.openInputStream(uri)?.use { stage(it) }
-                ?: Checked.Invalid("ファイルを開けません。もう一度選んでください")
+                ?: Checked.Invalid(txt(R.string.cant_open_the_file_choose_it_again))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Checked.Invalid("ファイルを開けません。利用できるファイルをもう一度選んでください")
+            Checked.Invalid(txt(R.string.cant_open_the_file_choose_a_file_that_is))
         }
     }
 
@@ -243,13 +244,13 @@ class BackupManager @Inject constructor(
         SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { sqlite ->
             val ok = sqlite.rawQuery("PRAGMA integrity_check", null).use { c -> c.moveToFirst() && c.getString(0) == "ok" }
             when {
-                !ok -> "記録の DB が壊れています"
-                sqlite.version != expectedVersion -> "記録の DB の版が説明と合いません"
+                !ok -> txt(R.string.the_records_database_is_damaged)
+                sqlite.version != expectedVersion -> txt(R.string.the_records_database_version_doesnt)
                 else -> null
             }
         }
     } catch (e: Exception) {
-        "記録の DB を開けませんでした（${e.message}）"
+        txt(R.string.couldnt_open_the_records_database, e.message)
     }
 
     /** 複製した DB の中身の説明 */

@@ -39,7 +39,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.map.MapStyle
 import androidx.core.view.doOnLayout
 import com.harugon.trode.ui.replay.ReplayBounds
@@ -248,11 +250,11 @@ fun MiniMapView(
                     contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.ExtraSmallContainerHeight, hasStartIcon = true),
                     modifier = Modifier
                         .heightIn(min = MAP_CONTROL_HEIGHT)
-                        .semantics { contentDescription = "全体表示" }
+                        .semantics { contentDescription = txt(R.string.show_all) }
                 ) {
                     Icon(imageVector = Icons.Default.ZoomOutMap, contentDescription = null, modifier = Modifier.size(ButtonDefaults.ExtraSmallIconSize))
                     Spacer(modifier = Modifier.width(ButtonDefaults.iconSpacingFor(ButtonDefaults.ExtraSmallContainerHeight)))
-                    Text(text = "全体", style = MaterialTheme.typography.labelLarge)
+                    Text(text = txt(R.string.all_2), style = MaterialTheme.typography.labelLarge)
                 }
             }
 
@@ -283,7 +285,7 @@ fun MiniMapView(
                 ) {
                     Icon(
                         imageVector = if (isFullscreen) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
-                        contentDescription = if (isFullscreen) "全画面を閉じる" else "全画面",
+                        contentDescription = if (isFullscreen) txt(R.string.exit_full_screen) else txt(R.string.full_screen),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -345,7 +347,7 @@ private fun MapPlaceholder(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "タップして地図を表示 (${locationCount}地点)",
+            text = txt(R.string.tap_to_show_the_map_points, locationCount),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

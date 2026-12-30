@@ -12,6 +12,8 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -113,5 +115,5 @@ class BackupWorker @AssistedInject constructor(
 internal fun createBackupFile(resolver: ContentResolver, folder: Uri, name: String): Uri {
     val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
     return DocumentsContract.createDocument(resolver, parent, "application/zip", name)
-        ?: error("保存先にファイルを作れませんでした")
+        ?: error(txt(R.string.couldnt_create_a_file_in_the_backup))
 }

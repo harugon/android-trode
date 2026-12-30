@@ -26,6 +26,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import com.harugon.trode.ui.components.rememberAboveFold
 
@@ -94,7 +96,7 @@ internal fun PassProgress(progress: String?, failed: Boolean, failedText: String
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
             )
-            TextButton(onClick = onRetry) { Text("もう一度試す") }
+            TextButton(onClick = onRetry) { Text(txt(R.string.try_again)) }
         }
     }
 }

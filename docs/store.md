@@ -12,7 +12,7 @@
 | フィーチャー グラフィック（1024×500） | `images/featureGraphic.png` |
 | 携帯電話のスクリーンショット（すすめられている大きさは 1080×1920 以上の 9:16） | 置かない。下の「スクリーンショット」で撮る |
 
-カテゴリは「旅行＆地域」、連絡先と、プライバシーポリシーの URL（`docs/privacy-policy.md` を公開したページ）は Play Console で入れる。
+カテゴリは「旅行＆地域」、連絡先と、プライバシーポリシーの URL（`docs/privacy-policy.md` を公開したページ。英語は `docs/privacy-policy.en.md`）は Play Console で入れる。
 
 スクリーンショットは2〜8枚。自宅・職場など、生活の場所が分かる記録は写さない。地図を写したものには、OpenStreetMap などの出典を入れる。
 

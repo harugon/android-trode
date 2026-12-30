@@ -52,6 +52,8 @@ import com.harugon.trode.diagnostics.JudgementVariant
 import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.diagnostics.SegmentOutline
+import com.harugon.trode.i18n.Texts
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.time.FakeClock
 import com.harugon.trode.time.LocalAppClock
@@ -108,6 +110,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Calendar
 import kotlinx.coroutines.awaitCancellation
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -115,6 +118,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -125,6 +129,8 @@ import org.robolectric.annotation.GraphicsMode
  * 画像は app/build/reports/screens/ に出る。ほかの単体テストとは別に、環境変数を付けて動かす（付けなければ飛ばす）。
  *
  *   TRODE_SCREENS=1 ./gradlew :app:testDebugUnitTest --tests '*ScreenImagesTest' --rerun
+ *
+ * 英語の画面は、TRODE_SCREENS_LANGUAGE=en も付ける。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "ja-rJP-w400dp-h860dp-xhdpi")
@@ -135,7 +141,16 @@ class ScreenImagesTest {
     val compose = createComposeRule()
 
     @Before
-    fun onlyWhenAsked() = assumeTrue(System.getenv("TRODE_SCREENS") == "1")
+    fun onlyWhenAsked() {
+        assumeTrue(System.getenv("TRODE_SCREENS") == "1")
+        if (System.getenv("TRODE_SCREENS_LANGUAGE") == "en") {
+            RuntimeEnvironment.setQualifiers("+en-rUS")
+            Texts.install(ApplicationProvider.getApplicationContext())
+        }
+    }
+
+    @After
+    fun resetLanguage() = Texts.reset()
 
     private fun at(hour: Int, minute: Int): Long = Calendar.getInstance().apply {
         set(2026, Calendar.DECEMBER, 26, hour, minute, 0)
@@ -273,6 +288,10 @@ class ScreenImagesTest {
         else -> PlaceEditScreen(market, NearbyPoiState.Idle, false, {}, onClose = {}, onSave = { _, _, _, _ -> }, onAssignPlace = {}, nested = true)
     }
 
+    /** 時刻を1分ずつ変えるボタンの名前（英語の画面でも探せるように、文の資源から作る） */
+    private val arriveLater get() = txt(R.string.make_1_minute_later, txt(R.string.arrival))
+    private val leaveEarlier get() = txt(R.string.make_1_minute_earlier, txt(R.string.departure))
+
     private fun editor(name: String, dark: Boolean = false, suffix: String = "", press: List<String> = emptyList()) {
         compose.mainClock.autoAdvance = false
         compose.setContent { TrodeTheme(darkTheme = dark) { Surface { Editor(name) } } }
@@ -301,13 +320,13 @@ class ScreenImagesTest {
     fun `横向きの滞在先を変更`() = editor("place", suffix = "-land")
 
     @Test
-    fun `計算中の時刻を変更`() = editor("calculating", press = listOf("到着を1分遅くする"))
+    fun `計算中の時刻を変更`() = editor("calculating", press = listOf(arriveLater))
 
     @Test
-    fun `時刻を変更`() = editor("time", press = List(5) { "出発を1分早くする" })
+    fun `時刻を変更`() = editor("time", press = List(5) { leaveEarlier })
 
     @Test
-    fun `時刻を変更（ダーク）`() = editor("time", dark = true, suffix = "-dark", press = listOf("到着を1分遅くする"))
+    fun `時刻を変更（ダーク）`() = editor("time", dark = true, suffix = "-dark", press = listOf(arriveLater))
 
     @Test
     fun `滞在を結合`() = editor("join")
@@ -335,7 +354,7 @@ class ScreenImagesTest {
 
     @Test
     @Config(qualifiers = "ja-rJP-w320dp-h640dp-xhdpi", fontScale = 2f)
-    fun `狭い画面と大きな文字の時刻を変更`() = editor("time", suffix = "-narrow", press = listOf("到着を1分遅くする"))
+    fun `狭い画面と大きな文字の時刻を変更`() = editor("time", suffix = "-narrow", press = listOf(arriveLater))
 
     @Test
     @Config(qualifiers = "ja-rJP-w740dp-h360dp-land-xhdpi")

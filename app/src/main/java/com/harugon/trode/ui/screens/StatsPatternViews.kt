@@ -32,6 +32,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.PeriodKind
 import com.harugon.trode.timeline.WeekActivity
 import com.harugon.trode.timeline.WeekPattern
@@ -44,7 +47,7 @@ import com.harugon.trode.ui.theme.LocalActivityColors
 /** 1週間の過ごし方のマスの並び（読み上げではまとめて1つの項目にする） */
 internal const val WEEK_PATTERN_GRID_TAG = "week_pattern_grid"
 
-private val DAY_LABELS = listOf("月", "火", "水", "木", "金", "土", "日")
+private val DAY_LABELS by localized { listOf(txt(R.string.weekday_mon), txt(R.string.weekday_tue), txt(R.string.weekday_wed), txt(R.string.weekday_thu), txt(R.string.weekday_fri), txt(R.string.weekday_sat), txt(R.string.weekday_sun)) }
 
 /**
  * マスの色（自宅と職場は場所の種類の色、移動は歩行の色。ほかの滞在は、テーマの色から見分けやすいものを選ぶ）
@@ -73,7 +76,7 @@ internal fun weekActivityColor(activity: WeekActivity?): Color {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WeekPatternCard(pattern: WeekPattern, modifier: Modifier = Modifier) {
-    val description = listOfNotNull("1週間の過ごし方", pattern.summary).plus(pattern.dayDescriptions).joinToString("。")
+    val description = listOfNotNull(txt(R.string.how_you_spend_your_week), pattern.summary).plus(pattern.dayDescriptions).joinToString(txt(R.string.sentence_separator))
     // 曜日の列の幅（文字を大きくしても「月」が切れないよう、文字の大きさから決める）
     val labelWidth = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.fontSize.toDp() } * 1.8f
     StatsCard(modifier = modifier) {
@@ -89,7 +92,7 @@ fun WeekPatternCard(pattern: WeekPattern, modifier: Modifier = Modifier) {
                     Spacer(modifier = Modifier.width(labelWidth))
                     listOf(0, 6, 12, 18).forEach { h ->
                         Text(
-                            "${h}時",
+                            txt(R.string.n00_2, h),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -159,7 +162,7 @@ fun PlaceKindsCard(kinds: List<PeriodKind>, modifier: Modifier = Modifier) {
         if (kinds.isEmpty()) {
             StatsEmpty(
                 icon = Icons.Default.Category,
-                text = "この期間は、施設の種類が分かる場所への滞在がありません（施設名を自動で取得した場所が対象です）"
+                text = txt(R.string.there_are_no_stays_at_places_with_a)
             )
             return@StatsCard
         }
@@ -174,14 +177,14 @@ fun PlaceKindsCard(kinds: List<PeriodKind>, modifier: Modifier = Modifier) {
 @Composable
 private fun PlaceKindRow(kind: PeriodKind, share: Float) {
     val style = placeStyle(kind.kind.look)
-    val supporting = "${kind.visits}回・${kind.places}か所"
+    val supporting = txt(R.string.visits_places, kind.visits, kind.places)
     val trailing = UiFormats.duration(kind.durationMs)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "${kind.kind.label}、$supporting、$trailing" },
+            .semantics(mergeDescendants = true) { contentDescription = txt(R.string.date_range_duration, kind.kind.label, supporting, trailing) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         PlaceIcon(kind.kind.look, size = 32.dp)

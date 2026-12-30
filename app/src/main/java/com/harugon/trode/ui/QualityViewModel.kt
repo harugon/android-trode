@@ -1,8 +1,10 @@
 package com.harugon.trode.ui
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ConfirmationEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.Confirmations
@@ -10,6 +12,7 @@ import com.harugon.trode.diagnostics.QualityDay
 import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.diagnostics.QualityRepository
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.RailCheck
@@ -44,15 +47,18 @@ data class Picked(val date: LocalDate, val issue: QualityIssue) {
 }
 
 /** 答えの状態（一覧の絞り込み） */
-enum class QualityFilter(val label: String, val empty: String) {
+enum class QualityFilter(@param:StringRes private val labelRes: Int, @param:StringRes private val emptyRes: Int) {
     /** まだ答えていない（判定が変わって、もう一度確かめるものも入る） */
-    OPEN("未確認", "この期間に未確認の記録はありません"),
+    OPEN(R.string.not_checked, R.string.nothing_left_to_check_in_this_period),
 
     /** 自動の判定で合っている、と答えた */
-    CONFIRMED("確認済み", "この期間に確認済みの記録はありません"),
+    CONFIRMED(R.string.checked, R.string.no_checked_records_in_this_period),
 
     /** 合っているとも違うとも決めずに、「未確認」から外した */
-    HELD("保留", "この期間に保留にした記録はありません")
+    HELD(R.string.on_hold, R.string.no_records_on_hold_in_this_period);
+
+    val label: String get() = txt(labelRes)
+    val empty: String get() = txt(emptyRes)
 }
 
 /**
@@ -89,7 +95,7 @@ data class QualityState(
 }
 
 /** 特定できていない滞在先を「このままでよい」としたときの知らせ */
-internal const val KEPT_UNKNOWN_PLACE = "滞在先を決めずに、確認済みにしました"
+internal val KEPT_UNKNOWN_PLACE: String get() = txt(R.string.marked_as_checked_without_choosing_a)
 
 /** 画面の下に出す知らせ（[undo] があれば、元に戻せる） */
 class QualityMessage(val text: String, val undo: (() -> Unit)? = null)
@@ -246,18 +252,18 @@ class QualityViewModel @Inject constructor(
     private suspend fun confirmed(picked: List<Picked>): QualityMessage {
         val (answered, left) = picked.partition { it.issue.hasAnswer }
         return mark(answered, Confirmations::of) { count ->
-            (if (count == 1) "合っていると記録しました" else "${count}件を確認済みにしました") + if (left.isEmpty()) "" else "（選んで決める${left.size}件は残しました）"
+            (if (count == 1) txt(R.string.marked_as_correct) else txt(R.string.marked_as_checked, count)) + if (left.isEmpty()) "" else txt(R.string.that_need_a_choice_were_left, left.size)
         }
     }
 
     private suspend fun keptUnknown(one: Picked) = mark(listOf(one), Confirmations::of) { KEPT_UNKNOWN_PLACE }
 
-    private suspend fun held(picked: List<Picked>) = mark(picked, Confirmations::skipOf) { count -> if (count == 1) "保留にしました" else "${count}件を保留にしました" }
+    private suspend fun held(picked: List<Picked>) = mark(picked, Confirmations::skipOf) { count -> if (count == 1) txt(R.string.put_on_hold) else txt(R.string.put_on_hold_2, count) }
 
     private suspend fun mark(picked: List<Picked>, target: (QualityIssue) -> Confirmations.Target, message: (Int) -> String): QualityMessage {
         val ids = picked.mapNotNull { timeline.confirm(it.date, target(it.issue)) }
         return when {
-            picked.isEmpty() -> QualityMessage("選んで決めるものは、1件ずつ答えてください")
+            picked.isEmpty() -> QualityMessage(txt(R.string.answer_the_ones_that_need_a_choice_one))
             ids.isEmpty() -> DELETED
             else -> QualityMessage(message(ids.size), undoMarks(ids))
         }
@@ -294,7 +300,7 @@ class QualityViewModel @Inject constructor(
                     PlaceAnswer.Correct -> if (one.issue.isPlaceUnknown) keptUnknown(one) else confirmed(listOf(one))
                     PlaceAnswer.Hold -> held(listOf(one))
                 }
-                if (message == null || message === DELETED) VisitSave.Failed("場所が見つかりません。選び直してください")
+                if (message == null || message === DELETED) VisitSave.Failed(txt(R.string.the_place_wasnt_found_choose_again))
                 else {
                     _messages.emit(message)
                     VisitSave.Saved()
@@ -302,7 +308,7 @@ class QualityViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                VisitSave.Failed("保存できませんでした。選んだ内容は残っています")
+                VisitSave.Failed(txt(R.string.couldnt_save_your_choice_is_still_here))
             }
         }
     }
@@ -310,25 +316,25 @@ class QualityViewModel @Inject constructor(
     /** 滞在先を、近くの施設 [facility] にする（元に戻すと、付けた名前も外す） */
     private suspend fun assignFacility(issue: QualityIssue, facility: PoiCandidate): QualityMessage? {
         val edits = stayFixes.assignFacility(issue.toItem(), facility)
-        return if (edits.isEmpty()) null else changed("滞在先を変更しました") { edits.forEach { undo(it) } }
+        return if (edits.isEmpty()) null else changed(txt(R.string.changed_the_place_of_the_stay)) { edits.forEach { undo(it) } }
     }
 
     /** 現在の候補ではない（どこかは分からない）、と決めて選び直す */
     private suspend fun rejectPlace(one: Picked): QualityMessage? {
         val issue = one.issue
         val rejection = issue.placeId?.let { timeline.rejectPlace(one.date, TimeRange(issue.start, issue.end), it) } ?: return null
-        return changed("「${issue.title}」ではないと記録しました") { timeline.undoRejection(rejection) }
+        return changed(txt(R.string.noted_that_it_wasnt, issue.title)) { timeline.undoRejection(rejection) }
     }
 
     /** 滞在先を選び直す（[placeId] が null なら、滞在の位置に新しい場所を作る） */
     private suspend fun assignPlace(issue: QualityIssue, placeId: Long?): QualityMessage? =
-        stayFixes.assignPlace(issue.toItem(), placeId)?.let { changed("滞在先を変更しました", it) }
+        stayFixes.assignPlace(issue.toItem(), placeId)?.let { changed(txt(R.string.changed_the_place_of_the_stay), it) }
 
     /** 移動手段（電車・車）を直す */
     fun correctTrip(issue: QualityIssue, choice: TripModeChoice) = edit {
         val item = issue.toItem()
         val correction = TripModeChoice.correctionFor(item, choice) ?: return@edit null
-        changed("「${choice.label}」に変更しました", timeline.correctTrip(issue.start, issue.end, correction, item.tripTitle))
+        changed(txt(R.string.changed_to_2, choice.label), timeline.correctTrip(issue.start, issue.end, correction, item.tripTitle))
     }
 
     /** 乗った路線を決める（[choice] は [RailCheck.choices] の番号。null なら鉄道ではない） */
@@ -337,7 +343,7 @@ class QualityViewModel @Inject constructor(
         val picked = choice?.let { check.choices.getOrNull(it) ?: return@edit null }
         val verdicts = picked?.let { RailRides.correct(rails.network(), it.second) } ?: RailRides.NOT_RAIL
         val ids = timeline.decideRail(check.ride.start, check.ride.end, verdicts)
-        changed(picked?.let { "${it.first}として覚えました" } ?: "路線を外しました") { timeline.clearRailDecisions(ids) }
+        changed(picked?.let { txt(R.string.remembered_as, it.first) } ?: txt(R.string.removed_the_rail_line)) { timeline.clearRailDecisions(ids) }
     }
 
     private fun changed(text: String, editId: Long) = changed(text) { undo(editId) }
@@ -358,7 +364,7 @@ class QualityViewModel @Inject constructor(
     fun restore(picked: List<Picked>) = edit {
         val targets = picked.flatMap { Confirmations.answersTo(it.issue) }
         timeline.clearConfirmations(marks.filter { mark -> targets.any { Confirmations.matches(mark, it) } }.map { it.confirmationId })
-        QualityMessage(if (picked.size == 1) "未確認に戻しました" else "${picked.size}件を未確認に戻しました")
+        QualityMessage(if (picked.size == 1) txt(R.string.set_back_to_not_checked) else txt(R.string.set_back_to_not_checked_2, picked.size))
     }
 
     /** [date] の、この画面で見た滞在・移動と候補をまとめて確認済みにする（記録も、ほかの日の場所の選び方も変えない） */
@@ -379,13 +385,13 @@ class QualityViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                QualityMessage("保存できませんでした")
+                QualityMessage(txt(R.string.couldnt_save))
             }
             message?.let { _messages.emit(it) }
         }
     }
 
     private companion object {
-        val DELETED = QualityMessage("場所が削除されています。右上のボタンで調べ直してください")
+        val DELETED get() = QualityMessage(txt(R.string.the_place_has_been_deleted_check_again))
     }
 }

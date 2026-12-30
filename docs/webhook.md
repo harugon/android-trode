@@ -297,6 +297,8 @@ Google タイムラインから取り込んだだけで、この端末ではま�
 
 - `startsBeforeDay` / `endsAfterDay`: 0時で切った印。`start` / `end` は実際の到着・出発時刻ではありません
 - `ongoing`: 今も続いている（`end` はその時点まで）
+- `modeLabel` と、`name`・`placeName` のうち「自宅」「職場」「名称未設定の場所」は、アプリの画面の言語（日本語か英語）で書きます。
+  受信側で見分けるときは、言語で変わらない `mode`・`category`・`nameSource` を使ってください
 - `corrected`: ユーザーが移動手段を手で直した（`mode` はユーザーの指定で、自動判定より確か）
 - `fromPlaceId` / `toPlaceId`: その移動の前後の滞在先（その日の中で見つからなければ `null`）。
   乗り換え（徒歩 → 電車 → 徒歩）はそれぞれの区間に同じ値が入ります

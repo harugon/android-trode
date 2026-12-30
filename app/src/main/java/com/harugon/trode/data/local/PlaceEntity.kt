@@ -3,6 +3,8 @@ package com.harugon.trode.data.local
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 
 /**
  * 場所テーブル
@@ -153,11 +155,11 @@ data class PlaceEntity(
         const val CATEGORY_WORK = "WORK"
         const val CATEGORY_OTHER = "OTHER"
 
-        const val UNKNOWN_PLACE_NAME = "名称未設定の場所"
+        val UNKNOWN_PLACE_NAME: String get() = txt(R.string.unnamed_place)
 
         fun categoryLabel(category: String): String? = when (category) {
-            CATEGORY_HOME -> "自宅"
-            CATEGORY_WORK -> "職場"
+            CATEGORY_HOME -> txt(R.string.home)
+            CATEGORY_WORK -> txt(R.string.work)
             else -> null
         }
     }

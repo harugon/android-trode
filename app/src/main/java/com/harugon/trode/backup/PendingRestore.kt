@@ -3,6 +3,8 @@ package com.harugon.trode.backup
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import java.io.File
 import java.io.FileOutputStream
@@ -71,7 +73,7 @@ object PendingRestore {
                 to.parentFile?.mkdirs()
                 if (from.renameTo(to)) return
                 copy(from, to)
-                check(from.delete()) { "${from.name} を移せませんでした" }
+                check(from.delete()) { txt(R.string.couldnt_move, from.name) }
             }
 
             override fun copy(from: File, to: File) {
@@ -100,7 +102,7 @@ object PendingRestore {
      * 準備した復元を確定する（確認画面の「再起動して復元」。これより前に終わっても、次の起動で当てない）
      */
     fun confirm(context: Context) {
-        check(isStaged(context)) { "準備した復元がありません" }
+        check(isStaged(context)) { txt(R.string.there_is_no_prepared_restore) }
         writeDurably(File(dir(context), CONFIRMED), "1")
     }
 
@@ -133,9 +135,9 @@ object PendingRestore {
         // 前の起動で途中まで進んだ・当てたまま確かめられなかったものは戻す
         readJournal(context)?.let { journal ->
             val reason = when (journal.state) {
-                STATE_APPLIED -> "復元した DB を開けませんでした"
-                STATE_ROLLING_BACK -> "元のデータに戻す途中で終わりました"
-                else -> "置き換えの途中で終わりました"
+                STATE_APPLIED -> txt(R.string.couldnt_open_the_restored_database)
+                STATE_ROLLING_BACK -> txt(R.string.it_stopped_while_putting_the_original)
+                else -> txt(R.string.it_stopped_while_replacing_the_data)
             }
             Log.w(TAG, "$reason。元のデータに戻します")
             val restored = rollback(context)
@@ -191,14 +193,14 @@ object PendingRestore {
             }
             // 3. 置いた DB を開けて、版が合うことを確かめる
             val version = SQLiteDatabase.openDatabase(dbFile(context).path, null, SQLiteDatabase.OPEN_READONLY).use { it.version }
-            check(version == manifest.dbVersion) { "置いた DB の版（$version）が説明（${manifest.dbVersion}）と合いません" }
+            check(version == manifest.dbVersion) { txt(R.string.the_database_version_doesnt_match_the, version, manifest.dbVersion) }
             writeJournal(context, journal.copy(state = STATE_APPLIED))
             dir.deleteRecursively()
             Log.i(TAG, "バックアップを当てた（${manifest.createdAt} に作ったもの）。DB を開けたら確定する")
         } catch (e: Exception) {
             Log.e(TAG, "復元に失敗しました。元のデータに戻します", e)
             val restored = rollback(context)
-            val reason = "置き換えに失敗しました（${e.message ?: e.javaClass.simpleName}）"
+            val reason = txt(R.string.couldnt_replace_the_data, e.message ?: e.javaClass.simpleName)
             recordFailure(context, if (restored) reason else "$reason。元のデータにも戻せていません", clock.millis())
             dir.deleteRecursively()
         }
@@ -288,7 +290,7 @@ object PendingRestore {
     }
 
     private fun deleteOrFail(file: File) {
-        check(file.delete() || !file.exists()) { "${file.name} を消せませんでした" }
+        check(file.delete() || !file.exists()) { txt(R.string.couldnt_delete, file.name) }
     }
 
     private fun move(from: File, to: File) = fileOps.move(from, to)
@@ -311,7 +313,7 @@ object PendingRestore {
     fun lastFailure(context: Context): Pair<Long, String>? {
         val prefs = context.getSharedPreferences(RESULT_PREFS, Context.MODE_PRIVATE)
         val at = prefs.getLong(KEY_FAILED_AT, 0L).takeIf { it > 0 } ?: return null
-        return at to (prefs.getString(KEY_FAILED_REASON, null) ?: "復元に失敗しました")
+        return at to (prefs.getString(KEY_FAILED_REASON, null) ?: txt(R.string.couldnt_restore))
     }
 
     /**
@@ -365,6 +367,6 @@ object PendingRestore {
             out.write(text.toByteArray())
             out.fd.sync()
         }
-        check(tmp.renameTo(file)) { "${file.name} を書けませんでした" }
+        check(tmp.renameTo(file)) { txt(R.string.couldnt_write, file.name) }
     }
 }

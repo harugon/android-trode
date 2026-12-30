@@ -1,5 +1,10 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.monthText
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.photos.image
 import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.AppLoadingIndicator
@@ -93,10 +98,9 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
-private val visitDate = DateTimeFormatter.ofPattern("yyyy年M月d日(E)", Locale.JAPANESE)
-private val visitDayFormat = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPANESE)
+private val visitDate by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d_yyyy), textLocale()) }
+private val visitDayFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
 private val visitTime = DateTimeFormatter.ofPattern("H:mm")
 
 /** 例: 今日・昨日・3日前・10月2日・2025年10月2日（[clock] の今日から数える） */
@@ -106,11 +110,11 @@ fun relativeDay(time: Long, clock: AppClock): String {
     val today = clock.today(zone)
     val days = ChronoUnit.DAYS.between(date, today)
     return when {
-        days <= 0L -> "今日"
-        days == 1L -> "昨日"
-        days < 7L -> "${days}日前"
-        date.year == today.year -> "${date.monthValue}月${date.dayOfMonth}日"
-        else -> "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+        days <= 0L -> txt(R.string.today)
+        days == 1L -> txt(R.string.yesterday)
+        days < 7L -> txt(R.string.days_ago, days)
+        date.year == today.year -> txt(R.string.month_day, monthText(date.monthValue), date.dayOfMonth)
+        else -> txt(R.string.year_month_day, date.year, monthText(date.monthValue), date.dayOfMonth)
     }
 }
 
@@ -184,20 +188,19 @@ fun PlaceDetailScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             icon = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("この場所の記録を削除") },
+            title = { Text(txt(R.string.delete_the_records_of_this_place)) },
             text = {
                 Text(
-                    "「${place.displayName}」にいた時間（${history?.visitCount ?: 0}回）の位置・行動の記録・メモと、場所そのものを削除します。" +
-                            "削除した記録は元に戻せません。\n\n残しておきたい場合は、先に「設定 → バックアップとデータ → バックアップと復元」で書き出してください。"
+                    txt(R.string.deletes_the_location_and_activity, place.displayName, history?.visitCount ?: 0)
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     viewModel.deletePlaceRecords(onBack)
-                }) { Text("削除", color = MaterialTheme.colorScheme.error) }
+                }) { Text(txt(R.string.delete_2), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("キャンセル") } }
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(txt(R.string.cancel_2)) } }
         )
     }
 
@@ -207,22 +210,22 @@ fun PlaceDetailScreen(
                 // 名前はまとめのカードに大きく出すので、上のバーにはカードが隠れてから出す
                 title = {
                     Text(
-                        if (place != null && summaryScrolledAway) place.displayName else "場所",
+                        if (place != null && summaryScrolledAway) place.displayName else txt(R.string.places),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back)) }
                 },
                 actions = {
                     if (place != null) {
                         Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "その他") }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = txt(R.string.other)) }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 // 地図の長押しの代わり（長押しできない操作でも、同じ画面を開けるように）
                                 DropdownMenuItem(
-                                    text = { Text("このまわりにいつ来たか") },
+                                    text = { Text(txt(R.string.when_was_i_around_here)) },
                                     leadingIcon = { Icon(Icons.Default.LocationSearching, contentDescription = null) },
                                     onClick = {
                                         menu = false
@@ -230,7 +233,7 @@ fun PlaceDetailScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("この場所の記録を削除", color = MaterialTheme.colorScheme.error) },
+                                    text = { Text(txt(R.string.delete_the_records_of_this_place), color = MaterialTheme.colorScheme.error) },
                                     leadingIcon = {
                                         Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                                     },
@@ -300,7 +303,7 @@ fun PlaceDetailScreen(
             if (photos.isNotEmpty()) {
                 item(key = "photos") {
                     Column {
-                        StatsSectionHeader("この場所で撮った写真（${photos.size}枚）", modifier = Modifier.padding(horizontal = 16.dp))
+                        StatsSectionHeader(txt(R.string.photos_taken_at_this_place, photos.size), modifier = Modifier.padding(horizontal = 16.dp))
                         androidx.compose.foundation.lazy.LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -312,8 +315,8 @@ fun PlaceDetailScreen(
                                     modifier = Modifier
                                         .size(96.dp)
                                         .clip(MaterialTheme.shapes.small)
-                                        .clickable(onClickLabel = "写真を開く") { viewingPhoto = photo },
-                                    contentDescription = "写真"
+                                        .clickable(onClickLabel = txt(R.string.open_photo)) { viewingPhoto = photo },
+                                    contentDescription = txt(R.string.photos)
                                 )
                             }
                         }
@@ -323,20 +326,20 @@ fun PlaceDetailScreen(
             if (h.visitCount > 0) {
                 item(key = "monthly") {
                     Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatsSectionHeader("月ごとの訪問", subtitle = monthlyRangeText(h))
+                        StatsSectionHeader(txt(R.string.visits_by_month), subtitle = monthlyRangeText(h))
                         MonthlyVisitsCard(h)
                     }
                 }
                 if (h.visitCount >= TREND_MIN_VISITS) {
                     item(key = "trend") {
                         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatsSectionHeader("訪れる傾向", subtitle = "これまでの${h.visitCount}回の訪問から")
+                            StatsSectionHeader(txt(R.string.visit_patterns), subtitle = txt(R.string.from_visits_so_far, h.visitCount))
                             VisitTrendCard(h)
                         }
                     }
                 }
                 item(key = "visits-title") {
-                    StatsSectionHeader("訪問の記録", modifier = Modifier.padding(horizontal = 16.dp))
+                    StatsSectionHeader(txt(R.string.visit_history), modifier = Modifier.padding(horizontal = 16.dp))
                 }
                 items(months, key = { "month-${it.month}" }) { group ->
                     VisitMonthCard(
@@ -405,34 +408,34 @@ internal fun PlaceSummaryCard(
                 ) {
                     Icon(Icons.Default.LocationSearching, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                     Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                    Text(if (lookingUpAddress) "調べています…" else "住所を調べる")
+                    Text(if (lookingUpAddress) txt(R.string.looking_up) else txt(R.string.look_up_address))
                 }
-                Text("取り込んだ場所です。押すと、座標を端末の住所検索へ送ります", style = MaterialTheme.typography.bodySmall)
+                Text(txt(R.string.this_place_was_imported_tap_to_send_its), style = MaterialTheme.typography.bodySmall)
             }
             Spacer(modifier = Modifier.height(16.dp))
             val last = h.lastVisitAt?.let { relativeDay(it, clock) }
             Column(
                 modifier = Modifier.semantics(mergeDescendants = true) {
-                    contentDescription = last?.let { "最後に来た日 $it" } ?: "訪問の記録はまだありません"
+                    contentDescription = last?.let { txt(R.string.last_visit, it) } ?: txt(R.string.no_visits_yet)
                 }
             ) {
-                StatLabel(icon = Icons.Default.History, label = "最後に来た日")
+                StatLabel(icon = Icons.Default.History, label = txt(R.string.last_visit_2))
                 Text(
-                    text = last ?: "訪問の記録はまだありません",
+                    text = last ?: txt(R.string.no_visits_yet),
                     style = if (last != null) MaterialTheme.typography.headlineMediumEmphasized else MaterialTheme.typography.titleMediumEmphasized
                 )
             }
             if (h.visitCount > 0) {
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatItem(value = "${h.visitCount}回", label = "訪問", icon = Icons.Default.Repeat, modifier = Modifier.weight(1f))
-                    StatItem(value = UiFormats.duration(h.totalDurationMs), label = "合計", icon = Icons.Default.Schedule, modifier = Modifier.weight(1f))
-                    StatItem(value = UiFormats.duration(h.averageDurationMs), label = "平均", spokenLabel = "平均の滞在", icon = Icons.Default.Timelapse, modifier = Modifier.weight(1f))
+                    StatItem(value = txt(R.string.scan_count, h.visitCount), label = txt(R.string.visits_2), icon = Icons.Default.Repeat, modifier = Modifier.weight(1f))
+                    StatItem(value = UiFormats.duration(h.totalDurationMs), label = txt(R.string.total), icon = Icons.Default.Schedule, modifier = Modifier.weight(1f))
+                    StatItem(value = UiFormats.duration(h.averageDurationMs), label = txt(R.string.average), spokenLabel = txt(R.string.average_stay), icon = Icons.Default.Timelapse, modifier = Modifier.weight(1f))
                 }
                 h.firstVisitAt?.let {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        "初めて来た日: ${visitDate.format(Instant.ofEpochMilli(it).atZone(clock.zone()))}",
+                        txt(R.string.first_visit, visitDate.format(Instant.ofEpochMilli(it).atZone(clock.zone()))),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -445,15 +448,15 @@ internal fun PlaceSummaryCard(
 internal fun monthlyRangeText(h: PlaceHistory): String? {
     val first = h.monthly.firstOrNull()?.first ?: return null
     val last = h.monthly.last().first
-    return "${first.year}年${first.monthValue}月〜${last.year}年${last.monthValue}月"
+    return txt(R.string.year_month_range, first.year, monthText(first.monthValue), last.year, monthText(last.monthValue))
 }
 
 /** 月ごとの訪問の読み上げ（訪問のあった月だけを読み、ほかは0回とまとめる） */
 internal fun monthlyVisitsDescription(monthly: List<Pair<YearMonth, Int>>): String {
     val visited = monthly.filter { it.second > 0 }
-    if (visited.isEmpty()) return "直近${monthly.size}か月の訪問はありません"
-    val parts = visited.joinToString("、") { (month, count) -> "${month.year}年${month.monthValue}月 ${count}回" }
-    return if (visited.size == monthly.size) "月ごとの訪問: $parts" else "月ごとの訪問: $parts（ほかの月は0回）"
+    if (visited.isEmpty()) return txt(R.string.no_visits_in_the_last_months, monthly.size)
+    val parts = visited.joinToString(txt(R.string.list_separator)) { (month, count) -> txt(R.string.year_month_visits, month.year, monthText(month.monthValue), count) }
+    return if (visited.size == monthly.size) txt(R.string.visits_by_month_2, parts) else txt(R.string.visits_by_month_0_in_other_months, parts)
 }
 
 /**
@@ -509,7 +512,7 @@ internal fun MonthlyVisitsCard(h: PlaceHistory) {
             }
             best?.let { (month, count) ->
                 Spacer(modifier = Modifier.height(8.dp))
-                LegendLine(color = MaterialTheme.colorScheme.tertiary, text = "いちばん多い月: ${month.monthValue}月（${count}回）")
+                LegendLine(color = MaterialTheme.colorScheme.tertiary, text = txt(R.string.most_visits, monthText(month.monthValue), count))
             }
         }
     }
@@ -526,7 +529,7 @@ private fun LegendLine(color: Color, text: String) {
 }
 
 /** 曜日の短い名前（月曜はじまり。[PlaceHistory.byWeekday] と同じ順） */
-internal val WEEKDAY_LABELS = listOf("月", "火", "水", "木", "金", "土", "日")
+internal val WEEKDAY_LABELS by localized { listOf(txt(R.string.weekday_mon), txt(R.string.weekday_tue), txt(R.string.weekday_wed), txt(R.string.weekday_thu), txt(R.string.weekday_fri), txt(R.string.weekday_sat), txt(R.string.weekday_sun)) }
 
 /**
  * よく来る曜日の一言（例: 土曜日に来ることが多い）
@@ -537,7 +540,7 @@ internal fun frequentWeekdaysText(byWeekday: List<Int>): String? {
     val max = byWeekday.maxOrNull()?.takeIf { it > 0 } ?: return null
     val top = byWeekday.indices.filter { byWeekday[it] == max }
     if (top.size > 2) return null
-    return top.joinToString("・") { "${WEEKDAY_LABELS[it]}曜日" } + "に来ることが多い"
+    return top.joinToString(txt(R.string.dot_separator)) { txt(R.string.weekday_name, WEEKDAY_LABELS[it]) } + txt(R.string.is_when_you_come_most_often)
 }
 
 /** よく来る時間帯の一言（例: 夕方（15〜19時）に来ることが多い。いちばん多い時間帯が1つに決まらなければ出さない） */
@@ -546,7 +549,7 @@ internal fun frequentArrivalText(byArrival: List<Pair<ArrivalBand, Int>>): Strin
     val top = byArrival.filter { it.second == max }
     if (top.size != 1) return null
     val band = top.single().first
-    return "${band.label}（${band.rangeLabel}）に来ることが多い"
+    return txt(R.string.you_often_come_in_the, band.label, band.rangeLabel)
 }
 
 /**
@@ -557,15 +560,15 @@ internal fun VisitTrendCard(h: PlaceHistory) {
     val visit = placeStyle(PlaceLook.of(h.place))
     StatsCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("曜日", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(txt(R.string.day_of_week), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
             val weekdayMax = h.byWeekday.maxOrNull()?.coerceAtLeast(1) ?: 1
             val topWeekday = h.byWeekday.maxOrNull() ?: 0
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clearAndSetSemantics {
-                        contentDescription = "曜日ごとの訪問: " +
-                            h.byWeekday.mapIndexed { i, count -> "${WEEKDAY_LABELS[i]}曜 ${count}回" }.joinToString("、")
+                        contentDescription = txt(R.string.visits_by_day_of_week) +
+                            h.byWeekday.mapIndexed { i, count -> txt(R.string.weekday_visits, WEEKDAY_LABELS[i], count) }.joinToString(txt(R.string.list_separator))
                     },
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -594,13 +597,13 @@ internal fun VisitTrendCard(h: PlaceHistory) {
             frequentWeekdaysText(h.byWeekday)?.let { LegendLine(color = MaterialTheme.colorScheme.tertiary, text = it) }
 
             Spacer(modifier = Modifier.height(8.dp))
-            Text("来た時間帯", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(txt(R.string.time_of_day), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
             val bandMax = h.byArrival.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
             h.byArrival.forEach { (band, count) ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .semantics(mergeDescendants = true) { contentDescription = "${band.label} ${band.rangeLabel} ${count}回" },
+                        .semantics(mergeDescendants = true) { contentDescription = txt(R.string.label_range_visits, band.label, band.rangeLabel, count) },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(band.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(40.dp))
@@ -614,7 +617,7 @@ internal fun VisitTrendCard(h: PlaceHistory) {
                         ShareMeter(share = count.toFloat() / bandMax, color = visit.color, track = visit.containerColor())
                     }
                     Text(
-                        "${count}回",
+                        txt(R.string.scan_count, count),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.End,
@@ -649,7 +652,7 @@ internal fun visitTimeRange(visit: VisitEntity, zone: ZoneId): String {
     val end = Instant.ofEpochMilli(visit.endTime).atZone(zone)
     val endText = if (end.toLocalDate() == start.toLocalDate()) visitTime.format(end)
     else "${end.monthValue}/${end.dayOfMonth} ${visitTime.format(end)}"
-    return "${visitTime.format(start)}〜$endText"
+    return txt(R.string.time_range_2, visitTime.format(start), endText)
 }
 
 /**
@@ -668,13 +671,13 @@ internal fun VisitMonthCard(
             verticalAlignment = Alignment.Bottom
         ) {
             Text(
-                "${group.month.year}年${group.month.monthValue}月",
+                txt(R.string.year_month, group.month.year, monthText(group.month.monthValue)),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                "${group.visits.size}回・合計 ${UiFormats.duration(group.totalMs)}",
+                txt(R.string.times_in_total, group.visits.size, UiFormats.duration(group.totalMs)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -697,10 +700,10 @@ private fun VisitRow(visit: VisitEntity, zone: ZoneId, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = "この日のタイムラインを開く", role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = txt(R.string.open_this_days_timeline), role = Role.Button, onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "$date、$range、$duration" },
+            .semantics(mergeDescendants = true) { contentDescription = txt(R.string.date_range_duration, date, range, duration) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {

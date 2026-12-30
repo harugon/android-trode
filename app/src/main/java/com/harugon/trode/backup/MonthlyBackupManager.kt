@@ -4,7 +4,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.R
 import com.harugon.trode.data.local.AppDatabase
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -141,7 +143,7 @@ class MonthlyBackupManager @Inject constructor(
             if (file == null) {
                 // 本体を作った後に、この月の記録が消された・書き換わった。前の本体と後の月を混ぜないよう、本体から作り直す
                 // （置けた月で変わっていないものは、そのまま使う）
-                if (pass++ >= MAX_PASSES) throw IOException("作っている間に記録が変わり続けたため、バックアップを揃えられませんでした")
+                if (pass++ >= MAX_PASSES) throw IOException(txt(R.string.couldnt_complete_a_consistent_backup))
                 snapshot = exportBase(baseDb)
                 months.clear()
                 waiting.clear()
@@ -239,7 +241,7 @@ class MonthlyBackupManager @Inject constructor(
      */
     private fun <T> withLive(file: File, block: (SQLiteDatabase) -> T): T {
         db.openHelper.writableDatabase
-        val live = db.openHelper.databaseName?.let(context::getDatabasePath) ?: error("記録の DB を開けないため、バックアップできません")
+        val live = db.openHelper.databaseName?.let(context::getDatabasePath) ?: error(txt(R.string.cant_back_up_because_the_records))
         file.delete()
         return SQLiteDatabase.openOrCreateDatabase(file, null).use { sqlite ->
             sqlite.execSQL("ATTACH DATABASE ? AS live", arrayOf<Any>(live.absolutePath))
@@ -340,16 +342,16 @@ class MonthlyBackupManager @Inject constructor(
         val result = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use {
             it.rows("PRAGMA integrity_check").first()[0]
         }
-        if (result != "ok") throw IOException("作ったバックアップに問題がありました（$result）")
+        if (result != "ok") throw IOException(txt(R.string.there_was_a_problem_with_the_backup_that, result))
     }
 
     /** zip を読み直し、[original] と同じ中身が入っているか確かめる */
     private fun checkZip(zip: File, entry: String, original: File) {
         ZipInputStream(zip.inputStream().buffered(BUFFER)).use { input ->
             while (true) {
-                val next = input.nextEntry ?: throw IOException("作ったバックアップに問題がありました（中身がない）")
+                val next = input.nextEntry ?: throw IOException(txt(R.string.there_was_a_problem_with_the_backup_that_2))
                 if (next.name != entry) continue
-                if (MonthlyFormat.sha256(input) != MonthlyFormat.sha256(original)) throw IOException("作ったバックアップに問題がありました（中身が違う）")
+                if (MonthlyFormat.sha256(input) != MonthlyFormat.sha256(original)) throw IOException(txt(R.string.there_was_a_problem_with_the_backup_that_3))
                 return
             }
         }

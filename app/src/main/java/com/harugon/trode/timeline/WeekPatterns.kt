@@ -1,6 +1,10 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.txt
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -8,11 +12,13 @@ import java.time.temporal.ChronoUnit
 /**
  * 1週間の過ごし方のマスの中身（その曜日・その時刻にいちばん長かったもの）
  */
-enum class WeekActivity(val label: String) {
-    HOME("自宅"),
-    WORK("職場"),
-    OTHER("ほかの滞在"),
-    MOVE("移動")
+enum class WeekActivity(@param:StringRes private val labelRes: Int) {
+    HOME(R.string.home),
+    WORK(R.string.work),
+    OTHER(R.string.other_stays),
+    MOVE(R.string.trip_2);
+
+    val label: String get() = txt(labelRes)
 }
 
 /**
@@ -50,7 +56,7 @@ object WeekPatterns {
     /** 傾向として言うのに要る、続いた時間・外出した時間の長さ（時間） */
     private const val MIN_RUN_HOURS = 3
 
-    private val DAY_NAMES = listOf("月曜", "火曜", "水曜", "木曜", "金曜", "土曜", "日曜")
+    private val DAY_NAMES by localized { listOf(txt(R.string.monday), txt(R.string.tuesday), txt(R.string.wednesday), txt(R.string.thursday), txt(R.string.friday), txt(R.string.saturday), txt(R.string.sunday)) }
 
     fun of(entries: List<TimelineEntry>, zone: ZoneId): WeekPattern {
         // [曜日][時][WeekActivity] の時間
@@ -93,7 +99,7 @@ object WeekPatterns {
         // 平日（月〜金）のうち WORK_WEEKDAYS 日以上で職場がいちばん長かった時刻の、いちばん長い続き
         val workHours = (0..23).filter { h -> (0..4).count { d -> cells[d][h] == WeekActivity.WORK } >= WORK_WEEKDAYS }
         longestRun(workHours)?.takeIf { it.count() >= MIN_RUN_HOURS }?.let { run ->
-            parts += "平日は ${run.first}〜${run.last + 1}時 職場"
+            parts += txt(R.string.weekdays_00_00_work, run.first, run.last + 1)
         }
         // 土日のうち、外出（ほかの滞在・移動）の多い方の、いちばん多い時間帯
         val outing = listOf(5, 6).map { d ->
@@ -101,9 +107,9 @@ object WeekPatterns {
         }.maxBy { it.second.size }
         if (outing.second.size >= MIN_RUN_HOURS) {
             val band = outing.second.groupingBy { ArrivalBand.of(it) }.eachCount().maxBy { it.value }.key
-            parts += "${DAY_NAMES[outing.first]}の${band.label}は外出が多い"
+            parts += txt(R.string.often_out_on, DAY_NAMES[outing.first], band.label)
         }
-        return parts.takeIf { it.isNotEmpty() }?.joinToString("、")
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(txt(R.string.list_separator))
     }
 
     /** 例: 月曜: 移動 8時、職場 9〜18時、移動 18時（自宅だけの日は「自宅」、記録がなければ「記録なし」） */
@@ -116,11 +122,11 @@ object WeekPatterns {
             else runs += Triple(a, h, h)
         }
         val body = when {
-            runs.isNotEmpty() -> runs.joinToString("、") { (a, from, to) ->
-                if (from == to) "${a.label} ${from}時" else "${a.label} ${from}〜${to + 1}時"
+            runs.isNotEmpty() -> runs.joinToString(txt(R.string.list_separator)) { (a, from, to) ->
+                if (from == to) txt(R.string.n00, a.label, from) else txt(R.string.n00_00_2, a.label, from, to + 1)
             }
             hours.any { it == WeekActivity.HOME } -> WeekActivity.HOME.label
-            else -> "記録なし"
+            else -> txt(R.string.no_records)
         }
         return "${DAY_NAMES[day]}: $body"
     }

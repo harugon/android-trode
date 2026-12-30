@@ -1,5 +1,7 @@
 package com.harugon.trode.timeline
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import java.io.DataInputStream
 import java.io.InputStream
 import java.util.zip.InflaterInputStream
@@ -184,9 +186,9 @@ class MunicipalityMap internal constructor(
 
         /** 都道府県ごとの呼び方（東京都には区があり、ほかは市町村。全国は市区町村） */
         fun unit(prefecture: Int?): String = when (prefecture) {
-            null -> "市区町村"
-            13 -> "区市町村"
-            else -> "市町村"
+            null -> txt(R.string.municipalities)
+            13 -> txt(R.string.municipalities_2)
+            else -> txt(R.string.municipalities_3)
         }
 
         /** 同梱した境界を読む（圧縮を解いて組み立てるので、メインスレッドでは呼ばない） */

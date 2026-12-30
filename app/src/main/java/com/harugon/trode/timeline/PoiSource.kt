@@ -1,5 +1,10 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.isJapaneseText
+import com.harugon.trode.i18n.txt
+
 /**
  * 周辺施設の名前を調べる検索先
  *
@@ -12,11 +17,11 @@ package com.harugon.trode.timeline
  */
 enum class PoiSource(
     val key: String,
-    val label: String,
-    val shortLabel: String,
-    val description: String,
-    val credit: String,
-    val creditUrl: String,
+    @param:StringRes private val labelRes: Int,
+    @param:StringRes private val shortLabelRes: Int,
+    @param:StringRes private val descriptionRes: Int,
+    @param:StringRes private val creditRes: Int,
+    private val creditPage: String,
     val autoLookup: Boolean = true,
     val sendsLocation: Boolean = true
 ) {
@@ -27,48 +32,55 @@ enum class PoiSource(
      */
     FSQ_OS_PLACES(
         key = "fsq",
-        label = "FSQ OS Places",
-        shortLabel = "FSQ（端末内）",
-        description = "端末内の Foursquare の公開データから探す。通信不要で回数の上限もない",
-        credit = "出典: Foursquare OS Places（Apache 2.0）",
-        creditUrl = "https://docs.foursquare.com/data-products/docs/fsq-places-open-source",
+        labelRes = R.string.fsq_os_places,
+        shortLabelRes = R.string.fsq_on_this_device,
+        descriptionRes = R.string.searches_foursquares_open_data_on_your,
+        creditRes = R.string.source_foursquare_os_places_apache_2_0,
+        creditPage = "https://docs.foursquare.com/data-products/docs/fsq-places-open-source",
         sendsLocation = false
     ),
 
     /** 日本国内の施設を検索する OpenPOI API（応答が速いが、駅の名前は取れにくい） */
     OPEN_POI(
         key = "openpoi",
-        label = "OpenPOI API",
-        shortLabel = "OpenPOI（店舗・コンビニ）",
-        description = "応答が速い。日本国内のみで、駅の名前は取れにくい",
-        credit = "出典: OpenPOI API",
-        creditUrl = "https://openpoiapi.com/attribution.html"
+        labelRes = R.string.openpoi_api,
+        shortLabelRes = R.string.openpoi_shops,
+        descriptionRes = R.string.fast_japan_only_and_weak_on_station,
+        creditRes = R.string.source_openpoi_api,
+        creditPage = "https://openpoiapi.com/attribution.html"
     ),
 
     /** OpenStreetMap の Overpass API（世界中で使え駅に強いが、応答が遅いことがある） */
     OPEN_STREET_MAP(
         key = "osm",
-        label = "OpenStreetMap",
-        shortLabel = "OSM（その他）",
-        description = "世界中で使え、駅の名前に強い。応答が遅いことがある",
-        credit = "© OpenStreetMap contributors",
-        creditUrl = "https://www.openstreetmap.org/copyright"
+        labelRes = R.string.openstreetmap,
+        shortLabelRes = R.string.osm_other,
+        descriptionRes = R.string.works_worldwide_and_is_strong_on_station,
+        creditRes = R.string.credit_openstreetmap,
+        creditPage = "https://www.openstreetmap.org/copyright"
     ),
 
     /**
-     * Wikipedia（日本語版）の GeoSearch（駅・観光名所・公共施設などのランドマーク。記事のある施設だけ）
+     * Wikipedia の GeoSearch（駅・観光名所・公共施設などのランドマーク。記事のある施設だけ）
      *
      * 記事の座標は施設の入口とは限らないので、自動命名には使わない。
      */
     WIKIPEDIA(
         key = "wikipedia",
-        label = "Wikipedia",
-        shortLabel = "Wikipedia（ランドマーク）",
-        description = "駅・観光名所・公共施設などのランドマーク。記事の座標は施設の入口とは限らない",
-        credit = "出典: Wikipedia（CC BY-SA 4.0）",
-        creditUrl = "https://ja.wikipedia.org/wiki/Wikipedia:%E8%91%97%E4%BD%9C%E6%A8%A9",
+        labelRes = R.string.wikipedia,
+        shortLabelRes = R.string.wikipedia_landmarks,
+        descriptionRes = R.string.landmarks_such_as_stations_sights_and,
+        creditRes = R.string.source_wikipedia_cc_by_sa_4_0,
+        creditPage = "https://ja.wikipedia.org/wiki/Wikipedia:%E8%91%97%E4%BD%9C%E6%A8%A9",
         autoLookup = false
     );
+
+    val label: String get() = txt(labelRes)
+    val shortLabel: String get() = txt(shortLabelRes)
+    val description: String get() = txt(descriptionRes)
+    val credit: String get() = txt(creditRes)
+    val creditUrl: String
+        get() = if (this == WIKIPEDIA && !isJapaneseText()) "https://en.wikipedia.org/wiki/Wikipedia:Copyrights" else creditPage
 
     companion object {
         /** 端末の中だけで探し、滞在した場所の座標を外へ送らない検索先を初期値にする */

@@ -1,5 +1,7 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,15 +50,14 @@ fun RestoreRecoveryScreen(
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(48.dp)
             )
-            Text("復元前のデータに戻せていません", style = MaterialTheme.typography.titleLarge)
+            Text(txt(R.string.your_data_hasnt_been_put_back_yet), style = MaterialTheme.typography.titleLarge)
             Text(
-                "バックアップからの復元に失敗し、復元前の記録を元の場所に戻す途中で止まりました。" +
-                    "記録はアプリの中に退避したまま残っています。記録を守るため、戻せるまで記録の表示と新しい記録を止めています。",
+                txt(R.string.restoring_from_a_backup_failed_and_it),
                 style = MaterialTheme.typography.bodyMedium
             )
             if (failedAgain) {
                 Text(
-                    "もう一度試しましたが、戻せませんでした。端末の空き容量を増やしてから、もう一度試してください。",
+                    txt(R.string.it_was_tried_again_but_couldnt_be_put),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -64,7 +65,7 @@ fun RestoreRecoveryScreen(
             if (retrying) {
                 AppLoadingIndicator()
             } else {
-                Button(onClick = onRetry) { Text("もう一度試す") }
+                Button(onClick = onRetry) { Text(txt(R.string.try_again)) }
             }
         }
     }

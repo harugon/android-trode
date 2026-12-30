@@ -57,6 +57,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.DayRecord
 import com.harugon.trode.timeline.DayRecords
 import com.harugon.trode.ui.UiFormats
@@ -65,7 +69,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.util.Locale
 
 /** カレンダーの日のマスのタグ（`day_calendar_2026-12-03` の形） */
 internal fun dayCalendarTag(date: LocalDate) = "day_calendar_$date"
@@ -92,8 +95,8 @@ internal fun contrastRatio(a: Color, b: Color): Float {
     return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
 }
 
-private val monthTitleFormat = DateTimeFormatter.ofPattern("yyyy年M月", Locale.JAPANESE)
-private val dayLabelFormat = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPANESE)
+private val monthTitleFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.mmmm_yyyy), textLocale()) }
+private val dayLabelFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
 
 /** TalkBack で読む日の説明（「12月3日(水)、12.4 km、今日、表示中」の形） */
 internal fun dayRecordDescription(
@@ -106,16 +109,16 @@ internal fun dayRecordDescription(
     add(dayLabelFormat.format(date))
     add(
         when {
-            date.isAfter(today) -> "これから先の日"
-            firstRecordedDate != null && date.isBefore(firstRecordedDate) -> "記録を始める前"
-            record == null -> "読み込み中"
-            !record.recorded -> "記録なし"
-            else -> "移動 ${UiFormats.distance(record.distanceMeters)}"
+            date.isAfter(today) -> txt(R.string.future_day)
+            firstRecordedDate != null && date.isBefore(firstRecordedDate) -> txt(R.string.before_recording_started)
+            record == null -> txt(R.string.loading)
+            !record.recorded -> txt(R.string.no_records)
+            else -> txt(R.string.traveled, UiFormats.distance(record.distanceMeters))
         }
     )
-    if (date == today) add("今日")
-    if (selected) add("表示中")
-}.joinToString("、")
+    if (date == today) add(txt(R.string.today))
+    if (selected) add(txt(R.string.showing))
+}.joinToString(txt(R.string.list_separator))
 
 /**
  * 日を選ぶカレンダー（日ごとに、移動した距離で濃淡をつける）
@@ -208,17 +211,17 @@ internal fun DayCalendar(
                 )
                 Icon(
                     imageVector = if (choosingYear) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
-                    contentDescription = if (choosingYear) "年の一覧を閉じる" else "年を選ぶ"
+                    contentDescription = if (choosingYear) txt(R.string.close_the_list_of_years) else txt(R.string.choose_a_year)
                 )
             }
             IconButton(
                 onClick = { onMonthChange(month.minusMonths(1)) },
                 enabled = firstMonth == null || month > firstMonth
             ) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "前の月")
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = txt(R.string.previous_month))
             }
             IconButton(onClick = { onMonthChange(month.plusMonths(1)) }, enabled = month < thisMonth) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "次の月")
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = txt(R.string.next_month))
             }
         }
 
@@ -245,7 +248,7 @@ internal fun DayCalendar(
                                 onMonthChange(target)
                                 choosingYear = false
                             },
-                            label = { Text("${year}年") }
+                            label = { Text(txt(R.string.year_number, year)) }
                         )
                     }
                 }
@@ -273,7 +276,7 @@ internal fun DayCalendar(
                 }
                 DayRecords.busiest(records?.values.orEmpty())?.let { busiest ->
                     Text(
-                        text = "この月でいちばん移動した日: ${dayLabelFormat.format(busiest.date)}　${UiFormats.distance(busiest.distanceMeters)}",
+                        text = txt(R.string.most_traveled_day_this_month, dayLabelFormat.format(busiest.date), UiFormats.distance(busiest.distanceMeters)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp)
@@ -283,8 +286,8 @@ internal fun DayCalendar(
         }
 
         Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onToday, enabled = selectedDate != today) { Text("今日") }
-            TextButton(onClick = onDismiss) { Text("閉じる") }
+            TextButton(onClick = onToday, enabled = selectedDate != today) { Text(txt(R.string.today)) }
+            TextButton(onClick = onDismiss) { Text(txt(R.string.close)) }
         }
     }
 }
@@ -303,7 +306,7 @@ private fun MonthGrid(
     Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics {}) {
         DayRecords.weekOf(month.atDay(1)).forEach { day ->
             Text(
-                text = day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.JAPANESE),
+                text = day.dayOfWeek.getDisplayName(TextStyle.NARROW, textLocale()),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -360,7 +363,7 @@ private fun CalendarDay(
         modifier = modifier
             .heightIn(min = 48.dp)
             .height(52.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = "この日を開く", onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = txt(R.string.open_this_day), onClick = onClick)
             .semantics {
                 contentDescription = description
                 this.selected = selected
@@ -404,7 +407,7 @@ private fun CalendarDay(
 private fun CalendarLegend() {
     val colors = MaterialTheme.colorScheme
     val base = AlertDialogDefaults.containerColor
-    val labels = listOf("2km 未満", "6km 未満", "10km 未満", "10km 以上")
+    val labels = listOf(txt(R.string.under_2_km), txt(R.string.under_6_km), txt(R.string.under_10_km), txt(R.string.n10_km_or_more))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -413,7 +416,7 @@ private fun CalendarLegend() {
             .padding(top = 8.dp)
             .semantics(mergeDescendants = true) {}
     ) {
-        Text("移動した距離（数字は km）", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        Text(txt(R.string.distance_traveled_numbers_are_km), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         labels.forEachIndexed { i, label ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(

@@ -128,6 +128,15 @@ android {
         buildConfigField("boolean", "FIREBASE_AVAILABLE", "false")
     }
 
+    androidResources {
+        // 端末の設定の「アプリの言語」に、文を用意した言語（英語・日本語）を出す（values の言語は res/resources.properties）
+        generateLocaleConfig = true
+        // ライブラリーの文も同じ言語だけにする（フランス語の端末で、部品の文だけフランス語になるのを防ぐ）
+        localeFilters += listOf("en", "ja")
+    }
+    // アプリの言語をその場で変えられるように、App Bundle を言語で分けない
+    bundle { language { enableSplit = false } }
+
     // 地域データのパック（settings.gradle.kts が、置いてあるデータの分だけ足す）
     if (playEnabled) assetPacks += rootProject.subprojects.map { it.path }.filter { it.startsWith(":region_") }
 

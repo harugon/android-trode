@@ -1,8 +1,11 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.TripRouteEntity
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
+import com.harugon.trode.i18n.txt
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Locale
@@ -17,9 +20,11 @@ import kotlin.math.sqrt
  * 道路の乗り物はまとめて [ROAD_VEHICLE]（表示は「車」）とする。
  * 名前は保存値（trip_routes.kind）なので変えない。
  */
-enum class VehicleKind(val label: String) {
-    ROAD_VEHICLE("車"),
-    TRAIN("電車")
+enum class VehicleKind(@param:StringRes private val labelRes: Int) {
+    ROAD_VEHICLE(R.string.car),
+    TRAIN(R.string.train);
+
+    val label: String get() = txt(labelRes)
 }
 
 /**
@@ -31,9 +36,15 @@ enum class VehicleKind(val label: String) {
 data class TripRoute(val kind: VehicleKind?, val names: List<String>) {
     /** 経由の表示（例: 国道246号 → 首都高速3号渋谷線 経由。名前がなければ null） */
     val viaLabel: String?
-        get() = if (names.isEmpty()) null else names.joinToString(" → ") + " 経由"
+        get() = if (names.isEmpty()) null else txt(R.string.via, names.joinToString(" → "))
 
     companion object {
+        /** [viaLabel] から道路・路線の名前だけを取り出す（「経由」を見出しに出すところで使う） */
+        fun viaNames(label: String): String {
+            val (before, after) = txt(R.string.via, "\u0000").split('\u0000')
+            return label.removePrefix(before).removeSuffix(after)
+        }
+
         val UNKNOWN = TripRoute(null, emptyList())
     }
 }
@@ -72,11 +83,11 @@ data class RouteEvidence(
 
     /** 決めきれなかったわけを、ひとことで（確かめてほしいと聞く画面に出す。割合などの数字は、移動の詳細に [undecidedReason] で出す） */
     fun undecidedSummary(): String = when {
-        samples < TripRoutes.MIN_SAMPLES -> "精度のよい位置が少なく、見分けられませんでした"
+        samples < TripRoutes.MIN_SAMPLES -> txt(R.string.too_few_accurate_positions_to_tell_them)
         // 線路の近くを通っていても、道路からも近く、駅での止まり方でも決められなかったとき
-        railRatio >= TripRoutes.TRAIN_MIN_RAIL_RATIO -> "線路と道路が近く、見分けられませんでした"
-        railRatio > TripRoutes.CAR_MAX_RAIL_RATIO -> "線路に沿う所と離れた所があり、見分けられませんでした"
-        else -> "地図の道路とも線路とも重ならず、見分けられませんでした"
+        railRatio >= TripRoutes.TRAIN_MIN_RAIL_RATIO -> txt(R.string.the_railway_and_the_road_are_too_close)
+        railRatio > TripRoutes.CAR_MAX_RAIL_RATIO -> txt(R.string.some_parts_follow_the_railway_and_some)
+        else -> txt(R.string.it_matches_neither_roads_nor_railways_on)
     }
 
     /**
@@ -85,11 +96,18 @@ data class RouteEvidence(
      * 電車とみなす条件（[TripRoutes.TRAIN_MIN_RAIL_RATIO] など）と並べて、どこが足りなかったかが分かるようにする。
      */
     fun undecidedReason(): String {
-        if (samples < TripRoutes.MIN_SAMPLES) return "精度のよい位置が少なく、地図と照らし合わせられませんでした"
+        if (samples < TripRoutes.MIN_SAMPLES) return txt(R.string.too_few_accurate_positions_to_compare)
         fun percent(v: Double) = "${Math.round(v * 100)}%"
-        return "線路の近く ${percent(railRatio)}（電車は${percent(TripRoutes.TRAIN_MIN_RAIL_RATIO)}以上）・" +
-                "そのうち道路から離れた所 ${percent(railOnlyRatio)}（${percent(TripRoutes.TRAIN_MIN_RAIL_ONLY_RATIO)}以上）・" +
-                "駅で止まった ${stationStops}/${stops}回・近くの駅 ${stations}か所"
+        return txt(
+            R.string.near_a_railway_train_or_more_away_from,
+            percent(railRatio),
+            percent(TripRoutes.TRAIN_MIN_RAIL_RATIO),
+            percent(railOnlyRatio),
+            percent(TripRoutes.TRAIN_MIN_RAIL_ONLY_RATIO),
+            stationStops,
+            stops,
+            stations,
+        )
     }
 
     companion object {
@@ -502,7 +520,7 @@ object TripRoutes {
     fun parse(json: String): RouteMap {
         val root = JSONObject(json)
         val remark = root.optString("remark")
-        if (remark.contains("error", ignoreCase = true)) throw JSONException("Overpass がエラーを返しました: $remark")
+        if (remark.contains("error", ignoreCase = true)) throw JSONException(txt(R.string.overpass_returned_an_error, remark))
         val elements = root.optJSONArray("elements") ?: return RouteMap(emptyList())
         // ID ごとの線路・道路と、地下の線路か（使わない way は入れないので、その路線はどこにも付かない）
         val byId = LinkedHashMap<Long, Pair<RouteWay, Boolean>>()
@@ -601,7 +619,7 @@ object TripRoutes {
         val ref = tags.optString("ref").trim().substringBefore(';').trim()
         if (ref.isEmpty()) return null
         return if (isInJapan(at.first, at.second)) {
-            if (highway in NATIONAL_ROUTE_TYPES && ref.all { it.isDigit() }) "国道${ref}号" else null
+            if (highway in NATIONAL_ROUTE_TYPES && ref.all { it.isDigit() }) txt(R.string.national_route, ref) else null
         } else {
             ref.takeIf { r -> r.any { it.isLetter() } }
         }
@@ -813,7 +831,7 @@ object TripRoutes {
             way.name?.let { return it }
             way.relations.firstOrNull { it.route == "road" && it.name.isNotEmpty() && !isNational(it) }?.let { return it.name }
         }
-        way.relations.firstOrNull(::isNational)?.let { return "国道${it.ref.substringBefore(';').trim()}号" }
+        way.relations.firstOrNull(::isNational)?.let { return txt(R.string.national_route, it.ref.substringBefore(';').trim()) }
         way.name?.let { return it }
         return way.relations.firstOrNull { r ->
             r.route == "road" && r.name.isNotEmpty() && !r.name.contains("都市計画道路") &&

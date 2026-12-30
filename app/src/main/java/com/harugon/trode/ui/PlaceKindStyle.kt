@@ -15,7 +15,9 @@ import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.FsqOsPlaces
 import com.harugon.trode.timeline.OpenPlacesApi
 import com.harugon.trode.timeline.PlaceKind
@@ -85,7 +87,7 @@ fun placeIcon(place: PlaceEntity?): ImageVector = PlaceLook.of(place).icon
  * 検索先の大分類までしか分からなければ null（「駅・交通」に「旅行・交通」を重ねても、同じことの言い換えにしかならない）。
  */
 private fun kindDetail(place: PlaceEntity): String? =
-    PlaceKinds.ownNameLabel(place) ?: PlaceKinds.typeOf(place)?.let(PoiSource::typeLabel)?.takeIf { it != "施設" && it !in COARSE_LABELS }
+    PlaceKinds.ownNameLabel(place) ?: PlaceKinds.typeOf(place)?.let(PoiSource::typeLabel)?.takeIf { it != txt(R.string.venue) && it !in COARSE_LABELS }
 
 /** 検索先の大分類の名前 */
 private val COARSE_LABELS: Set<String> = FsqOsPlaces.TOP_LABELS.values.toSet() + OpenPlacesApi.TOP_CATEGORIES.map { it.label }
@@ -98,7 +100,7 @@ private val COARSE_LABELS: Set<String> = FsqOsPlaces.TOP_LABELS.values.toSet() +
 fun placeKindText(place: PlaceEntity): String? {
     val kind = PlaceKinds.of(place) ?: return null
     if (PlaceKinds.isFuelStation(place)) kindDetail(place)?.let { return it }
-    return listOfNotNull(kind.label, kindDetail(place)?.takeIf { it != kind.label }).joinToString("・")
+    return listOfNotNull(kind.label, kindDetail(place)?.takeIf { it != kind.label }).joinToString(txt(R.string.dot_separator))
 }
 
 /**

@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.HeatFilter
 import com.harugon.trode.timeline.PlacesPeriod
 import com.harugon.trode.ui.HeatState
@@ -71,14 +73,14 @@ internal fun HeatContent(
         Box(modifier, contentAlignment = Alignment.Center) {
             when {
                 state.failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("移動経路を読み込めませんでした")
-                    TextButton(onClick = onRetry) { Text("もう一度試す") }
+                    Text(txt(R.string.couldnt_load_the_routes))
+                    TextButton(onClick = onRetry) { Text(txt(R.string.try_again)) }
                 }
                 state.progress != null -> Row(verticalAlignment = Alignment.CenterVertically) {
                     AppLoadingIndicator()
                     Text(state.progress)
                 }
-                overlay == null -> StatsEmpty(Icons.Default.Route, "この期間・移動手段の実測経路はありません")
+                overlay == null -> StatsEmpty(Icons.Default.Route, txt(R.string.no_measured_routes_for_this_period_and))
                 else -> map(overlay)
             }
         }
@@ -123,15 +125,15 @@ private fun Legend(days: Int) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = "${days}日分の移動の経路。何度も通った道ほど線が重なって濃く見えます"
+                contentDescription = txt(R.string.routes_from_days_roads_you_use_often, days)
             },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("${days}日分", style = MaterialTheme.typography.labelLarge)
-        Text("1回", style = MaterialTheme.typography.labelMedium)
+        Text(txt(R.string.days_3, days), style = MaterialTheme.typography.labelLarge)
+        Text(txt(R.string.once), style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.weight(1f).height(4.dp).background(
             Brush.horizontalGradient(listOf(color.copy(alpha = 0.2f), color)), MaterialTheme.shapes.small
         ))
-        Text("よく通る道", style = MaterialTheme.typography.labelMedium)
+        Text(txt(R.string.often_used), style = MaterialTheme.typography.labelMedium)
     }
 }

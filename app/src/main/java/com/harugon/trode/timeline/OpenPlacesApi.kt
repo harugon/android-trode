@@ -1,6 +1,9 @@
 package com.harugon.trode.timeline
 
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ExternalPlaceRef
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.txt
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -84,89 +87,93 @@ object OpenPlacesApi {
      *
      * /v1/categories が取れないときも、この順で選べるようにする。
      */
-    val TOP_CATEGORIES: List<OpenPlacesCategory> = listOf(
-        OpenPlacesCategory("food_and_drink", "飲食"),
-        OpenPlacesCategory("shopping", "買い物"),
-        OpenPlacesCategory("lodging", "宿泊"),
-        OpenPlacesCategory("travel_and_transportation", "旅行・交通"),
-        OpenPlacesCategory("health_care", "医療・健康"),
-        OpenPlacesCategory("education", "教育"),
-        OpenPlacesCategory("services_and_business", "サービス・ビジネス"),
-        OpenPlacesCategory("lifestyle_services", "生活サービス"),
-        OpenPlacesCategory("community_and_government", "公共・行政"),
-        OpenPlacesCategory("cultural_and_historic", "文化・歴史"),
-        OpenPlacesCategory("arts_and_entertainment", "芸術・エンタメ"),
-        OpenPlacesCategory("sports_and_recreation", "スポーツ・レジャー"),
-        OpenPlacesCategory("geographic_entities", "地形・自然")
-    )
+    val TOP_CATEGORIES: List<OpenPlacesCategory> by localized {
+        listOf(
+            OpenPlacesCategory("food_and_drink", txt(R.string.food_and_drink)),
+            OpenPlacesCategory("shopping", txt(R.string.shopping)),
+            OpenPlacesCategory("lodging", txt(R.string.lodging_2)),
+            OpenPlacesCategory("travel_and_transportation", txt(R.string.travel_and_transport)),
+            OpenPlacesCategory("health_care", txt(R.string.health)),
+            OpenPlacesCategory("education", txt(R.string.education)),
+            OpenPlacesCategory("services_and_business", txt(R.string.services_and_business)),
+            OpenPlacesCategory("lifestyle_services", txt(R.string.lifestyle_services)),
+            OpenPlacesCategory("community_and_government", txt(R.string.government_and_community)),
+            OpenPlacesCategory("cultural_and_historic", txt(R.string.culture_and_history)),
+            OpenPlacesCategory("arts_and_entertainment", txt(R.string.arts_and_entertainment)),
+            OpenPlacesCategory("sports_and_recreation", txt(R.string.sports_and_recreation_2)),
+            OpenPlacesCategory("geographic_entities", txt(R.string.geography_and_nature))
+        )
+    }
 
     private val TOP_LABELS = TOP_CATEGORIES.associate { it.slug to it.label }
 
     /** よく見る詳細カテゴリの日本語の表示名（ないものは英語のラベルか大カテゴリで出す） */
-    private val DETAIL_LABELS = mapOf(
-        "restaurant" to "飲食店",
-        "japanese_restaurant" to "和食店",
-        "ramen_restaurant" to "ラーメン店",
-        "sushi_restaurant" to "寿司店",
-        "cafe" to "カフェ",
-        "coffee_shop" to "コーヒーショップ",
-        "bakery" to "パン屋",
-        "fast_food_restaurant" to "ファストフード",
-        "bar" to "バー",
-        "pub" to "パブ",
-        "convenience_store" to "コンビニ",
-        "grocery_store" to "食料品店",
-        "department_store" to "百貨店",
-        "clothing_store" to "衣料品店",
-        "bookstore" to "書店",
-        "hardware_store" to "ホームセンター",
-        "drugstore" to "ドラッグストア",
-        "pharmacy" to "薬局",
-        "hospital" to "病院",
-        "hotel" to "ホテル",
-        "hostel" to "ホステル",
-        "ryokan" to "旅館",
-        "train_station" to "駅",
-        "bus_station" to "バスターミナル",
-        "airport" to "空港",
-        "parking" to "駐車場",
-        "gas_station" to "ガソリンスタンド",
-        "park" to "公園",
-        "gym" to "ジム",
-        "school" to "学校",
-        "college_university" to "大学",
-        "library" to "図書館",
-        "post_office" to "郵便局",
-        "bank" to "銀行",
-        "atm" to "ATM",
-        "coworking_space" to "コワーキングスペース",
-        "laundromat" to "コインランドリー",
-        "dry_cleaning" to "クリーニング",
-        "real_estate_agent" to "不動産",
-        "beauty_salon" to "美容サロン",
-        "hair_salon" to "美容室",
-        "town_hall" to "役所",
-        "museum" to "博物館・美術館",
-        "movie_theater" to "映画館",
-        "shinto_shrine" to "神社",
-        "buddhist_place_of_worship" to "寺",
-        "barber" to "理容室",
-        "nail_salon" to "ネイルサロン",
-        "child_care_and_day_care" to "保育園・幼稚園",
-        "kindergarten" to "保育園・幼稚園",
-        "veterinarian" to "動物病院",
-        "animal_hospital" to "動物病院",
-        "public_bath_house" to "銭湯",
-        "onsen" to "温泉",
-        "hot_springs" to "温泉",
-        "sauna" to "サウナ",
-        "stadium" to "スタジアム",
-        "bowling_alley" to "ボウリング場",
-        "campground" to "キャンプ場",
-        "automotive_repair" to "車の修理",
-        "car_wash" to "洗車場",
-        "place_of_worship" to "宗教施設"
-    )
+    private val DETAIL_LABELS by localized {
+        mapOf(
+            "restaurant" to txt(R.string.restaurant),
+            "japanese_restaurant" to txt(R.string.japanese_restaurant),
+            "ramen_restaurant" to txt(R.string.ramen_restaurant),
+            "sushi_restaurant" to txt(R.string.sushi_restaurant),
+            "cafe" to txt(R.string.cafe),
+            "coffee_shop" to txt(R.string.coffee_shop),
+            "bakery" to txt(R.string.bakery),
+            "fast_food_restaurant" to txt(R.string.fast_food),
+            "bar" to txt(R.string.bar),
+            "pub" to txt(R.string.pub),
+            "convenience_store" to txt(R.string.convenience_store),
+            "grocery_store" to txt(R.string.grocery_store),
+            "department_store" to txt(R.string.department_store),
+            "clothing_store" to txt(R.string.clothing_store),
+            "bookstore" to txt(R.string.bookstore),
+            "hardware_store" to txt(R.string.home_improvement_store),
+            "drugstore" to txt(R.string.drugstore),
+            "pharmacy" to txt(R.string.pharmacy),
+            "hospital" to txt(R.string.hospital),
+            "hotel" to txt(R.string.hotel),
+            "hostel" to txt(R.string.hostel),
+            "ryokan" to txt(R.string.ryokan),
+            "train_station" to txt(R.string.station),
+            "bus_station" to txt(R.string.bus_terminal),
+            "airport" to txt(R.string.airport),
+            "parking" to txt(R.string.parking_lot),
+            "gas_station" to txt(R.string.gas_station),
+            "park" to txt(R.string.park),
+            "gym" to txt(R.string.gym),
+            "school" to txt(R.string.school),
+            "college_university" to txt(R.string.university),
+            "library" to txt(R.string.library),
+            "post_office" to txt(R.string.post_office),
+            "bank" to txt(R.string.bank),
+            "atm" to "ATM",
+            "coworking_space" to txt(R.string.coworking_space),
+            "laundromat" to txt(R.string.laundromat),
+            "dry_cleaning" to txt(R.string.dry_cleaner),
+            "real_estate_agent" to txt(R.string.real_estate),
+            "beauty_salon" to txt(R.string.beauty_salon),
+            "hair_salon" to txt(R.string.hair_salon),
+            "town_hall" to txt(R.string.government_office),
+            "museum" to txt(R.string.museum),
+            "movie_theater" to txt(R.string.movie_theater),
+            "shinto_shrine" to txt(R.string.shrine),
+            "buddhist_place_of_worship" to txt(R.string.temple),
+            "barber" to txt(R.string.barber),
+            "nail_salon" to txt(R.string.nail_salon),
+            "child_care_and_day_care" to txt(R.string.nursery_or_kindergarten),
+            "kindergarten" to txt(R.string.nursery_or_kindergarten),
+            "veterinarian" to txt(R.string.vet),
+            "animal_hospital" to txt(R.string.vet),
+            "public_bath_house" to txt(R.string.public_bath),
+            "onsen" to txt(R.string.hot_spring),
+            "hot_springs" to txt(R.string.hot_spring),
+            "sauna" to txt(R.string.sauna),
+            "stadium" to txt(R.string.stadium),
+            "bowling_alley" to txt(R.string.bowling_alley),
+            "campground" to txt(R.string.campground),
+            "automotive_repair" to txt(R.string.car_repair),
+            "car_wash" to txt(R.string.car_wash),
+            "place_of_worship" to txt(R.string.place_of_worship)
+        )
+    }
 
     fun categoriesUrl(): String = "$BASE_URL/v1/categories"
 
@@ -252,7 +259,7 @@ object OpenPlacesApi {
 
     /** 保存した種類の表示名（詳細カテゴリの日本語の名前、なければ大カテゴリ、それもなければ「施設」） */
     fun typeLabel(type: String): String =
-        DETAIL_LABELS[detailCategoryOf(type)] ?: TOP_LABELS[topCategoryOf(type)] ?: "施設"
+        DETAIL_LABELS[detailCategoryOf(type)] ?: TOP_LABELS[topCategoryOf(type)] ?: txt(R.string.venue)
 
     /**
      * 施設の種類の表示名: 詳細な方から日本語の名前を探し、なければ英語のラベル、それもなければ大カテゴリ
@@ -264,7 +271,7 @@ object OpenPlacesApi {
         return path.firstNotNullOfOrNull { DETAIL_LABELS[it] }
             ?: labels[primary]?.takeIf { it.isNotEmpty() }
             ?: hierarchy.firstOrNull()?.let { TOP_LABELS[it] }
-            ?: primary.replace('_', ' ').ifEmpty { "施設" }
+            ?: primary.replace('_', ' ').ifEmpty { txt(R.string.venue) }
     }
 
     /**

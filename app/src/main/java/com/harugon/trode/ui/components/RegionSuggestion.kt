@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.region.RegionPack
 import com.harugon.trode.region.RegionSuggestion
 import com.harugon.trode.region.RegionTexts
@@ -53,11 +55,11 @@ fun RegionChoiceFields(choice: RegionChoice) {
     if (choice.packs.isEmpty()) return
     Column {
         if (choice.packs.size > 1) choice.packs.forEach { pack ->
-            CheckRow("${RegionTexts.name(pack)}・${RegionTexts.size(pack.size)}", pack.id in choice.selected) {
+            CheckRow(txt(R.string.pack_and_size, RegionTexts.name(pack), RegionTexts.size(pack.size)), pack.id in choice.selected) {
                 choice.selected = if (it) choice.selected + pack.id else choice.selected - pack.id
             }
         }
-        if (choice.metered) CheckRow("モバイル回線でもダウンロードする", choice.allowMetered) { choice.allowMetered = it }
+        if (choice.metered) CheckRow(txt(R.string.also_download_on_mobile_data), choice.allowMetered) { choice.allowMetered = it }
     }
 }
 
@@ -74,26 +76,25 @@ private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Uni
 }
 
 internal fun regionSuggestionTitle(suggestion: RegionSuggestion?): String = when (suggestion) {
-    is RegionSuggestion.UseOpenStreetMap -> "店や駅の名前を OpenStreetMap で調べる"
-    else -> "店や駅の名前を調べるデータ"
+    is RegionSuggestion.UseOpenStreetMap -> txt(R.string.find_shop_and_station_names_with)
+    else -> txt(R.string.data_for_finding_shop_and_station_names)
 }
 
 internal fun regionSuggestionBody(suggestion: RegionSuggestion?): String = when (suggestion) {
     is RegionSuggestion.Install -> {
         val single = suggestion.packs.singleOrNull()
-        "「${countryName(suggestion.country)}」の施設データを入れると、滞在した場所の店や駅の名前を端末の中で調べます。位置は外に送りません。\n\n" +
-                (if (single != null) "ダウンロードは ${RegionTexts.size(single.size)} です。" else "行く地域を選んでください。") +
-                "裏で受け取るので、待たずに使い始められます。入れるまでは住所で表示し、入れたあとに調べ直します。\n\n" +
-                "設定 → 地域データ で、いつでも入れたり消したりできます。"
+        txt(R.string.with_the_venue_data_for_trode_finds_the, countryName(suggestion.country)) +
+                (if (single != null) txt(R.string.the_download_is, RegionTexts.size(single.size)) else txt(R.string.choose_the_areas_you_go_to)) +
+                txt(R.string.it_downloads_in_the_background_so_you)
     }
     is RegionSuggestion.UseOpenStreetMap ->
-        "「${countryName(suggestion.country)}」の施設データは、まだ用意していません。代わりに OpenStreetMap で調べられます。調べなければ住所で表示します。\n\n" +
-                locationConsentText(PoiSource.OPEN_STREET_MAP.label, automatic = true, settingsTitle = "地域データ")
+        txt(R.string.venue_data_for_isnt_available_yet_you, countryName(suggestion.country)) +
+                locationConsentText(PoiSource.OPEN_STREET_MAP.label, automatic = true, settingsTitle = txt(R.string.region_data))
     null -> ""
 }
 
 internal fun regionSuggestionAction(suggestion: RegionSuggestion?): String =
-    if (suggestion is RegionSuggestion.UseOpenStreetMap) "同意して使う" else "ダウンロード"
+    if (suggestion is RegionSuggestion.UseOpenStreetMap) txt(R.string.agree_and_use) else txt(R.string.download)
 
 /** 初回の案内のあとで、新しく要るようになった地域データを勧める（前から使っている人の更新後・別の国へ行ったとき） */
 @Composable
@@ -118,6 +119,6 @@ fun RegionSuggestionDialog(
         confirmButton = {
             TextButton(enabled = choice.canAccept, onClick = { onAccept(choice.chosen, choice.allowMetered) }) { Text(regionSuggestionAction(suggestion)) }
         },
-        dismissButton = { TextButton(onClick = onDecline) { Text("あとで") } }
+        dismissButton = { TextButton(onClick = onDecline) { Text(txt(R.string.later_2)) } }
     )
 }

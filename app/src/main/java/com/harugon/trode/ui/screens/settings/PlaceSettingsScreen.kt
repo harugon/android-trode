@@ -44,7 +44,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.FrequentPlace
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.SettingsViewModel
@@ -94,13 +96,12 @@ internal fun PlaceSettingsScreen(
     }
     if (showPoiSourceDialog) {
         OptionPickerDialog(
-            title = "施設名の検索先",
+            title = txt(R.string.search_source_for_venue_names),
             description = PoiSource.AUTO_LOOKUP.joinToString("\n") { "${it.label}: ${it.description}" } +
-                    "\n\n切り替えると、施設が見つからなかった場所を新しい検索先で調べ直します。" +
-                    "すでに付いている施設名はそのまま残ります（編集画面で選び直せます）。" +
-                    (if (!dataInstalled) "\n\nFSQ OS Places は、設定 → 地域データ で施設データを入れてから使います。" else "") +
-                    "\n\n編集画面では、${PoiSource.WIKIPEDIA.label}（ランドマーク）も含めて、その場で検索先を切り替えられます。",
-            options = PoiSource.AUTO_LOOKUP.map { it to it.label + if (it == PoiSource.DEFAULT) "（標準）" else "" },
+                    txt(R.string.if_you_switch_places_where_no_venue_was) +
+                    (if (!dataInstalled) txt(R.string.to_use_fsq_os_places_add_venue_data_in) else "") +
+                    txt(R.string.on_the_editing_screen_you_can_switch_the, PoiSource.WIKIPEDIA.label),
+            options = PoiSource.AUTO_LOOKUP.map { it to it.label + if (it == PoiSource.DEFAULT) txt(R.string.standard_2) else "" },
             selected = poiSource,
             onSelect = {
                 if (viewModel.isPoiSourceAllowed(it)) viewModel.setPoiSource(it) else consentFor = it
@@ -115,7 +116,7 @@ internal fun PlaceSettingsScreen(
     pickingCategory?.let { category ->
         val isHome = category == PlaceEntity.CATEGORY_HOME
         HomeWorkPickerDialog(
-            label = if (isHome) "自宅" else "職場",
+            label = if (isHome) txt(R.string.home) else txt(R.string.work),
             current = if (isHome) homeWork.home else homeWork.work,
             isManual = if (isHome) homeWork.homeIsManual else homeWork.workIsManual,
             candidates = placeCandidates,
@@ -125,7 +126,7 @@ internal fun PlaceSettingsScreen(
                 pickingCategory = null
             },
             onUseCurrentLocation = {
-                viewModel.setCategoryAtCurrentLocation(category, if (isHome) "自宅" else "職場")
+                viewModel.setCategoryAtCurrentLocation(category, if (isHome) txt(R.string.home) else txt(R.string.work))
                 pickingCategory = null
             },
             onClearManual = {
@@ -143,12 +144,12 @@ internal fun PlaceSettingsScreen(
         else -> 0
     }
     SettingsScaffold(SettingsCategory.PLACES.title, onBack, snackbarHostState, rememberLazyListState(start)) {
-        item { SettingsSectionHeader("自宅・職場") }
+        item { SettingsSectionHeader(txt(R.string.home_and_work)) }
         item {
             SettingsCard {
                 SettingsClickableItem(
                     icon = Icons.Default.Home,
-                    title = "自宅",
+                    title = txt(R.string.home),
                     subtitle = homeWorkSubtitle(homeWork.home, homeWork.homeIsManual),
                     onClick = { pickingCategory = PlaceEntity.CATEGORY_HOME },
                     showChevron = false
@@ -156,21 +157,21 @@ internal fun PlaceSettingsScreen(
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Work,
-                    title = "職場",
+                    title = txt(R.string.work),
                     subtitle = homeWorkSubtitle(homeWork.work, homeWork.workIsManual),
                     onClick = { pickingCategory = PlaceEntity.CATEGORY_WORK },
                     showChevron = false
                 )
             }
         }
-        item { SettingsSectionHeader("施設名") }
+        item { SettingsSectionHeader(txt(R.string.venue_names)) }
         item {
             SettingsCard {
                 SettingsToggleItem(
                     icon = Icons.Default.Storefront,
-                    title = "施設名を自動で取得",
-                    subtitle = "滞在した場所の近くの店や駅の名前を ${poiSource.label} から調べて表示します。どこか決めきれないときは住所にします" +
-                            if (poiSource == PoiSource.FSQ_OS_PLACES) "（端末の中で探し、位置は送信しません）" else "（自宅や夜に過ごした場所の位置は送信しません）",
+                    title = txt(R.string.get_venue_names_automatically),
+                    subtitle = txt(R.string.finds_the_names_of_shops_and_stations, poiSource.label) +
+                            if (poiSource == PoiSource.FSQ_OS_PLACES) txt(R.string.searches_on_this_device_locations_arent) else txt(R.string.locations_of_your_home_and_places_where),
                     checked = poiLookupEnabled,
                     onCheckedChange = { viewModel.setPoiLookupEnabled(it) }
                 )
@@ -178,52 +179,48 @@ internal fun PlaceSettingsScreen(
                     SettingsDivider()
                     SettingsClickableItem(
                         icon = Icons.Default.TravelExplore,
-                        title = "施設名の検索先",
-                        subtitle = "${poiSource.label}（${poiSource.description}）" +
-                                if (poiSource == PoiSource.FSQ_OS_PLACES && !dataInstalled) "。施設データを入れるまで施設名は付きません" else "",
+                        title = txt(R.string.search_source_for_venue_names),
+                        subtitle = txt(R.string.label_with_description, poiSource.label, poiSource.description) +
+                                if (poiSource == PoiSource.FSQ_OS_PLACES && !dataInstalled) txt(R.string.no_venue_names_are_set_until_you_add) else "",
                         onClick = { showPoiSourceDialog = true },
                         showChevron = false
                     )
                 } else {
-                    TextButton(onClick = { showPoiSourceDialog = true }) { Text("検索先を変更") }
+                    TextButton(onClick = { showPoiSourceDialog = true }) { Text(txt(R.string.change_search_source)) }
                 }
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Public,
                     title = SettingsCategory.REGIONS.title,
-                    subtitle = "端末の中で施設名を調べるためのデータを、国ごとに入れます",
+                    subtitle = txt(R.string.add_data_by_country_for_finding_venue),
                     onClick = { onNavigate(SettingsCategory.REGIONS.route) }
                 )
             }
         }
-        item { SettingsSectionHeader("移動") }
+        item { SettingsSectionHeader(txt(R.string.trip_2)) }
         item {
             SettingsCard {
                 SettingsToggleItem(
                     icon = Icons.Default.Train,
-                    title = "電車・車の自動判別（試験中）",
-                    subtitle = "出発地と目的地の近くを除いた経路を OpenStreetMap に送信します",
+                    title = txt(R.string.automatic_train_or_car_detection),
+                    subtitle = txt(R.string.sends_your_routes_to_openstreetmap),
                     checked = routeLookupEnabled,
                     // オンにするときは、外へ送る内容を説明してから
                     onCheckedChange = { if (it) showRouteConsent = true else viewModel.setRouteLookupEnabled(false) }
                 )
                 TextButton(onClick = { showRouteDetails = !showRouteDetails }) {
-                    Text(if (showRouteDetails) "説明を閉じる" else "詳しく見る")
+                    Text(if (showRouteDetails) txt(R.string.close_explanation) else txt(R.string.learn_more))
                 }
                 if (showRouteDetails) {
                     SettingsFootnote(
-                        "線路や道路と経路を照合し、移動手段と路線・道路の名前を表示します。電車の移動は、地図の経路を線路に沿って描きます" +
-                            "（線路に沿わせる計算は端末の中で行います）。\n\n" +
-                            "同じ場所から同じ場所への移動は、手で直した結果や前に調べた結果から推定し、「同じ区間の移動から推定」と表示します" +
-                            "（端末の中で行います）。最近の結果がそろっている区間は、地図への問い合わせを省きます。その移動の路線・道路の名前は出ませんが、" +
-                            "移動手段を直す画面の「調べ直す」で調べられます。オフにすると調べた結果と推定も非表示になります。"
+                        txt(R.string.compares_your_route_with_railways_and)
                     )
                 }
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.DeleteSweep,
-                    title = "調べた結果を消す",
-                    subtitle = "移動の記録を残し、判別結果だけを消します",
+                    title = txt(R.string.delete_results),
+                    subtitle = txt(R.string.keeps_your_trips_and_deletes_only_the),
                     onClick = { viewModel.clearTripRoutes() },
                     showChevron = false
                 )
@@ -236,9 +233,9 @@ internal fun PlaceSettingsScreen(
  * 自宅・職場の設定状態の説明文
  */
 private fun homeWorkSubtitle(place: PlaceEntity?, isManual: Boolean): String {
-    if (place == null) return "未設定（滞在履歴から自動で推定します）"
-    val where = place.name ?: place.poiName ?: place.addressShort ?: place.address ?: "住所を取得中"
-    return if (isManual) "$where（手動設定）" else "$where（自動推定）"
+    if (place == null) return txt(R.string.not_set_estimated_from_your_stays)
+    val where = place.name ?: place.poiName ?: place.addressShort ?: place.address ?: txt(R.string.getting_the_address)
+    return if (isManual) txt(R.string.set_by_you, where) else txt(R.string.estimated_2, where)
 }
 
 /**
@@ -264,11 +261,11 @@ fun HomeWorkPickerDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = if (label == "自宅") Icons.Default.Home else Icons.Default.Work,
+                imageVector = if (label == txt(R.string.home)) Icons.Default.Home else Icons.Default.Work,
                 contentDescription = null
             )
         },
-        title = { Text("${label}を設定") },
+        title = { Text(txt(R.string.set_3, label)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
@@ -282,17 +279,17 @@ fun HomeWorkPickerDialog(
                         Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("現在地を${label}にする")
+                    Text(txt(R.string.set_current_location_as, label))
                 }
 
                 Text(
-                    text = "よく行く場所から選ぶ",
+                    text = txt(R.string.choose_from_places_you_go_often),
                     style = MaterialTheme.typography.labelMedium
                 )
 
                 if (candidates.isEmpty()) {
                     Text(
-                        text = "まだ滞在の記録がありません。現在地から設定するか、記録が貯まってから選んでください",
+                        text = txt(R.string.there_are_no_stays_yet_use_your_current),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -303,9 +300,9 @@ fun HomeWorkPickerDialog(
                             val selected = current?.placeId == place.placeId
                             val detail = listOfNotNull(
                                 place.addressShort?.takeIf { it != place.displayName },
-                                "${candidate.stats.visitCount}回",
+                                txt(R.string.scan_count, candidate.stats.visitCount),
                                 formatHours(candidate.stats.totalDurationMs)
-                            ).joinToString(" ・ ")
+                            ).joinToString(txt(R.string.dot_separator_wide))
                             ListItem(
                                 modifier = Modifier.selectable(
                                     selected = selected,
@@ -327,11 +324,11 @@ fun HomeWorkPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("閉じる") }
+            TextButton(onClick = onDismiss) { Text(txt(R.string.close)) }
         },
         dismissButton = if (isManual) {
             {
-                TextButton(onClick = onClearManual) { Text("自動推定に戻す") }
+                TextButton(onClick = onClearManual) { Text(txt(R.string.back_to_automatic_estimate)) }
             }
         } else null
     )
@@ -339,7 +336,7 @@ fun HomeWorkPickerDialog(
 
 private fun formatHours(durationMs: Long): String {
     val minutes = durationMs / 60_000
-    return if (minutes < 60) "${minutes}分" else "${minutes / 60}時間"
+    return if (minutes < 60) txt(R.string.min, minutes) else txt(R.string.h, minutes / 60)
 }
 
 /**
@@ -350,21 +347,14 @@ private fun RouteLookupConsentDialog(onConfirm: () -> Unit, onDismiss: () -> Uni
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Train, contentDescription = null) },
-        title = { Text("経路を外部に送ります") },
+        title = { Text(txt(R.string.routes_will_be_sent_to_an_outside)) },
         text = {
             Text(
-                text = "画面で開いた日の「車/電車」の移動について、経路から約150mおきに選んだ点（最大100点）を、" +
-                        "OpenStreetMap の公開 Overpass サーバーに送ります。どのサーバーに送るかは、混み具合などに合わせて" +
-                        "アプリが選びます（運営する団体はプライバシーの説明に載せています）。\n\n" +
-                        "・移動の始まりと終わりから400m以内の点は送りません\n" +
-                        "・時刻や端末を識別する情報は送りません\n" +
-                        "・送った点は、あとから取り消せません。通勤のように同じ経路を何度も送ると、" +
-                        "送り先で経路を推測される可能性があります\n\n" +
-                        "決めきれない移動は「車/電車」のままにします。オフにすれば、それ以降は送りません。",
+                text = txt(R.string.for_car_train_trips_on_days_you_open),
                 style = MaterialTheme.typography.bodyMedium
             )
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("オンにする") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } }
+        confirmButton = { TextButton(onClick = onConfirm) { Text(txt(R.string.turn_on)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(txt(R.string.cancel)) } }
     )
 }

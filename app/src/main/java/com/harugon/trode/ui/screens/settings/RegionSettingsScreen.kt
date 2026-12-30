@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.region.RegionDownload.Step
 import com.harugon.trode.region.RegionPack
 import com.harugon.trode.region.RegionStatus
@@ -68,19 +70,19 @@ internal fun RegionSettingsScreen(onBack: (() -> Unit)?, viewModel: RegionViewMo
     metered?.let { pack ->
         AlertDialog(
             onDismissRequest = { metered = null },
-            title = { Text("モバイル回線でダウンロードしますか？") },
-            text = { Text("「${RegionTexts.name(pack)}」は ${RegionTexts.size(pack.size)} です。Wi-Fi を待つと、つながったときに自動で始めます。") },
+            title = { Text(txt(R.string.download_on_mobile_data)) },
+            text = { Text(txt(R.string.is_if_you_wait_for_wi_fi_the_download, RegionTexts.name(pack), RegionTexts.size(pack.size))) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.download(pack, allowMetered = false)
                     metered = null
-                }) { Text("Wi-Fi を待つ") }
+                }) { Text(txt(R.string.wait_for_wi_fi)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     viewModel.download(pack, allowMetered = true)
                     metered = null
-                }) { Text("今すぐダウンロード") }
+                }) { Text(txt(R.string.download_now)) }
             }
         )
     }
@@ -88,15 +90,15 @@ internal fun RegionSettingsScreen(onBack: (() -> Unit)?, viewModel: RegionViewMo
     removing?.let { pack ->
         AlertDialog(
             onDismissRequest = { removing = null },
-            title = { Text("「${RegionTexts.name(pack)}」のデータを削除しますか？") },
-            text = { Text("記録と、すでに付いている施設名は残ります。もう一度ダウンロードすれば、また使えます。") },
+            title = { Text(txt(R.string.delete_the_data_for, RegionTexts.name(pack))) },
+            text = { Text(txt(R.string.your_records_and_venue_names_already_set)) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.remove(pack)
                     removing = null
-                }) { Text("削除") }
+                }) { Text(txt(R.string.delete_2)) }
             },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("やめる") } }
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(txt(R.string.cancel)) } }
         )
     }
 
@@ -121,8 +123,7 @@ internal fun RegionSettingsScreen(onBack: (() -> Unit)?, viewModel: RegionViewMo
         }
         item("about") {
             Text(
-                "滞在した場所の店や駅の名前を、端末の中で調べるためのデータです。入れた国では、名前を調べるために位置を外に送りません。" +
-                        "入れていない国では住所で表示します。",
+                txt(R.string.data_for_finding_the_names_of_shops_and),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
@@ -131,32 +132,31 @@ internal fun RegionSettingsScreen(onBack: (() -> Unit)?, viewModel: RegionViewMo
         val (mine, others) = viewModel.packs.partition { pack ->
             pack.id in nearby || states[pack.id].let { it?.file != null || it?.download != null }
         }
-        section("使っている国・行った国", mine)
-        section(if (mine.isEmpty()) "国と地域" else "ほかの国と地域", others)
-        item("fallback") { SettingsSectionHeader("データのない国") }
+        section(txt(R.string.countries_you_live_in_or_visited), mine)
+        section(if (mine.isEmpty()) txt(R.string.countries_and_regions) else txt(R.string.other_countries_and_regions), others)
+        item("fallback") { SettingsSectionHeader(txt(R.string.countries_without_data)) }
         item("fallback-toggle") {
             SettingsCard {
                 SettingsToggleItem(
                     icon = Icons.Default.Public,
-                    title = "データのない国は OpenStreetMap で調べる",
-                    subtitle = "施設データを用意していない国では、滞在した場所の座標を送って調べます。オフなら住所で表示します",
+                    title = txt(R.string.use_openstreetmap_in_countries_without),
+                    subtitle = txt(R.string.in_countries_without_venue_data_sends),
                     checked = osmFallback,
                     onCheckedChange = { if (it) consent = true else viewModel.setOsmFallback(false) }
                 )
             }
         }
-        item("manual") { SettingsSectionHeader("自分で作ったデータ") }
+        item("manual") { SettingsSectionHeader(txt(R.string.your_own_data)) }
         item("manual-import") {
             SettingsCard {
                 val info = manual
                 SettingsClickableItem(
                     icon = Icons.Default.Storefront,
-                    title = "ファイルから取り込む",
+                    title = txt(R.string.import_from_file),
                     subtitle = when {
-                        importing -> "取り込んでいます…"
-                        info == null -> "Foursquare の Places Portal から取得したデータを、リポジトリの tools/fsq の手順で" +
-                                "端末用ファイル（SQLite）にしたものを使えます"
-                        else -> "${info.release?.let { "$it 版・" } ?: ""}${info.rowCount}件・ダウンロードしたデータより優先（タップで入れ替え）"
+                        importing -> txt(R.string.importing)
+                        info == null -> txt(R.string.you_can_use_a_file_sqlite_made_with_the)
+                        else -> txt(R.string.venues_used_before_downloaded_data_tap, info.release?.let { txt(R.string.release, it) } ?: "", info.rowCount)
                     },
                     onClick = { if (!importing) importLauncher.launch(arrayOf("*/*")) },
                     showChevron = false
@@ -165,8 +165,8 @@ internal fun RegionSettingsScreen(onBack: (() -> Unit)?, viewModel: RegionViewMo
                     SettingsDivider()
                     SettingsClickableItem(
                         icon = Icons.Default.DeleteSweep,
-                        title = "取り込んだデータを消す",
-                        subtitle = "取り込んだデータをこの端末から消します（付いている施設名は残ります）",
+                        title = txt(R.string.delete_imported_data),
+                        subtitle = txt(R.string.deletes_the_imported_data_from_this),
                         onClick = { viewModel.deleteImported() },
                         showChevron = false
                     )
@@ -192,7 +192,7 @@ internal fun RegionPackItem(
         headlineContent = { Text(RegionTexts.name(pack)) },
         supportingContent = {
             Column {
-                Text("${RegionTexts.size(pack.size)}・${pack.release} 版")
+                Text(txt(R.string.release_2, RegionTexts.size(pack.size), pack.release))
                 when {
                     download != null -> {
                         Text(downloadText(download.step, download.fraction))
@@ -204,8 +204,8 @@ internal fun RegionPackItem(
                         }
                     }
                     status.failure != null -> Text(RegionTexts.failure(status.failure), color = MaterialTheme.colorScheme.error)
-                    status.outdated -> Text("新しい版があります")
-                    installed -> Text("ダウンロード済み")
+                    status.outdated -> Text(txt(R.string.a_new_version_is_available))
+                    installed -> Text(txt(R.string.downloaded))
                 }
             }
         },
@@ -220,12 +220,12 @@ internal fun RegionPackItem(
             Column {
                 when {
                     download != null -> {
-                        if (download.step == Step.NEEDS_CONFIRMATION) TextButton(onClick = onConfirm) { Text("続ける") }
-                        if (download.step != Step.INSTALLING) TextButton(onClick = onCancel) { Text("やめる") }
+                        if (download.step == Step.NEEDS_CONFIRMATION) TextButton(onClick = onConfirm) { Text(txt(R.string.continue_text)) }
+                        if (download.step != Step.INSTALLING) TextButton(onClick = onCancel) { Text(txt(R.string.cancel)) }
                     }
                     else -> {
-                        if (!installed || status.outdated) TextButton(onClick = onDownload) { Text(if (installed) "更新" else "ダウンロード") }
-                        if (installed) TextButton(onClick = onRemove) { Text("削除") }
+                        if (!installed || status.outdated) TextButton(onClick = onDownload) { Text(if (installed) txt(R.string.update_2) else txt(R.string.download)) }
+                        if (installed) TextButton(onClick = onRemove) { Text(txt(R.string.delete_2)) }
                     }
                 }
             }
@@ -235,8 +235,8 @@ internal fun RegionPackItem(
 }
 
 private fun downloadText(step: Step, fraction: Float?): String = when (step) {
-    Step.WAITING -> "始まるのを待っています（Wi-Fi につながると始まります）"
-    Step.NEEDS_CONFIRMATION -> "モバイル回線で受け取るか、確認が必要です"
-    Step.RECEIVING -> "ダウンロード中" + (fraction?.let { " ${(it * 100).toInt()}%" } ?: "")
-    Step.INSTALLING -> "データを確かめています"
+    Step.WAITING -> txt(R.string.waiting_to_start_starts_when_you_connect)
+    Step.NEEDS_CONFIRMATION -> txt(R.string.confirm_whether_to_download_on_mobile)
+    Step.RECEIVING -> txt(R.string.downloading_2) + (fraction?.let { " ${(it * 100).toInt()}%" } ?: "")
+    Step.INSTALLING -> txt(R.string.checking_the_data)
 }

@@ -2,6 +2,9 @@ package com.harugon.trode.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.integration.WebhookConfig
 import com.harugon.trode.integration.WebhookDetail
 import com.harugon.trode.integration.WebhookFrequency
@@ -80,7 +83,7 @@ class WebhookViewModel @Inject constructor(
     fun sendTest() = runSending {
         val current = config.value
         if (current.url.isBlank()) {
-            _messages.tryEmit("送信先URLを設定してください")
+            _messages.tryEmit(txt(R.string.set_the_destination_url))
             return@runSending
         }
         WebhookSettingsStore.urlProblem(current.url)?.let {
@@ -89,8 +92,8 @@ class WebhookViewModel @Inject constructor(
         }
         val result = syncManager.sendPing(current.url, current.secret)
         _messages.tryEmit(
-            if (result is WebhookResult.Success) "テスト送信に成功しました（HTTP ${result.code}）"
-            else "テスト送信に失敗: " + syncManager.describe(result)
+            if (result is WebhookResult.Success) txt(R.string.the_test_was_sent_http, result.code)
+            else txt(R.string.the_test_failed) + syncManager.describe(result)
         )
     }
 
@@ -105,11 +108,11 @@ class WebhookViewModel @Inject constructor(
     }
 
     private fun describe(result: WebhookSyncResult): String = when (result) {
-        WebhookSyncResult.NotConfigured -> "送信先URLを設定し、送信を有効にしてください"
+        WebhookSyncResult.NotConfigured -> txt(R.string.set_the_destination_url_and_turn_on)
         is WebhookSyncResult.Done ->
-            if (result.sentDays > 0) "${result.sentDays}日分を送信しました" else "新しい記録はありません"
+            if (result.sentDays > 0) txtCount(R.plurals.sent_days, result.sentDays, result.sentDays) else txt(R.string.no_new_records)
         is WebhookSyncResult.Failed -> syncManager.describe(result.result)
-        WebhookSyncResult.Stopped -> "送信を止めました（すでに送ったデータは、送信先から取り消せません）"
+        WebhookSyncResult.Stopped -> txt(R.string.sending_is_off_data_already_sent_cant_be)
     }
 
     private fun runSending(block: suspend () -> Unit) {

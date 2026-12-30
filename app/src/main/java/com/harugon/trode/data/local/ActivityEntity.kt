@@ -3,6 +3,8 @@ package com.harugon.trode.data.local
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 
 /**
  * アクティビティ（活動イベント）テーブル
@@ -82,12 +84,12 @@ data class ActivityEntity(
          */
         fun typeToJapanese(type: String): String {
             return when (type) {
-                TYPE_STILL -> "静止"
-                TYPE_WALKING -> "歩行"
-                TYPE_RUNNING -> "走行"
-                TYPE_ON_BICYCLE -> "自転車"
-                TYPE_IN_VEHICLE -> "車/電車"
-                else -> "不明"
+                TYPE_STILL -> txt(R.string.still)
+                TYPE_WALKING -> txt(R.string.walking)
+                TYPE_RUNNING -> txt(R.string.running)
+                TYPE_ON_BICYCLE -> txt(R.string.cycling)
+                TYPE_IN_VEHICLE -> txt(R.string.car_train)
+                else -> txt(R.string.unknown)
             }
         }
 

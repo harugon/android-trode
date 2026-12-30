@@ -1,11 +1,13 @@
 package com.harugon.trode.cloud
 
+import com.harugon.trode.R
 import com.harugon.trode.backup.BackupFormat
 import com.harugon.trode.backup.BackupManager
 import com.harugon.trode.backup.MonthlyBackupManager
 import com.harugon.trode.backup.MonthlyLedger
 import com.harugon.trode.backup.MonthlyTarget
 import com.harugon.trode.export.TimelineExportManager
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.TimelineRepository
 import java.io.File
@@ -74,7 +76,7 @@ class TimelineDropboxContent @Inject constructor(
     override suspend fun writeBackup(target: File) {
         target.outputStream().use { backupManager.create(it) }
         // 送る前に、復元するときと同じように確かめる（壊れたものを送らない・残す数に数えない）
-        backupManager.verify(target)?.let { throw IOException("作ったバックアップに問題がありました（$it）") }
+        backupManager.verify(target)?.let { throw IOException(txt(R.string.there_was_a_problem_with_the_backup_that, it)) }
     }
 
     override suspend fun sendMonthly(

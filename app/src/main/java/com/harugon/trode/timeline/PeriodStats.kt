@@ -1,6 +1,10 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.monthText
+import com.harugon.trode.i18n.txt
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -9,11 +13,13 @@ import java.time.temporal.TemporalAdjusters
 /**
  * 統計の期間
  */
-enum class StatsPeriod(val label: String) {
-    DAY("日"),
-    WEEK("週"),
-    MONTH("月"),
-    YEAR("年");
+enum class StatsPeriod(@param:StringRes private val labelRes: Int) {
+    DAY(R.string.day),
+    WEEK(R.string.week),
+    MONTH(R.string.month),
+    YEAR(R.string.year);
+
+    val label: String get() = txt(labelRes)
 
     /** [anchor] を含む期間の最初と最後の日（週は月曜はじまり） */
     fun range(anchor: LocalDate): Pair<LocalDate, LocalDate> = when (this) {
@@ -85,7 +91,7 @@ object PeriodStats {
         val joined = join(sorted.map { it.second })
         val buckets = when (period) {
             StatsPeriod.YEAR -> sorted.groupBy { it.first.withDayOfMonth(1) }.map { (month, list) ->
-                PeriodBucket(month, "${month.monthValue}月", DaySummaries.of(list.flatMap { it.second }))
+                PeriodBucket(month, txt(R.string.month_name, monthText(month.monthValue)), DaySummaries.of(list.flatMap { it.second }))
             }
             else -> sorted.map { (date, entries) ->
                 PeriodBucket(date, if (period == StatsPeriod.WEEK) weekday(date) else "${date.dayOfMonth}", DaySummaries.of(entries))
@@ -147,13 +153,13 @@ object PeriodStats {
     }
 
     private fun weekday(date: LocalDate): String = when (date.dayOfWeek) {
-        DayOfWeek.MONDAY -> "月"
-        DayOfWeek.TUESDAY -> "火"
-        DayOfWeek.WEDNESDAY -> "水"
-        DayOfWeek.THURSDAY -> "木"
-        DayOfWeek.FRIDAY -> "金"
-        DayOfWeek.SATURDAY -> "土"
-        DayOfWeek.SUNDAY -> "日"
+        DayOfWeek.MONDAY -> txt(R.string.weekday_mon)
+        DayOfWeek.TUESDAY -> txt(R.string.weekday_tue)
+        DayOfWeek.WEDNESDAY -> txt(R.string.weekday_wed)
+        DayOfWeek.THURSDAY -> txt(R.string.weekday_thu)
+        DayOfWeek.FRIDAY -> txt(R.string.weekday_fri)
+        DayOfWeek.SATURDAY -> txt(R.string.weekday_sat)
+        DayOfWeek.SUNDAY -> txt(R.string.weekday_sun)
         null -> ""
     }
 }

@@ -44,12 +44,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
 import com.harugon.trode.analytics.AnalyticsEvent.Feature
 import com.harugon.trode.analytics.AnalyticsEvent.FeatureUse
 import com.harugon.trode.analytics.AnalyticsEvent.UseResult
 import com.harugon.trode.analytics.LocalAnalytics
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.PlaceVisitStats
+import com.harugon.trode.i18n.isJapaneseText
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.FrequentPlace
@@ -88,9 +92,9 @@ fun SearchScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("場所を検索") },
+                title = { Text(txt(R.string.search_places)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back)) }
                 }
             )
         }
@@ -135,10 +139,10 @@ internal fun SearchContent(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { SingleLinePlaceholder("名前・店名・住所で探す") },
+            placeholder = { SingleLinePlaceholder(txt(R.string.search_by_name_shop_or_address)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = if (query.isNotEmpty()) {
-                { IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Default.Close, contentDescription = "入力を消す") } }
+                { IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Default.Close, contentDescription = txt(R.string.clear_text)) } }
             } else null,
             singleLine = true,
             shape = MaterialTheme.shapes.small,
@@ -150,28 +154,29 @@ internal fun SearchContent(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .focusRequester(focus)
         )
-        AskEntry(query.trim(), onAsk, Modifier.align(Alignment.CenterHorizontally))
+        // 質問の読み取りは日本語にだけ対応している
+        if (isJapaneseText()) AskEntry(query.trim(), onAsk, Modifier.align(Alignment.CenterHorizontally))
         when {
             searched && results.places.isEmpty() -> StatsEmpty(
                 icon = Icons.Default.SearchOff,
-                text = "「${query.trim()}」に一致する場所は見つかりませんでした\n名前・店名・住所の一部でも探せます"
+                text = txt(R.string.no_places_match_you_can_search_by_part, query.trim())
             )
             !searching && suggestions.isEmpty() -> StatsEmpty(
                 icon = Icons.Default.Search,
-                text = "名前・店名・住所の一部で、これまでに行った場所を探せます"
+                text = txt(R.string.search_places_you_have_visited_by_part)
             )
         }
         ReadableLazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
             if (searching && !searched) {
                 item(key = "waiting") {
-                    Text("検索中…", modifier = Modifier.padding(16.dp))
+                    Text(txt(R.string.searching_2), modifier = Modifier.padding(16.dp))
                 }
             } else if (searched) {
                 if (results.places.isNotEmpty()) {
                     item(key = "results-title") {
                         StatsSectionHeader(
-                            "${results.places.size}件",
-                            subtitle = "最後に行った日の新しい順",
+                            txt(R.string.split_count, results.places.size),
+                            subtitle = txt(R.string.most_recently_visited_first),
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                         )
                     }
@@ -182,8 +187,8 @@ internal fun SearchContent(
             } else if (suggestions.isNotEmpty()) {
                 item(key = "suggestions-title") {
                     StatsSectionHeader(
-                        "よく行く場所",
-                        subtitle = "直近${SearchViewModel.SUGGESTION_WINDOW_DAYS}日の滞在時間の長い順",
+                        txt(R.string.places_you_go_often),
+                        subtitle = txt(R.string.longest_stays_in_the_last_days, SearchViewModel.SUGGESTION_WINDOW_DAYS),
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
                 }
@@ -199,10 +204,10 @@ internal fun SearchContent(
 @Composable
 private fun AskEntry(query: String, onAsk: (String) -> Unit, modifier: Modifier) {
     ListItem(
-        headlineContent = { Text("履歴に聞く") },
+        headlineContent = { Text(txt(R.string.ask_your_history)) },
         supportingContent = {
             Text(
-                if (query.isEmpty()) "「最後に歯医者へ行ったのはいつ？」のように聞けます" else "「$query」を質問として聞く",
+                if (query.isEmpty()) txt(R.string.for_example_when_did_i_last_go_to_the) else txt(R.string.ask_as_a_question, query),
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )
         },
@@ -215,9 +220,9 @@ private fun AskEntry(query: String, onAsk: (String) -> Unit, modifier: Modifier)
 /** 検索の行の補足（例: 最後に来た日 昨日・12回・渋谷区神南。訪問のない場所は「訪問の記録なし」） */
 internal fun searchPlaceSupporting(place: PlaceEntity, stats: PlaceVisitStats?, clock: AppClock): String =
     listOfNotNull(
-        stats?.let { "最後に来た日 ${relativeDay(it.lastVisitAt, clock)}・${it.visitCount}回" } ?: "訪問の記録なし",
+        stats?.let { txtCount(R.plurals.last_visit_visits, it.visitCount, relativeDay(it.lastVisitAt, clock), it.visitCount) } ?: txt(R.string.no_visits),
         place.addressShort
-    ).joinToString("・")
+    ).joinToString(txt(R.string.dot_separator))
 
 /**
  * 場所の1行（候補と結果で共通）: 種別のアイコン・名前・最後に来た日と回数・住所。行全体で1つの項目として読む
@@ -228,10 +233,10 @@ private fun SearchPlaceRow(place: PlaceEntity, stats: PlaceVisitStats?, clock: A
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = "場所の詳細を開く", role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = txt(R.string.open_place_details), role = Role.Button, onClick = onClick)
             .heightIn(min = 64.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "${place.displayName}、$supporting" },
+            .semantics(mergeDescendants = true) { contentDescription = txt(R.string.name_and_summary, place.displayName, supporting) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         PlaceThumbnail(place)

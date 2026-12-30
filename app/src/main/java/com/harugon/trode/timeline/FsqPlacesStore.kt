@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.util.Log
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.region.RegionCatalog
 import com.harugon.trode.region.RegionFiles
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -172,7 +174,7 @@ class FsqPlacesStore @Inject constructor(
             temp.delete()
             try {
                 val input = context.contentResolver.openInputStream(uri)
-                    ?: return@withLock FsqImportResult.Invalid("ファイルを開けませんでした")
+                    ?: return@withLock FsqImportResult.Invalid(txt(R.string.couldnt_open_the_file))
                 var copied = 0L
                 input.use { source ->
                     temp.outputStream().use { out ->
@@ -182,7 +184,7 @@ class FsqPlacesStore @Inject constructor(
                             if (n < 0) break
                             copied += n
                             if (copied > MAX_FILE_BYTES) {
-                                return@withLock FsqImportResult.Invalid("ファイルが大きすぎます")
+                                return@withLock FsqImportResult.Invalid(txt(R.string.the_file_is_too_large))
                             }
                             out.write(buffer, 0, n)
                         }
@@ -190,10 +192,10 @@ class FsqPlacesStore @Inject constructor(
                 }
                 val problem = validate(temp)
                 if (problem != null) return@withLock FsqImportResult.Invalid(problem)
-                val info = readInfo(temp) ?: return@withLock FsqImportResult.Invalid("データを読めませんでした")
+                val info = readInfo(temp) ?: return@withLock FsqImportResult.Invalid(txt(R.string.couldnt_read_the_data))
 
                 closeLocked()
-                if (!temp.renameTo(file)) return@withLock FsqImportResult.Invalid("ファイルを保存できませんでした")
+                if (!temp.renameTo(file)) return@withLock FsqImportResult.Invalid(txt(R.string.couldnt_save_the_file))
                 _manual.value = info
                 FsqImportResult.Imported(info)
             } catch (e: IOException) {
@@ -237,16 +239,16 @@ class FsqPlacesStore @Inject constructor(
                 val found = database.rawQuery("PRAGMA table_info($table)", null).use { c ->
                     buildSet { while (c.moveToNext()) add(c.getString(1)) }
                 }
-                if (!found.containsAll(columns)) return@use "FSQ OS Places の端末用ファイルではありません（$table の列が足りません）"
+                if (!found.containsAll(columns)) return@use txt(R.string.this_isnt_an_fsq_os_places_file_for_this, table)
             }
             val version = metaValue(database, "schema_version")
             if (version != FsqOsPlaces.SCHEMA_VERSION) {
-                return@use "ファイルの形の版（${version ?: "不明"}）に対応していません。tools/fsq の手順で作り直してください"
+                return@use txt(R.string.this_file_format_version_isnt_supported, version ?: txt(R.string.unknown))
             }
             null
         }
     } catch (e: SQLiteException) {
-        "SQLite のファイルとして読めませんでした"
+        txt(R.string.couldnt_read_it_as_an_sqlite_file)
     }
 
     private fun readInfo(target: File): FsqDataInfo? {

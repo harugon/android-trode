@@ -17,8 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
 import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.VisitEdits
 import com.harugon.trode.ui.TimelineItem
@@ -58,11 +60,11 @@ internal fun VisitReviewScreen(
 ) {
     val zone = LocalAppClock.current.zone()
     val sides = listOfNotNull(neighbors.previous, neighbors.next)
-    EditorScaffold(title = "滞在の確認", subtitle = null, onClose = onClose, save = save, onReload = onReload) {
+    EditorScaffold(title = txt(R.string.check_stay), subtitle = null, onClose = onClose, save = save, onReload = onReload) {
         // 場所と時刻は、すぐ下のこのまとまりに出す（見出しには重ねない）
         item(key = "visit") { VisitHeader(item, zone) }
         if (loading) {
-            item(key = "loading") { LoadingRow("確かめることを調べています…") }
+            item(key = "loading") { LoadingRow(txt(R.string.checking_what_to_confirm)) }
             return@EditorScaffold
         }
         if (issue != null) {
@@ -73,31 +75,31 @@ internal fun VisitReviewScreen(
                     if (issue.reasons.isNotEmpty()) ReasonLines(issue.reasons, Modifier.padding(start = 4.dp, bottom = 8.dp))
                 }
             }
-            item(key = "correct") { EditorItem(0, 1, Icons.Default.Check, "合っている", "場所も時刻も、このままで確認済みにします", actions.correct) }
+            item(key = "correct") { EditorItem(0, 1, Icons.Default.Check, txt(R.string.correct), txt(R.string.marks_it_as_checked_with_the_same_place), actions.correct) }
         }
-        editorSection("違うところを直す", "次の画面で確かめてから保存します")
+        editorSection(txt(R.string.fix_what_is_wrong), txt(R.string.you_can_check_on_the_next_screen_before))
         fixes(
             listOf(
-                Fix(Icons.Default.AddLocationAlt, "別の場所にいた", "滞在先を選び直します", actions.assignPlace),
+                Fix(Icons.Default.AddLocationAlt, txt(R.string.i_was_at_another_place), txt(R.string.choose_the_place_again), actions.assignPlace),
                 Fix(
-                    Icons.Default.AccessTime, "滞在時間が違う",
-                    if (item.isOngoing) "滞在中なので、到着の時刻だけ直せます" else "到着と出発の時刻を直します", actions.retime
+                    Icons.Default.AccessTime, txt(R.string.the_time_is_wrong),
+                    if (item.isOngoing) txt(R.string.you_are_still_here_so_only_the_arrival_2) else txt(R.string.change_the_arrival_and_departure_times), actions.retime
                 ),
-                if (VisitEdits.splitRange(item.span) == null) Fix(Icons.AutoMirrored.Filled.CallSplit, "途中で別の場所へ移った", "2分に満たない滞在は分割できません", null)
-                else Fix(Icons.AutoMirrored.Filled.CallSplit, "途中で別の場所へ移った", "移った時刻で2件に分け、後半の滞在先を選びます", actions.split),
-                if (sides.isEmpty()) Fix(Icons.Default.JoinFull, "前後の滞在の続きだった", "この日の前後に、結合できる滞在がありません", null)
-                else Fix(Icons.Default.JoinFull, "前後の滞在の続きだった", "${sides.joinToString("か") { "「${detailTitle(it)}」" }}とまとめます", actions.join),
+                if (VisitEdits.splitRange(item.span) == null) Fix(Icons.AutoMirrored.Filled.CallSplit, txt(R.string.i_moved_to_another_place_partway), txt(R.string.stays_shorter_than_2_minutes_cant_be), null)
+                else Fix(Icons.AutoMirrored.Filled.CallSplit, txt(R.string.i_moved_to_another_place_partway), txt(R.string.split_into_two_at_the_time_you_moved), actions.split),
+                if (sides.isEmpty()) Fix(Icons.Default.JoinFull, txt(R.string.it_was_part_of_the_stay_before_or_after), txt(R.string.there_are_no_stays_to_join_before_or_2), null)
+                else Fix(Icons.Default.JoinFull, txt(R.string.it_was_part_of_the_stay_before_or_after), txt(R.string.join_with, sides.joinToString(txt(R.string.or)) { txt(R.string.quoted, detailTitle(it)) }), actions.join),
                 // 並んだ・待った時間を滞在と呼ぶかは人によって違うので、わけは聞かずに、記録をどうするかだけを選んでもらう
                 Fix(
-                    Icons.AutoMirrored.Filled.DirectionsWalk, "移動の途中だった",
-                    if (item.isOngoing) "滞在中は変更できません。出発してから選べます" else "滞在をやめて、前後の移動に含めます",
+                    Icons.AutoMirrored.Filled.DirectionsWalk, txt(R.string.i_was_on_the_way),
+                    if (item.isOngoing) txt(R.string.cant_be_changed_during_the_stay_you_can) else txt(R.string.remove_the_stay_and_add_it_to_the_trips),
                     actions.makeTrip.takeUnless { item.isOngoing }
                 )
             )
         )
         if (issue != null) {
-            editorSection("決められないとき")
-            item(key = "hold") { EditorItem(0, 1, Icons.Default.Schedule, "今回は保留する", "記録は変えません。「保留」からいつでも確かめられます", actions.hold) }
+            editorSection(txt(R.string.if_you_cant_decide))
+            item(key = "hold") { EditorItem(0, 1, Icons.Default.Schedule, txt(R.string.put_off_for_now), txt(R.string.records_arent_changed_you_can_check_it), actions.hold) }
         }
     }
 }

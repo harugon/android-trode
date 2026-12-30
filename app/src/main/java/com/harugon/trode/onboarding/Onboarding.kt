@@ -1,6 +1,9 @@
 package com.harugon.trode.onboarding
 
 import android.content.Context
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,15 +17,17 @@ import javax.inject.Singleton
  * 記録を安定して続けるのに要る設定を、1つずつ説明しながら許可してもらう。
  * label は見出し、required は記録に欠かせないもの（ほかは勧めるだけで、飛ばしてもよい）。
  */
-enum class SetupStep(val label: String, val required: Boolean) {
-    WELCOME("はじめに", false),
-    LOCATION("位置情報と身体活動", true),
-    NOTIFICATIONS("通知", false),
-    BACKGROUND("位置情報を「常に許可」", false),
-    BATTERY("バッテリーの制限をなくす", false),
-    MAKER("端末ごとの省電力の設定", false),
-    REGION("施設データ", false),
-    START("記録を始める", false)
+enum class SetupStep(@param:StringRes private val labelRes: Int, val required: Boolean) {
+    WELCOME(R.string.welcome, false),
+    LOCATION(R.string.location_and_physical_activity, true),
+    NOTIFICATIONS(R.string.notifications, false),
+    BACKGROUND(R.string.allow_location_all_the_time, false),
+    BATTERY(R.string.remove_battery_restrictions, false),
+    MAKER(R.string.power_saving_settings_for_your_device, false),
+    REGION(R.string.venue_data, false),
+    START(R.string.start_recording, false);
+
+    val label: String get() = txt(labelRes)
 }
 
 /**

@@ -65,14 +65,17 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.ui.components.AsyncPhoto
 import java.time.Instant
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-private val photoTime = DateTimeFormatter.ofPattern("yyyy年M月d日(E) H:mm", Locale.JAPANESE)
+private val photoTime by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d_yyyy_h_mm), textLocale()) }
 
 /**
  * 写真を全画面で見る（左右にめくる・指を広げるかダブルタップで拡大・タップで文字とボタンを隠す）
@@ -122,7 +125,7 @@ internal fun PhotoViewer(photos: List<LinkedPhoto>, start: LinkedPhoto, title: S
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), pageSpacing = 16.dp, userScrollEnabled = !zoomed, key = { shown[it].uri }) { page ->
             ZoomablePhoto(
                 uri = shown[page].uri,
-                description = if (shown.size > 1) "写真 ${shown.size}枚中${page + 1}枚目" else "写真",
+                description = if (shown.size > 1) txt(R.string.photo_of, shown.size, page + 1) else txt(R.string.photos),
                 current = page == pager.currentPage,
                 onTap = { controls = !controls },
                 onZoom = { zoomed = it }
@@ -138,7 +141,7 @@ internal fun PhotoViewer(photos: List<LinkedPhoto>, start: LinkedPhoto, title: S
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onDismiss, colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
-                    Icon(Icons.Default.Close, contentDescription = "閉じる")
+                    Icon(Icons.Default.Close, contentDescription = txt(R.string.close))
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     if (title != null) Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -157,15 +160,15 @@ internal fun PhotoViewer(photos: List<LinkedPhoto>, start: LinkedPhoto, title: S
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    ViewerAction(Icons.AutoMirrored.Filled.OpenInNew, "写真アプリで開く") {
+                    ViewerAction(Icons.AutoMirrored.Filled.OpenInNew, txt(R.string.open_in_photo_app)) {
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(photo.uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                         } catch (_: ActivityNotFoundException) {
                         }
                     }
-                    if (onRemove != null) ViewerAction(Icons.Default.HideImage, "記録から外す") { onRemove(photo) }
+                    if (onRemove != null) ViewerAction(Icons.Default.HideImage, txt(R.string.remove_from_records)) { onRemove(photo) }
                 }
-                if (onRemove != null) Text("外しても、写真そのものは消えません", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                if (onRemove != null) Text(txt(R.string.the_photo_itself_isnt_deleted), style = MaterialTheme.typography.labelSmall, color = Color.White)
             }
         }
     }

@@ -1,8 +1,11 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.VisitEntity
 import com.harugon.trode.data.local.PlaceVisitStats
+import com.harugon.trode.i18n.txt
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.YearMonth
@@ -86,15 +89,17 @@ object PlaceHistories {
  *
  * @property hours 含む時（0〜23）
  */
-enum class ArrivalBand(val label: String, val hours: IntRange) {
-    MORNING("朝", 5..9),
-    DAYTIME("昼", 10..14),
-    EVENING("夕方", 15..18),
-    NIGHT("夜", 19..23),
-    LATE_NIGHT("深夜", 0..4);
+enum class ArrivalBand(@param:StringRes private val labelRes: Int, val hours: IntRange) {
+    MORNING(R.string.morning, 5..9),
+    DAYTIME(R.string.midday, 10..14),
+    EVENING(R.string.evening, 15..18),
+    NIGHT(R.string.night, 19..23),
+    LATE_NIGHT(R.string.late_night, 0..4);
+
+    val label: String get() = txt(labelRes)
 
     /** 例: 5〜10時 */
-    val rangeLabel: String get() = "${hours.first}〜${hours.last + 1}時"
+    val rangeLabel: String get() = txt(R.string.n00_00, hours.first, hours.last + 1)
 
     companion object {
         fun of(hour: Int): ArrivalBand = entries.first { hour in it.hours }

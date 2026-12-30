@@ -1,9 +1,15 @@
 package com.harugon.trode.backup
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+
 /** 自動バックアップの行き先 */
-enum class BackupTarget(val label: String) {
-    FOLDER("フォルダへの自動バックアップ"),
-    DROPBOX("Dropbox への自動バックアップ")
+enum class BackupTarget(@param:StringRes private val labelRes: Int) {
+    FOLDER(R.string.automatic_backup_to_a_folder),
+    DROPBOX(R.string.automatic_backup_to_dropbox);
+
+    val label: String get() = txt(labelRes)
 }
 
 /**

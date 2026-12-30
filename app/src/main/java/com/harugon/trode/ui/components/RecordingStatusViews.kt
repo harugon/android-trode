@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.service.LocationWarning
 import com.harugon.trode.service.RecordingStatus
 import com.harugon.trode.service.WarningType
@@ -93,7 +95,7 @@ fun RecordingWarningBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClickLabel = "復旧する", role = Role.Button, onClick = onRecoveryClick)
+                .clickable(onClickLabel = txt(R.string.fix), role = Role.Button, onClick = onRecoveryClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -112,7 +114,7 @@ fun RecordingWarningBanner(
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
                 Text(
-                    text = "タップして復旧",
+                    text = txt(R.string.tap_to_fix),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
@@ -148,18 +150,18 @@ fun ServiceRecoveryDialog(
                 tint = MaterialTheme.colorScheme.error
             )
         },
-        title = { Text("サービスの復旧") },
+        title = { Text(txt(R.string.fix_the_service)) },
         text = {
             Column {
-                Text(warning?.message ?: "サービスに問題が発生しています")
+                Text(warning?.message ?: txt(R.string.there_is_a_problem_with_the_service))
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "サービスを再起動して問題を解決しますか？",
+                    txt(R.string.restart_the_service_to_fix_the_problem),
                     style = MaterialTheme.typography.bodySmall
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onRecover) { Text("再起動") } },
-        dismissButton = { TextButton(onClick = onLater) { Text("後で") } }
+        confirmButton = { TextButton(onClick = onRecover) { Text(txt(R.string.restart)) } },
+        dismissButton = { TextButton(onClick = onLater) { Text(txt(R.string.later)) } }
     )
 }

@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.Municipality
 import com.harugon.trode.timeline.MunicipalityLevel
 import com.harugon.trode.timeline.MunicipalityMap
@@ -148,10 +150,10 @@ internal fun MunicipalityMapView(
     onSelect: (Municipality?) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme.let { remember(it) { MunicipalityColors.of(it) } }
-    val description = if (world) "世界の国と地域の塗り分け。${records.levels.size}を塗りました" else remember(map, prefecture, records) {
+    val description = if (world) txt(R.string.world_map_of_countries_and_regions, records.levels.size) else remember(map, prefecture, records) {
         val targets = map.of(prefecture).filter { it.counted }
-        val name = prefecture?.let(map::prefectureName) ?: "全国"
-        "${name}の${MunicipalityMap.unit(prefecture)}の塗り分け。${targets.size}のうち${targets.count { it.code in records.levels }}を塗りました"
+        val name = prefecture?.let(map::prefectureName) ?: txt(R.string.all_japan)
+        txt(R.string.map_of_in_of_colored_in, name, MunicipalityMap.unit(prefecture), targets.size, targets.count { it.code in records.levels })
     }
     BoxWithConstraints(modifier.clipToBounds()) {
         val density = LocalDensity.current
@@ -237,11 +239,11 @@ internal fun MunicipalityMapView(
                 colors = mapControlButtonColors(),
                 elevation = mapControlButtonElevation(),
                 contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.ExtraSmallContainerHeight, hasStartIcon = true),
-                modifier = Modifier.heightIn(min = MAP_CONTROL_HEIGHT).semantics { contentDescription = "全体表示" }
+                modifier = Modifier.heightIn(min = MAP_CONTROL_HEIGHT).semantics { contentDescription = txt(R.string.show_all) }
             ) {
                 Icon(Icons.Default.ZoomOutMap, contentDescription = null, modifier = Modifier.size(ButtonDefaults.ExtraSmallIconSize))
                 Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(ButtonDefaults.ExtraSmallContainerHeight)))
-                Text("全体", style = MaterialTheme.typography.labelLarge)
+                Text(txt(R.string.all_2), style = MaterialTheme.typography.labelLarge)
             }
         }
     }

@@ -1,7 +1,9 @@
 package com.harugon.trode.export
 
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.GapSegment
 import com.harugon.trode.timeline.TimelineEntry
 import com.harugon.trode.timeline.TrackAltitudes
@@ -42,7 +44,7 @@ object TimelineExportFormat {
 
     private fun durationLabel(ms: Long): String {
         val minutes = ms / 60_000
-        return if (minutes < 60) "${minutes}分" else "${minutes / 60}時間${minutes % 60}分"
+        return if (minutes < 60) txt(R.string.min, minutes) else txt(R.string.h_min, minutes / 60, minutes % 60)
     }
 
     // ============================================================
@@ -76,7 +78,7 @@ object TimelineExportFormat {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         append("<gpx version=\"1.1\" creator=\"Trode\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
         append("  <metadata>\n")
-        append("    <name>Trode タイムライン</name>\n")
+        append(txt(R.string.name_trode_timeline_name))
         append("    <time>").append(iso(exportedAt)).append("</time>\n")
         append("  </metadata>\n")
     }
@@ -87,8 +89,7 @@ object TimelineExportFormat {
     fun gpxWaypoint(entry: TimelineEntry, zone: ZoneId): String? {
         val visit = entry.segment as? VisitSegment ?: return null
         val name = entry.place?.displayName ?: PlaceEntity.UNKNOWN_PLACE_NAME
-        val desc = "滞在 ${localTime(visit.startTime, zone)}〜${localTime(visit.endTime, zone)}" +
-                "（${durationLabel(visit.durationMs)}）" +
+        val desc = txt(R.string.stay_2, localTime(visit.startTime, zone), localTime(visit.endTime, zone), durationLabel(visit.durationMs)) +
                 (entry.place?.address?.let { " $it" } ?: "")
         return buildString {
             append("  <wpt lat=\"").append(num(visit.latitude, 7))
@@ -110,10 +111,10 @@ object TimelineExportFormat {
         return buildString {
             append("  <trk>\n")
             append("    <name>").append(xml(
-                "${trip.displayLabel} ${localTime(trip.startTime, zone)}〜${localTime(trip.endTime, zone)}"
+                txt(R.string.mode_time_range, trip.displayLabel, localTime(trip.startTime, zone), localTime(trip.endTime, zone))
             )).append("</name>\n")
             append("    <desc>").append(xml(
-                "距離 ${num(trip.distanceMeters / 1000.0, 2)}km・平均 ${num(trip.averageSpeedKmh, 1)}km/h"
+                txt(R.string.distance_km_average_km_h, num(trip.distanceMeters / 1000.0, 2), num(trip.averageSpeedKmh, 1))
             )).append("</desc>\n")
             append("    <type>").append(trip.mode.name.lowercase(Locale.US)).append("</type>\n")
             append("    <trkseg>\n")
@@ -148,7 +149,7 @@ object TimelineExportFormat {
     /** Excel で UTF-8 として開けるよう BOM を付ける */
     const val CSV_BOM = "\uFEFF"
 
-    const val CSV_HEADER = "種別,開始,終了,時間(分),移動手段,場所,住所,緯度,経度,距離(m),平均速度(km/h)\n"
+    val CSV_HEADER: String get() = txt(R.string.type_start_end_duration_min_travel_mode)
 
     fun csvRow(entry: TimelineEntry, zone: ZoneId): String {
         val s = entry.segment
@@ -157,16 +158,16 @@ object TimelineExportFormat {
         val minutes = (s.durationMs / 60_000).toString()
         val columns = when (s) {
             is VisitSegment -> listOf(
-                "滞在", start, end, minutes, "",
+                txt(R.string.stay_3), start, end, minutes, "",
                 entry.place?.displayName ?: PlaceEntity.UNKNOWN_PLACE_NAME,
                 entry.place?.address ?: "",
                 num(s.latitude, 7), num(s.longitude, 7), "", ""
             )
             is TripSegment -> listOf(
-                "移動", start, end, minutes, s.displayLabel, "", "",
+                txt(R.string.trip_2), start, end, minutes, s.displayLabel, "", "",
                 "", "", num(s.distanceMeters, 0), num(s.averageSpeedKmh, 1)
             )
-            is GapSegment -> listOf("記録なし", start, end, minutes, "", "", "", "", "", "", "")
+            is GapSegment -> listOf(txt(R.string.no_records), start, end, minutes, "", "", "", "", "", "", "")
         }
         return columns.joinToString(",") { csv(it) } + "\n"
     }

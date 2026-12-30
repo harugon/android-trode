@@ -1,12 +1,17 @@
 package com.harugon.trode.map
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import java.util.Locale
 
-enum class MapLanguage(val key: String, val label: String) {
-    JAPANESE("ja", "日本語（優先）"),
-    LOCAL("local", "現地語"),
-    ENGLISH("en", "英語"),
-    DEVICE("device", "端末の言語に合わせる");
+enum class MapLanguage(val key: String, @param:StringRes private val labelRes: Int) {
+    JAPANESE("ja", R.string.japanese_preferred),
+    LOCAL("local", R.string.local_language),
+    ENGLISH("en", R.string.english),
+    DEVICE("device", R.string.match_device_language);
+
+    val label: String get() = txt(labelRes)
 
     internal fun nameFields(style: MapStyle, locale: Locale): List<String> {
         if (style.isGsi) return emptyList()

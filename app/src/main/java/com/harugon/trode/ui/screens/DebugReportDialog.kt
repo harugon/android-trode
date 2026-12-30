@@ -44,9 +44,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.R
 import com.harugon.trode.diagnostics.DebugReportBuilder
 import com.harugon.trode.diagnostics.DebugReportRequest
 import com.harugon.trode.diagnostics.formatSize
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.today
 import com.harugon.trode.ui.DebugReportState
@@ -54,7 +58,6 @@ import com.harugon.trode.ui.DebugReportViewModel
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * 不具合の報告（期間を選び、その期間の記録・ログをまとめた zip をメールなどで送る）
@@ -77,21 +80,21 @@ fun DebugReportDialog(
         DebugReportState.Idle -> DebugReportForm(initialDate, onSubmit = viewModel::build, onDismiss = close)
         DebugReportState.Building -> AlertDialog(
             onDismissRequest = {},
-            title = { Text("報告を作っています…") },
+            title = { Text(txt(R.string.creating_the_report)) },
             text = { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) } },
             confirmButton = {}
         )
         is DebugReportState.Ready -> AlertDialog(
             onDismissRequest = close,
             icon = { Icon(Icons.Default.BugReport, contentDescription = null) },
-            title = { Text("報告を作りました") },
+            title = { Text(txt(R.string.report_created)) },
             text = {
                 Text(
                     buildString {
-                        append("${s.report.file.name}（${formatSize(s.report.sizeBytes)}）をメールに添付します。")
-                        if (BuildConfig.SUPPORT_EMAIL.isBlank()) append("送り先はメールのアプリで入れてください。")
+                        append(txt(R.string.attaches_to_an_email, s.report.file.name, formatSize(s.report.sizeBytes)))
+                        if (BuildConfig.SUPPORT_EMAIL.isBlank()) append(txt(R.string.enter_the_recipient_in_your_email_app))
                         if (s.report.tooLargeForMail) {
-                            append("\n\nメールでは大きすぎて送れないかもしれません。送れないときは、共有の画面で Dropbox やドライブを選ぶか、期間を短くしてください。")
+                            append(txt(R.string.it_may_be_too_large_for_email_if_it_cant))
                         }
                     }
                 )
@@ -100,20 +103,20 @@ fun DebugReportDialog(
                 TextButton(onClick = {
                     context.startActivity(s.report.shareIntent(context))
                     close()
-                }) { Text("メールで送る") }
+                }) { Text(txt(R.string.send_by_email)) }
             },
-            dismissButton = { TextButton(onClick = close) { Text("閉じる") } }
+            dismissButton = { TextButton(onClick = close) { Text(txt(R.string.close)) } }
         )
         is DebugReportState.Failed -> AlertDialog(
             onDismissRequest = viewModel::dismiss,
-            title = { Text("できませんでした") },
+            title = { Text(txt(R.string.it_didnt_work)) },
             text = { Text(s.message) },
             confirmButton = { TextButton(onClick = viewModel::dismiss) { Text("OK") } }
         )
     }
 }
 
-private val rangeDate = DateTimeFormatter.ofPattern("yyyy/M/d(E)", Locale.JAPANESE)
+private val rangeDate by localized { DateTimeFormatter.ofPattern(txt(R.string.date_format_eee_mmm_d_yyyy), textLocale()) }
 
 /** 報告に入れるものを選ぶ */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -161,7 +164,7 @@ internal fun DebugReportForm(
                     }
                 ) { Text("OK") }
             },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text("やめる") } }
+            dismissButton = { TextButton(onClick = { picking = false }) { Text(txt(R.string.cancel)) } }
         ) {
             DateRangePicker(state = pickerState, modifier = Modifier.heightIn(max = 520.dp))
         }
@@ -170,18 +173,18 @@ internal fun DebugReportForm(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.BugReport, contentDescription = null) },
-        title = { Text("不具合を報告する") },
+        title = { Text(txt(R.string.report_a_problem)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("いつのことですか", style = MaterialTheme.typography.titleSmall)
+                Text(txt(R.string.when_did_it_happen), style = MaterialTheme.typography.titleSmall)
                 OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         if (start == end) rangeDate.format(LocalDate.ofEpochDay(start))
-                        else "${rangeDate.format(LocalDate.ofEpochDay(start))} 〜 ${rangeDate.format(LocalDate.ofEpochDay(end))}"
+                        else txt(R.string.date_range, rangeDate.format(LocalDate.ofEpochDay(start)), rangeDate.format(LocalDate.ofEpochDay(end)))
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("今日" to 0L, "昨日から" to 1L, "7日間" to 6L).forEach { (label, back) ->
+                    listOf(txt(R.string.today) to 0L, txt(R.string.since_yesterday) to 1L, txt(R.string.n7_days) to 6L).forEach { (label, back) ->
                         FilterChip(
                             selected = end == today.toEpochDay() && start == today.toEpochDay() - back,
                             onClick = { start = today.toEpochDay() - back; end = today.toEpochDay() },
@@ -191,7 +194,7 @@ internal fun DebugReportForm(
                 }
                 if (tooLong) {
                     Text(
-                        "期間は ${DebugReportBuilder.MAX_DAYS}日までにしてください",
+                        txt(R.string.the_period_can_be_up_to_days, DebugReportBuilder.MAX_DAYS),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -199,8 +202,8 @@ internal fun DebugReportForm(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("何が起きましたか") },
-                    placeholder = { Text("例: 12時ごろの電車の移動が徒歩になった") },
+                    label = { Text(txt(R.string.what_happened)) },
+                    placeholder = { Text(txt(R.string.example_a_train_ride_around_noon_became)) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -208,22 +211,22 @@ internal fun DebugReportForm(
                 val chosen = listOf(database, json, crashes, appLog).count { it }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("入れるもの", style = MaterialTheme.typography.titleSmall)
+                        Text(txt(R.string.what_to_include), style = MaterialTheme.typography.titleSmall)
                         Text(
-                            if (chosen == 4) "記録とログをすべて" else "4つのうち ${chosen}つ",
+                            if (chosen == 4) txt(R.string.all_records_and_logs) else txt(R.string.of_4, chosen),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = { choosing = !choosing }) { Text(if (choosing) "閉じる" else "入れるものを選ぶ") }
+                    TextButton(onClick = { choosing = !choosing }) { Text(if (choosing) txt(R.string.close) else txt(R.string.choose_what_to_include)) }
                 }
                 if (choosing) {
-                    CheckRow("その期間の記録（DB）", "位置と判定の結果。前後6時間も入ります", database) { database = it }
-                    CheckRow("その期間のタイムライン（JSON）", "滞在・移動と、滞在をつないだ・分けた理由", json) { json = it }
-                    CheckRow("クラッシュログ", "異常終了の記録", crashes) { crashes = it }
-                    CheckRow("アプリのログ", "今回の起動からの分", appLog) { appLog = it }
+                    CheckRow(txt(R.string.records_in_the_period_db), txt(R.string.locations_and_results_includes_6_hours), database) { database = it }
+                    CheckRow(txt(R.string.timeline_in_the_period_json), txt(R.string.stays_trips_and_why_stays_were_joined_or), json) { json = it }
+                    CheckRow(txt(R.string.crash_logs), txt(R.string.records_of_crashes), crashes) { crashes = it }
+                    CheckRow(txt(R.string.app_log), txt(R.string.since_this_launch), appLog) { appLog = it }
                     Text(
-                        "判定・地図・表示の設定と、端末と記録の状態はいつも入ります。Webhook や Dropbox の設定、トークンは入りません。",
+                        txt(R.string.detection_map_and_display_settings_and),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -236,7 +239,7 @@ internal fun DebugReportForm(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "いた場所の記録が入ります。信頼できる相手にだけ送ってください。",
+                            txt(R.string.it_includes_records_of_where_you_were),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(12.dp)
                         )
@@ -245,9 +248,9 @@ internal fun DebugReportForm(
             }
         },
         confirmButton = {
-            TextButton(enabled = !tooLong, onClick = { onSubmit(request) }) { Text("作る") }
+            TextButton(enabled = !tooLong, onClick = { onSubmit(request) }) { Text(txt(R.string.create)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(txt(R.string.cancel)) } }
     )
 }
 

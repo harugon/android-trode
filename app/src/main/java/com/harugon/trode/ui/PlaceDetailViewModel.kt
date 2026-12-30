@@ -3,8 +3,10 @@ package com.harugon.trode.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
 import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PhotoOverrideEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.photos.DevicePhotos
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.photos.PlaceImageFetcher
@@ -90,7 +92,7 @@ class PlaceDetailViewModel @Inject constructor(
         if (!_lookingUpAddress.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
             try {
-                if (!placeGeocoder.lookUpAddress(place)) _notices.emit(EditNotice("住所が見つかりませんでした", retry = ::lookUpAddress))
+                if (!placeGeocoder.lookUpAddress(place)) _notices.emit(EditNotice(txt(R.string.no_address_was_found), retry = ::lookUpAddress))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -124,11 +126,11 @@ class PlaceDetailViewModel @Inject constructor(
         noteEditor.open(NoteDraft.place(place, loaded.note).copy(addingTag = addTag))
     }
 
-    fun saveNote(draft: NoteDraft) = writeNote(if (draft.clears) "メモを消しました" else "メモを保存しました", draft) {
+    fun saveNote(draft: NoteDraft) = writeNote(if (draft.clears) txt(R.string.note_deleted) else txt(R.string.note_saved), draft) {
         noteRepository.save(draft.toEntity())
     }
 
-    fun deleteNote(draft: NoteDraft) = writeNote("メモを消しました", draft) { noteRepository.delete(draft.toEntity()) }
+    fun deleteNote(draft: NoteDraft) = writeNote(txt(R.string.note_deleted), draft) { noteRepository.delete(draft.toEntity()) }
 
     private fun writeNote(message: String, draft: NoteDraft, block: suspend () -> Long?) {
         noteEditor.close()
@@ -148,9 +150,13 @@ class PlaceDetailViewModel @Inject constructor(
                     if (photo.attached) emptyList() else listOf(
                         PhotoOverrideEntity(uri = photo.uri, kind = PhotoOverrideEntity.KIND_EXCLUDE, takenAt = photo.takenAt, createdAt = 0)
                     ),
-                    "${EditHistory.timeRangeLabel(photo.takenAt, photo.takenAt, clock.zone()).substringBefore("〜")}　写真を表示 → ${if (photo.attached) "追加解除" else "非表示"}"
+                    txt(
+                        R.string.photo_shown,
+                        EditHistory.timeRangeLabel(photo.takenAt, photo.takenAt, clock.zone()).substringBefore(txt(R.string.time_range_separator)),
+                        if (photo.attached) txt(R.string.not_added) else txt(R.string.hidden),
+                    )
                 )
-                _notices.emit(EditNotice("写真を外しました", editId))
+                _notices.emit(EditNotice(txt(R.string.removed_the_photo), editId))
             }
         }
     }
@@ -187,7 +193,7 @@ class PlaceDetailViewModel @Inject constructor(
             val result = _notices.guardEdit(retry = { undo(editId) }) { timelineRepository.undo(editId) }.getOrNull() ?: return@launch
             _notices.emit(
                 when (val r = result) {
-                    is com.harugon.trode.timeline.UndoResult.Done -> EditNotice("元に戻しました")
+                    is com.harugon.trode.timeline.UndoResult.Done -> EditNotice(txt(R.string.undone))
                     is com.harugon.trode.timeline.UndoResult.Blocked -> EditNotice(r.reason)
                 }
             )

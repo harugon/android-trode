@@ -2,6 +2,7 @@ package com.harugon.trode.ui.screens.settings
 
 import android.Manifest
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.R
 import com.harugon.trode.analytics.AnalyticsConsent
 import android.content.pm.PackageManager
 import androidx.compose.material.icons.Icons
@@ -17,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.service.RecordingPermissions
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.PhotoAccess
@@ -47,78 +49,78 @@ internal fun PrivacySettingsScreen(
         val background = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         val location = when {
-            !RecordingPermissions.hasLocation(context) -> "未許可"
-            else -> (if (background) "常に許可" else "使用中のみ") +
-                if (RecordingPermissions.isApproximateOnly(context)) "（おおよそ）" else "（正確）"
+            !RecordingPermissions.hasLocation(context) -> txt(R.string.not_allowed)
+            else -> (if (background) txt(R.string.all_the_time) else txt(R.string.only_while_in_use)) +
+                if (RecordingPermissions.isApproximateOnly(context)) txt(R.string.approximate) else txt(R.string.precise)
         }
-        val activity = if (RecordingPermissions.hasActivityRecognition(context)) "許可" else "未許可"
+        val activity = if (RecordingPermissions.hasActivityRecognition(context)) txt(R.string.allow) else txt(R.string.not_allowed)
         val notifications = NotificationManagerCompat.from(context).areNotificationsEnabled().onOff()
         val photos = when (viewModel.photoAccess()) {
-            PhotoAccess.FULL -> "すべて許可"
-            PhotoAccess.PARTIAL -> "一部のみ許可"
-            PhotoAccess.NONE -> "未許可"
+            PhotoAccess.FULL -> txt(R.string.all_allowed)
+            PhotoAccess.PARTIAL -> txt(R.string.some_allowed)
+            PhotoAccess.NONE -> txt(R.string.not_allowed)
         }
-        permissions = "位置情報　$location\n身体活動　$activity\n通知　$notifications\n写真　$photos"
+        permissions = txt(R.string.location_physical_activity_notifications, location, activity, notifications, photos)
         onPauseOrDispose { }
     }
     SettingsScaffold(SettingsCategory.PRIVACY.title, onBack) {
         item {
             SettingsCard {
                 SettingsClickableItem(
-                    Icons.Default.Security, "端末の権限を確認・変更", permissions,
+                    Icons.Default.Security, txt(R.string.check_or_change_device_permissions), permissions,
                     { context.startActivity(overview.health.fallbackIntent()) }, showChevron = false
                 )
                 SettingsDivider()
                 SettingsClickableItem(
-                    Icons.Default.PrivacyTip, "プライバシーポリシー", "保存する情報・外部通信・削除方法",
+                    Icons.Default.PrivacyTip, txt(R.string.privacy_policy), txt(R.string.what_is_saved_what_is_sent_and_how_to),
                     { onNavigate(Routes.PRIVACY) }
                 )
             }
         }
-        item { SettingsSectionHeader("外部への送信") }
+        item { SettingsSectionHeader(txt(R.string.what_is_sent_out_2)) }
         item {
             SettingsCard {
                 SettingsClickableItem(
-                    Icons.Default.Map, "地図の表示", "${map.label} から表示範囲の地図を取得",
+                    Icons.Default.Map, txt(R.string.showing_maps), txt(R.string.gets_maps_of_the_area_shown_from, map.label),
                     { onNavigate(SettingsCategory.MAP_STYLE_ROUTE) }
                 )
                 SettingsDivider()
                 SettingsClickableItem(
-                    Icons.Default.Storefront, "施設名の自動取得",
+                    Icons.Default.Storefront, txt(R.string.automatic_venue_names),
                     when {
-                        !poi -> "オフ"
+                        !poi -> txt(R.string.off)
                         source == PoiSource.FSQ_OS_PLACES && osmFallback ->
-                            "オン・${source.label} を端末内で検索。データのない国では座標を ${PoiSource.OPEN_STREET_MAP.label} に送信"
-                        source == PoiSource.FSQ_OS_PLACES -> "オン・${source.label} を端末内で検索（座標の送信なし）"
-                        else -> "オン・滞在先の座標を ${source.label} に送信"
+                            txt(R.string.on_searches_on_this_device_in_countries, source.label, PoiSource.OPEN_STREET_MAP.label)
+                        source == PoiSource.FSQ_OS_PLACES -> txt(R.string.on_searches_on_this_device_no, source.label)
+                        else -> txt(R.string.on_sends_coordinates_of_places_you, source.label)
                     },
                     { onNavigate(SettingsSection.POI.route) }
                 )
                 SettingsDivider()
                 SettingsClickableItem(
-                    Icons.Default.Train, "電車・車の自動判別",
-                    if (route) "オン・経路の一部を OpenStreetMap に送信" else "オフ",
+                    Icons.Default.Train, txt(R.string.automatic_train_or_car_detection_2),
+                    if (route) txt(R.string.on_sends_part_of_your_routes_to) else txt(R.string.off),
                     { onNavigate(SettingsSection.TRIP.route) }
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     Icons.Default.Webhook, "Webhook",
-                    if (webhook.isReady) "オン・タイムラインを送信（${webhook.detail.label}）" else "オフ",
+                    if (webhook.isReady) txt(R.string.on_sends_your_timeline, webhook.detail.label) else txt(R.string.off),
                     { onNavigate(SettingsCategory.WEBHOOK.route) }
                 )
                 if (BuildConfig.DROPBOX_APP_KEY.isNotEmpty()) {
                     SettingsDivider()
                     SettingsClickableItem(
                         Icons.Default.Backup, "Dropbox",
-                        if (dropbox.active) "オン・選んだ記録を自動バックアップ" else "オフ",
+                        if (dropbox.active) txt(R.string.on_backs_up_selected_records) else txt(R.string.off),
                         { onNavigate(Routes.BACKUP) }
                     )
                 }
                 if (overview.crashAvailable) {
                     SettingsDivider()
                     SettingsClickableItem(
-                        Icons.Default.BugReport, "クラッシュの送信",
-                        if (crash && gapReports) "オン・記録の途切れも送信" else crash.onOff(),
+                        Icons.Default.BugReport, txt(R.string.send_crash_reports),
+                        if (crash && gapReports) txt(R.string.on_also_sends_recording_gaps) else crash.onOff(),
                         { onNavigate(SettingsSection.CRASHES.route) }
                     )
                 }
@@ -128,14 +130,13 @@ internal fun PrivacySettingsScreen(
             val consent by overview.analytics.consent.collectAsStateWithLifecycle()
             SettingsCard {
                 SettingsToggleItem(
-                    Icons.Default.Analytics, "利用状況を送る",
-                    "使った画面や機能、途切れ・手直しの数の範囲、動作と通信の速さを開発者（Google の Firebase）へ送り、お知らせを受け取ります。位置・場所・検索した言葉は送りません。" +
-                        "オフにするとすぐに止まり、未送信の分と計測用の ID を消します",
+                    Icons.Default.Analytics, txt(R.string.share_usage_information_2),
+                    txt(R.string.sends_the_screens_and_features_you_use),
                     checked = consent == AnalyticsConsent.GRANTED,
                     onCheckedChange = overview.analytics::answer
                 )
             }
         }
-        item { SettingsFootnote("自動取得がオフでも、施設を外部サービスで手動検索すると座標などを送信します。その他の通信はプライバシーポリシーで確認できます。") }
+        item { SettingsFootnote(txt(R.string.even_when_automatic_lookup_is_off)) }
     }
 }

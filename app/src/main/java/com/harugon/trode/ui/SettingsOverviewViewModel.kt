@@ -3,11 +3,13 @@ package com.harugon.trode.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
 import com.harugon.trode.analytics.Analytics
 import com.harugon.trode.backup.BackupSettingsStore
 import com.harugon.trode.cloud.DropboxSettingsStore
 import com.harugon.trode.diagnostics.DiagnosticsSettings
 import com.harugon.trode.diagnostics.QualityRepository
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.integration.WebhookSettingsStore
 import com.harugon.trode.region.RegionPacks
 import com.harugon.trode.region.RegionStatus
@@ -69,9 +71,9 @@ class SettingsOverviewViewModel @Inject constructor(
         val downloading = packs.catalog.packs.filter { states[it.id]?.download != null }
         val installed = packs.catalog.packs.filter { states[it.id]?.file != null }
         return when {
-            downloading.isNotEmpty() -> "ダウンロード中: ${downloading.joinToString("・", transform = RegionTexts::name)}"
-            installed.isNotEmpty() -> "${installed.joinToString("・", transform = RegionTexts::name)}・${RegionTexts.size(installed.sumOf { it.size })}"
-            else -> "施設名を端末の中で調べるデータ・未ダウンロード"
+            downloading.isNotEmpty() -> txt(R.string.downloading, downloading.joinToString(txt(R.string.dot_separator), transform = RegionTexts::name))
+            installed.isNotEmpty() -> txt(R.string.pack_and_size, installed.joinToString(txt(R.string.dot_separator), transform = RegionTexts::name), RegionTexts.size(installed.sumOf { it.size }))
+            else -> txt(R.string.data_for_finding_venue_names_on_your)
         }
     }
 

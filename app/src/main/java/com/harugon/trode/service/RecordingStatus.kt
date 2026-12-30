@@ -1,5 +1,9 @@
 package com.harugon.trode.service
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+
 /**
  * 記録の状態（アプリ・ホーム画面のウィジェット・通知で、同じ判定と同じ言葉を使うための分類）
  *
@@ -10,33 +14,36 @@ package com.harugon.trode.service
  * @property shortLabel 狭い場所（ウィジェットの1行）に出す短い文言
  * @property tone 表示の強さ
  */
-enum class RecordingStatus(val label: String, val shortLabel: String, val tone: Tone) {
+enum class RecordingStatus(@param:StringRes private val labelRes: Int, @param:StringRes private val shortLabelRes: Int, val tone: Tone) {
     /** 記録していて、位置も新しい */
-    RECORDING("記録中", "記録中", Tone.NORMAL),
+    RECORDING(R.string.recording, R.string.recording, Tone.NORMAL),
 
     /** ユーザーが止めている */
-    STOPPED("停止中", "停止中", Tone.NEUTRAL),
+    STOPPED(R.string.stopped, R.string.stopped, Tone.NEUTRAL),
 
     /** 記録を始めてから、まだ位置が一度も届いていない（始めて間もない） */
-    WAITING_FIRST_FIX("位置の取得を待っています", "測位待ち", Tone.CAUTION),
+    WAITING_FIRST_FIX(R.string.waiting_for_location, R.string.waiting_for_fix, Tone.CAUTION),
 
     /** しばらく（10分）位置が届いていない。屋内・地下などで一時的に届かないこともあるので注意にとどめる */
-    LOCATION_DELAYED("位置の取得が遅れています", "測位の遅れ", Tone.CAUTION),
+    LOCATION_DELAYED(R.string.location_is_delayed, R.string.fix_delayed, Tone.CAUTION),
 
     /** 長く（30分）位置が届いていない */
-    LOCATION_STALE("位置を取得できていません", "測位が古い", Tone.ERROR),
+    LOCATION_STALE(R.string.cant_get_location, R.string.fix_is_old, Tone.ERROR),
 
     /** 記録をオンにしているのに、記録のサービスが動いていない（再起動で直ることが多い） */
-    NEEDS_RECOVERY("記録が止まっています（要復旧）", "要復旧", Tone.ERROR),
+    NEEDS_RECOVERY(R.string.recording_has_stopped_needs_attention, R.string.needs_attention, Tone.ERROR),
 
     /** 位置は届いているのに、DB に書けない（ほとんどは端末の空き容量がないため） */
-    SAVE_FAILED("記録を保存できていません", "保存できません", Tone.ERROR),
+    SAVE_FAILED(R.string.cant_save_records, R.string.cant_save, Tone.ERROR),
 
     /** 端末の位置情報がオフ */
-    LOCATION_OFF("端末の位置情報がオフです", "位置情報オフ", Tone.ERROR),
+    LOCATION_OFF(R.string.device_location_is_off, R.string.location_off, Tone.ERROR),
 
     /** 記録に必要な権限（位置情報・身体活動）がない */
-    NO_PERMISSION("記録に必要な権限がありません", "権限がありません", Tone.ERROR);
+    NO_PERMISSION(R.string.permissions_needed_for_recording_are, R.string.no_permission, Tone.ERROR);
+
+    val label: String get() = txt(labelRes)
+    val shortLabel: String get() = txt(shortLabelRes)
 
     enum class Tone {
         /** 正常 */
@@ -165,19 +172,19 @@ object RecordingStatusTexts {
     /** 状態の補足（例: 45分 届いていません）。補足がなければ null */
     fun detail(snapshot: RecordingSnapshot): String? = when (snapshot.status) {
         RecordingStatus.RECORDING -> null
-        RecordingStatus.STOPPED -> "アプリから記録を再開できます"
-        RecordingStatus.WAITING_FIRST_FIX -> "記録は有効です。位置が届くのを待っています"
+        RecordingStatus.STOPPED -> txt(R.string.you_can_resume_recording_in_the_app)
+        RecordingStatus.WAITING_FIRST_FIX -> txt(R.string.recording_is_on_waiting_for_a_location)
         RecordingStatus.LOCATION_DELAYED,
-        RecordingStatus.LOCATION_STALE -> "${elapsed(snapshot.silentForMs)} 届いていません"
-        RecordingStatus.NEEDS_RECOVERY -> "アプリから記録を再開し直してください"
-        RecordingStatus.SAVE_FAILED -> "端末の空き容量を確かめてください"
-        RecordingStatus.LOCATION_OFF -> "端末の位置情報をオンにしてください"
-        RecordingStatus.NO_PERMISSION -> "位置情報と身体活動を許可してください"
+        RecordingStatus.LOCATION_STALE -> txt(R.string.no_location_for, elapsed(snapshot.silentForMs))
+        RecordingStatus.NEEDS_RECOVERY -> txt(R.string.resume_recording_in_the_app)
+        RecordingStatus.SAVE_FAILED -> txt(R.string.check_the_free_space_on_your_device)
+        RecordingStatus.LOCATION_OFF -> txt(R.string.turn_on_location_on_your_device)
+        RecordingStatus.NO_PERMISSION -> txt(R.string.allow_location_and_physical_activity)
     }
 
     /** 経過時間（2時間までは分、それより長ければ時間） */
     fun elapsed(ms: Long): String {
         val minutes = ms / 60_000
-        return if (minutes < 120) "${minutes}分" else "${minutes / 60}時間"
+        return if (minutes < 120) txt(R.string.min, minutes) else txt(R.string.h, minutes / 60)
     }
 }

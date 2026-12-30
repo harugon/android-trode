@@ -11,6 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.PoiSource
 
 /**
@@ -25,12 +27,12 @@ fun LocationConsentDialog(
     automatic: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    settingsTitle: String = "場所と移動"
+    settingsTitle: String = txt(R.string.places_and_trips)
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.TravelExplore, contentDescription = null) },
-        title = { Text("場所の座標を外部に送ります") },
+        title = { Text(txt(R.string.place_coordinates_will_be_sent_to_an)) },
         text = {
             Text(
                 text = locationConsentText(destination, automatic, settingsTitle),
@@ -38,27 +40,19 @@ fun LocationConsentDialog(
                 style = MaterialTheme.typography.bodyMedium
             )
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("同意して使う") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } }
+        confirmButton = { TextButton(onClick = onConfirm) { Text(txt(R.string.agree_and_use)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(txt(R.string.cancel)) } }
     )
 }
 
 /** @param settingsTitle やめるときに開く設定の項目 */
-internal fun locationConsentText(destination: String, automatic: Boolean, settingsTitle: String = "場所と移動"): String {
+internal fun locationConsentText(destination: String, automatic: Boolean, settingsTitle: String = txt(R.string.places_and_trips)): String {
     val server = if (destination == PoiSource.OPEN_STREET_MAP.label) {
-        "$destination の公開 Overpass サーバー（運営する団体はプライバシーの説明に載せています）"
+        txt(R.string.the_public_overpass_servers_of_the, destination)
     } else destination
     return if (automatic) {
-        "近くの店や駅の名前を調べるために、滞在した場所の座標を、$server に送ります。\n\n" +
-                "・自宅と推定した場所と、夜に長く過ごした場所は送りません\n" +
-                "・時刻や端末を識別する情報は送りません\n" +
-                "・送った座標は、あとから取り消せません\n\n" +
-                "いつでも、設定 → $settingsTitle でやめられます。"
+        txt(R.string.to_find_the_names_of_nearby_shops_and, server, settingsTitle)
     } else {
-        "近くの施設を探すために、この場所の座標と範囲を、$server に送ります。\n\n" +
-                "・この画面で探したときだけ送ります\n" +
-                "・時刻や端末を識別する情報は送りません\n" +
-                "・送った座標は、あとから取り消せません\n\n" +
-                "次からは、確かめずに送ります。"
+        txt(R.string.to_find_nearby_venues_trode_sends_the, server)
     }
 }

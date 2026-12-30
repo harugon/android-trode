@@ -25,8 +25,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
 import com.harugon.trode.backup.BackupLayout
 import com.harugon.trode.cloud.DropboxConfig
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.ui.DropboxViewModel
 import com.harugon.trode.ui.screens.settings.SettingsCard
@@ -50,7 +52,7 @@ fun DropboxBackupCard(viewModel: DropboxViewModel = hiltViewModel()) {
     error?.let {
         AlertDialog(
             onDismissRequest = viewModel::dismissError,
-            title = { Text("Dropbox につなげませんでした") },
+            title = { Text(txt(R.string.couldnt_connect_to_dropbox_2)) },
             text = { Text(it) },
             confirmButton = { TextButton(onClick = viewModel::dismissError) { Text("OK") } }
         )
@@ -89,14 +91,14 @@ internal fun DropboxBackupContent(
     if (confirmDisconnect) {
         AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
-            title = { Text("Dropbox との接続を切りますか？") },
-            text = { Text("これからは送りません。Dropbox に送ったファイルは、そのまま残ります。") },
+            title = { Text(txt(R.string.disconnect_from_dropbox)) },
+            text = { Text(txt(R.string.nothing_more_is_sent_files_already_sent)) },
             confirmButton = {
                 TextButton(onClick = { confirmDisconnect = false; onDisconnect() }) {
-                    Text("接続を切る", color = MaterialTheme.colorScheme.error)
+                    Text(txt(R.string.disconnect), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("やめる") } }
+            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text(txt(R.string.cancel)) } }
         )
     }
 
@@ -105,19 +107,19 @@ internal fun DropboxBackupContent(
         if (config.connected) {
             SettingsInfoItem(
                 icon = Icons.Default.Cloud,
-                title = "つないでいる Dropbox",
+                title = txt(R.string.connected_dropbox),
                 value = config.accountName ?: "Dropbox",
-                supporting = "アプリ/Trode/devices/${config.deviceFolder ?: "（この端末）"} に送ります（端末ごとに分けます）"
+                supporting = txt(R.string.sent_to_apps_trode_devices_separate_for, config.deviceFolder ?: txt(R.string.this_device))
             )
             SettingsDivider()
         }
         // 送るものは、つなぐ前に選ぶ（つないだ直後から、選んだものだけを送る）
         SettingsToggleItem(
             icon = Icons.Default.Archive,
-            title = "フルバックアップ（zip）",
-            subtitle = "位置の記録を含むすべての記録・場所・設定を1日1回。" +
-                if (config.layout == BackupLayout.MONTHLY) "Dropbox で monthly フォルダをダウンロードすると、「バックアップから復元」で戻せます"
-                else "「バックアップから復元」で戻せます",
+            title = txt(R.string.full_backup_zip),
+            subtitle = txt(R.string.all_records_including_locations_places) +
+                if (config.layout == BackupLayout.MONTHLY) txt(R.string.download_the_monthly_folder_from_dropbox)
+                else txt(R.string.can_be_restored_with_restore_from_backup),
             checked = config.fullBackup,
             onCheckedChange = onFullBackupChange
         )
@@ -128,16 +130,16 @@ internal fun DropboxBackupContent(
         SettingsDivider()
         SettingsToggleItem(
             icon = Icons.Default.DataObject,
-            title = "日ごとの JSON",
-            subtitle = "確定した日（翌日以降）の滞在と移動を days/年/日付.json に1日1ファイル。後で直した日は送り直します",
+            title = txt(R.string.daily_json),
+            subtitle = txt(R.string.stays_and_trips_of_finished_days_one),
             checked = config.dailyJson,
             onCheckedChange = onDailyJsonChange
         )
         SettingsDivider()
         SettingsToggleItem(
             icon = Icons.Default.Wifi,
-            title = "Wi-Fi のときだけ送る",
-            subtitle = "モバイルデータ通信では送りません（「今すぐ送る」は除く）",
+            title = txt(R.string.send_only_on_wi_fi),
+            subtitle = txt(R.string.nothing_is_sent_on_mobile_data_except),
             checked = config.wifiOnly,
             onCheckedChange = onWifiOnlyChange
         )
@@ -146,11 +148,11 @@ internal fun DropboxBackupContent(
             SettingsClickableItem(
                 showChevron = false,
                 icon = Icons.Default.Cloud,
-                title = "Dropbox につなぐ",
+                title = txt(R.string.connect_to_dropbox),
                 subtitle = if (selected) {
-                    "つなぐと、選んだものをすぐに送ります。アプリ専用のフォルダ（アプリ/Trode）だけに書き込み、ほかのファイルは見ません"
+                    txt(R.string.once_connected_the_items_you_chose_are)
                 } else {
-                    "先に、送るものを1つ以上選んでください"
+                    txt(R.string.choose_at_least_one_item_to_send_first)
                 },
                 onClick = onConnect,
                 enabled = selected
@@ -160,11 +162,11 @@ internal fun DropboxBackupContent(
         SettingsDivider()
         SettingsInfoItem(
             icon = Icons.Default.Schedule,
-            title = "最後に送った日時",
+            title = txt(R.string.last_sent),
             value = when {
-                running -> "送っています…"
-                config.lastAt == 0L -> "まだありません"
-                config.lastError != null -> "失敗（${sentTime.format(Instant.ofEpochMilli(config.lastAt).atZone(zone))}）"
+                running -> txt(R.string.sending)
+                config.lastAt == 0L -> txt(R.string.none_yet)
+                config.lastError != null -> txt(R.string.failed, sentTime.format(Instant.ofEpochMilli(config.lastAt).atZone(zone)))
                 else -> sentTime.format(Instant.ofEpochMilli(config.lastAt).atZone(zone))
             },
             supporting = if (running) null else config.lastMessage.takeIf { config.lastError == null }
@@ -181,15 +183,15 @@ internal fun DropboxBackupContent(
         SettingsClickableItem(
             showChevron = false,
             icon = Icons.Default.CloudUpload,
-            title = "今すぐ送る",
-            subtitle = if (config.fullBackup || config.dailyJson) "フルバックアップも作って送ります" else "送るものを1つ以上選んでください",
+            title = txt(R.string.send_now),
+            subtitle = if (config.fullBackup || config.dailyJson) txt(R.string.also_creates_and_sends_a_full_backup) else txt(R.string.choose_at_least_one_item_to_send),
             onClick = onRunNow
         )
         SettingsDivider()
         SettingsClickableItem(
             showChevron = false,
             icon = Icons.Default.LinkOff,
-            title = "Dropbox との接続を切る",
+            title = txt(R.string.disconnect_from_dropbox_2),
             onClick = { confirmDisconnect = true },
             isDestructive = true
         )

@@ -7,11 +7,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dropbox.core.android.Auth
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.R
 import com.harugon.trode.backup.BackupLayout
 import com.harugon.trode.cloud.DropboxConfig
 import com.harugon.trode.cloud.DropboxSettingsStore
 import com.harugon.trode.cloud.DropboxWorker
 import com.harugon.trode.cloud.SdkDropboxStorage
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -67,7 +69,7 @@ class DropboxViewModel @Inject constructor(
             // 許可を受け取る画面（AuthActivity）の設定が合っていないなど
             savedState[KEY_AWAITING] = false
             Log.e(TAG, "Dropbox の許可の画面を開けませんでした", e)
-            _error.value = "Dropbox の許可の画面を開けませんでした（${e.message ?: e.javaClass.simpleName}）"
+            _error.value = txt(R.string.couldnt_open_the_dropbox_permission_page, e.message ?: e.javaClass.simpleName)
         }
     }
 

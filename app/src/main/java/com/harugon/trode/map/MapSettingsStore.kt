@@ -1,6 +1,8 @@
 package com.harugon.trode.map
 
 import android.content.Context
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.region.HomeCountry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,9 +47,9 @@ data class MapSettings(
      */
     val summary: String
         get() = when (override) {
-            MapStyleOverride.NONE -> "${effective.label}（${effective.description}）"
-            MapStyleOverride.NO_TOKEN -> "${selected.label}（トークンが未設定のため${effective.label}で表示中）"
-            MapStyleOverride.DARK_THEME -> "${selected.label}（ダークのため${effective.label}で表示中）"
+            MapStyleOverride.NONE -> txt(R.string.label_with_description, effective.label, effective.description)
+            MapStyleOverride.NO_TOKEN -> txt(R.string.showing_because_no_token_is_set, selected.label, effective.label)
+            MapStyleOverride.DARK_THEME -> txt(R.string.showing_in_dark_theme, selected.label, effective.label)
         }
 }
 

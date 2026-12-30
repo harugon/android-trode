@@ -38,6 +38,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.integration.WebhookConfig
 import com.harugon.trode.integration.WebhookDetail
 import com.harugon.trode.integration.WebhookFrequency
@@ -51,7 +54,6 @@ import com.harugon.trode.ui.components.SingleLinePlaceholder
 import java.net.URI
 import java.time.ZoneId
 import java.util.Date
-import java.util.Locale
 
 @Composable
 internal fun WebhookSettingsScreen(
@@ -81,9 +83,8 @@ private fun WebhookSettingsCard(viewModel: WebhookViewModel, showOptions: Boolea
 
     if (showDetailDialog) {
         WebhookChoiceDialog(
-            title = "送る位置の詳しさ",
-            description = "場所の名前・種別（自宅/職場）・住所・滞在時間・移動手段と距離は、どれを選んでも送ります。" +
-                    "変えると、昨日と今日の分から新しい詳しさで送り直します。",
+            title = txt(R.string.location_detail_to_send),
+            description = txt(R.string.place_names_types_home_work_addresses),
             options = WebhookDetail.entries.map { Triple(it, it.label, it.description) },
             selected = config.detail,
             onSelect = {
@@ -96,9 +97,8 @@ private fun WebhookSettingsCard(viewModel: WebhookViewModel, showOptions: Boolea
 
     if (showFrequencyDialog) {
         WebhookChoiceDialog(
-            title = "送る頻度",
-            description = "中身が変わっていない日は送りません。" +
-                    "ネットワークにつながっていないときは、つながってから送ります。",
+            title = txt(R.string.how_often_to_send),
+            description = txt(R.string.days_without_changes_arent_sent_when),
             options = WebhookFrequency.entries.map { Triple(it, it.label, it.description) },
             selected = config.frequency,
             onSelect = {
@@ -112,21 +112,20 @@ private fun WebhookSettingsCard(viewModel: WebhookViewModel, showOptions: Boolea
     if (showHistoryConfirm) {
         AlertDialog(
             onDismissRequest = { showHistoryConfirm = false },
-            title = { Text("過去の記録を送りますか？") },
+            title = { Text(txt(R.string.send_past_records)) },
             text = {
                 Text(
-                    "記録を始めた日から今日までを、1日ずつ送り直します。取り込んだ日と場所も送ります。" +
-                            "日数が多いと時間がかかります（途中で止まっても、次回の送信で続きから送ります）。"
+                    txt(R.string.sends_every_day_again_one_by_one_from)
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.resendHistory()
                     showHistoryConfirm = false
-                }) { Text("送る") }
+                }) { Text(txt(R.string.send)) }
             },
             dismissButton = {
-                TextButton(onClick = { showHistoryConfirm = false }) { Text("キャンセル") }
+                TextButton(onClick = { showHistoryConfirm = false }) { Text(txt(R.string.cancel_2)) }
             }
         )
     }
@@ -134,22 +133,20 @@ private fun WebhookSettingsCard(viewModel: WebhookViewModel, showOptions: Boolea
     if (showEnableConfirm) {
         AlertDialog(
             onDismissRequest = { showEnableConfirm = false },
-            title = { Text("タイムラインを送信しますか？") },
+            title = { Text(txt(R.string.send_your_timeline)) },
             text = {
                 Text(
-                    "自宅を含む滞在場所・時刻（「送る位置の詳しさ」によっては座標や移動経路も）が、" +
-                            "「${destinationHost(config.url)}」へ定期的に送られます。\n\n" +
-                            "自分で管理しているサーバーなど、信頼できる送信先だけを設定してください。"
+                    txt(R.string.places_you_stayed_including_your_home, destinationHost(config.url))
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.setEnabled(true)
                     showEnableConfirm = false
-                }) { Text("送信する") }
+                }) { Text(txt(R.string.send_2)) }
             },
             dismissButton = {
-                TextButton(onClick = { showEnableConfirm = false }) { Text("キャンセル") }
+                TextButton(onClick = { showEnableConfirm = false }) { Text(txt(R.string.cancel_2)) }
             }
         )
     }
@@ -190,11 +187,11 @@ private fun WebhookSettingsCard(viewModel: WebhookViewModel, showOptions: Boolea
         SettingsClickableItem(
             showChevron = false,
             icon = Icons.Default.Link,
-            title = "送信先URL",
+            title = txt(R.string.destination_url),
             subtitle = when {
-                config.url.isBlank() -> "未設定"
+                config.url.isBlank() -> txt(R.string.not_set)
                 config.url.startsWith("http://", ignoreCase = true) ->
-                    "${destinationHost(config.url)}\n暗号化されない http です（家庭内・VPN 内の送信先だけに使えます）"
+                    txt(R.string.unencrypted_http_only_for_destinations, destinationHost(config.url))
                 else -> destinationHost(config.url)
             },
             onClick = { showUrlDialog = true }
@@ -203,16 +200,16 @@ private fun WebhookSettingsCard(viewModel: WebhookViewModel, showOptions: Boolea
         SettingsClickableItem(
             showChevron = false,
             icon = Icons.Default.Key,
-            title = "署名シークレット",
-            subtitle = if (config.secret.isNotEmpty()) "設定済み（HMAC-SHA256 で本文に署名します）"
-            else "未設定（署名しません。送信先で送り主を確かめられません）",
+            title = txt(R.string.signing_secret),
+            subtitle = if (config.secret.isNotEmpty()) txt(R.string.set_signs_the_body_with_hmac_sha256)
+            else txt(R.string.not_set_not_signed_the_destination_cant),
             onClick = { showSecretDialog = true }
         )
         SettingsDivider()
         SettingsClickableItem(
             showChevron = false,
             icon = Icons.Default.Tune,
-            title = "送る位置の詳しさ",
+            title = txt(R.string.location_detail_to_send),
             subtitle = config.detail.label,
             onClick = { showDetailDialog = true }
         )
@@ -220,7 +217,7 @@ private fun WebhookSettingsCard(viewModel: WebhookViewModel, showOptions: Boolea
         SettingsClickableItem(
             showChevron = false,
             icon = Icons.Default.Schedule,
-            title = "送る頻度",
+            title = txt(R.string.how_often_to_send),
             subtitle = config.frequency.label,
             onClick = { showFrequencyDialog = true }
         )
@@ -228,8 +225,8 @@ private fun WebhookSettingsCard(viewModel: WebhookViewModel, showOptions: Boolea
         SettingsClickableItem(
             showChevron = false,
             icon = Icons.AutoMirrored.Filled.Send,
-            title = "テスト送信",
-            subtitle = if (isSending) "送信中…" else "接続確認用のデータ（ping）を送ります",
+            title = txt(R.string.send_a_test),
+            subtitle = if (isSending) txt(R.string.sending_2) else txt(R.string.sends_data_for_checking_the_connection),
             onClick = { viewModel.sendTest() }
         )
         if (config.isReady) {
@@ -237,31 +234,31 @@ private fun WebhookSettingsCard(viewModel: WebhookViewModel, showOptions: Boolea
             SettingsClickableItem(
                 showChevron = false,
                 icon = Icons.Default.Sync,
-                title = "今すぐ送信",
-                subtitle = if (isSending) "送信中…" else statusLabel(status, LocalAppClock.current.zone()),
+                title = txt(R.string.send_now_2),
+                subtitle = if (isSending) txt(R.string.sending_2) else statusLabel(status, LocalAppClock.current.zone()),
                 onClick = { viewModel.sendNow() }
             )
             SettingsDivider()
             SettingsClickableItem(
                 showChevron = false,
                 icon = Icons.Default.History,
-                title = "過去の記録を送る",
-                subtitle = "記録を始めた日から送り直します（初回は昨日と今日だけを送ります）",
+                title = txt(R.string.send_past_records_2),
+                subtitle = txt(R.string.sends_again_from_the_first_recorded_day),
                 onClick = { showHistoryConfirm = true }
             )
         }
         SettingsDivider()
-        val time = SimpleDateFormat("M/d HH:mm:ss", Locale.JAPAN).inZone(LocalAppClock.current.zone())
+        val time = SimpleDateFormat(txt(R.string.date_format_mmm_d_hh_mm_ss), textLocale()).inZone(LocalAppClock.current.zone())
         SettingsInfoItem(
-            Icons.Default.History, "送信履歴（直近10件）",
-            if (history.isEmpty()) "送信履歴はありません" else history.joinToString("\n") { entry ->
+            Icons.Default.History, txt(R.string.sending_history_last_10),
+            if (history.isEmpty()) txt(R.string.no_sending_history) else history.joinToString("\n") { entry ->
                 val kind = when (entry.event) {
-                    WebhookPayload.EVENT_PING -> "テスト"
-                    WebhookPayload.EVENT_DAY -> "タイムライン"
-                    WebhookPayload.EVENT_PLACES -> "場所"
-                    else -> "現在の状態"
+                    WebhookPayload.EVENT_PING -> txt(R.string.test)
+                    WebhookPayload.EVENT_DAY -> txt(R.string.timeline)
+                    WebhookPayload.EVENT_PLACES -> txt(R.string.places)
+                    else -> txt(R.string.current_status)
                 }
-                "${time.format(Date(entry.at))}　$kind　${if (entry.success) "成功" else "失敗"}"
+                "${time.format(Date(entry.at))}　$kind　${if (entry.success) txt(R.string.success) else txt(R.string.failed_2)}"
             }
         )
     }
@@ -269,7 +266,7 @@ private fun WebhookSettingsCard(viewModel: WebhookViewModel, showOptions: Boolea
 
 /** URL のパスやクエリに含まれる秘密情報は、編集ダイアログだけで表示する。 */
 internal fun destinationHost(url: String): String =
-    runCatching { URI(url).host }.getOrNull() ?: "送信先を確認してください"
+    runCatching { URI(url).host }.getOrNull() ?: txt(R.string.check_the_destination)
 
 @Composable
 internal fun WebhookPanel(
@@ -287,12 +284,12 @@ internal fun WebhookPanel(
     SettingsCard {
         SettingsToggleItem(
             icon = Icons.Default.Webhook,
-            title = "Webhook で送信",
+            title = txt(R.string.send_with_webhook),
             subtitle = when {
-                config.url.isBlank() -> "日ごとのタイムライン（JSON）を自分のサーバーへ送ります。先に送信先URLを設定してください"
-                !hasUrl -> "送信先URLが使えないため送れません。" + WebhookSettingsStore.urlProblem(config.url)
-                !config.enabled -> "停止中・オンにすると指定のサーバーにタイムラインを送信します"
-                else -> "自動送信オン（${config.frequency.label}）"
+                config.url.isBlank() -> txt(R.string.sends_your_daily_timeline_json_to_your)
+                !hasUrl -> txt(R.string.cant_send_because_the_destination_url) + WebhookSettingsStore.urlProblem(config.url)
+                !config.enabled -> txt(R.string.off_when_on_sends_your_timeline_to_the)
+                else -> txt(R.string.automatic_sending_on, config.frequency.label)
             },
             checked = config.enabled,
             onCheckedChange = { enabled ->
@@ -306,7 +303,7 @@ internal fun WebhookPanel(
         )
         if (!config.enabled) {
             TextButton(onClick = { onExpand(!expanded) }, modifier = Modifier.padding(horizontal = 12.dp)) {
-                Text(if (expanded) "送信設定を閉じる" else "送信設定と履歴を表示")
+                Text(if (expanded) txt(R.string.close_sending_settings) else txt(R.string.show_sending_settings_and_history))
             }
             if (!expanded) return@SettingsCard
         }
@@ -356,7 +353,7 @@ private fun <T> WebhookChoiceDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("閉じる") }
+            TextButton(onClick = onDismiss) { Text(txt(R.string.close)) }
         }
     )
 }
@@ -368,13 +365,11 @@ private fun WebhookUrlDialog(initial: String, onSave: (String) -> Unit, onDismis
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("送信先URL") },
+        title = { Text(txt(R.string.destination_url)) },
         text = {
             Column {
                 Text(
-                    "タイムラインを POST で受け取るURLです（例: https://example.com/trode/webhook）。" +
-                            "形式は docs/webhook.md を参照してください。" +
-                            "暗号化されない http:// は、家庭内・VPN 内の送信先（192.168.x.x、.local など）だけに使えます。",
+                    txt(R.string.the_url_that_receives_your_timeline_by),
                     style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -389,7 +384,7 @@ private fun WebhookUrlDialog(initial: String, onSave: (String) -> Unit, onDismis
                             { Text(problem) }
                         }
                         url.isBlank() && initial.isNotBlank() -> {
-                            { Text("空にして保存すると、送信を止めます") }
+                            { Text(txt(R.string.save_it_empty_to_stop_sending)) }
                         }
                         else -> null
                     },
@@ -399,10 +394,10 @@ private fun WebhookUrlDialog(initial: String, onSave: (String) -> Unit, onDismis
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(url) }, enabled = problem == null) { Text("保存") }
+            TextButton(onClick = { onSave(url) }, enabled = problem == null) { Text(txt(R.string.save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("キャンセル") }
+            TextButton(onClick = onDismiss) { Text(txt(R.string.cancel_2)) }
         }
     )
 }
@@ -413,12 +408,11 @@ private fun WebhookSecretDialog(initial: String, onSave: (String) -> Unit, onDis
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("署名シークレット") },
+        title = { Text(txt(R.string.signing_secret)) },
         text = {
             Column {
                 Text(
-                    "送信先と共有する合言葉です。本文の署名（X-Trode-Signature）に使い、" +
-                            "シークレット自体は送りません。送信先にも同じ値を設定してください。",
+                    txt(R.string.a_secret_shared_with_the_destination_it),
                     style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -429,21 +423,21 @@ private fun WebhookSecretDialog(initial: String, onSave: (String) -> Unit, onDis
                     modifier = Modifier.fillMaxWidth()
                 )
                 TextButton(onClick = { secret = WebhookViewModel.generateSecret() }) {
-                    Text("ランダムに生成")
+                    Text(txt(R.string.generate_randomly))
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(secret) }) { Text("保存") }
+            TextButton(onClick = { onSave(secret) }) { Text(txt(R.string.save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("キャンセル") }
+            TextButton(onClick = onDismiss) { Text(txt(R.string.cancel_2)) }
         }
     )
 }
 
 private fun statusLabel(status: WebhookStatus?, zone: ZoneId): String {
-    status ?: return "未送信の日を送ります"
-    val time = SimpleDateFormat("M/d HH:mm", Locale.JAPAN).inZone(zone).format(Date(status.at))
-    return "前回 $time: ${status.message}"
+    status ?: return txt(R.string.sends_days_not_sent_yet)
+    val time = SimpleDateFormat(txt(R.string.date_format_mmm_d_hh_mm), textLocale()).inZone(zone).format(Date(status.at))
+    return txt(R.string.last_time, time, status.message)
 }

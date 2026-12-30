@@ -1,5 +1,7 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import java.util.Locale
 
 /**
@@ -11,7 +13,7 @@ import java.util.Locale
 object UiFormats {
 
     /** 1分に満たない長さの言い方（区間の詳細・場所の詳細） */
-    const val UNDER_A_MINUTE = "1分未満"
+    val UNDER_A_MINUTE: String get() = txt(R.string.under_1_min)
 
     /**
      * 時間の長さ（例: 1時間5分、2時間、10分）
@@ -23,9 +25,9 @@ object UiFormats {
         val minutes = ms / 60_000
         return when {
             minutes < 1 -> underMinute
-            minutes < 60 -> "${minutes}分"
-            minutes % 60 == 0L -> "${minutes / 60}時間"
-            else -> "${minutes / 60}時間${minutes % 60}分"
+            minutes < 60 -> txt(R.string.min, minutes)
+            minutes % 60 == 0L -> txt(R.string.h, minutes / 60)
+            else -> txt(R.string.h_min, minutes / 60, minutes % 60)
         }
     }
 
@@ -35,7 +37,12 @@ object UiFormats {
      * 小数点は端末の言語に関係なく「.」にする（言語によっては「,」になり、単位を小さくする処理とずれるため）
      */
     fun distance(meters: Double): String =
-        if (meters < 1000) "${meters.toInt()}m" else String.format(Locale.US, "%.1fkm", meters / 1000)
+        if (meters < 1000) meters(meters.toInt()) else kilometers(meters / 1000)
+
+    fun meters(meters: Int): String = txt(R.string.distance_in_meters, meters)
+
+    /** km の小数1桁（小数点は [distance] と同じくいつも「.」） */
+    fun kilometers(km: Double): String = txt(R.string.distance_in_kilometers, String.format(Locale.US, "%.1f", km))
 
     /**
      * 全体に占める割合（例: 42%）。全体が0なら null

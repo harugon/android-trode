@@ -1,7 +1,10 @@
 package com.harugon.trode.diagnostics
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ActivityEntity
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.GapSegment
 import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.timeline.MovementMode
@@ -54,15 +57,18 @@ data class SegmentOutline(
  * 入るというだけで、止まっていると決まるわけではない。外した速度の代わりにエンジンは位置の差から速さを求めるが、
  * 位置が大きくずれているときはそちらも誤るので、条件を変えて比べる。
  */
-enum class SpeedTrustRule(val label: String, val description: String) {
+enum class SpeedTrustRule(@param:StringRes private val labelRes: Int, @param:StringRes private val descriptionRes: Int) {
     /** 68% の幅に 0 が入る */
-    ONE_SIGMA("精度 ≥ 速度", "速度の精度（68%の幅）に 0 が入る速度を使わない"),
+    ONE_SIGMA(R.string.accuracy_speed, R.string.ignore_speeds_whose_accuracy_range_68),
 
     /** 約95% の幅（精度の2倍）に 0 が入る。厳しい分、ゆっくり歩く速度まで外していないかを見る */
-    TWO_SIGMA("精度×2 ≥ 速度", "精度の2倍（約95%の幅）に 0 が入る速度を使わない（厳しい）"),
+    TWO_SIGMA(R.string.accuracy_2_speed, R.string.ignore_speeds_whose_doubled_accuracy),
 
     /** 68% の幅に 0 が入り、前の点からの位置の差でも動いていない */
-    ONE_SIGMA_STILL_POSITION("精度 ≥ 速度・位置も動かず", "精度 ≥ 速度で、前の点からの位置の差でも動いていないときだけ使わない（ゆるい）");
+    ONE_SIGMA_STILL_POSITION(R.string.accuracy_speed_and_position_not_moving, R.string.ignore_speeds_only_when_accuracy_speed);
+
+    val label: String get() = txt(labelRes)
+    val description: String get() = txt(descriptionRes)
 
     /**
      * [p] の速度を使わないか（[previous] は時刻で1つ前の点）

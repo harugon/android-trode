@@ -1,9 +1,12 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.R
 import com.harugon.trode.analytics.AnalyticsEvent.Feature
 import com.harugon.trode.analytics.AnalyticsEvent.FeatureUse
 import com.harugon.trode.analytics.AnalyticsEvent.UseResult
 import com.harugon.trode.analytics.LocalAnalytics
+import com.harugon.trode.i18n.monthText
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.ui.components.ReadableLazyColumn
 import com.harugon.trode.ui.screens.settings.SettingsCard
@@ -98,36 +101,36 @@ fun BackupScreen(
     when (val s = state) {
         BackupState.Working -> AlertDialog(
             onDismissRequest = {},
-            title = { Text("処理しています…") },
+            title = { Text(txt(R.string.working)) },
             text = { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) } },
             confirmButton = {}
         )
         is BackupState.Created -> AlertDialog(
             onDismissRequest = viewModel::dismiss,
             icon = { Icon(Icons.Default.Backup, contentDescription = null) },
-            title = { Text("バックアップを作りました") },
+            title = { Text(txt(R.string.backup_created)) },
             text = { Text(summary(s.manifest, zone)) },
             confirmButton = { TextButton(onClick = viewModel::dismiss) { Text("OK") } }
         )
         is BackupState.ReadyToRestore -> AlertDialog(
             onDismissRequest = viewModel::cancelRestore,
             icon = { Icon(Icons.Default.Restore, contentDescription = null) },
-            title = { Text("このバックアップで置き換えますか？") },
+            title = { Text(txt(R.string.replace_with_this_backup)) },
             text = {
                 Text(
                     restoreWarning(s) + summary(s.manifest, zone) + settingsSummary(s.manifest, emptySet()) +
-                        "\n\n今の記録・場所・修正は置き換わり、バックアップより後の記録は消えます。再起動して復元します。",
+                        txt(R.string.your_current_records_places_and_edits),
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 )
             },
             confirmButton = {
-                TextButton(onClick = viewModel::restartToRestore) { Text("再起動して復元", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = viewModel::restartToRestore) { Text(txt(R.string.restart_and_restore), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = viewModel::cancelRestore) { Text("やめる") } }
+            dismissButton = { TextButton(onClick = viewModel::cancelRestore) { Text(txt(R.string.cancel)) } }
         )
         is BackupState.Failed -> AlertDialog(
             onDismissRequest = viewModel::dismiss,
-            title = { Text("できませんでした") },
+            title = { Text(txt(R.string.it_didnt_work)) },
             text = {
                 Text(s.message + (s.manifest?.let { "\n\n" + summary(it, zone) + settingsSummary(it, s.missing) } ?: ""),
                     modifier = Modifier.verticalScroll(rememberScrollState()))
@@ -136,9 +139,9 @@ fun BackupScreen(
                 if (s.restore) TextButton(onClick = {
                     viewModel.dismiss()
                     openLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
-                }) { Text("選び直す") }
+                }) { Text(txt(R.string.choose_again)) }
             },
-            dismissButton = { TextButton(onClick = viewModel::dismiss) { Text("閉じる") } }
+            dismissButton = { TextButton(onClick = viewModel::dismiss) { Text(txt(R.string.close)) } }
         )
         BackupState.Idle -> Unit
     }
@@ -146,9 +149,9 @@ fun BackupScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("バックアップと復元") },
+                title = { Text(txt(R.string.backup_and_restore)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back)) }
                 }
             )
         }
@@ -160,49 +163,48 @@ fun BackupScreen(
         ) {
             item {
                 Text(
-                    "記録・場所・修正・編集の履歴と、判定や地図の設定を1つのファイル（zip）にまとめます。" +
-                            "Webhook の送信先とシークレット、Mapbox のトークンは入れません。",
+                    txt(R.string.puts_records_places_edits_edit_history),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            item { SettingsSectionHeader("手動") }
+            item { SettingsSectionHeader(txt(R.string.manual)) }
             item {
                 SettingsCard {
                     SettingsClickableItem(
                         showChevron = false,
                         icon = Icons.Default.Backup,
-                        title = "バックアップを作る",
-                        subtitle = "保存先を選びます（端末・SD カード・Google ドライブなど）",
+                        title = txt(R.string.create_a_backup),
+                        subtitle = txt(R.string.choose_where_to_save_it_device_sd_card),
                         onClick = { createLauncher.launch(viewModel.suggestedFileName()) }
                     )
                     SettingsDivider()
                     SettingsClickableItem(
                         showChevron = false,
                         icon = Icons.Default.Restore,
-                        title = "バックアップから復元",
-                        subtitle = "中身を確かめてから、今のデータと置き換えます",
+                        title = txt(R.string.restore_from_backup),
+                        subtitle = txt(R.string.check_the_contents_then_replace_the),
                         onClick = { openLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }
                     )
                     SettingsDivider()
                     SettingsClickableItem(
                         showChevron = false,
                         icon = Icons.Default.CalendarMonth,
-                        title = "月ごとのバックアップから復元",
-                        subtitle = "保存先のフォルダ（trode-monthly-…）を選びます",
+                        title = txt(R.string.restore_from_monthly_backup),
+                        subtitle = txt(R.string.choose_the_backup_folder_trode_monthly),
                         onClick = { monthlyLauncher.launch(null) }
                     )
                 }
             }
-            item { SettingsSectionHeader("自動（1日1回）") }
+            item { SettingsSectionHeader(txt(R.string.automatic_once_a_day)) }
             item {
                 SettingsCard {
                     SettingsClickableItem(
                         showChevron = false,
                         icon = Icons.Default.FolderOpen,
-                        title = if (auto.enabled) "保存先のフォルダを変える" else "保存先のフォルダを選んで始める",
-                        subtitle = auto.folder?.lastPathSegment?.let { "保存先: $it" }
-                            ?: "フォルダを他のアプリでクラウドに同期していれば、クラウドにも残ります",
+                        title = if (auto.enabled) txt(R.string.change_the_backup_folder) else txt(R.string.choose_a_backup_folder_to_start),
+                        subtitle = auto.folder?.lastPathSegment?.let { txt(R.string.saved_to, it) }
+                            ?: txt(R.string.if_another_app_syncs_the_folder_to_the),
                         onClick = { folderLauncher.launch(null) }
                     )
                     SettingsDivider()
@@ -211,12 +213,12 @@ fun BackupScreen(
                         SettingsDivider()
                         SettingsInfoItem(
                             icon = Icons.Default.Schedule,
-                            title = "この保存先での自動保存の最終成功",
-                            value = auto.lastSuccess.takeIf { it > 0 }?.backupText(zone) ?: "まだありません"
+                            title = txt(R.string.last_successful_automatic_backup_to_this),
+                            value = auto.lastSuccess.takeIf { it > 0 }?.backupText(zone) ?: txt(R.string.none_yet)
                         )
                         auto.lastFailure?.let { (at, reason) ->
                             Text(
-                                "直近の失敗（${at.backupText(zone)}） $reason",
+                                txt(R.string.last_failure, at.backupText(zone), reason),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (auto.lastError == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                                 modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp)
@@ -226,15 +228,15 @@ fun BackupScreen(
                         SettingsClickableItem(
                             showChevron = false,
                             icon = Icons.Default.Backup,
-                            title = "今すぐバックアップ",
-                            subtitle = if (auto.layout == BackupLayout.MONTHLY) "変わった月をこのフォルダに置きます" else "このフォルダに手動保存します（残す数には入れません）",
+                            title = txt(R.string.back_up_now),
+                            subtitle = if (auto.layout == BackupLayout.MONTHLY) txt(R.string.saves_the_months_that_changed_to_this) else txt(R.string.saves_manually_to_this_folder_not),
                             onClick = viewModel::backupNow
                         )
                         SettingsDivider()
                         SettingsClickableItem(
                             showChevron = false,
                             icon = Icons.Default.Schedule,
-                            title = "自動バックアップをやめる",
+                            title = txt(R.string.stop_automatic_backup),
                             onClick = { viewModel.setAutoBackupFolder(null) },
                             isDestructive = true
                         )
@@ -242,13 +244,13 @@ fun BackupScreen(
                 }
             }
             if (BuildConfig.DROPBOX_APP_KEY.isNotEmpty()) {
-                item { SettingsSectionHeader("Dropbox（1日1回）") }
+                item { SettingsSectionHeader(txt(R.string.dropbox_once_a_day)) }
                 item { DropboxBackupCard() }
             }
             viewModel.lastRestoreFailure?.let { (at, reason) ->
                 item {
                     Text(
-                        "${at.backupText(zone)} の復元は、$reason。元のデータのままです",
+                        txt(R.string.restore_on_your_original_data_is, at.backupText(zone), reason),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 8.dp)
@@ -261,7 +263,7 @@ fun BackupScreen(
                         Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            "${at.backupText(zone)} に、${from.backupText(zone)} のバックアップから復元しました",
+                            txt(R.string.restored_on_from_the_backup_of, at.backupText(zone), from.backupText(zone)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -274,30 +276,30 @@ fun BackupScreen(
 
 /** 復元の確認で、先に伝えること（すべては戻せない・いちばん新しいものではない） */
 internal fun restoreWarning(s: BackupState.ReadyToRestore): String = buildString {
-    if (s.olderSet) append("いちばん新しいバックアップは、壊れているか月のファイルが揃っていないため、その前のものを使います。\n\n")
+    if (s.olderSet) append(txt(R.string.the_newest_backup_is_damaged_or_missing))
     if (s.missingMonths.isNotEmpty()) {
-        val months = s.missingMonths.joinToString("、") { if (it == MonthlyFormat.OTHER) "日付の不明な記録" else "${it.take(4)}年${it.drop(5).toInt()}月" }
-        append("⚠ 次の月は、ファイルがないか壊れているため、位置などの記録を戻せません: $months\n\n")
+        val months = s.missingMonths.joinToString(txt(R.string.list_separator)) { if (it == MonthlyFormat.OTHER) txt(R.string.records_without_a_date) else txt(R.string.year_month, it.take(4), monthText(it.drop(5).toInt())) }
+        append(txt(R.string.locations_and_other_records_cant_be, months))
     }
 }
 
 private fun summary(m: BackupManifest, zone: ZoneId): String = buildString {
-    append("作った日時: ${m.createdAt.backupText(zone)}\n")
-    append("位置の記録: ${m.locationCount}件 ・ 場所: ${m.placeCount}か所\n")
+    append(txt(R.string.created, m.createdAt.backupText(zone)))
+    append(txt(R.string.location_records_places, m.locationCount, m.placeCount))
     if (m.firstRecordAt != null && m.lastRecordAt != null) {
-        append("記録の期間: ${m.firstRecordAt.backupText(zone)} 〜 ${m.lastRecordAt.backupText(zone)}\n")
+        append(txt(R.string.period, m.firstRecordAt.backupText(zone), m.lastRecordAt.backupText(zone)))
     }
-    append("アプリの版: ${m.appVersion}")
+    append(txt(R.string.app_version, m.appVersion))
 }
 
 private fun settingsSummary(m: BackupManifest, missing: Set<String>): String {
     val labels = mapOf(
-        "timeline_settings" to "判定", "timeline_materializer" to "確定処理", "poi_lookup" to "施設名",
-        "map_settings" to "地図", "photo_settings" to "写真", "app_appearance" to "外観"
+        "timeline_settings" to txt(R.string.detection), "timeline_materializer" to txt(R.string.finalizing), "poi_lookup" to txt(R.string.venue_names),
+        "map_settings" to txt(R.string.map), "photo_settings" to txt(R.string.photos), "app_appearance" to txt(R.string.appearance)
     )
-    fun names(keys: Set<String>) = keys.joinToString("、") { labels[it] ?: it }.ifEmpty { "なし" }
+    fun names(keys: Set<String>) = keys.joinToString(txt(R.string.list_separator)) { labels[it] ?: it }.ifEmpty { txt(R.string.none) }
     val included = labels.keys.intersect(m.prefs.toSet())
-    return "\n\n復元する設定　" + names(included - missing) +
-        "\n端末のまま　" + names((labels.keys - included) + setOf("Webhook", "Mapboxトークン", "自動保存先")) +
-        "\n不足　" + names(missing)
+    return txt(R.string.settings_restored) + names(included - missing) +
+        txt(R.string.kept_on_this_device) + names((labels.keys - included) + setOf("Webhook", txt(R.string.mapbox_token), txt(R.string.automatic_backup_location))) +
+        txt(R.string.missing) + names(missing)
 }

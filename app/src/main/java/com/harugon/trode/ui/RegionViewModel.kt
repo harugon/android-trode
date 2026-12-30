@@ -4,6 +4,8 @@ import android.app.Activity
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.region.RegionAdvisor
 import com.harugon.trode.region.RegionPack
 import com.harugon.trode.region.RegionPacks
@@ -78,9 +80,9 @@ class RegionViewModel @Inject constructor(
                     is FsqImportResult.Imported -> {
                         // 取り込む前に見つからなかった場所を調べ直す
                         settings.markPoiSourceChanged()
-                        _messages.tryEmit("施設データを取り込みました（${result.info.rowCount}件）")
+                        _messages.tryEmit(txt(R.string.imported_venue_data_venues, result.info.rowCount))
                     }
-                    is FsqImportResult.Invalid -> _messages.tryEmit("取り込めませんでした: ${result.reason}")
+                    is FsqImportResult.Invalid -> _messages.tryEmit(txt(R.string.couldnt_import, result.reason))
                 }
             } finally {
                 _importing.value = false
@@ -91,7 +93,7 @@ class RegionViewModel @Inject constructor(
     fun deleteImported() {
         viewModelScope.launch {
             store.delete()
-            _messages.tryEmit("取り込んだ施設データを削除しました")
+            _messages.tryEmit(txt(R.string.deleted_the_imported_venue_data))
         }
     }
 }
