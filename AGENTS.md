@@ -1,0 +1,14 @@
+# エージェント向けの手引き
+
+ビルドの基本は [README.md](README.md) の「ビルド」にある。
+
+## Maven が失敗するときは、ミラーを使う
+
+Maven Central は、CI やクラウドの環境から `429 Too Many Requests` を返すことがある。依存の取得が失敗したら、同じ所へ何度もやり直さず、`-I gradle/mirror.init.gradle.kts` を付けて Google のミラーから取る。
+
+```bash
+LANG=C.UTF-8 LC_ALL=C.UTF-8 ./gradlew -I gradle/mirror.init.gradle.kts :app:testDebugUnitTest
+```
+
+- `Failed to fetch maven artifact org.robolectric:android-all-instrumented` も同じ原因。Robolectric は Gradle を通さず自分で取りに行くが、この設定で一緒にミラーへ向く。テストが `classMethod FAILED` で大量に落ちたら、コードを疑う前にログの `429` を探す
+- ミラーを使うために `settings.gradle.kts` のリポジトリを書き換えない
