@@ -621,6 +621,7 @@
     <string name="walking_and_running">Walking and running</string>
     <string name="car_and_train">Car and train</string>
     <!-- timeline/MunicipalityMap.kt -->
+    <string name="municipalities_mode">Municipalities</string>
     <string name="municipalities">municipalities</string>
     <string name="municipalities_2">municipalities</string>
     <string name="municipalities_3">municipalities</string>

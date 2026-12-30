@@ -20,6 +20,7 @@ import kotlin.math.sin
  * ストアのスクリーンショットに写す、見本の3日分の記録
  *
  * 道の形（[DemoRoutes]）と下の予定から、位置と行動の記録を作る。誰かの記録ではなく、時刻・速さ・誤差は作ったもの。
+ * 場所と道路の名前は、日本語と英語を用意している（英語の道路の名前は、アプリが英語の画面で出すものと同じ OpenStreetMap の name:en）。
  * 乱数の種を固定しているので、何度作っても同じになる（画面の時刻・距離・経路が毎回そろう）。
  */
 object DemoTrips {
@@ -55,7 +56,7 @@ object DemoTrips {
             override val start: LocalTime,
             override val end: LocalTime,
             val route: String,
-            val roads: List<String> = emptyList()
+            val roads: List<Name> = emptyList()
         ) : Leg {
             val byCar: Boolean get() = roads.isNotEmpty()
         }
@@ -63,30 +64,40 @@ object DemoTrips {
         class Stay(override val start: LocalTime, override val end: LocalTime, val spot: Spot) : Leg
     }
 
-    private enum class Spot(val label: String, val latitude: Double, val longitude: Double, val radius: Double, val area: String) {
-        LUNCH("名駅でランチ", 35.17228, 136.88492, 40.0, "名古屋市中村区"),
-        STATION("名古屋駅", 35.17080, 136.88304, 50.0, "名古屋市中村区"),
-        STATION_FRONT("名古屋駅前", 35.17203, 136.88358, 40.0, "名古屋市中村区"),
-        OKAZAKI_CASTLE("岡崎城", 34.95630, 137.15880, 100.0, "岡崎市康生町"),
-        TOYOHASHI_STATION("豊橋駅", 34.76290, 137.38160, 80.0, "豊橋市花田町");
+    /** 日本語と英語の名前 */
+    class Name(private val japanese: String, private val english: String) {
+        fun text(inEnglish: Boolean): String = if (inEnglish) english else japanese
+    }
+
+    enum class Spot(val label: Name, val latitude: Double, val longitude: Double, val radius: Double, val area: Name) {
+        LUNCH(Name("名駅でランチ", "Lunch in Meieki"), 35.17228, 136.88492, 40.0, NAKAMURA),
+        STATION(Name("名古屋駅", "Nagoya Station"), 35.17080, 136.88304, 50.0, NAKAMURA),
+        STATION_FRONT(Name("名古屋駅前", "Nagoya Station Front"), 35.17203, 136.88358, 40.0, NAKAMURA),
+        OKAZAKI_CASTLE(Name("岡崎城", "Okazaki Castle"), 34.95630, 137.15880, 100.0, Name("岡崎市康生町", "Koseicho, Okazaki")),
+        TOYOHASHI_STATION(Name("豊橋駅", "Toyohashi Station"), 34.76290, 137.38160, 80.0, Name("豊橋市花田町", "Hanadacho, Toyohashi"));
 
         val placeId: Long get() = ordinal + 1L
     }
+
+    private val TOMEI = Name("東名高速道路", "Tomei Expressway")
+    private val MEISHIN = Name("名神高速道路", "Meishin Expressway")
+    private val SHIN_MEISHIN = Name("新名神高速道路", "Shin-Meishin Expressway")
+    private val ROUTE_22 = Name("国道22号", "National Route 22")
 
     private fun at(hour: Int, minute: Int) = LocalTime.of(hour, minute)
 
     private val DAYS: Map<LocalDate, List<Leg>> = mapOf(
         MIKAWA_DAY to listOf(
-            Leg.Move(at(9, 30), at(10, 25), DemoRoutes.TO_OKAZAKI, listOf("東名高速道路")),
+            Leg.Move(at(9, 30), at(10, 25), DemoRoutes.TO_OKAZAKI, listOf(TOMEI)),
             Leg.Stay(at(10, 25), at(11, 50), Spot.OKAZAKI_CASTLE),
-            Leg.Move(at(11, 50), at(12, 40), DemoRoutes.TO_TOYOHASHI, listOf("東名高速道路")),
+            Leg.Move(at(11, 50), at(12, 40), DemoRoutes.TO_TOYOHASHI, listOf(TOMEI)),
             Leg.Stay(at(12, 40), at(14, 0), Spot.TOYOHASHI_STATION)
         ),
         HIGHWAY_DAY to listOf(
-            Leg.Move(at(10, 18), at(11, 28), DemoRoutes.HIGHWAY, listOf("名神高速道路", "新名神高速道路"))
+            Leg.Move(at(10, 18), at(11, 28), DemoRoutes.HIGHWAY, listOf(MEISHIN, SHIN_MEISHIN))
         ),
         CITY_DAY to listOf(
-            Leg.Move(at(11, 30), at(11, 47), DemoRoutes.CAR_IN, listOf("国道22号")),
+            Leg.Move(at(11, 30), at(11, 47), DemoRoutes.CAR_IN, listOf(ROUTE_22)),
             Leg.Move(at(11, 47), at(12, 4), DemoRoutes.WALK_IN),
             Leg.Stay(at(12, 4), at(12, 52), Spot.LUNCH),
             Leg.Move(at(12, 52), at(12, 57), DemoRoutes.WALK_TO_STATION),
@@ -94,11 +105,12 @@ object DemoTrips {
             Leg.Move(at(13, 56), at(14, 1), DemoRoutes.WALK_TO_FRONT),
             Leg.Stay(at(14, 1), at(14, 13), Spot.STATION_FRONT),
             Leg.Move(at(14, 13), at(14, 26), DemoRoutes.WALK_OUT),
-            Leg.Move(at(14, 26), at(14, 46), DemoRoutes.CAR_OUT, listOf("国道22号"))
+            Leg.Move(at(14, 26), at(14, 46), DemoRoutes.CAR_OUT, listOf(ROUTE_22))
         )
     )
 
-    fun build(): Records {
+    /** @param inEnglish 場所と道路の名前を英語にするか */
+    fun build(inEnglish: Boolean = false): Records {
         val random = Random(26)
         val locations = mutableListOf<LocationEntity>()
         val activities = mutableListOf<ActivityEntity>()
@@ -113,7 +125,7 @@ object DemoTrips {
                         locations += move(leg, start, end, random)
                         activities += samples(start, end, if (leg.byCar) ActivityEntity.TYPE_IN_VEHICLE else ActivityEntity.TYPE_WALKING)
                         if (leg.byCar) routes += TripRouteEntity(
-                            startTime = start, endTime = end, kind = "ROAD_VEHICLE", names = leg.roads.joinToString("\n"), checkedAt = end
+                            startTime = start, endTime = end, kind = "ROAD_VEHICLE", names = leg.roads.joinToString("\n") { it.text(inEnglish) }, checkedAt = end
                         )
                     }
                     is Leg.Stay -> {
@@ -135,8 +147,9 @@ object DemoTrips {
             // 住所も施設名も調べ終えたことにして、外へ問い合わせさせない
             PlaceEntity(
                 placeId = it.placeId,
-                latitude = it.latitude, longitude = it.longitude, radiusMeters = it.radius, name = it.label,
-                address = "愛知県${it.area}", addressShort = it.area,
+                latitude = it.latitude, longitude = it.longitude, radiusMeters = it.radius, name = it.label.text(inEnglish),
+                address = if (inEnglish) "${it.area.text(true)}, Aichi, Japan" else "愛知県${it.area.text(false)}",
+                addressShort = it.area.text(inEnglish),
                 geocodeAttemptedAt = created, poiAttemptedAt = created, imageAttemptedAt = created,
                 createdAt = created, updatedAt = created
             )
@@ -211,3 +224,5 @@ class DemoClock : AppClock {
     override fun zone(): ZoneId = DemoTrips.ZONE
     override fun elapsedRealtime(): Long = android.os.SystemClock.elapsedRealtime()
 }
+
+private val NAKAMURA = DemoTrips.Name("名古屋市中村区", "Nakamura Ward, Nagoya")

@@ -615,6 +615,7 @@
     <string name="walking_and_running">徒歩・走行</string>
     <string name="car_and_train">車・電車</string>
     <!-- timeline/MunicipalityMap.kt -->
+    <string name="municipalities_mode">市区町村</string>
     <string name="municipalities">市区町村</string>
     <string name="municipalities_2">区市町村</string>
     <string name="municipalities_3">市町村</string>

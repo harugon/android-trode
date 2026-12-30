@@ -1,5 +1,5 @@
 // アプリの画面に見出しと端末の枠を付けて、1080x1920（透過なしの PNG）にする
-//   node frame.js <画面の画像のフォルダ> <出力先のフォルダ>（中に ja-JP と en-US を作る）
+//   node frame.js <画面の画像のフォルダ> <出力先のフォルダ> <ja-JP か en-US>（出力先の中に、その言語のフォルダを作る）
 // ブラウザは入っている Chrome を使う。別の場所のものは CHROME_PATH で渡す
 const fs = require('fs')
 const path = require('path')
@@ -40,28 +40,26 @@ img { display: block; width: ${shot.width}px; border-radius: ${radius}px }
 </style><h1><span>${title}</span></h1><p><span>${subtitle}</span></p>${credit}<div><img src="${url(image)}">${STATUS_BAR}</div></html>`
 }
 
-async function main([input, output]) {
-  if (!input || !output) throw new Error('使い方: node frame.js <画面の画像のフォルダ> <出力先のフォルダ>')
+async function main([input, output, language]) {
+  if (!input || !output || !LANGUAGES.includes(language)) throw new Error(`使い方: node frame.js <画面の画像のフォルダ> <出力先のフォルダ> <${LANGUAGES.join(' か ')}>`)
   const shots = JSON.parse(fs.readFileSync(path.join(__dirname, 'shots.json'), 'utf8'))
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })
   const temporary = path.join(__dirname, '.frame.html')
   try {
     const tab = await browser.newPage({ viewport: { width: 1080, height: 1920 } })
-    for (const language of LANGUAGES) {
-      const folder = path.join(output, language)
-      fs.rmSync(folder, { recursive: true, force: true })
-      fs.mkdirSync(folder, { recursive: true })
-      for (const shot of shots) {
-        const image = path.join(input, `${shot.name}.png`)
-        if (!fs.existsSync(image)) throw new Error(`${image} がありません`)
-        fs.writeFileSync(temporary, page(shot, language, image))
-        await tab.goto(url(temporary))
-        await tab.evaluate(() => document.fonts.ready)
-        const widest = await tab.evaluate(() => Math.max(...[...document.querySelectorAll('span')].map(e => e.getBoundingClientRect().width)))
-        if (widest > 1020) throw new Error(`${language} ${shot.name}: 見出しが画像の幅に収まりません（${Math.round(widest)}px）`)
-        await tab.screenshot({ path: path.join(folder, `${shot.name}.png`) })
-        console.log(`${language}/${shot.name}`)
-      }
+    const folder = path.join(output, language)
+    fs.rmSync(folder, { recursive: true, force: true })
+    fs.mkdirSync(folder, { recursive: true })
+    for (const shot of shots) {
+      const image = path.join(input, `${shot.name}.png`)
+      if (!fs.existsSync(image)) throw new Error(`${image} がありません`)
+      fs.writeFileSync(temporary, page(shot, language, image))
+      await tab.goto(url(temporary))
+      await tab.evaluate(() => document.fonts.ready)
+      const widest = await tab.evaluate(() => Math.max(...[...document.querySelectorAll('span')].map(e => e.getBoundingClientRect().width)))
+      if (widest > 1020) throw new Error(`${language} ${shot.name}: 見出しが画像の幅に収まりません（${Math.round(widest)}px）`)
+      await tab.screenshot({ path: path.join(folder, `${shot.name}.png`) })
+      console.log(`${language}/${shot.name}`)
     }
   } finally {
     fs.rmSync(temporary, { force: true })

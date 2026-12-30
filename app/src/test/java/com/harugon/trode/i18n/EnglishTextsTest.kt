@@ -10,6 +10,7 @@ import com.harugon.trode.time.FakeClock
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.StatsPeriod
+import com.harugon.trode.timeline.TripRoutes
 import com.harugon.trode.ui.SearchResults
 import com.harugon.trode.ui.UiFormats
 import com.harugon.trode.ui.YearRecapText
@@ -70,6 +71,23 @@ class EnglishTextsTest {
         assertEquals(listOf("Walking", "Mon, Dec 28, 2026"), labels)
         RuntimeEnvironment.setQualifiers("ja-rJP")
         assertEquals(listOf("歩行", "2026年12月28日(月)"), labels)
+    }
+
+    @Test
+    fun `道路は英語名を先に使い、路線の集計で突き合わせる線路の名前は変えない`() {
+        val json = """
+            {"elements": [
+              {"type": "way", "id": 1, "tags": {"highway": "motorway", "name": "名神高速道路", "name:en": "Meishin Expressway"},
+               "geometry": [{"lat": 35.0, "lon": 135.0}, {"lat": 35.0, "lon": 135.1}]},
+              {"type": "way", "id": 2, "tags": {"highway": "primary", "name": "御堂筋"},
+               "geometry": [{"lat": 35.0, "lon": 135.0}, {"lat": 35.0, "lon": 135.1}]},
+              {"type": "way", "id": 3, "tags": {"railway": "rail", "name": "山手線", "name:en": "Yamanote Line"},
+               "geometry": [{"lat": 35.0, "lon": 135.0}, {"lat": 35.0, "lon": 135.1}]}
+            ]}
+        """
+        assertEquals(listOf("Meishin Expressway", "御堂筋", "山手線"), TripRoutes.parse(json).ways.map { it.name })
+        RuntimeEnvironment.setQualifiers("ja-rJP")
+        assertEquals(listOf("名神高速道路", "御堂筋", "山手線"), TripRoutes.parse(json).ways.map { it.name })
     }
 
     @Test

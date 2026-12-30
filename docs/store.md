@@ -18,11 +18,11 @@
 
 ## スクリーンショット
 
-GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュレーターで画面を撮り、見出しと端末の枠を付ける。手で動かしたときだけ撮り、リリースやプルリクエストでは動かない。画像はリポジトリにコミットしない。
+GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュレーターで日本語と英語の画面を撮り、見出しと端末の枠を付ける。手で動かしたときだけ撮り、リリースやプルリクエストでは動かない。画像はリポジトリにコミットしない。
 
 1. 変えたブランチを push する
 2. Actions →「Store screenshots」→「Run workflow」でそのブランチを選ぶ
-3. 実行のページの Artifacts から `store-screenshots` をダウンロードし（30日で消える）、中の `ja-JP`・`en-US` の画像を Play Console に上げる
+3. 実行のページの Artifacts から `store-screenshots-ja-JP` と `store-screenshots-en-US` をダウンロードし（30日で消える）、中の画像を Play Console に上げる
 
 「Run workflow」は、このワークフローが `main` に入ってから使える。
 
@@ -30,14 +30,14 @@ GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュ�
 
 | 変えたいもの | 場所 |
 |---|---|
-| 記録（日付・時刻・経路・滞在先） | `app/src/demo` の `DemoTrips`・`DemoRoutes` |
+| 記録（日付・時刻・経路・滞在先と、その日本語・英語の名前） | `app/src/demo` の `DemoTrips`・`DemoRoutes` |
 | アプリの中の「今」 | `DemoTrips.NOW`（「2日前」などの表示がこれで決まる） |
 | 撮る画面・地図とタイムラインの分け方・リプレイの位置 | `app/src/androidTest` の `StoreScreenshots` |
 | 端末の大きさ | `.github/ci/emulator.sh` |
 | 見出し・色・並び | `tools/store-screenshots/shots.json` |
 | 枠・ステータスバー（撮るときは消し、枠と一緒に描く） | `tools/store-screenshots/frame.js` |
 
-記録は作ったもので、誰かの記録ではない。道の形だけを実際の道路に合わせている。地図はその時のものを取りに行くので、地図の側が変われば画像も変わる。画面の部品は名前（読み上げの説明）で探すので、名前を変えたら `StoreScreenshots` も直す。
+記録は作ったもので、誰かの記録ではない。道の形だけを実際の道路に合わせている。地図はその時のものを取りに行くので、地図の側が変われば画像も変わる。画面の部品は名前（読み上げの説明）で探すので、使う文（`R.string` の名前）を変えたら `StoreScreenshots` も直す。
 
 ## 出す AAB
 

@@ -5,6 +5,7 @@ import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.TripRouteEntity
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
+import com.harugon.trode.i18n.isJapaneseText
 import com.harugon.trode.i18n.txt
 import org.json.JSONException
 import org.json.JSONObject
@@ -612,11 +613,13 @@ object TripRoutes {
     /**
      * 線路・道路の表示名
      *
-     * 日本語名（name:ja）、名前（name）の順に使う。名前のない日本の一般国道（trunk）は番号から「国道246号」とする。
+     * 日本語名（name:ja）、名前（name）の順に使う。英語の画面では、道路は英語名（name:en）を先に使う
+     * （線路の名前は、日本の路線の集計で突き合わせるので変えない）。名前のない日本の一般国道（trunk）は番号から「国道246号」とする。
      * 県道・高速道路は番号だけでは名前にしない（県道の番号は都道府県ごとで、高速道路は名前が付いていることが多い）。
      * 日本以外では、英字を含む番号（例: US 101・I 280）を名前の代わりに使う。
      */
     private fun nameOf(tags: JSONObject, highway: String, at: Pair<Double, Double>): String? {
+        if (highway in ROAD_TYPES && !isJapaneseText()) tags.optString("name:en").trim().ifEmpty { null }?.let { return it }
         val name = tags.optString("name:ja").trim().ifEmpty { tags.optString("name").trim() }
         if (name.isNotEmpty()) return name
         val ref = tags.optString("ref").trim().substringBefore(';').trim()
