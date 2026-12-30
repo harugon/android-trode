@@ -154,6 +154,7 @@ object Routes {
     fun recordProblems(day: Long? = null, days: Int = 7) = "record_problems/${day ?: "today"}/$days"
     const val PRIVACY = "privacy"
     const val ONBOARDING = "onboarding"
+    const val MOVIE = "movie"
     const val YEAR_RECAP = "recap/{${YearRecapViewModel.ARG_YEAR}}"
 
     const val HERE = "here/{${HereViewModel.ARG_LATITUDE}}/{${HereViewModel.ARG_LONGITUDE}}"
@@ -488,8 +489,10 @@ private fun AppNavHost(
                 onOpenDay = openDay
             )
         }
+        composable(Routes.MOVIE) { com.harugon.trode.ui.movie.MovieScreen(onBack = back) }
         composable(Screen.Stats.route) {
             StatsScreen(
+                onOpenMovie = { navController.navigate(Routes.MOVIE) },
                 onOpenTrip = openDay,
                 onOpenPlace = { navController.navigate(Routes.place(it)) },
                 onOpenYearRecap = { navController.navigate(Routes.yearRecap(it)) }

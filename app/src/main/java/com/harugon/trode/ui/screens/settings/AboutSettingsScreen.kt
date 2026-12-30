@@ -32,7 +32,7 @@ internal fun AboutSettingsScreen(
     section: SettingsSection? = null
 ) {
     val uriHandler = LocalUriHandler.current
-    val appliedMap = LocalMapSettings.current.effective
+    val appliedMap = LocalMapSettings.current
     val updatesAvailable = AppUpdates.isAvailable
     val start = when (section) {
         SettingsSection.UPDATE -> if (updatesAvailable) 1 else 0

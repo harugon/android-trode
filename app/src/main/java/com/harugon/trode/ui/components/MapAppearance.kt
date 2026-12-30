@@ -116,7 +116,7 @@ fun MapLibreMap.applyMapSettings(
     onStyleLoaded: (Style) -> Unit
 ) {
     val style = settings.effective
-    val uri = style.styleUri(settings.mapboxToken) ?: settings.default.styleUriBase
+    val uri = settings.custom?.styleUri(context) ?: style.styleUri(settings.mapboxToken) ?: settings.default.styleUriBase
     if (style.requiresToken) {
         MapLibre.getInstance(context, settings.mapboxToken, WellKnownTileServer.Mapbox)
     }
@@ -128,7 +128,7 @@ fun MapLibreMap.applyMapSettings(
         if (style == MapStyle.GSI_PHOTO) loaded.useGsiPhoto()
         if (style.hidesMapSymbols) loaded.hideMapSymbols()
         if (style.hasHillshade) loaded.addGsiHillshade()
-        loaded.applyLabelLanguage(fields)
+        if (settings.custom == null) loaded.applyLabelLanguage(fields)
         // 端末で文字を大きくしているときは、地図の地名も大きくする（設定の選択肢は増やさない）
         loaded.scaleLabels(configuration.fontScale)
         onStyleLoaded(loaded)
@@ -175,11 +175,11 @@ fun BoxScope.MapSourceCredit(
     bottomInset: Dp = 0.dp,
     onHeightChanged: (Int) -> Unit = {}
 ) {
-    val credit = style.sourceCredit ?: return
+    val credit = LocalMapSettings.current.custom?.credit ?: style.sourceCredit ?: return
     val url = style.sourceCreditUrl
     val uriHandler = LocalUriHandler.current
     // MapLibre のロゴ（左下）の右に、i ボタンと同じ位置で並べる
-    val start = (MAPBOX_LOGO_MARGIN_DP + MAPLIBRE_LOGO_WIDTH_DP + MAPBOX_LOGO_MARGIN_DP / 2).dp
+    val start = (if (LocalMapSettings.current.custom != null) 148f else MAPBOX_LOGO_MARGIN_DP + MAPLIBRE_LOGO_WIDTH_DP + MAPBOX_LOGO_MARGIN_DP / 2).dp
     Text(
         text = credit,
         style = MaterialTheme.typography.labelSmall,

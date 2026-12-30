@@ -122,7 +122,7 @@ internal fun HeatContent(
 
 @Composable
 private fun Legend(days: Int) {
-    val color = Color(if (LocalMapSettings.current.effective.isDark) MOVEMENT_LINE_DARK else MOVEMENT_LINE_LIGHT)
+    val color = Color(if (LocalMapSettings.current.isDark) MOVEMENT_LINE_DARK else MOVEMENT_LINE_LIGHT)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) {

@@ -69,7 +69,7 @@ class SettingsViewModel @Inject constructor(
     private val timelineRepository: TimelineRepository,
     private val fusedLocationClient: FusedLocationProviderClient,
     private val timelineSettingsStore: TimelineSettingsStore,
-    private val mapSettingsStore: MapSettingsStore,
+    internal val mapSettingsStore: MapSettingsStore,
     private val photoSettingsStore: PhotoSettingsStore,
     private val devicePhotos: DevicePhotos,
     private val appearanceStore: AppearanceStore,

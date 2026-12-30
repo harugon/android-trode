@@ -156,7 +156,7 @@ private fun SettingsMenu(
     val query by overview.query.collectAsStateWithLifecycle()
     val recording by viewModel.isServiceEnabled.collectAsStateWithLifecycle()
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
-    val map = LocalMapSettings.current.effective
+    val map = LocalMapSettings.current
     val wifi by viewModel.wifiTrialEnabled.collectAsStateWithLifecycle()
     val poi by viewModel.poiLookupEnabled.collectAsStateWithLifecycle()
     val widget by viewModel.showWidgetPlaceNames.collectAsStateWithLifecycle()
