@@ -196,6 +196,10 @@ class OverpassPoiTest {
         // できたばかりの場所は、夜の滞在で自宅の候補か見分けられるよう1日待つ
         assertFalse(PlacePoiNamer.needsLookup(base.copy(createdAt = now - 23 * 60 * 60 * 1000L), now))
         assertTrue(PlacePoiNamer.needsLookup(base.copy(createdAt = now - 25 * 60 * 60 * 1000L), now))
+        // 離れた場所を端末の中で探すときは待たない（ほかの条件は変わらない）
+        assertTrue(PlacePoiNamer.needsLookup(base.copy(createdAt = now), now, skipsWait = true))
+        assertFalse(PlacePoiNamer.needsLookup(base.copy(createdAt = now, name = "行きつけ"), now, skipsWait = true))
+        assertFalse(PlacePoiNamer.needsLookup(base.copy(createdAt = now, poiAttemptedAt = now), now, skipsWait = true))
     }
 
     @Test
