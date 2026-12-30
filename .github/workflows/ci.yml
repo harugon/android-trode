@@ -50,6 +50,8 @@ jobs:
           node --test tools/gps-debugger/debugger.test.cjs
           python3 -m unittest discover -s server/tests -v
           python3 -m unittest discover -s .github/ci -v
+          python3 -m pip install --quiet --break-system-packages 'duckdb==2.0.1'
+          python3 -m unittest discover -s tools/fsq -v
 
       - name: 単体テスト
         run: |
@@ -95,7 +97,7 @@ jobs:
       # Google Play に出す形（アプリ内更新なし）の AAB が作れて、更新の処理と権限が残っていないことを確かめる
       - name: Google Play 用の AAB（署名なし）
         run: |
-          ./gradlew :app:bundleRelease -Ptrode.updater=false --console=plain
+          ./gradlew :app:bundleRelease -Ptrode.updater=false -Ptrode.play=true --console=plain
           python3 .github/ci/check_play.py app/build/outputs/bundle/release/app-release.aab
 
       # 送信の仕組みを入れたビルドも作れて、位置などを消してから渡すことを確かめる（送信先は渡さない）

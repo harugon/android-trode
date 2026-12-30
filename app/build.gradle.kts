@@ -35,6 +35,10 @@ val updaterEnabled = (findProperty("trode.updater") as String?)?.toBoolean() ?: 
 val updateBaseUrl = if (updaterEnabled) givenUpdateBaseUrl else ""
 require(updateBaseUrl.isEmpty() || updateBaseUrl.startsWith("https://")) { "update base URL must use https" }
 
+// 地域データ（施設データ）の受け取り元。Google Play に出す AAB は -Ptrode.play=true で作り、Play Asset Delivery のパックで配る。
+// 既定（APK を直接配る版）は、アプリの中から GitHub Releases へ取りに行く
+val playEnabled = (findProperty("trode.play") as String?)?.toBoolean() ?: false
+
 // Open Places API のキー（場所の編集画面での施設名の手動検索に使う）。ソースには書かず、
 // local.properties の openplaces.api.key か環境変数 OPEN_PLACES_API_KEY から読む。空なら検索の項目は出ない
 val openPlacesApiKey: String = localProperties.getProperty("openplaces.api.key") ?: System.getenv("OPEN_PLACES_API_KEY") ?: ""
@@ -124,8 +128,8 @@ android {
         buildConfigField("boolean", "FIREBASE_AVAILABLE", "false")
     }
 
-    // 地域ごとに圧縮済み。AssetManager.openFd から直接読む。
-    androidResources { noCompress += "fsqp" }
+    // 地域データのパック（settings.gradle.kts が、置いてあるデータの分だけ足す）
+    if (playEnabled) assetPacks += rootProject.subprojects.map { it.path }.filter { it.startsWith(":region_") }
 
     sourceSets {
         // Firebase（利用状況の計測・クラッシュの送信など）の実装を選ぶ（analytics/RemoteServicesFactory）。
@@ -138,6 +142,9 @@ android {
         // 自動アップデートの実装を選ぶ（update/AppUpdates）
         getByName("main").kotlin.directories.add(if (updaterEnabled) "src/updater/java" else "src/noupdater/java")
         if (updaterEnabled) getByName("main").res.directories.add("src/updater/res")
+        // 地域データの受け取り元を選ぶ（region/RegionPackSource）
+        getByName("main").kotlin.directories.add(if (playEnabled) "src/play/java" else "src/direct/java")
+        if (!playEnabled) getByName("test").kotlin.directories.add("src/testDirect/java")
         // ストアのスクリーンショットに写す見本の記録（アプリには入れない）
         getByName("test").kotlin.directories.add("src/demo/java")
         getByName("androidTest").kotlin.directories.add("src/demo/java")
@@ -172,7 +179,7 @@ android {
                 values.forEach { (name, value) -> resValue("string", name, value) }
             }
             signingConfig = signingConfigs.findByName("release")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -272,6 +279,9 @@ dependencies {
 
     // --- 自動アップデート（:updater。配信サーバーの URL を渡したときだけ入れる） ---
     if (updaterEnabled) implementation(project(":updater"))
+
+    // --- 地域データを Google Play から受け取る（-Ptrode.play=true のときだけ） ---
+    if (playEnabled) implementation(libs.play.asset.delivery)
 
     // --- ホーム画面のウィジェット ---
     implementation(libs.androidx.glance.appwidget)

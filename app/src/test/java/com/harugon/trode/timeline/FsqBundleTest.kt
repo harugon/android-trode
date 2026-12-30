@@ -45,7 +45,7 @@ class FsqBundleTest {
     @Test
     fun acrossBoundary() {
         val bundle = sample()
-        assertEquals(FsqDataInfo("2026-11-17", null, 2, bundled = true), bundle.info)
+        assertEquals(FsqDataInfo("2026-11-17", null, 2, pack = true), bundle.info)
         val rows = bundle.query(FsqOsPlaces.boundingBox(35.0, 139.0, 10.0))
         assertEquals(listOf("南店", "北店"), rows.map { it.name })
         assertEquals(34.999999, rows.first().latitude, 0.0000001)

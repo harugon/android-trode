@@ -1,7 +1,5 @@
 package com.harugon.trode.ui.screens.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -48,7 +46,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.timeline.FrequentPlace
-import com.harugon.trode.timeline.FsqDataInfo
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.SettingsViewModel
 import com.harugon.trode.ui.components.LocationConsentDialog
@@ -60,6 +57,7 @@ import com.harugon.trode.ui.components.LocationConsentDialog
 internal fun PlaceSettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     onBack: (() -> Unit)?,
+    onNavigate: (String) -> Unit,
     section: SettingsSection? = null
 ) {
     val homeWork by viewModel.homeWork.collectAsStateWithLifecycle()
@@ -68,13 +66,7 @@ internal fun PlaceSettingsScreen(
     val poiLookupEnabled by viewModel.poiLookupEnabled.collectAsStateWithLifecycle()
     val routeLookupEnabled by viewModel.routeLookupEnabled.collectAsStateWithLifecycle()
     val poiSource by viewModel.poiSource.collectAsStateWithLifecycle()
-    val osmFallback by viewModel.osmFallback.collectAsStateWithLifecycle()
-    val fsqData by viewModel.fsqData.collectAsStateWithLifecycle()
-    val isImportingFsq by viewModel.isImportingFsq.collectAsStateWithLifecycle()
-    // SQLite の MIME は端末やアプリによってまちまちなので、種類で絞らない
-    val fsqLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) viewModel.importFsqData(uri)
-    }
+    val dataInstalled by viewModel.regionDataInstalled.collectAsStateWithLifecycle()
 
     var showRouteDetails by rememberSaveable { mutableStateOf(section == SettingsSection.TRIP) }
     var showPoiSourceDialog by remember { mutableStateOf(false) }
@@ -100,24 +92,13 @@ internal fun PlaceSettingsScreen(
             onDismiss = { consentFor = null }
         )
     }
-    var showFallbackConsent by rememberSaveable { mutableStateOf(false) }
-    if (showFallbackConsent) {
-        LocationConsentDialog(
-            PoiSource.OPEN_STREET_MAP.label, automatic = true,
-            onConfirm = {
-                viewModel.setOsmFallback(true)
-                showFallbackConsent = false
-            },
-            onDismiss = { showFallbackConsent = false }
-        )
-    }
     if (showPoiSourceDialog) {
         OptionPickerDialog(
             title = "施設名の検索先",
             description = PoiSource.AUTO_LOOKUP.joinToString("\n") { "${it.label}: ${it.description}" } +
                     "\n\n切り替えると、施設が見つからなかった場所を新しい検索先で調べ直します。" +
                     "すでに付いている施設名はそのまま残ります（編集画面で選び直せます）。" +
-                    (if (fsqData == null) "\n\nFSQ OS Places は下の「FSQ OS Places のデータ」で取り込んでから使います。" else "") +
+                    (if (!dataInstalled) "\n\nFSQ OS Places は、設定 → 地域データ で施設データを入れてから使います。" else "") +
                     "\n\n編集画面では、${PoiSource.WIKIPEDIA.label}（ランドマーク）も含めて、その場で検索先を切り替えられます。",
             options = PoiSource.AUTO_LOOKUP.map { it to it.label + if (it == PoiSource.DEFAULT) "（標準）" else "" },
             selected = poiSource,
@@ -199,41 +180,20 @@ internal fun PlaceSettingsScreen(
                         icon = Icons.Default.TravelExplore,
                         title = "施設名の検索先",
                         subtitle = "${poiSource.label}（${poiSource.description}）" +
-                                if (poiSource == PoiSource.FSQ_OS_PLACES && fsqData == null) "。データを取り込むまで施設名は付きません" else "",
+                                if (poiSource == PoiSource.FSQ_OS_PLACES && !dataInstalled) "。施設データを入れるまで施設名は付きません" else "",
                         onClick = { showPoiSourceDialog = true },
                         showChevron = false
                     )
-                    if (poiSource == PoiSource.FSQ_OS_PLACES) {
-                        SettingsDivider()
-                        SettingsToggleItem(
-                            icon = Icons.Default.Public,
-                            title = "データのない国は OpenStreetMap で調べる",
-                            subtitle = "施設データを用意していない国では、滞在した場所の座標を送って調べます。オフなら住所で表示します",
-                            checked = osmFallback,
-                            onCheckedChange = { if (it) showFallbackConsent = true else viewModel.setOsmFallback(false) }
-                        )
-                    }
                 } else {
                     TextButton(onClick = { showPoiSourceDialog = true }) { Text("検索先を変更") }
                 }
                 SettingsDivider()
                 SettingsClickableItem(
-                    icon = Icons.Default.Storefront,
-                    title = "${PoiSource.FSQ_OS_PLACES.label} のデータ",
-                    subtitle = fsqDataSubtitle(fsqData, isImportingFsq),
-                    onClick = { if (!isImportingFsq) fsqLauncher.launch(arrayOf("*/*")) },
-                    showChevron = false
+                    icon = Icons.Default.Public,
+                    title = SettingsCategory.REGIONS.title,
+                    subtitle = "端末の中で施設名を調べるためのデータを、国ごとに入れます",
+                    onClick = { onNavigate(SettingsCategory.REGIONS.route) }
                 )
-                if (fsqData?.bundled == false) {
-                    SettingsDivider()
-                    SettingsClickableItem(
-                        icon = Icons.Default.DeleteSweep,
-                        title = "${PoiSource.FSQ_OS_PLACES.label} のデータを消す",
-                        subtitle = "取り込んだデータをこの端末から消します（付いている施設名は残ります）",
-                        onClick = { viewModel.deleteFsqData() },
-                        showChevron = false
-                    )
-                }
             }
         }
         item { SettingsSectionHeader("移動") }
@@ -270,17 +230,6 @@ internal fun PlaceSettingsScreen(
             }
         }
     }
-}
-
-/**
- * FSQ OS Places のデータの説明文
- */
-private fun fsqDataSubtitle(info: FsqDataInfo?, isImporting: Boolean): String = when {
-    isImporting -> "取り込んでいます…"
-    info == null -> "取り込んでいません。Foursquare の Places Portal から取得したデータを、" +
-            "リポジトリの tools/fsq の手順で端末用ファイル（fsq_places_jp.sqlite）にしてから選んでください"
-    info.bundled -> "アプリに同梱・${info.release} 版・${info.rowCount}件（タップで別のデータを取り込み）"
-    else -> "${info.release?.let { "$it 版・" } ?: ""}${info.rowCount}件（タップで入れ替え）"
 }
 
 /**

@@ -23,7 +23,7 @@ enum class PoiSource(
     /**
      * Foursquare の公開データ FSQ OS Places（Apache 2.0）を端末に取り込んで引く（[FsqPlacesStore]）
      *
-     * 問い合わせは端末の中で完結し、回数の上限もない。同梱データまたは設定から取り込んだデータを使う。
+     * 問い合わせは端末の中で完結し、回数の上限もない。地域データ（設定 → 地域データ）か、自分で取り込んだデータを使う。
      */
     FSQ_OS_PLACES(
         key = "fsq",

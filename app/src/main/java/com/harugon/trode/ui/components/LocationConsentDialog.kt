@@ -20,14 +20,20 @@ import com.harugon.trode.timeline.PoiSource
  * @param automatic 自動取得で送るのか（false なら、編集画面で探すときだけ）
  */
 @Composable
-fun LocationConsentDialog(destination: String, automatic: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun LocationConsentDialog(
+    destination: String,
+    automatic: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    settingsTitle: String = "場所と移動"
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.TravelExplore, contentDescription = null) },
         title = { Text("場所の座標を外部に送ります") },
         text = {
             Text(
-                text = locationConsentText(destination, automatic),
+                text = locationConsentText(destination, automatic, settingsTitle),
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -37,7 +43,8 @@ fun LocationConsentDialog(destination: String, automatic: Boolean, onConfirm: ()
     )
 }
 
-internal fun locationConsentText(destination: String, automatic: Boolean): String {
+/** @param settingsTitle やめるときに開く設定の項目 */
+internal fun locationConsentText(destination: String, automatic: Boolean, settingsTitle: String = "場所と移動"): String {
     val server = if (destination == PoiSource.OPEN_STREET_MAP.label) {
         "$destination の公開 Overpass サーバー（運営する団体はプライバシーの説明に載せています）"
     } else destination
@@ -46,7 +53,7 @@ internal fun locationConsentText(destination: String, automatic: Boolean): Strin
                 "・自宅と推定した場所と、夜に長く過ごした場所は送りません\n" +
                 "・時刻や端末を識別する情報は送りません\n" +
                 "・送った座標は、あとから取り消せません\n\n" +
-                "いつでも、設定 → 場所と移動 でやめられます。"
+                "いつでも、設定 → $settingsTitle でやめられます。"
     } else {
         "近くの施設を探すために、この場所の座標と範囲を、$server に送ります。\n\n" +
                 "・この画面で探したときだけ送ります\n" +

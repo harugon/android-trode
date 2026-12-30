@@ -9,6 +9,7 @@ enum class SettingsCategory(val route: String, val title: String, val group: Set
     RECORDING("settings/recording", "記録とセンサー", SettingsGroup.BASIC),
     DISPLAY("settings/display", "地図と表示", SettingsGroup.BASIC),
     PLACES("settings/places", "場所と移動", SettingsGroup.BASIC),
+    REGIONS("settings/regions", "地域データ", SettingsGroup.BASIC),
     NOTIFICATIONS("settings/notifications", "通知とウィジェット", SettingsGroup.BASIC),
     DATA("settings/data", "バックアップとデータ", SettingsGroup.DATA),
     WEBHOOK("settings/webhook", "外部連携", SettingsGroup.DATA),

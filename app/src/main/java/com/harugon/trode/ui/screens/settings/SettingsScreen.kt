@@ -50,6 +50,7 @@ internal val SettingsCategory.icon: ImageVector
         RECORDING -> Icons.Default.GpsFixed
         DISPLAY -> Icons.Default.Palette
         PLACES -> Icons.Default.Place
+        REGIONS -> Icons.Default.Public
         NOTIFICATIONS -> Icons.Default.Notifications
         DATA -> Icons.Default.Backup
         WEBHOOK -> Icons.Default.Webhook
@@ -86,7 +87,8 @@ internal fun SettingsScreen(
                 DISPLAY -> DisplaySettingsScreen(onBack = back, section = section) {
                     onNavigate(SettingsCategory.MAP_STYLE_ROUTE)
                 }
-                PLACES -> PlaceSettingsScreen(onBack = back, section = section)
+                PLACES -> PlaceSettingsScreen(onBack = back, onNavigate = onNavigate, section = section)
+                REGIONS -> RegionSettingsScreen(onBack = back)
                 NOTIFICATIONS -> NotificationSettingsScreen(onBack = back)
                 DATA -> DataSettingsScreen(back, onNavigate)
                 WEBHOOK -> WebhookSettingsScreen(back, section == SettingsSection.WEBHOOK_OPTIONS)
@@ -185,10 +187,12 @@ private fun SettingsMenu(
         )
     }
     val count by overview.todayCount.collectAsStateWithLifecycle()
+    val regions by overview.regions.collectAsStateWithLifecycle()
     val summaries = mapOf(
         RECORDING to "権限・電池・Wi-Fi での見分け ${wifi.onOff()}",
         DISPLAY to "${appearance.themeMode.label}・${map.label}",
         PLACES to "自宅・職場・施設名の自動取得 ${poi.onOff()}",
+        REGIONS to regions,
         NOTIFICATIONS to "ウィジェットの場所名 ${widget.onOff()}",
         DATA to "自動バックアップ ${(backup.enabled || dropbox.active).onOff()}",
         WEBHOOK to when {

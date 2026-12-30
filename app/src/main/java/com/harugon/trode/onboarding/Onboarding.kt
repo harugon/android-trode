@@ -21,6 +21,7 @@ enum class SetupStep(val label: String, val required: Boolean) {
     BACKGROUND("位置情報を「常に許可」", false),
     BATTERY("バッテリーの制限をなくす", false),
     MAKER("端末ごとの省電力の設定", false),
+    REGION("施設データ", false),
     START("記録を始める", false)
 }
 
@@ -37,7 +38,11 @@ data class SetupState(
     val isSamsung: Boolean = false,
     /** 端末ごとの省電力の設定を「設定した」と答えたか（アプリからは確かめられないので、本人の答えを使う） */
     val makerConfirmed: Boolean = false,
-    val recording: Boolean = false
+    val recording: Boolean = false,
+    /** 施設データを勧めるか（いる国が分からない・もう入っているときは勧めない） */
+    val regionSuggested: Boolean = false,
+    /** 施設データを入れると選んだか */
+    val regionAccepted: Boolean = false
 ) {
     /** その手順が済んでいるか（MAKER は確かめられないので、「設定した」と答えたら済み） */
     fun isDone(step: SetupStep): Boolean = when (step) {
@@ -47,12 +52,13 @@ data class SetupState(
         SetupStep.NOTIFICATIONS -> notificationsGranted
         SetupStep.BACKGROUND -> backgroundGranted
         SetupStep.BATTERY -> ignoringBatteryOptimizations && !backgroundRestricted
+        SetupStep.REGION -> regionAccepted
         SetupStep.START -> recording
     }
 
-    /** 案内する手順（Galaxy 以外では端末ごとの設定を出さない） */
+    /** 案内する手順（Galaxy 以外では端末ごとの設定を、勧めるものがなければ施設データを出さない） */
     val steps: List<SetupStep>
-        get() = SetupStep.entries.filter { it != SetupStep.MAKER || isSamsung }
+        get() = SetupStep.entries.filter { (it != SetupStep.MAKER || isSamsung) && (it != SetupStep.REGION || regionSuggested) }
 
     /**
      * 次に案内する手順（[current] より後で、まだ済んでいないもの）

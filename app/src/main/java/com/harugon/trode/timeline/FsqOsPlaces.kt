@@ -7,7 +7,7 @@ import kotlin.math.cos
  * Foursquare の公開データ FSQ OS Places（Apache 2.0）を端末内で引くための純粋なロジック
  *
  * データは配布元（Foursquare の Places Portal）から各自で取得し、tools/fsq の手順で日本の分だけを SQLite に変換して、
- * APK に同梱するか設定から取り込む（[FsqPlacesStore]）。問い合わせは端末の中で完結し、位置は外に送らない。
+ * 地域データとして入れるか、自分で作って取り込む（[FsqPlacesStore]）。問い合わせは端末の中で完結し、位置は外に送らない。
  *
  * android.* に依存しないため、検索範囲・種類の書式・候補への変換を JVM ユニットテストで検証できる。
  *

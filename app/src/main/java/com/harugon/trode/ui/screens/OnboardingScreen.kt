@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,6 +67,11 @@ import com.harugon.trode.analytics.AnalyticsEvent.StepResult
 import com.harugon.trode.analytics.LocalAnalytics
 import com.harugon.trode.onboarding.SetupStep
 import com.harugon.trode.ui.OnboardingViewModel
+import com.harugon.trode.ui.components.RegionChoiceFields
+import com.harugon.trode.ui.components.regionSuggestionAction
+import com.harugon.trode.ui.components.regionSuggestionBody
+import com.harugon.trode.ui.components.regionSuggestionTitle
+import com.harugon.trode.ui.components.rememberRegionChoice
 
 /**
  * 初回の案内（記録を安定して続けるための権限と端末の設定を、1つずつ説明しながら許可してもらう）
@@ -88,6 +94,8 @@ fun OnboardingScreen(
     var denied by rememberSaveable { mutableStateOf(false) }
     // 端末の設定を開いた手順。戻ってきても済みと確かめられないときに、同じボタンだけを出し続けず、先へ進めるようにする
     var opened by rememberSaveable { mutableStateOf<SetupStep?>(null) }
+    val region by viewModel.region.collectAsStateWithLifecycle()
+    val regionChoice = rememberRegionChoice(region, viewModel.isMetered)
     val warning by viewModel.locationWarning.collectAsStateWithLifecycle()
     if (showPrivacy) {
         BackHandler { showPrivacy = false }
@@ -220,6 +228,15 @@ fun OnboardingScreen(
                                 if (state.makerConfirmed) "" else "\n\nこの設定はアプリから確認できません。済んだら「設定した」を押してください。",
                         done = state.isDone(SetupStep.MAKER)
                     )
+                    SetupStep.REGION -> {
+                        StepBody(
+                            Icons.Default.Storefront,
+                            regionSuggestionTitle(region),
+                            regionSuggestionBody(region),
+                            done = state.isDone(SetupStep.REGION)
+                        )
+                        if (!state.isDone(SetupStep.REGION)) RegionChoiceFields(regionChoice)
+                    }
                     SetupStep.START -> StepBody(
                         Icons.Default.PlayCircle,
                         if (state.recording) "記録を始めました" else "記録を始める",
@@ -288,7 +305,10 @@ fun OnboardingScreen(
                         viewModel.goTo(SetupStep.START)
                     }) { Text("あとで") }
                 } else if (step != SetupStep.WELCOME && step != SetupStep.START && !state.isDone(step)) {
-                    TextButton(onClick = ::advance) { Text(if (opened == step && step != SetupStep.MAKER) "次へ" else "あとで") }
+                    TextButton(onClick = {
+                        if (step == SetupStep.REGION) viewModel.declineRegion()
+                        advance()
+                    }) { Text(if (opened == step && step != SetupStep.MAKER) "次へ" else "あとで") }
                 }
                 if (step != SetupStep.START && state.isDone(step)) {
                     // 端末ごとの設定は、答えたあとも開き直せるようにする
@@ -327,6 +347,11 @@ fun OnboardingScreen(
                             Button(onClick = { open(viewModel.settingsIntent()) }) { Text("設定を開く") }
                         }
                     }
+                    // 裏で受け取るので、待たずに先へ進む
+                    SetupStep.REGION -> if (!state.isDone(step)) Button(enabled = regionChoice.canAccept, onClick = {
+                        viewModel.acceptRegion(regionChoice.chosen, regionChoice.allowMetered)
+                        advance()
+                    }) { Text(regionSuggestionAction(region)) }
                     SetupStep.START -> if (!state.recording && state.isDone(SetupStep.LOCATION)) {
                         Button(onClick = {
                             if (viewModel.startRecording()) track(Step.START, StepResult.DONE)
@@ -347,6 +372,7 @@ private fun stepOf(step: SetupStep): Step = when (step) {
     SetupStep.BACKGROUND -> Step.BACKGROUND
     SetupStep.BATTERY -> Step.BATTERY
     SetupStep.MAKER -> Step.MAKER
+    SetupStep.REGION -> Step.REGION
     SetupStep.START -> Step.START
 }
 

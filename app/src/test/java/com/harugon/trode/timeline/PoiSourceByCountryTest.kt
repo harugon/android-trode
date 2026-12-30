@@ -4,6 +4,10 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import com.harugon.trode.region.InstalledRegion
+import com.harugon.trode.region.RegionCatalog
+import com.harugon.trode.region.RegionFiles
+import com.harugon.trode.region.RegionPack
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,5 +76,30 @@ class PoiSourceByCountryTest {
             assertEquals(PoiSource.OPEN_STREET_MAP, f.sourceAt(35.68, 139.76))
             assertEquals(PoiSource.OPEN_STREET_MAP, f.sourceAt(48.8566, 2.3522))
         }
+    }
+
+    @Test
+    fun `入れた地域データで引け、自分で取り込んだデータを優先する`() {
+        val jp = RegionPack("jp", listOf("JP"), tag = "t", sha256 = "s", size = 1, places = 1, release = "2026-12-17")
+        val us = jp.copy(id = "us", countries = listOf("US"))
+        val files = listOf(
+            InstalledRegion(jp, fsqpFile(File(context.cacheDir, "jp.fsqp"), "東京の店", 35.68, 139.76)),
+            InstalledRegion(us, fsqpFile(File(context.cacheDir, "us.fsqp"), "NY Shop", 40.75, -73.99))
+        )
+        val store = FsqPlacesStore(context, object : RegionFiles { override val installed = files }, RegionCatalog(listOf(jp, us, jp.copy(id = "kr", countries = listOf("KR")))))
+        fun names(lat: Double, lng: Double) = runBlocking { store.queryNearby(lat, lng, 100.0)?.map { it.name } }
+        fun coverage(country: String, lat: Double, lng: Double) = runBlocking { store.coverage(country, lat, lng) }
+        assertEquals(listOf("東京の店"), names(35.68, 139.76))
+        assertEquals(listOf("NY Shop"), names(40.75, -73.99))
+        assertEquals(emptyList<String>(), names(48.85, 2.35))
+        assertEquals(FsqCoverage.READY, coverage("US", 40.75, -73.99))
+        assertEquals(FsqCoverage.NOT_INSTALLED, coverage("KR", 37.5, 127.0))
+        assertEquals(FsqCoverage.NO_DATA, coverage("FR", 48.85, 2.35))
+
+        install(35.68, 139.76)
+        val both = FsqPlacesStore(context, object : RegionFiles { override val installed = files }, RegionCatalog(emptyList()))
+        assertEquals(listOf("Cafe"), runBlocking { both.queryNearby(35.68, 139.76, 100.0)?.map { it.name } })
+        assertEquals(listOf("NY Shop"), runBlocking { both.queryNearby(40.75, -73.99, 100.0)?.map { it.name } })
+        runBlocking { both.delete() }
     }
 }

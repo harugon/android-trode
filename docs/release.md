@@ -24,7 +24,7 @@ main に入ると、GitHub Actions（`.github/workflows/release.yml`）がテス
 | `GOOGLE_SERVICES_JSON` | `google-services.json` の中身をそのまま |
 | `OPEN_PLACES_API_KEY`（任意） | Open Places の検索 |
 
-任意の Variables は `DROPBOX_APP_KEY`・`TRODE_SUPPORT_EMAIL`・`TRODE_UPDATE_BASE_URL`・`FSQ_JP_SHA256`と、内部テストへの公開に使う `PLAY_WORKLOAD_IDENTITY_PROVIDER`・`PLAY_SERVICE_ACCOUNT`（[store.md](store.md)）。秘密の値は GitHub の Secrets にだけ置き、リポジトリには入れない。
+任意の Variables は `DROPBOX_APP_KEY`・`TRODE_SUPPORT_EMAIL`・`TRODE_UPDATE_BASE_URL`と、内部テストへの公開に使う `PLAY_WORKLOAD_IDENTITY_PROVIDER`・`PLAY_SERVICE_ACCOUNT`（[store.md](store.md)）。秘密の値は GitHub の Secrets にだけ置き、リポジトリには入れない。
 
 クラッシュの送信（Firebase Crashlytics）と利用状況の計測は、同じ `google-services.json` で動く。どれも、アプリの中で同意した人の分だけを送る。クラッシュを見るには、Firebase コンソールの Crashlytics を開いておく。
 

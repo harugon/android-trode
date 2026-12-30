@@ -22,8 +22,7 @@ import com.harugon.trode.widget.WidgetSettingsStore
 import com.harugon.trode.service.ServiceStateManager
 import com.harugon.trode.timeline.FrequentPlace
 import com.harugon.trode.timeline.HomeWorkPlaces
-import com.harugon.trode.timeline.FsqDataInfo
-import com.harugon.trode.timeline.FsqImportResult
+import com.harugon.trode.region.RegionPacks
 import com.harugon.trode.timeline.FsqPlacesStore
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.timeline.TimelineMaintenanceWorker
@@ -44,6 +43,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -77,6 +77,7 @@ class SettingsViewModel @Inject constructor(
     private val recordingStatusUpdater: RecordingStatusUpdater,
     private val tripRouteNamer: TripRouteNamer,
     private val fsqPlacesStore: FsqPlacesStore,
+    private val regionPacks: RegionPacks,
     private val clock: AppClock
 ) : ViewModel() {
 
@@ -181,48 +182,12 @@ class SettingsViewModel @Inject constructor(
     /** 座標を送ることに同意しているか（していなければ、説明してから [setPoiSource] を呼ぶ） */
     fun isPoiSourceAllowed(source: PoiSource): Boolean = timelineSettingsStore.isAllowed(source)
 
-    /** 施設データのない国の場所を OpenStreetMap で調べるか */
+    /** 施設データのない国の場所を OpenStreetMap で調べるか（切り替えは 設定 → 地域データ） */
     val osmFallback: StateFlow<Boolean> = timelineSettingsStore.osmFallback
 
-    fun setOsmFallback(enabled: Boolean) = timelineSettingsStore.setOsmFallback(enabled)
-
-    /** 同梱または取り込んだ FSQ OS Places のデータ（どちらもなければ null） */
-    val fsqData: StateFlow<FsqDataInfo?> = fsqPlacesStore.info
-
-    private val _isImportingFsq = MutableStateFlow(false)
-
-    /** FSQ OS Places のデータを取り込み中か */
-    val isImportingFsq: StateFlow<Boolean> = _isImportingFsq.asStateFlow()
-
-    /** 選んだファイルを FSQ OS Places のデータとして取り込む（前のデータと入れ替える） */
-    fun importFsqData(uri: Uri) {
-        if (_isImportingFsq.value) return
-        _isImportingFsq.value = true
-        viewModelScope.launch {
-            try {
-                when (val result = fsqPlacesStore.import(uri)) {
-                    is FsqImportResult.Imported -> {
-                        // 取り込む前に見つからなかった場所を、FSQ OS Places を選んでいれば調べ直す
-                        if (timelineSettingsStore.poiSource.value == PoiSource.FSQ_OS_PLACES) {
-                            timelineSettingsStore.markPoiSourceChanged()
-                        }
-                        _messages.tryEmit("FSQ OS Places のデータを取り込みました（${result.info.rowCount}件）")
-                    }
-                    is FsqImportResult.Invalid -> _messages.tryEmit("取り込めませんでした: ${result.reason}")
-                }
-            } finally {
-                _isImportingFsq.value = false
-            }
-        }
-    }
-
-    /** 取り込んだ FSQ OS Places のデータを消す */
-    fun deleteFsqData() {
-        viewModelScope.launch {
-            fsqPlacesStore.delete()
-            _messages.tryEmit("FSQ OS Places のデータを削除しました")
-        }
-    }
+    /** 端末の中で施設名を調べるデータがあるか（地域データか、自分で取り込んだもの） */
+    val regionDataInstalled: StateFlow<Boolean> = combine(regionPacks.states, fsqPlacesStore.manual) { _, _ -> fsqPlacesStore.isAvailable }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, fsqPlacesStore.isAvailable)
 
     /** 地図のスタイルと Mapbox のアクセストークン */
     val mapSettings: StateFlow<MapSettings> = mapSettingsStore.settings

@@ -29,9 +29,9 @@ class SettingsCategoryTest {
     }
 
     @Test
-    fun `設定のトップに並べるカテゴリは10個で、名前が重ならない`() {
-        assertEquals(10, SettingsCategory.entries.size)
-        assertEquals(listOf(4, 3, 3), SettingsGroup.entries.map { group -> SettingsCategory.entries.count { it.group == group } })
+    fun `設定のトップに並べるカテゴリは11個で、名前が重ならない`() {
+        assertEquals(11, SettingsCategory.entries.size)
+        assertEquals(listOf(5, 3, 3), SettingsGroup.entries.map { group -> SettingsCategory.entries.count { it.group == group } })
         val titles = SettingsCategory.entries.map { it.title }
         assertEquals(titles.size, titles.toSet().size)
     }
@@ -45,7 +45,7 @@ class SettingsCategoryTest {
         assertEquals(SettingsSection.WEBHOOK_OPTIONS.route, searchSettings("webhook URL").single().destination)
         assertEquals(3, searchSettings("電池").size)
         assertEquals("電池の制限と省電力", searchSettings("省電力 Doze").single().title)
-        assertEquals(SettingsSection.POI.route, searchSettings("FSQ").single().destination)
+        assertEquals(listOf(SettingsSection.POI.route, SettingsCategory.REGIONS.route), searchSettings("FSQ").map { it.destination })
         assertEquals(Routes.DIAGNOSTICS, searchSettings("衛星").single().destination)
         assertEquals(Routes.DIAGNOSTICS, searchSettings("気圧").single().destination)
         assertTrue(searchSettings("アップデート").isEmpty())

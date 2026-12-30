@@ -313,10 +313,15 @@ SIMULATION_RENDER=1 ./gradlew :app:testDebugUnitTest --tests '*TimelineSimulatio
 
   | 検索先 | 向いているところ | 弱いところ |
   |---|---|---|
-  | [FSQ OS Places](https://docs.foursquare.com/data-products/docs/fsq-places-open-source)（端末内・標準） | 端末の中のデータを引くので、滞在した場所の座標を外へ送らない。通信せず回数の上限もない。施設の ID（`fsq_place_id`）が付く | 日本国内のみ。日本版を同梱した Release APK ではそのまま使える。未同梱のとき（自分でビルドした Debug 版など）は [SQLite を取り込む](../tools/fsq/README.md) まで名前が付かない |
+  | [FSQ OS Places](https://docs.foursquare.com/data-products/docs/fsq-places-open-source)（端末内・標準） | 端末の中のデータを引くので、滞在した場所の座標を外へ送らない。通信せず回数の上限もない。施設の ID（`fsq_place_id`）が付く | 地域データを用意した国だけ。設定 → 地域データ でダウンロードするか、[SQLite を取り込む](../tools/fsq/README.md) まで名前が付かない |
   | [OpenPOI API](https://openpoiapi.com/) | 応答が速い。日本国内の店・飲食店に強い | 日本国内のみ。駅の位置が実際の駅の中心からずれていて、駅の名前は取れにくい。住所から位置を付けた店は同じ建物の店が同じ座標に重なる |
   | OpenStreetMap の [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | 世界中で使え、駅の名前に強い。種類が細かい | 公開サーバーが混んでいて応答が遅いことがある |
 
+  - 施設データ（地域データ）はアプリに入れず、使う人が選んでダウンロードします（`region/`）。
+    - 用意しているパックの一覧は `app/src/main/assets/regions.json`（国・容量・SHA-256・置いてあるリリース）。大きい国は経度で分け、1つを200MB未満にします
+    - どこから受け取るかは `RegionPackSource` だけを差し替えます。APK を直接配る版は GitHub Releases（`src/direct`）、Google Play 版は Play Asset Delivery のオンデマンドのパック（`src/play`。`-Ptrode.play=true`）
+    - 何を勧めるかは `RegionAdvisor` が、ふだんの国（SIM・言語）と記録した場所のある国から決めます。初回の案内と、アプリを開いたときに一度だけ出し、選ぶまで何も受け取りません
+    - 新しく入ったら、それまでに名前が見つからなかった場所を調べ直します。自分で取り込んだ SQLite があれば、そちらを優先します
   - 検索先が FSQ OS Places のとき、どのデータで調べるかは、ユーザーの国ではなく**場所のある国**で決めます（`PlacePoiNamer.sourceFor`）。
     国は、同梱した国境のデータ（`CountryMap`。作り方は [tools/countries](../tools/countries/README.md)）で端末の中だけで調べます
     - 端末にその国のデータがある: 端末の中で探す

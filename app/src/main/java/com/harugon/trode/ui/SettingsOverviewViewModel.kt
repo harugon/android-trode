@@ -9,6 +9,9 @@ import com.harugon.trode.cloud.DropboxSettingsStore
 import com.harugon.trode.diagnostics.DiagnosticsSettings
 import com.harugon.trode.diagnostics.QualityRepository
 import com.harugon.trode.integration.WebhookSettingsStore
+import com.harugon.trode.region.RegionPacks
+import com.harugon.trode.region.RegionStatus
+import com.harugon.trode.region.RegionTexts
 import com.harugon.trode.service.health.RecordingHealthMonitor
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.TimelineRepository
@@ -20,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** 設定トップとプライバシー画面用。送信や権限の変更は各設定画面でのみ行う（利用状況の送信だけは、プライバシー画面で切り替える）。 */
@@ -34,7 +38,8 @@ class SettingsOverviewViewModel @Inject constructor(
     val health: RecordingHealthMonitor,
     private val quality: QualityRepository,
     private val timeline: TimelineRepository,
-    private val clock: AppClock
+    private val clock: AppClock,
+    regionPacks: RegionPacks
 ) : ViewModel() {
     val backup = backup.config
     val dropbox = dropbox.config
@@ -42,6 +47,10 @@ class SettingsOverviewViewModel @Inject constructor(
     val crashEnabled = diagnostics.remoteEnabled
     val gapReportsEnabled = diagnostics.recordingDiagnostics
     val crashAvailable = diagnostics.remoteAvailable
+
+    /** 入れてある地域データの短いまとめ */
+    val regions = regionPacks.states.map { regionSummary(regionPacks, it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), regionSummary(regionPacks, regionPacks.states.value))
     var menuIndex = 0
     var menuOffset = 0
     val query = saved.getStateFlow("settingsQuery", "")
@@ -55,6 +64,16 @@ class SettingsOverviewViewModel @Inject constructor(
             delay(5 * 60_000L)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private fun regionSummary(packs: RegionPacks, states: Map<String, RegionStatus>): String {
+        val downloading = packs.catalog.packs.filter { states[it.id]?.download != null }
+        val installed = packs.catalog.packs.filter { states[it.id]?.file != null }
+        return when {
+            downloading.isNotEmpty() -> "ダウンロード中: ${downloading.joinToString("・", transform = RegionTexts::name)}"
+            installed.isNotEmpty() -> "${installed.joinToString("・", transform = RegionTexts::name)}・${RegionTexts.size(installed.sumOf { it.size })}"
+            else -> "施設名を端末の中で調べるデータ・未ダウンロード"
+        }
+    }
 
     private suspend fun countToday(): Int? =
         try {

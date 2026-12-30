@@ -10,7 +10,7 @@
 #   GOOGLE_SERVICES_JSON    google-services.json の中身（利用状況の計測とクラッシュの送信）
 # 任意（登録しなければ、その機能がアプリに入らないだけ）:
 #   Secrets の OPEN_PLACES_API_KEY、
-#   Variables の DROPBOX_APP_KEY・TRODE_SUPPORT_EMAIL・TRODE_UPDATE_BASE_URL・FSQ_JP_SHA256、
+#   Variables の DROPBOX_APP_KEY・TRODE_SUPPORT_EMAIL・TRODE_UPDATE_BASE_URL、
 #   内部テストへの公開に使う PLAY_WORKLOAD_IDENTITY_PROVIDER・PLAY_SERVICE_ACCOUNT（docs/store.md）
 name: Release
 
@@ -82,18 +82,6 @@ jobs:
           printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           printf '%s' "$TRODE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           python3 .github/ci/distribute_meta.py app-id --google-services app/google-services.json >/dev/null
-
-      # 大きなデータは Git に置かず、ダイジェストを固定したファイルを同梱する（データは fsq.yml で用意する）
-      - name: FSQ OS Places の日本版を用意する
-        if: vars.FSQ_JP_SHA256 != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DIGEST: ${{ vars.FSQ_JP_SHA256 }}
-        run: |
-          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
-          dir=app/src/release/assets/fsq
-          gh release download "fsq-jp-$DIGEST" --pattern jp.fsqp --dir "$dir"
-          echo "$DIGEST  $dir/jp.fsqp" | sha256sum --check -
 
       # ビルドした時刻から決めた番号が前回のリリース以下なら（同じ1時間に2回入ったときなど）、前回の次の番号にする。
       # アプリ内の自動アップデートは、番号が大きいときだけ更新を出す
@@ -201,6 +189,11 @@ jobs:
 
       # Google Play は、Play 以外の方法で自分を更新するアプリを認めていないため、アプリ内更新を抜いて作り直す。
       # 版の名前と番号は APK と同じ。GitHub Releases には置かない
+      # 地域データ（施設データ）は AAB の Asset Pack に入れる。大きいので Git には置かず、一覧（regions.json）で
+      # ハッシュを固定したものを、fsq.yml が置いたプレリリースから取る。APK には入れない（アプリの中から取りに行く）
+      - name: 地域データを用意する
+        run: python3 tools/fsq/fetch_regions.py
+
       - name: Google Play 用の AAB を作る
         env:
           TRODE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
@@ -214,11 +207,11 @@ jobs:
           VERSION_CODE: ${{ steps.code.outputs.code }}
         run: |
           set -euo pipefail
-          ./gradlew :app:bundleRelease --no-configuration-cache --console=plain -Ptrode.updater=false \
+          ./gradlew :app:bundleRelease --no-configuration-cache --console=plain -Ptrode.updater=false -Ptrode.play=true \
             -Ptrode.versionName="$VERSION_NAME" -Ptrode.versionCode="$VERSION_CODE"
           aab="dist/Trode-$VERSION_NAME-play.aab"
           cp app/build/outputs/bundle/release/app-release.aab "$aab"
-          python3 .github/ci/check_play.py "$aab"
+          python3 .github/ci/check_play.py --regions app/src/main/assets/regions.json "$aab"
           # 署名の行がなければ止める（署名のない AAB は Play Console が受け付けない）
           result=$(jarsigner -verify "$aab")
           [[ "$result" == *"jar verified"* ]] || { echo "::error::The AAB is not signed"; exit 1; }

@@ -13,7 +13,7 @@ Trode のソースとは別に、それぞれのライセンスで提供され�
 | Mapbox のロゴ（Mapbox の地図を選んだときの帰属表示） | `app/src/main/res/drawable-*/mapbox_logo.png` | Mapbox GL JS v1.13.3（BSD-3-Clause、Copyright (c) 2020, Mapbox）の `mapboxgl-ctrl-logo.svg` を書き出したもの。Mapbox の商標です |
 | Gradle Wrapper | `gradlew`・`gradlew.bat`・`gradle/wrapper/` | Apache License 2.0 |
 
-`app/src/release/assets/fsq/` の LICENSE と NOTICE は、FSQ OS Places（Foursquare、Apache License 2.0）の日本版を APK に入れるときに一緒に配るためのものです。データそのものはこのリポジトリに入っていません。
+`app/src/main/assets/licenses/fsq/` の LICENSE と NOTICE は、FSQ OS Places（Foursquare、Apache License 2.0）を加工した地域データと一緒に配るためのものです。データそのものはこのリポジトリにもアプリにも入っていません（使う人が選んでダウンロードします）。
 
 ### Mapbox GL JS のライセンス（ロゴの画像）
 

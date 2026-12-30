@@ -301,7 +301,7 @@ private fun LazyListScope.previewItems(
             OptionRow(
                 icon = Icons.Default.Storefront,
                 title = "場所の名前を端末内のデータで付ける",
-                note = if (preview.canNameOffline) "座標は外に送りません" else "端末内の施設データ（FSQ）がないため使えません",
+                note = if (preview.canNameOffline) "座標は外に送りません" else "設定 → 地域データ で施設データを入れると使えます",
                 checked = nameOffline && preview.canNameOffline,
                 enabled = preview.canNameOffline,
                 onCheckedChange = onNameOffline

@@ -2,9 +2,9 @@
 
 Trode の施設名の検索先「FSQ OS Places」は、Foursquare の公開データ
 [FSQ OS Places](https://docs.foursquare.com/data-products/docs/fsq-places-open-source)（Apache 2.0）を端末に取り込んで、端末の中で引きます。
-日本版を同梱した Release APK は、そのまま使えます（設定の「場所と移動 → 施設名の検索先」の初期値が FSQ OS Places）。
+アプリには入れず、使う人が初回の案内か「設定 → 地域データ」で国を選んでダウンロードします（検索先の初期値は FSQ OS Places）。
 編集画面でその都度選ぶこともできます。アプリから Foursquare に座標や認証情報を送ることはありません。
-SQLite を手動で取り込むとそちらを優先し、削除すると同梱データに戻ります。
+SQLite を手動で取り込むとそちらを優先し、削除するとダウンロードしたデータに戻ります。
 
 以下はデータを作成する人向けの手順です。
 
@@ -48,33 +48,30 @@ python3 tools/fsq/compact_sqlite.py fsq_places_jp.sqlite --out fsq_places_jp_com
 
 2026年11月版の日本分は標準版が 1,110.47 MB、軽量版が 288.93 MB です。
 
-## 3. Release APK に含める
+## 3. 地域データ（アプリからダウンロードするもの）を作る
 
-軽量版から、APK の中で直接読めるファイルを作ります（Python 3.10 以上）。
+アプリが直接読めるファイル（`.fsqp`）を、国や地域ごとに作ります。どの国をまとめるかは [regions.json](regions.json) です。
 
 ```sh
-dir=app/src/release/assets/fsq
-python3 tools/fsq/pack_apk.py fsq_places_jp_compact.sqlite --out "$dir/jp.fsqp"
-sha256sum "$dir/jp.fsqp"
-./gradlew :app:assembleRelease
+pip install duckdb
+python3 tools/fsq/build_regions.py --parquet us.parquet --release 2026-12-17 --group us --out dist
 ```
 
-- `jp.fsqp` は Git の追跡対象外です。データを配布するときは同じフォルダにある LICENSE と2つの NOTICE も一緒に渡します。
-- ID は小文字の16進24桁を12バイトで保存します。それ以外の形式の ID の施設は除き、件数を表示します（全体の1%を超えたら形式が変わったとみなして止めます）。座標は小数点以下6桁に丸めます。区画の索引と分類表を先頭に置き、区画ごとに zlib で圧縮します。
-- `noCompress` を指定して、Android で APK 内のファイルを直接マッピングします。問い合わせの周辺だけを展開し、端末への別途コピーは不要です。
-- 同梱しない場合はこのファイルを置かずにビルドします。Debug APK には入りません。
+- 0.02度四方の区画ごとに zlib で圧縮し、区画の索引と分類表を先頭に置きます。アプリはファイルを直接マッピングし、問い合わせの周辺だけを展開します。
+- 1つが190MBを超える国は、施設の数がほぼ同じになる経度で分けます（`us-west`・`us-central`・`us-east`）。Google Play は、200MBを超えるパックをモバイル回線で受け取る前に確認を求めるためです。
+- ID は小文字の16進24桁を12バイトで保存します。それ以外の形式の施設は除きます（全体の1%を超えたら形式が変わったとみなして止めます）。座標は小数点以下6桁に丸めます。
+- データを配布するときは、`app/src/main/assets/licenses/fsq/` の LICENSE と2つの NOTICE も一緒に渡します（アプリにも入っています）。
 
-### GitHub Actions での正式版
+### GitHub Actions で更新する
 
 1. リポジトリの Settings → Secrets and variables → Actions → **Secrets** に、Places Portal のアクセストークンを `FSQ_ACCESS_TOKEN` として登録します。値は YAML や Variables に書きません。
-2. データを更新するときだけ、Actions → **FSQ 日本版データの更新** → Run workflow で `main` を選びます。
-   [fsq.yml](../../.github/workflows/fsq.yml) は取得ステップだけにトークンを渡し、日本分を変換します。
-   `jp.fsqp` と配布文書3点をデータ専用のプレリリース `fsq-jp-<SHA-256>` に保存します。公開済みのアプリには影響しません。
-3. 実行結果の Summary に出た SHA-256 を同じ設定画面の **Variables** で `FSQ_JP_SHA256` に設定します。データの版を替えるときだけ更新します。
+2. Actions → **FSQ 地域データの更新** → Run workflow で `main` を選びます。作り直すまとまりを空白区切りで指定できます（例: `us kr tw`。空なら全部）。
+   [fsq.yml](../../.github/workflows/fsq.yml) は取得ステップだけにトークンを渡します。できたデータと配布文書、新しい一覧（`regions.json`）を、データ専用のプレリリース `fsq-<日付>-<実行番号>` に置きます。公開済みのアプリには影響しません。
+3. 実行結果の Summary に出たコマンドで `app/src/main/assets/regions.json` を置き換え、コミットします。次のリリースから、アプリの「地域データ」に出ます。
 
-次のリリースのビルドから [release.yml](../../.github/workflows/release.yml) が自動発行の `GITHUB_TOKEN` でデータを取得し、ダイジェストを検証して同梱します。
-変数が未設定なら同梱せず、設定済みで取得や照合に失敗したらリリースを止めます。トークンの期限切れは次回のデータ取得にだけ影響します。
-データは APK の一部なので、データが同じでも、更新のたびに APK 全体の取得になります。
+一覧には大きさと SHA-256 を書くので、アプリも [release.yml](../../.github/workflows/release.yml) も、中身が違うファイルを受け付けません。
+Google Play 用の AAB には [fetch_regions.py](fetch_regions.py) で一覧の全部を入れます（Asset Pack。使う人が選んだものだけが端末に届きます）。
+古い版のアプリは古い一覧のタグから受け取るので、使われている間は前のプレリリースを消さないでください。
 
 ## 4. SQLite を手動で取り込む場合
 

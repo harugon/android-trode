@@ -5,7 +5,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-import fetch_jp
+import fetch_places
 
 
 class TokenTest(unittest.TestCase):
@@ -14,12 +14,12 @@ class TokenTest(unittest.TestCase):
         stdout = io.StringIO()
         with (
             patch.dict(os.environ, {"FSQ_ACCESS_TOKEN": token}),
-            patch.object(sys, "argv", ["fetch_jp.py", "jp.parquet"]),
-            patch.object(fetch_jp, "fetch_jp", side_effect=error) as fetch,
+            patch.object(sys, "argv", ["fetch_places.py", "jp.parquet"]),
+            patch.object(fetch_places, "fetch", side_effect=error) as fetch,
             contextlib.redirect_stderr(stderr),
             contextlib.redirect_stdout(stdout),
         ):
-            status = fetch_jp.main()
+            status = fetch_places.main()
             self.assertNotIn("FSQ_ACCESS_TOKEN", os.environ)
         return status, fetch, stdout.getvalue(), stderr.getvalue()
 

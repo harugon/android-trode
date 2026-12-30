@@ -44,7 +44,7 @@ sealed interface PoiSearchResult {
  * 場所に周辺施設の名前（例: スターバックス 丸の内店）を自動で付ける
  *
  * 自動取得は設定で選んだ検索先（PoiSource）に問い合わせる。どれも無料・APIキー不要:
- * - FSQ OS Places（既定）: 同梱または取り込んだ Foursquare の公開データ（[FsqPlacesStore]）。通信しない
+ * - FSQ OS Places（既定）: 地域データとして入れたか、自分で取り込んだ Foursquare の公開データ（[FsqPlacesStore]）。通信しない
  * - OpenPOI API: 日本国内の施設。応答が速い
  * - OpenStreetMap の Overpass API: 世界中の施設と駅。応答が遅いことがある
  * - Wikipedia の GeoSearch: ランドマーク。記事の座標は入口とは限らないので、ユーザーが候補から選ぶときだけ使う
@@ -276,7 +276,7 @@ class PlacePoiNamer @Inject constructor(
         }
     }
 
-    /** 取り込んだ場所に、端末内のデータで名前を付けられるか（FSQ OS Places の同梱か取り込みがあるか） */
+    /** 取り込んだ場所に、端末内のデータで名前を付けられるか（地域データか、取り込んだデータがあるか） */
     val canNameOffline: Boolean get() = fsqPlacesStore.isAvailable
 
     /**

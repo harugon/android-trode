@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.util.Log
+import com.harugon.trode.region.RegionCatalog
+import com.harugon.trode.region.RegionFiles
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,8 +20,13 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 同梱した、または取り込んだ FSQ OS Places のデータの概要 */
-data class FsqDataInfo(val release: String?, val builtAt: String?, val rowCount: Long, val bundled: Boolean = false)
+/**
+ * FSQ OS Places のデータの概要
+ *
+ * @property pack 地域データのパックか（false なら、自分で作って取り込んだ SQLite）
+ * @property country 取り込んだデータの国（作るときに記録した ISO 3166-1 の2文字。古いデータにはない）
+ */
+data class FsqDataInfo(val release: String?, val builtAt: String?, val rowCount: Long, val pack: Boolean = false, val country: String? = null)
 
 /** ある場所を、端末内の FSQ OS Places で調べられるか */
 enum class FsqCoverage {
@@ -42,14 +49,18 @@ sealed interface FsqImportResult {
 }
 
 /**
- * 端末内の FSQ OS Places。手動で取り込んだ SQLite を優先し、なければ [FsqBundle] を使う。
+ * 端末内の FSQ OS Places。手動で取り込んだ SQLite を優先し、その場所の施設がなければ地域データ（[RegionFiles]）を使う。
  *
  * - 取り込んだファイルは noBackupFilesDir に置く（大きく、配布元からいつでも作り直せるので、バックアップや機種変更の引き継ぎに含めない）
  * - 取り込みは別名に写して形を確かめてから入れ替える（途中で失敗しても前のデータが残る）
  * - 検索は読み取り専用で開き、端末の中だけで行う（位置を外に送らない）
  */
 @Singleton
-class FsqPlacesStore @Inject constructor(@ApplicationContext private val context: Context) {
+class FsqPlacesStore @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val regions: RegionFiles = RegionFiles.None,
+    private val catalog: RegionCatalog = RegionCatalog(context)
+) {
     companion object {
         private const val TAG = "FsqPlacesStore"
         const val FILE_NAME = "fsq_places_jp.sqlite"
@@ -69,31 +80,36 @@ class FsqPlacesStore @Inject constructor(@ApplicationContext private val context
 
     @Volatile private var db: SQLiteDatabase? = null
 
-    private val bundledInfo = try {
-        FsqBundle.info(context.assets)
-    } catch (e: IOException) {
-        Log.w(TAG, "同梱の FSQ OS Places を確認できません", e)
-        null
-    }
-    private val bundle by lazy { FsqBundle.open(context.assets) }
-    private val _info = MutableStateFlow(readInfo(file) ?: bundledInfo)
+    private val _manual = MutableStateFlow(readInfo(file))
 
-    /** 有効なデータの概要（同梱と取り込みの両方がなければ null） */
-    val info: StateFlow<FsqDataInfo?> = _info.asStateFlow()
+    /** 手動で取り込んだデータの概要（なければ null） */
+    val manual: StateFlow<FsqDataInfo?> = _manual.asStateFlow()
 
-    /** 同梱データまたは手動で取り込んだデータを使えるか */
-    val isAvailable: Boolean get() = _info.value != null
+    /** 開いた地域データ（ファイルが入れ替わったら開き直す） */
+    private val opened = mutableMapOf<File, Pair<Long, FsqBundle>>()
+
+    /** 地域データか、手動で取り込んだデータを使えるか */
+    val isAvailable: Boolean get() = _manual.value != null || regions.installed.isNotEmpty()
+
+    /** いま使えるデータを表す値（データを入れ替えると変わる。調べた結果を覚えておくときの鍵） */
+    val dataKey: Any get() = listOf(_manual.value) + regions.installed.map { it.file to it.file.lastModified() }
 
     /**
      * その場所を端末内のデータで調べられるか
      *
      * @param country 場所のある国（ISO 3166-1 の2文字）。海の上などで分からなければ null
      */
-    suspend fun coverage(country: String?, latitude: Double, longitude: Double): FsqCoverage = when {
-        country == null || country == CountryMap.JAPAN -> if (isAvailable) FsqCoverage.READY else FsqCoverage.NOT_INSTALLED
-        // 自分で作ったデータを取り込んだときは、どの国のものか分からないので、近くに施設があるかで決める
-        _info.value?.bundled == false && !queryNearby(latitude, longitude, COVERAGE_RADIUS_M).isNullOrEmpty() -> FsqCoverage.READY
-        else -> FsqCoverage.NO_DATA
+    suspend fun coverage(country: String?, latitude: Double, longitude: Double): FsqCoverage {
+        val manual = _manual.value
+        return when {
+            country == null -> if (isAvailable) FsqCoverage.READY else FsqCoverage.NOT_INSTALLED
+            regions.installed.any { it.pack.covers(country, longitude) } -> FsqCoverage.READY
+            // 国の記録がない古いデータは日本のもの。ほかの国のデータかもしれないときは、近くに施設があるかで決める
+            manual != null && (country == (manual.country ?: CountryMap.JAPAN) ||
+                    !queryNearby(latitude, longitude, COVERAGE_RADIUS_M).isNullOrEmpty()) -> FsqCoverage.READY
+            catalog.packsFor(country, longitude).isNotEmpty() -> FsqCoverage.NOT_INSTALLED
+            else -> FsqCoverage.NO_DATA
+        }
     }
 
     /**
@@ -102,38 +118,50 @@ class FsqPlacesStore @Inject constructor(@ApplicationContext private val context
     suspend fun queryNearby(latitude: Double, longitude: Double, radiusM: Double): List<FsqOsPlaces.Row>? =
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                if (_info.value?.bundled == true) {
-                    return@withLock try {
-                        bundle.query(FsqOsPlaces.boundingBox(latitude, longitude, radiusM))
-                    } catch (e: IOException) {
-                        Log.w(TAG, "同梱の FSQ OS Places を読めません", e)
-                        null
-                    }
-                }
-                val database = openLocked() ?: return@withLock null
-                try {
-                    val box = FsqOsPlaces.boundingBox(latitude, longitude, radiusM)
-                    database.rawQuery(FsqOsPlaces.NEARBY_SQL, box.args).use { c ->
-                        buildList {
-                            while (c.moveToNext()) {
-                                add(
-                                    FsqOsPlaces.Row(
-                                        fsqPlaceId = c.getString(0) ?: continue,
-                                        name = c.getString(1) ?: continue,
-                                        latitude = c.getDouble(2),
-                                        longitude = c.getDouble(3),
-                                        category = if (c.isNull(4)) null else c.getString(4)
-                                    )
-                                )
-                            }
-                        }
-                    }
-                } catch (e: SQLiteException) {
-                    Log.w(TAG, "FSQ OS Places の検索に失敗: ${e.message}")
-                    null
-                }
+                if (!isAvailable) return@withLock null
+                val box = FsqOsPlaces.boundingBox(latitude, longitude, radiusM)
+                val manual = if (_manual.value != null) queryManual(box) else null
+                if (!manual.isNullOrEmpty() || regions.installed.isEmpty()) return@withLock manual
+                val packs = regions.installed.mapNotNull { queryPack(it.file, box) }
+                if (packs.isEmpty()) manual else packs.flatten().distinctBy { it.fsqPlaceId }
             }
         }
+
+    /** 地域データから引く（読めなければ null） */
+    private fun queryPack(file: File, box: FsqOsPlaces.BoundingBox): List<FsqOsPlaces.Row>? = try {
+        val modified = file.lastModified()
+        val bundle = opened[file]?.takeIf { it.first == modified }?.second
+            ?: FsqBundle.open(file).also { opened[file] = modified to it }
+        bundle.query(box)
+    } catch (e: IOException) {
+        Log.w(TAG, "地域データを読めません: ${file.name}", e)
+        opened -= file
+        null
+    }
+
+    private fun queryManual(box: FsqOsPlaces.BoundingBox): List<FsqOsPlaces.Row>? {
+        val database = openLocked() ?: return null
+        return try {
+            database.rawQuery(FsqOsPlaces.NEARBY_SQL, box.args).use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        add(
+                            FsqOsPlaces.Row(
+                                fsqPlaceId = c.getString(0) ?: continue,
+                                name = c.getString(1) ?: continue,
+                                latitude = c.getDouble(2),
+                                longitude = c.getDouble(3),
+                                category = if (c.isNull(4)) null else c.getString(4)
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (e: SQLiteException) {
+            Log.w(TAG, "FSQ OS Places の検索に失敗: ${e.message}")
+            null
+        }
+    }
 
     /**
      * ストレージアクセスフレームワークで選んだファイルを取り込む（前のデータと入れ替える）
@@ -166,7 +194,7 @@ class FsqPlacesStore @Inject constructor(@ApplicationContext private val context
 
                 closeLocked()
                 if (!temp.renameTo(file)) return@withLock FsqImportResult.Invalid("ファイルを保存できませんでした")
-                _info.value = info
+                _manual.value = info
                 FsqImportResult.Imported(info)
             } catch (e: IOException) {
                 Log.w(TAG, "FSQ OS Places の取り込みに失敗: ${e.message}")
@@ -182,7 +210,7 @@ class FsqPlacesStore @Inject constructor(@ApplicationContext private val context
         mutex.withLock {
             closeLocked()
             file.delete()
-            _info.value = bundledInfo
+            _manual.value = null
         }
     }
 
@@ -230,7 +258,8 @@ class FsqPlacesStore @Inject constructor(@ApplicationContext private val context
                 FsqDataInfo(
                     release = metaValue(database, "release"),
                     builtAt = metaValue(database, "built_at"),
-                    rowCount = count
+                    rowCount = count,
+                    country = metaValue(database, "country")
                 )
             }
         } catch (e: SQLiteException) {
