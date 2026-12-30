@@ -41,21 +41,23 @@ GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュ�
 
 ## 出す AAB
 
-配信（`release.yml`）を動かすと、GitHub Releases の APK とは別に、Google Play 用の AAB もできる。Actions のその実行のページの Artifacts から `play-aab` をダウンロードし（30日で消える）、zip を開いて、中の `Trode-<版>-play.aab` を Play Console に上げる。
+`release` ブランチに入ると、`release.yml` が Google Play 用の AAB を作る（GitHub Releases の APK は `main` から別に配信する）。Actions のその実行のページの Artifacts から `play-aab` をダウンロードし（30日で消える）、zip を開いて、中の `Trode-<版>-play.aab` を Play Console に上げる。
 
 | | GitHub Releases の APK | Google Play の AAB |
 |---|---|---|
 | アプリ内更新（`:updater`） | `TRODE_UPDATE_BASE_URL` があれば入る | 入れない（`-Ptrode.updater=false`） |
 | `REQUEST_INSTALL_PACKAGES`・`UPDATE_PACKAGES_WITHOUT_USER_ACTION` | 入る | 入らない |
-| ほかの機能・版の名前と番号 | 同じ | 同じ |
+| 地域データ | アプリの中から GitHub Releases に取りに行く | Asset Pack で入れる |
+| 版の名前と番号 | `main` の配信ごと | `release` の配信ごと（GitHub 版とは別の番号） |
+| ほかの機能 | 同じ | 自分で作った施設データの取り込みだけがない |
 
 Google Play は、Play 以外の方法で自分を更新するアプリを認めていない。更新の処理か権限が AAB に残っていると、`.github/ci/check_play.py` が見つけてビルドを止める。
 
 ### クローズド テストへの自動の公開
 
-下の準備をすると、`release` ブランチに入るたびに、`release.yml` の `play-closed` が同じ AAB をクローズド テスト（`alpha` のトラック）に公開する（`.github/ci/play_upload.py`）。リリースノートは GitHub Releases と同じ文の、先頭500文字まで。準備していなければ、このジョブは動かない。
+下の準備をすると、`release` ブランチに入るたびに、`release.yml` の `play-closed` が同じ AAB をクローズド テスト（`alpha` のトラック）に公開する（`.github/ci/play_upload.py`）。リリースノートは、前回のストア版からのコミットの見出しの、先頭500文字まで。準備していなければ、このジョブは動かない。
 
-- GitHub Releases に置いたあとに動くので、失敗しても APK の配信は終わっている。直してから、失敗したジョブだけをやり直せる
+- AAB を作ったあとの別のジョブなので、失敗したら、直してからそのジョブだけをやり直せる。GitHub 版の配信とは関わらない
 - アプリをまだ一度も公開していない（Play Console で「下書き」の）間は、下書きのリリースになる。公開のボタンは Play Console で押す
 - クローズド テストのリリースは、テスターに届く前に Google が審査する
 - Play Console で審査中の変更があるときは、審査を取り消さずに失敗にする。審査が終わってから、失敗したジョブだけをやり直す
@@ -88,7 +90,7 @@ echo "PLAY_WORKLOAD_IDENTITY_PROVIDER=projects/$NUMBER/locations/global/workload
 
 #### ログインを許すブランチを替える
 
-前に `main` で設定してあるときは、作り直さずに、許すブランチだけを `release` に替える。`release` ブランチを作る前に済ませる（[release.md](release.md) の「最初の配信」）。
+前に `main` で設定してあるときは、作り直さずに、許すブランチだけを `release` に替える。`release` ブランチを作る前に済ませる（[release.md](release.md) の「ストア版の最初の配信」）。
 
 ```bash
 gcloud iam workload-identity-pools providers update-oidc trode --project=trode-ec9ef --location=global \

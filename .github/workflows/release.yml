@@ -1,7 +1,8 @@
-# release ブランチに入るたびに、署名した APK を GitHub Releases へ置く。main に入れただけでは配信しない。
-# 同じリリースに update.json と SHA256SUMS.txt も添え、アプリ内の自動アップデートが読めるようにする。
-# 続けて、アプリ内更新を抜いた Google Play 用の AAB も作り、この実行の Artifacts（play-aab）に置く。
-# Google Play の設定があれば、その AAB をクローズド テストに公開する。
+# 配信。入れたブランチで、出す先が決まる。
+# - main: 署名した APK を GitHub Releases へ置く。同じリリースに update.json と SHA256SUMS.txt も添え、
+#   アプリ内の自動アップデートが読めるようにする。
+# - release: アプリ内更新を抜いた Google Play 用の AAB を作り、この実行の Artifacts（play-aab）に置く。
+#   Google Play の設定があれば、その AAB をクローズド テストに公開する。GitHub Releases には何も置かない。
 # 必要な Secrets は docs/release.md にある。
 #
 # 使う Secrets（Settings → Secrets and variables → Actions）:
@@ -16,24 +17,24 @@ name: Release
 
 on:
   push:
-    branches: [release]
+    branches: [main, release]
   workflow_dispatch:
 
 permissions:
   contents: write
 
-# 途中で止めると配信の順番が入れ替わるため、1件ずつ最後まで進める。
+# 途中で止めると配信の順番が入れ替わるため、ブランチごとに1件ずつ最後まで進める。
+# 分けておかないと、main に続けて入れたとき、待っている Google Play への配信が取り消される
 concurrency:
-  group: release
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   distribute:
-    if: github.ref == 'refs/heads/release'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
     outputs:
       name: ${{ steps.version.outputs.name }}
-      tag: ${{ steps.version.outputs.tag }}
     timeout-minutes: 90
     env:
       LANG: C.UTF-8
@@ -84,7 +85,8 @@ jobs:
           python3 .github/ci/distribute_meta.py app-id --google-services app/google-services.json >/dev/null
 
       # ビルドした時刻から決めた番号が前回のリリース以下なら（同じ1時間に2回入ったときなど）、前回の次の番号にする。
-      # アプリ内の自動アップデートは、番号が大きいときだけ更新を出す
+      # アプリ内の自動アップデートは、番号が大きいときだけ更新を出す。Google Play も、前と同じ番号は受け付けない。
+      # ストア版の前回の番号は、配信のたびに付けるタグ（store-v0.1.*）の説明から読む
       - name: 版の番号を決める
         id: code
         env:
@@ -92,11 +94,13 @@ jobs:
         run: |
           set -euo pipefail
           bash .github/ci/latest_update_json.sh "$GITHUB_REPOSITORY" "$RUNNER_TEMP/published.json"
-          code=$(python3 .github/ci/release_metadata.py next-version --published "$RUNNER_TEMP/published.json")
+          git for-each-ref --sort=-v:refname --count=1 --format='%(contents:subject)' 'refs/tags/store-v0.1.*' > "$RUNNER_TEMP/store.txt"
+          code=$(python3 .github/ci/release_metadata.py next-version --published "$RUNNER_TEMP/published.json" "$RUNNER_TEMP/store.txt")
           echo "versionCode: $code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - name: APK を作る
+        if: github.ref == 'refs/heads/main'
         env:
           TRODE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           TRODE_KEYSTORE_PASSWORD: ${{ secrets.TRODE_KEYSTORE_PASSWORD }}
@@ -119,19 +123,19 @@ jobs:
           "$bt/apksigner" verify --print-certs "dist/${{ steps.version.outputs.asset }}" >/dev/null
 
       - name: リリースノート
-        env:
-          BEFORE: ${{ github.event.before }}
         run: |
-          range="$BEFORE..$GITHUB_SHA"
-          # 手で動かしたときと、release ブランチを作ったときは、前の位置が分からない。前回の配信のタグからにする
-          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            last=$(git describe --tags --match 'v0.1.*' --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)
-            range="${last:+$last..$GITHUB_SHA}"
-            range="${range:--1}"
+          # 同じ出し先の、前回の配信のタグから。ストア版がまだなければ、GitHub 版の前回から
+          last=
+          if [ "$GITHUB_REF_NAME" = release ]; then
+            last=$(git describe --tags --match 'store-v0.1.*' --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)
           fi
+          [ -n "$last" ] || last=$(git describe --tags --match 'v0.1.*' --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)
+          range="${last:+$last..$GITHUB_SHA}"
+          range="${range:--1}"
           git log --no-merges --format='- %s' $range | head -c 4000 > "$RUNNER_TEMP/notes.txt"
 
       - name: update.json と SHA256SUMS.txt を作る
+        if: github.ref == 'refs/heads/main'
         env:
           TAG: ${{ steps.version.outputs.tag }}
           ASSET: ${{ steps.version.outputs.asset }}
@@ -146,6 +150,7 @@ jobs:
 
       # APK から読み取った番号を、公開の直前にもう一度取った前回の番号と比べる。前回以下なら、ここで止めて公開しない
       - name: 版の番号が前回より大きいか確かめる
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -156,6 +161,7 @@ jobs:
 
       # 同じ実行番号の再実行では、同じタグの資産を差し替える。署名鍵や Secrets は上げない。
       - name: GitHub Releases に置く
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -193,17 +199,19 @@ jobs:
           fi
 
       # Google Play は、Play 以外の方法で自分を更新するアプリを認めていないため、アプリ内更新を抜いて作り直す。
-      # 版の名前と番号は APK と同じ。GitHub Releases には置かない
+      # GitHub Releases には置かない
       # 地域データ（施設データ）は AAB の Asset Pack に入れる。大きいので Git には置かず、一覧（regions.json）で
       # ハッシュを固定したものを、fsq.yml が置いたプレリリースから取る。APK には入れない（アプリの中から取りに行く）
       # 世界の分で3GBを超え、AAB を作る途中でその4倍ほど要るので、使わないツールを消して場所を空ける
       - name: 地域データを用意する
+        if: github.ref == 'refs/heads/release'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           python3 tools/fsq/fetch_regions.py
           df -h .
 
       - name: Google Play 用の AAB を作る
+        if: github.ref == 'refs/heads/release'
         env:
           TRODE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           TRODE_KEYSTORE_PASSWORD: ${{ secrets.TRODE_KEYSTORE_PASSWORD }}
@@ -218,6 +226,8 @@ jobs:
           set -euo pipefail
           ./gradlew -I gradle/mirror.init.gradle.kts :app:bundleRelease --no-configuration-cache --console=plain -Ptrode.updater=false -Ptrode.play=true \
             -Ptrode.versionName="$VERSION_NAME" -Ptrode.versionCode="$VERSION_CODE"
+          mkdir -p dist
+          cp "$RUNNER_TEMP/notes.txt" dist/notes.txt
           aab="dist/Trode-$VERSION_NAME-play.aab"
           mv app/build/outputs/bundle/release/app-release.aab "$aab"
           python3 .github/ci/check_play.py --regions app/src/main/assets/regions.json "$aab"
@@ -226,22 +236,42 @@ jobs:
           [[ "$result" == *"jar verified"* ]] || { echo "::error::The AAB is not signed"; exit 1; }
 
       - name: Google Play 用の AAB を残す
+        if: github.ref == 'refs/heads/release'
         uses: actions/upload-artifact@v4
         with:
           name: play-aab
-          path: dist/*-play.aab
+          path: |
+            dist/*-play.aab
+            dist/notes.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+      # 次の配信の番号と、リリースノートの範囲を決めるのに使う。同じ実行のやり直しでは付け替える
+      - name: ストア版のタグを付ける
+        if: github.ref == 'refs/heads/release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: store-${{ steps.version.outputs.tag }}
+          VERSION_CODE: ${{ steps.code.outputs.code }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" -f tag="$TAG" -f message="versionCode: $VERSION_CODE" \
+            -f object="$GITHUB_SHA" -f type=commit --jq .sha)
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$sha" -F force=true >/dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$sha" >/dev/null
+          fi
 
       - name: 秘密のファイルを消す
         if: always()
         run: rm -f app/google-services.json "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP"/Trode-0.1.*.apk
 
-  # GitHub Releases に置いたあとの別のジョブなので、ここで失敗しても配信は終わっている。失敗したらこのジョブだけやり直せる
+  # AAB を作ったあとの別のジョブなので、ここで失敗したらこのジョブだけやり直せる
   play-closed:
     needs: distribute
-    if: vars.PLAY_WORKLOAD_IDENTITY_PROVIDER != '' && vars.PLAY_SERVICE_ACCOUNT != ''
+    if: github.ref == 'refs/heads/release' && vars.PLAY_WORKLOAD_IDENTITY_PROVIDER != '' && vars.PLAY_SERVICE_ACCOUNT != ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -273,12 +303,9 @@ jobs:
 
       - name: クローズド テストに公開する
         env:
-          GH_TOKEN: ${{ github.token }}
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           VERSION_NAME: ${{ needs.distribute.outputs.name }}
-          TAG: ${{ needs.distribute.outputs.tag }}
         run: |
           set -euo pipefail
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/notes.txt"
           python3 .github/ci/play_upload.py --aab "play/Trode-$VERSION_NAME-play.aab" \
-            --version-name "$VERSION_NAME" --notes "$RUNNER_TEMP/notes.txt"
+            --version-name "$VERSION_NAME" --notes play/notes.txt

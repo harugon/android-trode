@@ -166,7 +166,9 @@ def next_version_code(published: int | None, now: float) -> int:
 
 
 def cmd_next_version(a: argparse.Namespace) -> None:
-    print(next_version_code(read_published(Path(a.published)), time.time()))
+    # GitHub 版とストア版の、どちらの前回よりも大きくする
+    codes = [code for path in a.published if (code := read_published(Path(path))) is not None]
+    print(next_version_code(max(codes, default=None), time.time()))
 
 
 def cmd_check_version(a: argparse.Namespace) -> None:
@@ -192,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--expected-cert", help="署名証明書の SHA-256（指定すると一致を確かめる）")
     g.set_defaults(func=cmd_generate)
     n = sub.add_parser("next-version")
-    n.add_argument("--published", required=True, help="公開済み最新リリースの update.json（空なら、まだリリースがない）")
+    n.add_argument("--published", required=True, nargs="+", help="前回の versionCode が分かるファイル（update.json か「versionCode: N」。空なら、まだ配信がない）")
     n.set_defaults(func=cmd_next_version)
     c = sub.add_parser("check-version")
     c.add_argument("--version-code", type=int, required=True)
