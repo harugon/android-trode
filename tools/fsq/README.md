@@ -75,6 +75,8 @@ Google Play 用の AAB には [fetch_regions.py](fetch_regions.py) で一覧の�
 
 ## 4. SQLite を手動で取り込む場合
 
+取り込めるのは、APK を直接配る版（GitHub Releases か、自分でビルドしたもの）だけです。Google Play 版には出しません。
+
 標準版か軽量版のどちらか一方の SQLite を端末に送り（USB・クラウドドライブなど）、
 アプリの「設定 → 場所と移動 → FSQ OS Places のデータ」で選びます。
 取り込んだら「施設名の検索先」で FSQ OS Places を選ぶと、施設名の自動取得と編集画面の「近くの施設」で使えます。

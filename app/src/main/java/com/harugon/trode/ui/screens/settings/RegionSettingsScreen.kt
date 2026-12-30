@@ -35,15 +35,24 @@ import com.harugon.trode.R
 import com.harugon.trode.i18n.txt
 import com.harugon.trode.region.RegionDownload.Step
 import com.harugon.trode.region.RegionPack
+import com.harugon.trode.region.RegionPackSourceFactory
 import com.harugon.trode.region.RegionStatus
 import com.harugon.trode.region.RegionTexts
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.RegionViewModel
 import com.harugon.trode.ui.components.LocationConsentDialog
 
-/** 設定 → 地域データ（端末の中で施設名を調べるデータの、ダウンロード・削除・取り込み） */
+/**
+ * 設定 → 地域データ（端末の中で施設名を調べるデータの、ダウンロード・削除・取り込み）
+ *
+ * @param manualImport 自分で作ったデータの取り込みを出すか（false でも、前に取り込んだデータがあれば消せるようにする）
+ */
 @Composable
-internal fun RegionSettingsScreen(onBack: (() -> Unit)?, viewModel: RegionViewModel = hiltViewModel()) {
+internal fun RegionSettingsScreen(
+    onBack: (() -> Unit)?,
+    viewModel: RegionViewModel = hiltViewModel(),
+    manualImport: Boolean = RegionPackSourceFactory.MANUAL_IMPORT
+) {
     val states by viewModel.states.collectAsStateWithLifecycle()
     val nearby by viewModel.nearby.collectAsStateWithLifecycle()
     val osmFallback by viewModel.osmFallback.collectAsStateWithLifecycle()
@@ -146,30 +155,34 @@ internal fun RegionSettingsScreen(onBack: (() -> Unit)?, viewModel: RegionViewMo
                 )
             }
         }
-        item("manual") { SettingsSectionHeader(txt(R.string.your_own_data)) }
-        item("manual-import") {
-            SettingsCard {
-                val info = manual
-                SettingsClickableItem(
-                    icon = Icons.Default.Storefront,
-                    title = txt(R.string.import_from_file),
-                    subtitle = when {
-                        importing -> txt(R.string.importing)
-                        info == null -> txt(R.string.you_can_use_a_file_sqlite_made_with_the)
-                        else -> txt(R.string.venues_used_before_downloaded_data_tap, info.release?.let { txt(R.string.release, it) } ?: "", info.rowCount)
-                    },
-                    onClick = { if (!importing) importLauncher.launch(arrayOf("*/*")) },
-                    showChevron = false
-                )
-                if (info != null) {
-                    SettingsDivider()
-                    SettingsClickableItem(
-                        icon = Icons.Default.DeleteSweep,
-                        title = txt(R.string.delete_imported_data),
-                        subtitle = txt(R.string.deletes_the_imported_data_from_this),
-                        onClick = { viewModel.deleteImported() },
-                        showChevron = false
-                    )
+        if (manualImport || manual != null) {
+            item("manual") { SettingsSectionHeader(txt(R.string.your_own_data)) }
+            item("manual-import") {
+                SettingsCard {
+                    val info = manual
+                    if (manualImport) {
+                        SettingsClickableItem(
+                            icon = Icons.Default.Storefront,
+                            title = txt(R.string.import_from_file),
+                            subtitle = when {
+                                importing -> txt(R.string.importing)
+                                info == null -> txt(R.string.you_can_use_a_file_sqlite_made_with_the)
+                                else -> txt(R.string.venues_used_before_downloaded_data_tap, info.release?.let { txt(R.string.release, it) } ?: "", info.rowCount)
+                            },
+                            onClick = { if (!importing) importLauncher.launch(arrayOf("*/*")) },
+                            showChevron = false
+                        )
+                    }
+                    if (info != null) {
+                        if (manualImport) SettingsDivider()
+                        SettingsClickableItem(
+                            icon = Icons.Default.DeleteSweep,
+                            title = txt(R.string.delete_imported_data),
+                            subtitle = txt(R.string.deletes_the_imported_data_from_this),
+                            onClick = { viewModel.deleteImported() },
+                            showChevron = false
+                        )
+                    }
                 }
             }
         }

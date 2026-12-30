@@ -321,7 +321,8 @@ SIMULATION_RENDER=1 ./gradlew :app:testDebugUnitTest --tests '*TimelineSimulatio
     - 用意しているパックの一覧は `app/src/main/assets/regions.json`（国・容量・SHA-256・置いてあるリリース）。大きい国は経度で分け、1つを200MB未満にします
     - どこから受け取るかは `RegionPackSource` だけを差し替えます。APK を直接配る版は GitHub Releases（`src/direct`）、Google Play 版は Play Asset Delivery のオンデマンドのパック（`src/play`。`-Ptrode.play=true`）
     - 何を勧めるかは `RegionAdvisor` が、ふだんの国（SIM・言語）と記録した場所のある国から決めます。初回の案内と、アプリを開いたときに一度だけ出し、選ぶまで何も受け取りません
-    - 新しく入ったら、それまでに名前が見つからなかった場所を調べ直します。自分で取り込んだ SQLite があれば、そちらを優先します
+    - 新しく入ったら、それまでに名前が見つからなかった場所を調べ直します。自分で取り込んだ SQLite があれば、そちらを優先します。
+      取り込みは APK を直接配る版だけに出します（`RegionPackSourceFactory.MANUAL_IMPORT`。Google Play 版では、前に取り込んだデータを消すことだけできます）
   - 検索先が FSQ OS Places のとき、どのデータで調べるかは、ユーザーの国ではなく**場所のある国**で決めます（`PlacePoiNamer.sourceFor`）。
     国は、同梱した国境のデータ（`CountryMap`。作り方は [tools/countries](../tools/countries/README.md)）で端末の中だけで調べます
     - 端末にその国のデータがある: 端末の中で探す
