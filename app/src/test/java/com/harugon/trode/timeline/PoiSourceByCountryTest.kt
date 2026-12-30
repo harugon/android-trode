@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.region.InstalledRegion
 import com.harugon.trode.region.RegionCatalog
 import com.harugon.trode.region.RegionFiles
+import com.harugon.trode.region.RegionFixture
 import com.harugon.trode.region.RegionPack
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -22,7 +23,8 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 class PoiSourceByCountryTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val store = FsqPlacesStore(context)
+    /** 日本のデータだけを用意しているとき（同梱の一覧には世界の国が入っているので、テストでは固定する） */
+    private val store = FsqPlacesStore(context, RegionFiles.None, RegionCatalog(listOf(RegionFixture.JP)))
 
     @After
     fun tearDown() = runBlocking { store.delete() }
