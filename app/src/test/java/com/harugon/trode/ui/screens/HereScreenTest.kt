@@ -32,7 +32,7 @@ import java.time.LocalDate
 
 /** ここにいつ来た: 来た日の一覧・円の大きさの切り替え・日を開く */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h760dp-xhdpi")
+@Config(sdk = [35], qualifiers = "ja-rJP-w360dp-h760dp-xhdpi")
 class HereScreenTest {
     @get:Rule val compose = createComposeRule()
 

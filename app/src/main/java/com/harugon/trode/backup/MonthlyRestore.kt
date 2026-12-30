@@ -1,6 +1,8 @@
 package com.harugon.trode.backup
 
 import android.database.sqlite.SQLiteDatabase
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import java.io.EOFException
 import java.io.File
 import java.io.IOException
@@ -65,7 +67,7 @@ internal object MonthlyRestore {
         bases.sortedWith(compareBy(::lost).thenByDescending(::kept))
             .firstNotNullOfOrNull { attempt(it, partial = true) }?.let { return it }
         dir.listFiles()?.forEach { it.deleteRecursively() }
-        throw Problem(problem ?: "月ごとのバックアップが見つかりません")
+        throw Problem(problem ?: txt(R.string.no_monthly_backup_found))
     }
 
     /**
@@ -85,9 +87,9 @@ internal object MonthlyRestore {
         dir.listFiles()?.forEach { it.deleteRecursively() }
         extractBase(source, baseName, dir)
         val dbFile = File(dir, PendingRestore.DB_FILE)
-        if (!dbFile.exists()) throw Unusable("記録の DB が入っていません")
+        if (!dbFile.exists()) throw Unusable(txt(R.string.the_records_database_is_missing))
         if (manifest.prefs.any { it in BackupFormat.BACKUP_PREFS && !File(dir, "$it.xml").isFile }) {
-            throw Unusable("設定の一覧と中身が一致しないため、復元できません")
+            throw Unusable(txt(R.string.cant_restore_because_the_settings_list))
         }
         val missing = mutableListOf<String>()
         var restored = 0L
@@ -107,7 +109,7 @@ internal object MonthlyRestore {
             }
             indices.forEach { sqlite.execSQL(it[1]!!) }
             val count = sqlite.long("SELECT COUNT(*) FROM raw_locations") ?: 0
-            if (count != restored) throw Unusable("位置の記録の数が説明と合いません")
+            if (count != restored) throw Unusable(txt(R.string.the_number_of_location_records_doesnt))
         }
         return Assembled(manifest.copy(locationCount = restored), missing, skipped = false)
     }
@@ -173,7 +175,7 @@ internal object MonthlyRestore {
     private fun extractBase(source: MonthlySource, name: String, dir: File) {
         val local = File(dir, "base.zip")
         try {
-            if (!download(source, name, local)) throw Unusable("バックアップの本体を読めませんでした")
+            if (!download(source, name, local)) throw Unusable(txt(R.string.couldnt_read_the_backup_data))
             ZipInputStream(local.inputStream().buffered(BUFFER)).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
@@ -181,11 +183,11 @@ internal object MonthlyRestore {
                 }
             }
         } catch (e: ZipException) {
-            throw Unusable("バックアップの本体が壊れています")
+            throw Unusable(txt(R.string.the_backup_data_is_damaged))
         } catch (e: EOFException) {
-            throw Unusable("バックアップの本体が壊れています")
+            throw Unusable(txt(R.string.the_backup_data_is_damaged))
         } catch (e: IllegalArgumentException) {
-            throw Unusable("バックアップの本体が壊れています")
+            throw Unusable(txt(R.string.the_backup_data_is_damaged))
         } finally {
             local.delete()
         }

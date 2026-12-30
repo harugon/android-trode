@@ -77,7 +77,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
 import com.harugon.trode.data.local.NoteEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.EditHistory
 import com.harugon.trode.timeline.NoteTags
@@ -120,7 +122,7 @@ internal fun NoteCard(
     Surface(shape = MaterialTheme.shapes.extraLarge, color = noteContainerColor(), modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
-                .clickable(onClickLabel = "メモを直す", role = Role.Button, onClick = onEdit)
+                .clickable(onClickLabel = txt(R.string.edit_note), role = Role.Button, onClick = onEdit)
                 .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             NoteHeading(title)
@@ -185,7 +187,7 @@ private fun AddTagButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(shape)
-            .clickable(onClickLabel = "タグの欄を開く", role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = txt(R.string.open_tags), role = Role.Button, onClick = onClick)
             .drawBehind {
                 drawRoundRect(
                     color = line,
@@ -194,7 +196,7 @@ private fun AddTagButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 )
             }
             .defaultMinSize(minWidth = 40.dp, minHeight = 32.dp)
-            .semantics { contentDescription = "タグを追加" }
+            .semantics { contentDescription = txt(R.string.add_tag) }
     ) {
         Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
     }
@@ -204,12 +206,12 @@ private fun AddTagButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 internal fun PlaceNoteSection(note: NoteEntity?, onEdit: () -> Unit, onAddTag: () -> Unit, modifier: Modifier = Modifier) {
     if (note != null) {
-        NoteCard("この場所のメモ", note, onEdit, onAddTag, modifier)
+        NoteCard(txt(R.string.note_for_this_place), note, onEdit, onAddTag, modifier)
     } else {
         OutlinedButton(onClick = onEdit, modifier = modifier) {
             Icon(Icons.Default.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("この場所にメモを書く")
+            Text(txt(R.string.write_a_note_for_this_place))
         }
     }
 }
@@ -240,7 +242,7 @@ internal fun NoteBubble(
             .heightIn(min = 48.dp)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClickLabel = "メモを直す", role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = txt(R.string.edit_note), role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         heading?.let {
@@ -281,13 +283,13 @@ internal fun LooseNotesCard(notes: List<NoteEntity>, onOpen: (NoteEntity) -> Uni
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "付け先がなくなったメモ",
+                txt(R.string.notes_that_lost_what_they_were_attached),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
-                "記録が変わって、元の訪問・移動が見つかりません。タップすると付け直せます。",
+                txt(R.string.the_records_changed_and_the_original),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -301,7 +303,7 @@ internal fun LooseNotesCard(notes: List<NoteEntity>, onOpen: (NoteEntity) -> Uni
 /** 付け先がなくなったメモの、元の付け先（例: 市立中央図書館・12/23 13:13〜14:26） */
 internal fun looseNoteTitle(note: NoteEntity, zone: ZoneId): String {
     val time = EditHistory.timeRangeLabel(note.startTime ?: 0, note.endTime ?: 0, zone)
-    return listOfNotNull(note.label, time).joinToString("・")
+    return listOfNotNull(note.label, time).joinToString(txt(R.string.dot_separator))
 }
 
 /**
@@ -346,15 +348,15 @@ internal fun NoteSheet(
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { Text("書きかけのメモを破棄しますか？") },
-            text = { Text("保存していない変更は元に戻せません。") },
+            title = { Text(txt(R.string.discard_this_note)) },
+            text = { Text(txt(R.string.unsaved_changes_cant_be_recovered)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDiscard = false
                     editor.close()
-                }) { Text("破棄", color = MaterialTheme.colorScheme.error) }
+                }) { Text(txt(R.string.discard), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("続けて書く") } }
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(txt(R.string.keep_writing)) } }
         )
     }
 }
@@ -401,14 +403,14 @@ internal fun NoteForm(
                 val kept = editor.draft?.text ?: value.text
                 field = if (kept == value.text) value else TextFieldValue(kept, TextRange(kept.length))
             },
-            placeholder = { Text("メモを書く") },
+            placeholder = { Text(txt(R.string.write_a_note)) },
             supportingText = if (length >= Notes.MAX_TEXT * 9 / 10) {
-                { Text("$length / ${Notes.MAX_TEXT}文字") }
+                { Text(txt(R.string.characters, length, Notes.MAX_TEXT)) }
             } else null,
             minLines = 2,
             maxLines = 8,
             shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth().focusRequester(textFocus).semantics { contentDescription = "メモの本文" }
+            modifier = Modifier.fillMaxWidth().focusRequester(textFocus).semantics { contentDescription = txt(R.string.note_text) }
         )
         Spacer(modifier = Modifier.height(4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -417,7 +419,7 @@ internal fun NoteForm(
                     selected = false,
                     onClick = { editor.removeTag(tag) },
                     label = { Text("#$tag", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingIcon = { Icon(Icons.Default.Close, contentDescription = "タグを外す", modifier = Modifier.size(18.dp)) }
+                    trailingIcon = { Icon(Icons.Default.Close, contentDescription = txt(R.string.remove_tag), modifier = Modifier.size(18.dp)) }
                 )
             }
             if (!draft.addingTag && draft.tags.size < NoteTags.MAX_TAGS) AddTagButton(editor::openTagInput)
@@ -436,32 +438,32 @@ internal fun NoteForm(
                 value = draft.tagInput,
                 onValueChange = editor::typeTag,
                 enabled = !full,
-                placeholder = { SingleLinePlaceholder("タグ") },
+                placeholder = { SingleLinePlaceholder(txt(R.string.tags)) },
                 prefix = { Text("#") },
-                supportingText = { Text(if (full) "タグは${NoteTags.MAX_TAGS}個までです" else "空白で区切ると続けて入れられます") },
+                supportingText = { Text(if (full) txt(R.string.up_to_tags, NoteTags.MAX_TAGS) else txt(R.string.separate_with_spaces_to_add_several)) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { editor.confirmTag() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(tagFocus).semantics { contentDescription = "タグ" }
+                modifier = Modifier.fillMaxWidth().focusRequester(tagFocus).semantics { contentDescription = txt(R.string.tags) }
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
             Text(
                 when (draft.target) {
-                    NoteEntity.VISIT -> "この訪問だけに付きます"
-                    NoteEntity.TRIP -> "この移動だけに付きます"
-                    NoteEntity.DAY -> "この日に付きます"
-                    else -> "この場所のすべての訪問に共通です"
+                    NoteEntity.VISIT -> txt(R.string.attached_only_to_this_visit)
+                    NoteEntity.TRIP -> txt(R.string.attached_only_to_this_trip)
+                    NoteEntity.DAY -> txt(R.string.attached_to_this_day)
+                    else -> txt(R.string.shared_by_all_visits_to_this_place)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
             if (!draft.isNew) {
-                TextButton(onClick = onDelete) { Text("削除", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDelete) { Text(txt(R.string.delete_2), color = MaterialTheme.colorScheme.error) }
             }
-            TextButton(onClick = onSave, enabled = draft.changed) { Text("保存") }
+            TextButton(onClick = onSave, enabled = draft.changed) { Text(txt(R.string.save)) }
         }
     }
 }
@@ -488,11 +490,11 @@ internal fun LooseNoteSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("メモを付け直す", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                Text(txt(R.string.attach_note_again), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                 NoteBubble(note, onClick = onEdit, heading = looseNoteTitle(note, zone))
             }
             if (items.isNotEmpty()) {
-                SheetSection("付け先を選ぶ")
+                SheetSection(txt(R.string.choose_what_to_attach_it_to))
                 items.forEach { item ->
                     SheetAction(
                         activityStyle(item).icon,
@@ -503,9 +505,9 @@ internal fun LooseNoteSheet(
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
-            onMoveToDay?.let { SheetAction(Icons.Default.Today, "この日のメモにする", "訪問や移動ではなく、日に付けます", onClick = it) }
+            onMoveToDay?.let { SheetAction(Icons.Default.Today, txt(R.string.make_it_the_note_for_this_day), txt(R.string.attach_it_to_the_day_instead_of_a_visit), onClick = it) }
             ListItem(
-                headlineContent = { Text("メモを削除", color = MaterialTheme.colorScheme.error) },
+                headlineContent = { Text(txt(R.string.delete_note), color = MaterialTheme.colorScheme.error) },
                 leadingContent = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable(onClick = onDelete)

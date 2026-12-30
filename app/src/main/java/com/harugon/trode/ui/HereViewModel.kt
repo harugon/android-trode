@@ -3,10 +3,12 @@ package com.harugon.trode.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ImportedSegmentDao
 import com.harugon.trode.data.local.PlaceDao
 import com.harugon.trode.data.local.TripRouteDao
 import com.harugon.trode.data.local.VehicleKindCorrectionDao
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.HeatmapRepository
 import com.harugon.trode.timeline.HereArea
@@ -100,7 +102,7 @@ class HereViewModel @Inject constructor(
     private val longitude = savedStateHandle.getStateFlow(ARG_LONGITUDE, "0")
     private val radius = savedStateHandle.getStateFlow(KEY_RADIUS, HereRadius.MIDDLE)
     private val staysOnly = savedStateHandle.getStateFlow(KEY_STAYS_ONLY, false)
-    private val paths = MutableStateFlow<Loading>(Loading.Running("通過した日を調べています"))
+    private val paths = MutableStateFlow<Loading>(Loading.Running(txt(R.string.checking_the_days_you_passed)))
 
     private val query = combine(latitude, longitude, radius, staysOnly) { lat, lon, r, only ->
         HereUiState(HereArea(lat.toDoubleOrNull() ?: 0.0, lon.toDoubleOrNull() ?: 0.0, r.meters), r, only)
@@ -135,13 +137,13 @@ class HereViewModel @Inject constructor(
      */
     fun loadPaths() {
         val before = paths.value as? Loading.Ready
-        if (before == null) paths.value = Loading.Running("通過した日を調べています")
+        if (before == null) paths.value = Loading.Running(txt(R.string.checking_the_days_you_passed))
         loadingPaths?.cancel()
         loadingPaths = viewModelScope.launch {
             paths.value = try {
                 withContext(Dispatchers.Default) {
                     val days = heatmaps.load(PlacesPeriod.ALL) { done, total ->
-                        if (before == null) paths.value = Loading.Running("通過した日を調べています　${done}日 / ${total}日")
+                        if (before == null) paths.value = Loading.Running(txt(R.string.checking_the_days_you_passed_days, done, total))
                     }
                     val names = PassNames(
                         tripRouteDao.getAllNames(),

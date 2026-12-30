@@ -1,13 +1,19 @@
 package com.harugon.trode.tracker
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+
 /**
  * 歩数センサーを使えるか
  */
-enum class StepSensorAvailability(val label: String) {
-    AVAILABLE("使えます"),
-    NO_SENSOR("この端末には歩数センサーがありません"),
-    EXTERNAL_SENSOR("歩数センサーが接続した機器のもの（端末本体のものと確かめられない）なので使いません"),
-    NO_PERMISSION("「身体活動」の権限がありません");
+enum class StepSensorAvailability(@param:StringRes private val labelRes: Int) {
+    AVAILABLE(R.string.available),
+    NO_SENSOR(R.string.this_device_has_no_step_sensor),
+    EXTERNAL_SENSOR(R.string.the_step_sensor_isnt_used_because_it),
+    NO_PERMISSION(R.string.the_physical_activity_permission_isnt);
+
+    val label: String get() = txt(labelRes)
 
     companion object {
         /**

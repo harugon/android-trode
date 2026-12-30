@@ -17,6 +17,11 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # 言語ごとに、別の実行機で同時に撮る
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ja-JP, en-US]
     env:
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
@@ -38,23 +43,23 @@ jobs:
           node-version: 22
 
       - name: アプリを作る
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+        run: ./gradlew -I gradle/mirror.init.gradle.kts :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
 
       - name: エミュレーターを起動する
         run: .github/ci/emulator.sh
 
       - name: 画面を撮る
-        run: .github/ci/capture.sh "$RUNNER_TEMP/raw"
+        run: .github/ci/capture.sh "$RUNNER_TEMP/raw" "${{ matrix.language }}"
 
       - name: 見出しと枠を付ける
         run: |
           npm ci --prefix tools/store-screenshots
-          node tools/store-screenshots/frame.js "$RUNNER_TEMP/raw" "$RUNNER_TEMP/store"
+          node tools/store-screenshots/frame.js "$RUNNER_TEMP/raw" "$RUNNER_TEMP/store" "${{ matrix.language }}"
 
       - name: 掲載用の画像を残す
         uses: actions/upload-artifact@v4
         with:
-          name: store-screenshots
+          name: store-screenshots-${{ matrix.language }}
           path: ${{ runner.temp }}/store
           if-no-files-found: error
           retention-days: 30
@@ -63,7 +68,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: raw-screens
+          name: raw-screens-${{ matrix.language }}
           path: |
             ${{ runner.temp }}/raw
             emulator.log

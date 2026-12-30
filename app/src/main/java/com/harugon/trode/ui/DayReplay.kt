@@ -1,5 +1,8 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.ui.replay.ReplayPacing
 
 /**
@@ -22,7 +25,7 @@ enum class ReplaySpeed(val key: String, val rate: Double, val zoomOffset: Double
     X1200("x1200", 1200.0, -1.5);
 
     /** 速さの切り替えに出す名前 */
-    val label: String get() = "${rate.toInt()}倍"
+    val label: String get() = txt(R.string.playback_speed, rate.toInt())
 
     companion object {
         /** 初めて再生するときの速さ（300倍は街の中の移動が一瞬で終わって速すぎたので、60倍にする） */
@@ -242,7 +245,7 @@ class DayReplay private constructor(private val steps: List<Step>) {
                 val lng = item.centerLongitude
                 if (lat != null && lng != null) ReplayPosition(lat, lng)
                 else item.locations.takeIf { it.isNotEmpty() }?.let { points ->
-                    ReplayPosition(points.map { it.latitude }.average(), points.map { it.longitude }.average())
+                    ReplayPosition(points.map { it.latitude }.average(), GeoMath.meanLongitude(points.map { it.longitude }))
                 }
             }
             TimelineItem.Kind.GAP -> null

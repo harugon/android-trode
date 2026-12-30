@@ -26,7 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(qualifiers = "ja-rJP-w411dp-h891dp-xxhdpi")
 class SettingsDirectoryUiTest {
     @get:Rule val compose = createComposeRule()
 
@@ -70,7 +70,7 @@ class SettingsDirectoryUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w1000dp-h840dp-land-xhdpi")
+    @Config(qualifiers = "ja-rJP-w1000dp-h840dp-land-xhdpi")
     fun 横画面でカテゴリを切り替えて幅を狭くすると詳細だけが残る() {
         var wide by mutableStateOf(true)
         compose.setContent {

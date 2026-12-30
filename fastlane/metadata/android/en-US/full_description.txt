@@ -1,6 +1,6 @@
 Your day, in tracks.
 
-Trode automatically records the paths you take and the places you stay, and turns each day into a map and a timeline. Set it up once, then just carry your phone. The app's interface is in Japanese.
+Trode automatically records the paths you take and the places you stay, and turns each day into a map and a timeline. Set it up once, then just carry your phone. The app is available in English and Japanese.
 
 AUTOMATIC RECORDING
 - Detects walking, running, cycling, car/train rides and the places where you stay
@@ -14,7 +14,7 @@ EASY TO CORRECT
 LOOK BACK
 - Replay a day on the map
 - Daily, weekly, monthly and yearly statistics, plus a year in review
-- See the Japanese municipalities you visited and the railways you rode
+- See the countries you visited, colored on a map. For Japan, also the municipalities you visited and the railways you rode
 - Search by place name or note
 - Add notes and tags to visits, trips, days and places
 - Home screen widgets

@@ -1,5 +1,7 @@
 package com.harugon.trode.backup
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.Instant
@@ -68,10 +70,10 @@ object BackupFormat {
      * @return 復元できない理由（できるなら null）
      */
     fun problem(manifest: BackupManifest?, currentDbVersion: Int): String? = when {
-        manifest == null -> "Trode のバックアップではないか、壊れています"
-        manifest.format > MonthlyFormat.BASE_FORMAT -> "新しい版のアプリで作ったバックアップです。アプリを更新してから復元してください"
-        manifest.dbVersion > currentDbVersion -> "新しい版のアプリで作ったバックアップです。アプリを更新してから復元してください"
-        manifest.dbVersion < MIN_DB_VERSION -> "古すぎる版のバックアップは復元できません"
+        manifest == null -> txt(R.string.this_isnt_a_trode_backup_or_the_file_is)
+        manifest.format > MonthlyFormat.BASE_FORMAT -> txt(R.string.this_backup_was_made_with_a_newer)
+        manifest.dbVersion > currentDbVersion -> txt(R.string.this_backup_was_made_with_a_newer)
+        manifest.dbVersion < MIN_DB_VERSION -> txt(R.string.this_backup_is_from_a_version_that_is)
         else -> null
     }
 

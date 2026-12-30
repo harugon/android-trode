@@ -1,5 +1,6 @@
 package com.harugon.trode.widget
 
+import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.TimelineEntry
 import com.harugon.trode.timeline.TripSegment
@@ -80,7 +81,16 @@ object RouteSketches {
         if (lats.isEmpty()) return RouteSketch(emptyList(), emptyList())
         // 東西の縮み（緯度が高いほど経度1度が短い）
         val shrink = cos(lats.average() * PI / 180)
-        fun point(lat: Double, lon: Double) = RouteSketch.Point(lon * shrink, lat)
+        val longitudes = entries.flatMap { e ->
+            when (val s = e.segment) {
+                is TripSegment -> s.points.map { it.longitude }
+                is VisitSegment -> listOf(s.longitude)
+                else -> emptyList()
+            }
+        }
+        val span = GeoMath.longitudeSpan(longitudes)
+        val reference = (span.start + span.endInclusive) / 2
+        fun point(lat: Double, lon: Double) = RouteSketch.Point(GeoMath.unwrapLongitude(reference, lon) * shrink, lat)
 
         val strokes = entries.mapNotNull { e ->
             val s = e.segment as? TripSegment ?: return@mapNotNull null

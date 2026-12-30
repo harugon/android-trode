@@ -159,13 +159,15 @@ internal object RoadConflicts {
         fun isNear(sample: RouteSample): Boolean {
             val margin = TripRoutes.NEAR_M / 111_000
             val marginLon = margin / cos(Math.toRadians(sample.latitude))
-            return sample.latitude in south - margin..north + margin && sample.longitude in west - marginLon..east + marginLon
+            val longitude = GeoMath.unwrapLongitude((west + east) / 2, sample.longitude)
+            return sample.latitude in south - margin..north + margin && longitude in west - marginLon..east + marginLon
         }
     }
 
-    private fun bounds(way: RouteWay) = Bounds(
-        way.geometry.minOf { it.first }, way.geometry.maxOf { it.first }, way.geometry.minOf { it.second }, way.geometry.maxOf { it.second }
-    )
+    private fun bounds(way: RouteWay): Bounds {
+        val span = GeoMath.longitudeSpan(way.geometry.map { it.second })
+        return Bounds(way.geometry.minOf { it.first }, way.geometry.maxOf { it.first }, span.start, span.endInclusive)
+    }
 
     /**
      * 衛星をよく受信できている点か（トンネルの中ではない）

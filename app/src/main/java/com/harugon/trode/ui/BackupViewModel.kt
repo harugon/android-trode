@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.harugon.trode.R
 import com.harugon.trode.backup.createBackupFile
+import com.harugon.trode.i18n.txt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,7 +83,7 @@ class BackupViewModel @Inject constructor(
             _state.value = try {
                 BackupState.Created(backupManager.create(uri))
             } catch (e: Exception) {
-                BackupState.Failed("バックアップを作れませんでした（${e.message ?: e.javaClass.simpleName}）")
+                BackupState.Failed(txt(R.string.couldnt_create_the_backup, e.message ?: e.javaClass.simpleName))
             }
         }
     }
@@ -115,7 +117,7 @@ class BackupViewModel @Inject constructor(
                 RestartActivity.restart(context)
             } catch (e: Exception) {
                 backupManager.cancelStaged()
-                _state.value = BackupState.Failed("復元を始められませんでした（${e.message ?: e.javaClass.simpleName}）")
+                _state.value = BackupState.Failed(txt(R.string.couldnt_start_the_restore, e.message ?: e.javaClass.simpleName))
             }
         }
     }
@@ -152,7 +154,7 @@ class BackupViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                BackupState.Failed("保存できませんでした。保存先と空き容量を確認してください")
+                BackupState.Failed(txt(R.string.couldnt_save_check_the_backup_location))
             }
         }
     }
@@ -189,7 +191,7 @@ class BackupViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                BackupState.Failed("保存先の設定に失敗しました。書き込み可能なフォルダを選んでください")
+                BackupState.Failed(txt(R.string.couldnt_set_the_backup_location_choose_a))
             }
         }
     }

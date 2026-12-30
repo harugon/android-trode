@@ -1,8 +1,12 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.TripRouteEntity
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
+import com.harugon.trode.i18n.isJapaneseText
+import com.harugon.trode.i18n.txt
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Locale
@@ -17,9 +21,11 @@ import kotlin.math.sqrt
  * 道路の乗り物はまとめて [ROAD_VEHICLE]（表示は「車」）とする。
  * 名前は保存値（trip_routes.kind）なので変えない。
  */
-enum class VehicleKind(val label: String) {
-    ROAD_VEHICLE("車"),
-    TRAIN("電車")
+enum class VehicleKind(@param:StringRes private val labelRes: Int) {
+    ROAD_VEHICLE(R.string.car),
+    TRAIN(R.string.train);
+
+    val label: String get() = txt(labelRes)
 }
 
 /**
@@ -31,9 +37,15 @@ enum class VehicleKind(val label: String) {
 data class TripRoute(val kind: VehicleKind?, val names: List<String>) {
     /** 経由の表示（例: 国道246号 → 首都高速3号渋谷線 経由。名前がなければ null） */
     val viaLabel: String?
-        get() = if (names.isEmpty()) null else names.joinToString(" → ") + " 経由"
+        get() = if (names.isEmpty()) null else txt(R.string.via, names.joinToString(" → "))
 
     companion object {
+        /** [viaLabel] から道路・路線の名前だけを取り出す（「経由」を見出しに出すところで使う） */
+        fun viaNames(label: String): String {
+            val (before, after) = txt(R.string.via, "\u0000").split('\u0000')
+            return label.removePrefix(before).removeSuffix(after)
+        }
+
         val UNKNOWN = TripRoute(null, emptyList())
     }
 }
@@ -72,11 +84,11 @@ data class RouteEvidence(
 
     /** 決めきれなかったわけを、ひとことで（確かめてほしいと聞く画面に出す。割合などの数字は、移動の詳細に [undecidedReason] で出す） */
     fun undecidedSummary(): String = when {
-        samples < TripRoutes.MIN_SAMPLES -> "精度のよい位置が少なく、見分けられませんでした"
+        samples < TripRoutes.MIN_SAMPLES -> txt(R.string.too_few_accurate_positions_to_tell_them)
         // 線路の近くを通っていても、道路からも近く、駅での止まり方でも決められなかったとき
-        railRatio >= TripRoutes.TRAIN_MIN_RAIL_RATIO -> "線路と道路が近く、見分けられませんでした"
-        railRatio > TripRoutes.CAR_MAX_RAIL_RATIO -> "線路に沿う所と離れた所があり、見分けられませんでした"
-        else -> "地図の道路とも線路とも重ならず、見分けられませんでした"
+        railRatio >= TripRoutes.TRAIN_MIN_RAIL_RATIO -> txt(R.string.the_railway_and_the_road_are_too_close)
+        railRatio > TripRoutes.CAR_MAX_RAIL_RATIO -> txt(R.string.some_parts_follow_the_railway_and_some)
+        else -> txt(R.string.it_matches_neither_roads_nor_railways_on)
     }
 
     /**
@@ -85,11 +97,18 @@ data class RouteEvidence(
      * 電車とみなす条件（[TripRoutes.TRAIN_MIN_RAIL_RATIO] など）と並べて、どこが足りなかったかが分かるようにする。
      */
     fun undecidedReason(): String {
-        if (samples < TripRoutes.MIN_SAMPLES) return "精度のよい位置が少なく、地図と照らし合わせられませんでした"
+        if (samples < TripRoutes.MIN_SAMPLES) return txt(R.string.too_few_accurate_positions_to_compare)
         fun percent(v: Double) = "${Math.round(v * 100)}%"
-        return "線路の近く ${percent(railRatio)}（電車は${percent(TripRoutes.TRAIN_MIN_RAIL_RATIO)}以上）・" +
-                "そのうち道路から離れた所 ${percent(railOnlyRatio)}（${percent(TripRoutes.TRAIN_MIN_RAIL_ONLY_RATIO)}以上）・" +
-                "駅で止まった ${stationStops}/${stops}回・近くの駅 ${stations}か所"
+        return txt(
+            R.string.near_a_railway_train_or_more_away_from,
+            percent(railRatio),
+            percent(TripRoutes.TRAIN_MIN_RAIL_RATIO),
+            percent(railOnlyRatio),
+            percent(TripRoutes.TRAIN_MIN_RAIL_ONLY_RATIO),
+            stationStops,
+            stops,
+            stations,
+        )
     }
 
     companion object {
@@ -456,10 +475,13 @@ object TripRoutes {
         // 経度1度の長さは高緯度ほど短いので、範囲の中で一番緯度の高いところに合わせる
         val maxAbsLat = maxOf(kotlin.math.abs(minLat), kotlin.math.abs(maxLat)).coerceAtMost(85.0)
         val marginLon = QUERY_BBOX_MARGIN_M / (M_PER_DEG_LAT * cos(Math.toRadians(maxAbsLat)))
+        val span = GeoMath.longitudeSpan(samples.map { it.longitude })
+        val ranges = GeoMath.longitudeRanges(span.start - marginLon, span.endInclusive + marginLon)
+        // Overpass の bbox は西端 > 東端で日付変更線をまたぐ範囲を表す。
         val bbox = String.format(
             Locale.US, "%.5f,%.5f,%.5f,%.5f",
-            minLat - marginLat, samples.minOf { it.longitude } - marginLon,
-            maxLat + marginLat, samples.maxOf { it.longitude } + marginLon
+            (minLat - marginLat).coerceAtLeast(-90.0), ranges.first().start,
+            (maxLat + marginLat).coerceAtMost(90.0), ranges.last().endInclusive
         )
         return buildString {
             append("[out:json][timeout:").append(QUERY_TIMEOUT_S).append("][maxsize:").append(QUERY_MAX_SIZE_BYTES)
@@ -502,7 +524,7 @@ object TripRoutes {
     fun parse(json: String): RouteMap {
         val root = JSONObject(json)
         val remark = root.optString("remark")
-        if (remark.contains("error", ignoreCase = true)) throw JSONException("Overpass がエラーを返しました: $remark")
+        if (remark.contains("error", ignoreCase = true)) throw JSONException(txt(R.string.overpass_returned_an_error, remark))
         val elements = root.optJSONArray("elements") ?: return RouteMap(emptyList())
         // ID ごとの線路・道路と、地下の線路か（使わない way は入れないので、その路線はどこにも付かない）
         val byId = LinkedHashMap<Long, Pair<RouteWay, Boolean>>()
@@ -591,17 +613,19 @@ object TripRoutes {
     /**
      * 線路・道路の表示名
      *
-     * 日本語名（name:ja）、名前（name）の順に使う。名前のない日本の一般国道（trunk）は番号から「国道246号」とする。
+     * 日本語名（name:ja）、名前（name）の順に使う。英語の画面では、道路は英語名（name:en）を先に使う
+     * （線路の名前は、日本の路線の集計で突き合わせるので変えない）。名前のない日本の一般国道（trunk）は番号から「国道246号」とする。
      * 県道・高速道路は番号だけでは名前にしない（県道の番号は都道府県ごとで、高速道路は名前が付いていることが多い）。
      * 日本以外では、英字を含む番号（例: US 101・I 280）を名前の代わりに使う。
      */
     private fun nameOf(tags: JSONObject, highway: String, at: Pair<Double, Double>): String? {
+        if (highway in ROAD_TYPES && !isJapaneseText()) tags.optString("name:en").trim().ifEmpty { null }?.let { return it }
         val name = tags.optString("name:ja").trim().ifEmpty { tags.optString("name").trim() }
         if (name.isNotEmpty()) return name
         val ref = tags.optString("ref").trim().substringBefore(';').trim()
         if (ref.isEmpty()) return null
         return if (isInJapan(at.first, at.second)) {
-            if (highway in NATIONAL_ROUTE_TYPES && ref.all { it.isDigit() }) "国道${ref}号" else null
+            if (highway in NATIONAL_ROUTE_TYPES && ref.all { it.isDigit() }) txt(R.string.national_route, ref) else null
         } else {
             ref.takeIf { r -> r.any { it.isLetter() } }
         }
@@ -813,7 +837,7 @@ object TripRoutes {
             way.name?.let { return it }
             way.relations.firstOrNull { it.route == "road" && it.name.isNotEmpty() && !isNational(it) }?.let { return it.name }
         }
-        way.relations.firstOrNull(::isNational)?.let { return "国道${it.ref.substringBefore(';').trim()}号" }
+        way.relations.firstOrNull(::isNational)?.let { return txt(R.string.national_route, it.ref.substringBefore(';').trim()) }
         way.name?.let { return it }
         return way.relations.firstOrNull { r ->
             r.route == "road" && r.name.isNotEmpty() && !r.name.contains("都市計画道路") &&
@@ -891,7 +915,7 @@ object TripRoutes {
             val duration = usable[j].fixTime - anchor.fixTime
             if (duration in STOP_MIN_MS..maxMs) {
                 val run = usable.subList(i, j + 1)
-                val position = run.sumOf { it.latitude } / run.size to run.sumOf { it.longitude } / run.size
+                val position = run.sumOf { it.latitude } / run.size to GeoMath.meanLongitude(run.map { it.longitude })
                 stops += Stop(position, anchor.fixTime, usable[j].fixTime)
             }
             i = if (j > i) j + 1 else i + 1
@@ -984,7 +1008,7 @@ object TripRoutes {
         val (lat0, lon0) = point
         val mPerDegLat = M_PER_DEG_LAT
         val mPerDegLon = M_PER_DEG_LAT * cos(Math.toRadians(lat0))
-        fun project(p: Pair<Double, Double>) = (p.second - lon0) * mPerDegLon to (p.first - lat0) * mPerDegLat
+        fun project(p: Pair<Double, Double>) = GeoMath.longitudeDelta(lon0, p.second) * mPerDegLon to (p.first - lat0) * mPerDegLat
         if (line.size == 1) {
             val (x, y) = project(line[0])
             return Closest(sqrt(x * x + y * y), null)
@@ -994,8 +1018,8 @@ object TripRoutes {
         var bestDy = 0.0
         for ((a, b) in line.zipWithNext()) {
             val (ax, ay) = project(a)
-            val (bx, by) = project(b)
-            val dx = bx - ax
+            val (_, by) = project(b)
+            val dx = GeoMath.longitudeDelta(a.second, b.second) * mPerDegLon
             val dy = by - ay
             val lengthSq = dx * dx + dy * dy
             val t = if (lengthSq == 0.0) 0.0 else ((-ax) * dx + (-ay) * dy) / lengthSq

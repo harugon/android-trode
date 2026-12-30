@@ -1,10 +1,12 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.TripStepCount
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.photos.PlaceImage
 import com.harugon.trode.timeline.ContinuedStay
@@ -94,7 +96,7 @@ data class TimelineItem(
 
     /** 移動の表示名（推定した移動 > 取り込んだ細かい種類 > 手で直した・地図で見分けた乗り物 > 移動手段） */
     val tripTitle: String
-        get() = inferenceLabel ?: importedDetail?.label ?: vehicleKind?.label ?: mode?.label ?: "移動"
+        get() = inferenceLabel ?: importedDetail?.label ?: vehicleKind?.label ?: mode?.label ?: txt(R.string.trip_2)
 
     /** 前の日から続いている滞在か（[startTime] は日付の変わり目で、来た時刻ではない） */
     val continuesFromPreviousDay: Boolean get() = continued?.from != null

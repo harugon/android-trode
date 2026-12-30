@@ -2,7 +2,10 @@ package com.harugon.trode.integration
 
 import android.content.Context
 import android.util.Log
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationDao
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.service.ServiceStateManager
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.time.today
@@ -242,7 +245,7 @@ class WebhookSyncManager @Inject constructor(
                 settingsStore.recordStatus(
                     WebhookStatus(
                         clock.millis(), true,
-                        if (sent > 0) "${sent}日分を送信しました" else "送信済みです"
+                        if (sent > 0) txtCount(R.plurals.sent_days, sent, sent) else txt(R.string.already_sent)
                     ), config.url
                 )
             }
@@ -311,13 +314,13 @@ class WebhookSyncManager @Inject constructor(
     }
 
     fun describe(result: WebhookResult): String = when (result) {
-        is WebhookResult.Success -> "成功しました（HTTP ${result.code}）"
+        is WebhookResult.Success -> txt(R.string.success_http, result.code)
         is WebhookResult.HttpError -> when (result.code) {
-            401, 403 -> "送信先に拒否されました（HTTP ${result.code}）。シークレットを確認してください"
-            404 -> "送信先が見つかりません（HTTP 404）。URL を確認してください"
-            in 300..399 -> "送信先が転送を指示しました（HTTP ${result.code}）。転送先の URL を設定してください"
-            else -> "送信先がエラーを返しました（HTTP ${result.code}）"
+            401, 403 -> txt(R.string.the_destination_refused_the_request_http, result.code)
+            404 -> txt(R.string.the_destination_wasnt_found_http_404)
+            in 300..399 -> txt(R.string.the_destination_asked_to_redirect_http, result.code)
+            else -> txt(R.string.the_destination_returned_an_error_http, result.code)
         }
-        is WebhookResult.NetworkError -> "送信先に接続できませんでした" + (result.message?.let { "（$it）" } ?: "")
+        is WebhookResult.NetworkError -> txt(R.string.couldnt_connect_to_the_destination) + (result.message?.let { txt(R.string.in_parentheses, it) } ?: "")
     }
 }

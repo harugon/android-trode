@@ -111,4 +111,20 @@ class FsqOsPlacesTest {
         assertTrue(PoiSource.FSQ_OS_PLACES in PoiSource.AUTO_LOOKUP)
         assertEquals(PoiSource.FSQ_OS_PLACES, PoiSource.fromKey("fsq"))
     }
+
+    @Test
+    fun `日付変更線の反対側の施設も検索範囲に入る`() {
+        val boxes = FsqOsPlaces.boundingBoxes(0.0, 179.9999, 100.0)
+        assertEquals(2, boxes.size)
+        assertTrue(boxes.any { 179.9998 in it.minLng..it.maxLng })
+        assertTrue(boxes.any { -179.9998 in it.minLng..it.maxLng })
+        assertTrue(boxes.none { 0.0 in it.minLng..it.maxLng })
+        val rows = listOf(
+            FsqOsPlaces.Row("a", "東", 0.0, 179.9998, null),
+            FsqOsPlaces.Row("b", "西", 0.0, -179.9998, null)
+        )
+        assertEquals(2, FsqOsPlaces.toCandidates(rows, 0.0, 179.9999, 100.0).size)
+        assertEquals(listOf(FsqOsPlaces.boundingBox(lat, lon, 100.0)), FsqOsPlaces.boundingBoxes(lat, lon, 100.0))
+    }
+
 }

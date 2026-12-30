@@ -1,5 +1,9 @@
 package com.harugon.trode.ui.replay
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+
 /**
  * 1日のリプレイの地図の見せ方
  *
@@ -14,20 +18,20 @@ package com.harugon.trode.ui.replay
  */
 enum class ReplayViewMode(
     val key: String,
-    val label: String,
-    val description: String,
+    @param:StringRes private val labelRes: Int,
+    @param:StringRes private val descriptionRes: Int,
     val tilts: Boolean = false,
     val bearing: Bearing = Bearing.NORTH,
     val showsBuildings: Boolean = false
 ) {
     /** 1日の全体を収めて、印だけを動かす */
-    OVERVIEW("overview", "全体", "1日の全体を表示"),
+    OVERVIEW("overview", R.string.all_2, R.string.show_the_whole_day),
 
     /** 北を上にしたまま、印を真ん中に置いて追う */
-    FOLLOW_2D("follow_2d", "2D", "北を上にして追う"),
+    FOLLOW_2D("follow_2d", R.string.view_2d, R.string.follow_with_north_up),
 
     /** 進む向きを上にし、少し傾けて、印を下寄りに置いて追う */
-    NAVIGATION("navigation", "ナビ", "進む向きを上にして追う", tilts = true, bearing = Bearing.HEADING, showsBuildings = true),
+    NAVIGATION("navigation", R.string.navigation, R.string.follow_with_your_heading_up, tilts = true, bearing = Bearing.HEADING, showsBuildings = true),
 
     /**
      * 移動を映像のように見せる（[ReplayCinematic]）
@@ -35,7 +39,10 @@ enum class ReplayViewMode(
      * 進む向きを真上に固定せず、長い区間の進路に沿った斜めの構図にし、ゆっくり回す。移動の手段で寄りと引きを変え、
      * 着く前に寄って起こす。
      */
-    CINEMATIC("cinematic", "シネマ", "移動を映像のように振り返る", tilts = true, bearing = Bearing.COURSE, showsBuildings = true);
+    CINEMATIC("cinematic", R.string.cinema, R.string.look_back_on_your_trips_like_a_film, tilts = true, bearing = Bearing.COURSE, showsBuildings = true);
+
+    val label: String get() = txt(labelRes)
+    val description: String get() = txt(descriptionRes)
 
     /** 画面の上にする方角の決め方 */
     enum class Bearing {

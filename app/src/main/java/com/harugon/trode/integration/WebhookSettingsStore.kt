@@ -1,7 +1,10 @@
 package com.harugon.trode.integration
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.core.content.edit
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,23 +33,23 @@ import javax.inject.Singleton
  */
 enum class WebhookFrequency(
     val key: String,
-    val label: String,
-    val description: String,
+    @param:StringRes private val labelRes: Int,
+    @param:StringRes private val descriptionRes: Int,
     val intervalMinutes: Int,
     val live: Boolean
 ) {
     FREQUENT(
-        "frequent", "こまめに", "到着・出発のときと、15分ごとに送ります。" +
-                "「今どこ？」に記録の止まりもすぐ気づけます", 15, true
+        "frequent", R.string.frequent, R.string.sends_when_you_arrive_or_leave_and_every, 15, true
     ),
     STANDARD(
-        "standard", "標準", "到着・出発のときと、1時間ごとに送ります。" +
-                "「今どこ？」「今日どこに行った？」に答えられます", 60, true
+        "standard", R.string.standard, R.string.sends_when_you_arrive_or_leave_and_every_2, 60, true
     ),
     DAILY(
-        "daily", "1日1回", "確定した前日までの分だけを送ります（今日の分と現在地は送りません）。" +
-                "過去の振り返りや集計だけに使うとき向けです", 360, false
+        "daily", R.string.once_a_day, R.string.sends_only_finished_days_up_to_yesterday, 360, false
     );
+
+    val label: String get() = txt(labelRes)
+    val description: String get() = txt(descriptionRes)
 
     companion object {
         fun fromKey(key: String?): WebhookFrequency = entries.firstOrNull { it.key == key } ?: STANDARD
@@ -130,15 +133,15 @@ class WebhookSettingsStore @Inject constructor(
             val uri = try {
                 URI(url.trim())
             } catch (e: URISyntaxException) {
-                return "URLの形式が正しくありません"
+                return txt(R.string.the_url_format_isnt_valid)
             }
             val host = uri.host?.lowercase()
             return when {
                 uri.scheme?.lowercase() !in listOf("http", "https") ->
-                    "http:// または https:// で始まるURLを入力してください"
-                host.isNullOrEmpty() -> "ホスト名がありません"
+                    txt(R.string.enter_a_url_that_starts_with_http_or)
+                host.isNullOrEmpty() -> txt(R.string.the_host_name_is_missing)
                 uri.scheme.equals("http", ignoreCase = true) && !isLocalHost(host) ->
-                    "暗号化されない http:// は、家庭内・VPN 内の送信先だけに使えます。https:// を使ってください"
+                    txt(R.string.unencrypted_http_can_only_be_used_for)
                 else -> null
             }
         }

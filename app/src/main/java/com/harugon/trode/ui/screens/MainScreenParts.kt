@@ -1,5 +1,9 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.service.RecordingPermissions
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import com.harugon.trode.service.RecordingStatus
@@ -53,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 // メイン画面の部品: 日付の切り替え・権限の案内・記録がないとき・位置取得の警告
 
@@ -63,20 +66,20 @@ import java.util.Locale
  * [today] は時計の今日。タイムゾーンが変わった直後などで、表示中の日が時計の今日より先になったときは年を出す。
  */
 internal fun dateBarLabel(date: LocalDate, isToday: Boolean, today: LocalDate): String {
-    if (isToday) return "今日"
+    if (isToday) return txt(R.string.today)
     val days = java.time.temporal.ChronoUnit.DAYS.between(date, today)
     return when (days) {
-        1L -> "昨日"
-        in 2L..6L -> "${days}日前"
-        else -> "${date.year}年"
+        1L -> txt(R.string.yesterday)
+        in 2L..6L -> txt(R.string.days_ago, days)
+        else -> txt(R.string.year_number, date.year)
     }
 }
 
-private val spokenDateFormat = DateTimeFormatter.ofPattern("yyyy年M月d日(E)", Locale.JAPANESE)
+private val spokenDateFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d_yyyy), textLocale()) }
 
-private val fullDateFormat = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPANESE)
-private val shortDateFormat = DateTimeFormatter.ofPattern("M/d(E)", Locale.JAPANESE)
-private val dayOnlyFormat = DateTimeFormatter.ofPattern("M/d", Locale.JAPANESE)
+private val fullDateFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
+private val shortDateFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.date_format_eee_mmm_d), textLocale()) }
+private val dayOnlyFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.date_format_mmm_d), textLocale()) }
 
 /**
  * 日付を、幅 [room] に収まる書き方にする（12月22日(火) → 12/22(火) → 12/22）
@@ -208,7 +211,7 @@ fun ModernDateSelector(
             val onDateLine = Modifier.alignBy { it.measuredHeight / 2 }
             if (onBack != null) {
                 IconButton(onClick = onBack, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back))
                 }
             }
             // スワイプ中の日付を隣のボタンに重ねない。
@@ -262,7 +265,7 @@ fun ModernDateSelector(
                                 armed = nowArmed
                             }
                         }
-                        .clickable(onClickLabel = "日付を選ぶ", role = androidx.compose.ui.semantics.Role.Button) { onOpenDatePicker() }
+                        .clickable(onClickLabel = txt(R.string.choose_a_date), role = androidx.compose.ui.semantics.Role.Button) { onOpenDatePicker() }
                 ) { date ->
                     val label = dateBarLabel(date, isToday && date == selectedDate, clockToday)
                     DateWithLabel(
@@ -307,28 +310,28 @@ fun ModernDateSelector(
             // 今日に戻る（左端に出し入れするので、ほかのボタンは動かない）
             if (!isToday) {
                 IconButton(onClick = onToday, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Default.Today, contentDescription = "今日に戻る")
+                    Icon(Icons.Default.Today, contentDescription = txt(R.string.back_to_today))
                 }
             }
             IconButton(onClick = onPreviousDay, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "前日")
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = txt(R.string.previous_day_2))
             }
             IconButton(onClick = onNextDay, modifier = onDateLine, enabled = !isToday, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "翌日")
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = txt(R.string.next_day_2))
             }
             if (!searchInMenu) {
                 IconButton(onClick = onSearch, modifier = onDateLine, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Default.Search, contentDescription = "場所を検索")
+                    Icon(Icons.Default.Search, contentDescription = txt(R.string.search_places))
                 }
             }
             if (hasMenu) Box(onDateLine) {
                 IconButton(onClick = onMoreMenuToggle, colors = iconColors, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "その他")
+                    Icon(Icons.Default.MoreVert, contentDescription = txt(R.string.other))
                 }
                 DropdownMenu(expanded = showMoreMenu, onDismissRequest = onMoreMenuToggle) {
                     if (searchInMenu) {
                         DropdownMenuItem(
-                            text = { Text("場所を検索") },
+                            text = { Text(txt(R.string.search_places)) },
                             onClick = {
                                 onMoreMenuToggle()
                                 onSearch()
@@ -338,7 +341,7 @@ fun ModernDateSelector(
                     }
                     onDayNote?.let { edit ->
                         DropdownMenuItem(
-                            text = { Text("この日のメモ") },
+                            text = { Text(txt(R.string.note_for_this_day)) },
                             onClick = {
                                 onMoreMenuToggle()
                                 edit()
@@ -348,7 +351,7 @@ fun ModernDateSelector(
                     }
                     onReview?.let { review ->
                         DropdownMenuItem(
-                            text = { Text("この日の記録を確認") },
+                            text = { Text(txt(R.string.check_this_days_records)) },
                             onClick = {
                                 onMoreMenuToggle()
                                 review()
@@ -358,7 +361,7 @@ fun ModernDateSelector(
                     }
                     onEditHistory?.let { history ->
                         DropdownMenuItem(
-                            text = { Text("編集の履歴") },
+                            text = { Text(txt(R.string.edit_history)) },
                             onClick = {
                                 onMoreMenuToggle()
                                 history()
@@ -368,7 +371,7 @@ fun ModernDateSelector(
                     }
                     onReplay?.let { replay ->
                         DropdownMenuItem(
-                            text = { Text("この日を再生") },
+                            text = { Text(txt(R.string.replay_this_day)) },
                             onClick = replay,
                             leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null) }
                         )
@@ -401,9 +404,9 @@ fun PermissionCard(
     val container = if (problem) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer
     val content = if (problem) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
     val needed = when {
-        !hasLocationPermission && !hasActivityPermission -> "位置情報と身体活動"
-        !hasLocationPermission -> "位置情報"
-        else -> "身体活動"
+        !hasLocationPermission && !hasActivityPermission -> txt(R.string.location_and_physical_activity)
+        !hasLocationPermission -> txt(R.string.location)
+        else -> txt(R.string.physical_activity)
     }
     Card(
         modifier = Modifier
@@ -421,15 +424,15 @@ fun PermissionCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (isServiceRunning) state.label else "記録はオフです",
+                    text = if (isServiceRunning) state.label else txt(R.string.recording_is_off_2),
                     style = MaterialTheme.typography.titleSmall, color = content
                 )
             }
             Text(
                 text = when {
-                    missingPermission -> "記録には" + needed + "の許可が必要です。"
+                    missingPermission -> txt(R.string.recording_needs_these_permissions) + needed + txt(R.string.permission_needed_suffix)
                     failure != null -> failure
-                    else -> "位置情報と身体活動を記録できます。"
+                    else -> txt(R.string.you_can_record_your_location_and)
                 },
                 style = MaterialTheme.typography.bodyMedium, color = content
             )
@@ -444,10 +447,10 @@ fun PermissionCard(
                 modifier = Modifier.align(Alignment.End)
             ) {
                 Text(when {
-                    missingPermission && openSettings -> "端末の設定を開く"
-                    missingPermission -> "権限を確認"
-                    failure != null -> "再試行"
-                    else -> "記録を始める"
+                    missingPermission && openSettings -> txt(R.string.open_device_settings)
+                    missingPermission -> txt(R.string.check_permissions)
+                    failure != null -> txt(R.string.retry)
+                    else -> txt(R.string.start_recording)
                 })
             }
         }
@@ -479,12 +482,12 @@ fun PreciseLocationHint(onRequestPrecise: () -> Unit) {
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "おおよその位置で記録しています。正確な位置を許可すると、滞在と経路が細かくなります",
+                text = txt(R.string.recording_with_approximate_location),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onRequestPrecise) { Text("許可") }
+            TextButton(onClick = onRequestPrecise) { Text(txt(R.string.allow)) }
         }
     }
 }
@@ -520,13 +523,13 @@ fun TimelineLoadFailed(isRefreshing: Boolean, onRetry: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "この日の記録を読み込めませんでした",
+                text = txt(R.string.couldnt_load_this_days_records),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
             TextButton(enabled = !isRefreshing, onClick = onRetry) {
-                Text(if (isRefreshing) "読み込み中…" else "もう一度読み込む")
+                Text(if (isRefreshing) txt(R.string.loading_2) else txt(R.string.load_again))
             }
         }
     }
@@ -586,9 +589,9 @@ fun EmptyTimeline(isToday: Boolean = false, isRecording: Boolean = true) {
 
 /** 記録がない日の見出しと説明 */
 internal fun emptyTimelineText(isToday: Boolean, isRecording: Boolean): Pair<String, String> = when {
-    isToday && isRecording -> "今日の記録はまだありません" to "移動したり、どこかに滞在したりすると、ここに並びます"
-    isToday -> "今日の記録はありません" to "記録を始めると、滞在と移動がここに並びます"
-    else -> "この日の記録はありません" to "日付を左右にスワイプするか、カレンダーから別の日を選べます"
+    isToday && isRecording -> txt(R.string.no_records_yet_today) to txt(R.string.trips_and_stays_appear_here_as_you_move)
+    isToday -> txt(R.string.no_records_today) to txt(R.string.when_you_start_recording_your_stays_and)
+    else -> txt(R.string.no_records_for_this_day) to txt(R.string.swipe_the_date_left_or_right_or_choose)
 }
 
 

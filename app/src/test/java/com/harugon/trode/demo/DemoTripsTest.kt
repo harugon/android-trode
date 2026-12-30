@@ -68,4 +68,12 @@ class DemoTripsTest {
     fun 何度作っても同じ() {
         assertEquals(records.locations, DemoTrips.build().locations)
     }
+
+    @Test
+    fun 英語の見本は_名前だけが違い_日本語が残らない() {
+        val english = DemoTrips.build(inEnglish = true)
+        assertEquals(records.locations, english.locations)
+        val names = english.places.flatMap { listOf(it.name, it.address, it.addressShort) } + english.routes.map { it.names }
+        assertEquals(emptyList<String?>(), names.filter { it == null || it.any { c -> c.code > 0x7f } })
+    }
 }

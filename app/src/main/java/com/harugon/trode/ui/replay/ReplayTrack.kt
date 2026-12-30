@@ -119,7 +119,7 @@ class ReplayTrack private constructor(private val points: List<LocationEntity>) 
         val a = points[i]
         val b = points[i + 1]
         val f = fraction(d, i)
-        return ReplayPosition(a.latitude + (b.latitude - a.latitude) * f, a.longitude + (b.longitude - a.longitude) * f)
+        return ReplayPosition(a.latitude + (b.latitude - a.latitude) * f, GeoMath.interpolateLongitude(a.longitude, b.longitude, f))
     }
 
     private fun fraction(d: Double, i: Int): Double {

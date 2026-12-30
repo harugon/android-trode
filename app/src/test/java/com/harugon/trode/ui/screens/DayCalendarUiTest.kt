@@ -38,7 +38,7 @@ import java.time.YearMonth
  * 日を選ぶカレンダー
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(qualifiers = "ja-rJP-w411dp-h891dp-xxhdpi")
 class DayCalendarUiTest {
 
     @get:Rule

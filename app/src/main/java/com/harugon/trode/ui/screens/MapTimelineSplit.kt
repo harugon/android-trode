@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -39,24 +40,28 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
  * メイン画面の地図とタイムラインの分け方（4段階でスナップする）
  */
-enum class MapSplit(val label: String) {
+enum class MapSplit(@param:StringRes private val labelRes: Int) {
     /** タイムラインだけ（地図は隠し、境界のつまみだけ残す） */
-    TIMELINE_ONLY("タイムラインのみ"),
+    TIMELINE_ONLY(R.string.timeline_only),
 
     /** これまでの高さ */
-    STANDARD("標準"),
+    STANDARD(R.string.standard),
 
     /** 地図を広く */
-    MAP_FIRST("マップ優先"),
+    MAP_FIRST(R.string.larger_map),
 
     /** 地図を画面いっぱいに（タイムラインは境界のつまみと日付の切り替えだけ見える） */
-    MAP_FULL("マップ全画面");
+    MAP_FULL(R.string.full_map);
+
+    val label: String get() = txt(labelRes)
 
     /**
      * 境界をタップしたときの段階: 標準以外なら標準へ、標準なら直前に使っていた段階へ戻す
@@ -316,10 +321,10 @@ fun MapSplitHandle(
                 scope.launch { state.animateTo(tapTarget) }
             }
             .semantics {
-                contentDescription = "地図とタイムラインの境界"
+                contentDescription = txt(R.string.divider_between_the_map_and_the_timeline)
                 stateDescription = current.label
                 customActions = MapSplit.entries.filter { it != current }.map { split ->
-                    CustomAccessibilityAction("${split.label}にする") {
+                    CustomAccessibilityAction(txt(R.string.change_to_2, split.label)) {
                         scope.launch { state.animateTo(split) }
                         true
                     }

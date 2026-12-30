@@ -8,6 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.SettingsViewModel.Deletion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
@@ -33,34 +35,34 @@ import com.harugon.trode.ui.navigation.Routes
 @Composable
 fun DataSettingsScreen(onBack: (() -> Unit)?, onNavigate: (String) -> Unit) {
     SettingsScaffold(SettingsCategory.DATA.title, onBack) {
-        item { SettingsSectionHeader("記録の管理") }
+        item { SettingsSectionHeader(txt(R.string.manage_records)) }
         item {
             SettingsCard {
                 SettingsClickableItem(
                     icon = Icons.Default.History,
-                    title = "編集の履歴",
-                    subtitle = "場所の名前・滞在・移動手段・写真の修正を取り消す",
+                    title = txt(R.string.edit_history),
+                    subtitle = txt(R.string.undo_edits_to_place_names_stays_travel),
                     onClick = { onNavigate(Routes.EDIT_HISTORY) }
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Backup,
-                    title = "バックアップと復元",
-                    subtitle = "記録・場所・設定を1つのファイルに保存し、機種変更や消えたときに戻す",
+                    title = txt(R.string.backup_and_restore),
+                    subtitle = txt(R.string.save_records_places_and_settings_to_one),
                     onClick = { onNavigate(Routes.BACKUP) }
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.MoveToInbox,
-                    title = "Google タイムラインを取り込む",
-                    subtitle = "Google マップが書き出したファイルから、昔の滞在と移動を加える",
+                    title = txt(R.string.import_google_timeline),
+                    subtitle = txt(R.string.add_past_stays_and_trips_from_a_file),
                     onClick = { onNavigate(Routes.IMPORT) }
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Download,
-                    title = "データをエクスポート",
-                    subtitle = "GPX・CSV・JSON形式で出力（期間を選択）",
+                    title = txt(R.string.export_data),
+                    subtitle = txt(R.string.export_as_gpx_csv_or_json_choose_a),
                     onClick = { onNavigate(Routes.EXPORT) }
                 )
             }
@@ -70,8 +72,8 @@ fun DataSettingsScreen(onBack: (() -> Unit)?, onNavigate: (String) -> Unit) {
             SettingsCard {
                 SettingsClickableItem(
                     icon = Icons.Default.DeleteSweep,
-                    title = "データの削除",
-                    subtitle = "すべての記録を削除",
+                    title = txt(R.string.delete_data),
+                    subtitle = txt(R.string.delete_all_records),
                     onClick = { onNavigate(SettingsCategory.DELETE_ROUTE) },
                     isDestructive = true
                 )
@@ -109,14 +111,13 @@ fun DeleteSettingsScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             icon = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("全記録を削除しますか？") },
+            title = { Text(txt(R.string.delete_all_records_2)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("端末内の場所、移動、メモ、編集履歴、写真の紐付けなどをすべて削除します。元には戻せません。\n\n" +
-                            "アプリの設定、写真本体、保存済みのバックアップ、Dropbox や Webhook の送信先にあるデータは残ります。")
+                    Text(txt(R.string.deletes_all_locations_places_trips_notes))
                     if (recording) {
-                        Text("\n記録はオンです。削除後も新しい記録が追加されます。")
-                        TextButton(onClick = { viewModel.setServiceEnabled(false) }) { Text("先に記録を停止") }
+                        Text(txt(R.string.recording_is_on_new_records_will_be))
+                        TextButton(onClick = { viewModel.setServiceEnabled(false) }) { Text(txt(R.string.stop_recording_first)) }
                     }
                 }
             },
@@ -124,19 +125,19 @@ fun DeleteSettingsScreen(
                 TextButton(onClick = {
                     viewModel.deleteAllData()
                     showDeleteConfirm = false
-                }) { Text("記録をすべて削除", color = MaterialTheme.colorScheme.error) }
+                }) { Text(txt(R.string.delete_all_records_3), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("キャンセル") } }
+            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text(txt(R.string.cancel_2)) } }
         )
     }
 
-    SettingsScaffold("データの削除", onBack, rememberSettingsSnackbar(viewModel.messages)) {
-        item { SettingsFootnote("削除は取り消せません。必要な記録は先にバックアップしてください。") }
+    SettingsScaffold(txt(R.string.delete_data), onBack, rememberSettingsSnackbar(viewModel.messages)) {
+        item { SettingsFootnote(txt(R.string.deleting_cant_be_undone_back_up_any)) }
         if (deletion != Deletion.IDLE) item {
             SettingsFootnote(when (deletion) {
-                Deletion.RUNNING -> "記録を削除しています…"
-                Deletion.COMPLETE -> "端末内の記録を削除しました。"
-                Deletion.FAILED -> "削除を完了できませんでした。記録を確認して、もう一度お試しください。"
+                Deletion.RUNNING -> txt(R.string.deleting_records)
+                Deletion.COMPLETE -> txt(R.string.deleted_the_records_on_this_device)
+                Deletion.FAILED -> txt(R.string.couldnt_finish_deleting_check_your)
                 Deletion.IDLE -> ""
             })
         }
@@ -144,7 +145,7 @@ fun DeleteSettingsScreen(
             SettingsCard {
                 SettingsClickableItem(
                     icon = Icons.Default.DeleteForever,
-                    title = "端末内の記録をすべて削除",
+                    title = txt(R.string.delete_all_records_on_this_device),
                     enabled = !running,
                     onClick = { showDeleteConfirm = true },
                     isDestructive = true,

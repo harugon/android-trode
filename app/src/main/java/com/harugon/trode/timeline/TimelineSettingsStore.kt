@@ -31,7 +31,10 @@ class TimelineSettingsStore @Inject constructor(
         private const val KEY_POI_SOURCE_CHANGED_AT = "poi_source_changed_at"
         private const val KEY_POI_SOURCE_DEFAULT = "poi_source_default"
         private const val KEY_ROUTE_LOOKUP = "route_lookup"
+        private const val KEY_OSM_FALLBACK = "osm_fallback"
 
+        /** 検索先ごとの、座標を送ることへの同意 */
+        private fun allowedKey(source: String) = "location_allowed_$source"
 
         /** 設定画面で選べる「滞在とみなす時間」（分） */
         val STAY_MIN_MINUTES_OPTIONS = listOf(3, 5, 10, 15)
@@ -50,6 +53,11 @@ class TimelineSettingsStore @Inject constructor(
                 .putString(KEY_POI_SOURCE_DEFAULT, PoiSource.DEFAULT.key)
                 .putLong(KEY_POI_SOURCE_CHANGED_AT, clock.millis())
                 .apply()
+        }
+        // 同意を取るようになる前に自分で選んだ検索先は、同意したものとして続ける
+        prefs.getString(KEY_POI_SOURCE, null)?.let { key ->
+            val chosen = PoiSource.fromKey(key)
+            if (chosen.sendsLocation && !isAllowed(chosen)) allow(chosen)
         }
     }
 
@@ -76,6 +84,33 @@ class TimelineSettingsStore @Inject constructor(
 
     /** 周辺施設の名前を調べる検索先（自動取得と、名前を選び直すときの一覧の両方） */
     val poiSource: StateFlow<PoiSource> = _poiSource.asStateFlow()
+
+    /** [source] に、探す場所の座標を送ることに同意しているか（端末の中で探すものは、いつでも使える） */
+    fun isAllowed(source: PoiSource): Boolean = !source.sendsLocation || isAllowed(source.key)
+
+    fun allow(source: PoiSource) = allow(source.key)
+
+    /** 検索先の種類にないもの（Open Places の手動検索）は、出どころの名前で持つ */
+    fun isAllowed(source: String): Boolean = prefs.getBoolean(allowedKey(source), false)
+
+    fun allow(source: String) {
+        prefs.edit().putBoolean(allowedKey(source), true).apply()
+    }
+
+    private val _osmFallback = MutableStateFlow(prefs.getBoolean(KEY_OSM_FALLBACK, false))
+
+    /**
+     * 施設データのない国の場所を、OpenStreetMap で調べてよいか（検索先が FSQ OS Places のときに使う）
+     *
+     * 座標を外へ送るので、初期値はオフ（ユーザーが送る内容の説明を読んでからオンにする）。
+     */
+    val osmFallback: StateFlow<Boolean> = _osmFallback.asStateFlow()
+
+    fun setOsmFallback(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_OSM_FALLBACK, enabled).apply()
+        if (enabled) allow(PoiSource.OPEN_STREET_MAP)
+        _osmFallback.value = enabled
+    }
 
     /**
      * 検索先を最後に切り替えた時刻（切り替えていなければ 0）
@@ -110,13 +145,18 @@ class TimelineSettingsStore @Inject constructor(
         _routeLookupEnabled.value = enabled
     }
 
-    /** 自動取得の検索先を変える（自動取得に使えない検索先は選べない。編集画面での一時的な切り替えはここを通さない） */
+    /**
+     * 自動取得の検索先を変える（自動取得に使えない検索先は選べない。編集画面での一時的な切り替えはここを通さない）
+     *
+     * 座標を送る検索先は、画面で説明して同意を取ってから呼ぶ（呼んだら同意したものとして残す）。
+     */
     fun setPoiSource(source: PoiSource) {
         if (source == _poiSource.value || !source.autoLookup) return
         prefs.edit()
             .putString(KEY_POI_SOURCE, source.key)
             .putLong(KEY_POI_SOURCE_CHANGED_AT, clock.millis())
             .apply()
+        if (source.sendsLocation) allow(source)
         _poiSource.value = source
     }
 

@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.updater.UpdateError
 import com.harugon.updater.UpdateManager
 import com.harugon.updater.UpdateState
@@ -59,8 +61,8 @@ fun UpdateSettingsCard(m: UpdateManager) {
         SettingsCard {
             SettingsInfoItem(
                 icon = Icons.Default.SystemUpdate,
-                title = "自動アップデートは使えません",
-                value = "デバッグ版は自動で更新しません。更新を受け取るには、GitHub のリリースの APK（Release 版）を入れてください。"
+                title = txt(R.string.automatic_updates_arent_available),
+                value = txt(R.string.debug_builds_dont_update_automatically)
             )
         }
         return
@@ -97,7 +99,7 @@ fun UpdateSettingsCard(m: UpdateManager) {
                 Text(statusText(state, m.installedVersionCode), style = MaterialTheme.typography.titleSmall)
                 state.target?.let { t ->
                     Text(
-                        "新しい版: ${t.versionName}（${t.versionCode}）",
+                        txt(R.string.new_version, t.versionName, t.versionCode),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -111,55 +113,55 @@ fun UpdateSettingsCard(m: UpdateManager) {
                     else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 Text(
-                    "最後に確かめた日時: " + (lastChecked?.let { formatTime(it) } ?: "まだ確かめていません"),
+                    txt(R.string.last_checked) + (lastChecked?.let { formatTime(it) } ?: txt(R.string.not_checked_yet)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 when (state.status) {
                     UpdateStatus.UPDATE_AVAILABLE, UpdateStatus.READY_TO_INSTALL ->
-                        Button(onClick = { scope.launch { m.downloadAndInstall() } }, enabled = !busy) { Text("今すぐ更新する") }
+                        Button(onClick = { scope.launch { m.downloadAndInstall() } }, enabled = !busy) { Text(txt(R.string.update_now)) }
                     UpdateStatus.FAILED, UpdateStatus.PENDING_USER_ACTION ->
-                        Button(onClick = { scope.launch { m.retryInstall() } }, enabled = !busy) { Text("もう一度試す") }
+                        Button(onClick = { scope.launch { m.retryInstall() } }, enabled = !busy) { Text(txt(R.string.try_again)) }
                     else ->
-                        OutlinedButton(onClick = { scope.launch { m.checkNow() } }, enabled = !busy) { Text("更新を確かめる") }
+                        OutlinedButton(onClick = { scope.launch { m.checkNow() } }, enabled = !busy) { Text(txt(R.string.check_for_updates)) }
                 }
             }
             SettingsDivider()
             SettingsToggleItem(
                 icon = Icons.Default.Update,
-                title = "自動アップデート",
-                subtitle = "新しい版をバックグラウンドでダウンロードして入れます",
+                title = txt(R.string.automatic_updates),
+                subtitle = txt(R.string.downloads_and_installs_new_versions_in),
                 checked = s.autoUpdate,
                 onCheckedChange = { v -> scope.launch { m.updateSettings { it.copy(autoUpdate = v) } } }
             )
             SettingsDivider()
             SettingsToggleItem(
                 icon = Icons.Default.PlayCircle,
-                title = "アプリを開いたときに確かめる",
+                title = txt(R.string.check_when_the_app_opens),
                 checked = s.checkOnLaunch,
                 onCheckedChange = { v -> scope.launch { m.updateSettings { it.copy(checkOnLaunch = v) } } }
             )
             SettingsDivider()
             SettingsToggleItem(
                 icon = Icons.Default.NetworkWifi,
-                title = "Wi-Fi のときだけダウンロード",
-                subtitle = "モバイル通信など従量制の回線では、更新の確認だけをします",
+                title = txt(R.string.download_only_on_wi_fi),
+                subtitle = txt(R.string.on_metered_connections_such_as_mobile),
                 checked = s.unmeteredOnly,
                 onCheckedChange = { v -> scope.launch { m.updateSettings { it.copy(unmeteredOnly = v) } } }
             )
             SettingsDivider()
             SettingsToggleItem(
                 icon = Icons.Default.CloudDownload,
-                title = "確認なしで入れる",
-                subtitle = "Android が許すときは、確認の画面を出さずに更新を入れます",
+                title = txt(R.string.install_without_asking),
+                subtitle = txt(R.string.when_android_allows_it_installs_updates),
                 checked = s.silentUpdate,
                 onCheckedChange = { v -> scope.launch { m.updateSettings { it.copy(silentUpdate = v) } } }
             )
             SettingsDivider()
             SettingsClickableItem(
                 icon = Icons.Default.Key,
-                title = "アクセストークン（任意）",
-                subtitle = if (hasToken) "登録してあります。押すと入れ替え・削除ができます" else "未登録です。配信を限定しているときだけ入れてください",
+                title = txt(R.string.access_token_optional),
+                subtitle = if (hasToken) txt(R.string.registered_tap_to_replace_or_delete_it) else txt(R.string.not_registered_enter_one_only_if),
                 onClick = { showTokenDialog = true },
                 showChevron = false
             )
@@ -167,8 +169,8 @@ fun UpdateSettingsCard(m: UpdateManager) {
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.InstallMobile,
-                    title = "更新のインストールを許可する",
-                    subtitle = "「この提供元のアプリを許可」をオンにすると、このアプリが自分の新しい版を入れられます",
+                    title = txt(R.string.allow_installing_updates),
+                    subtitle = txt(R.string.turn_on_allow_from_this_source_so_that),
                     onClick = { context.startActivity(m.unknownSourcesSettingsIntent()) },
                     hasWarning = true
                 )
@@ -177,8 +179,8 @@ fun UpdateSettingsCard(m: UpdateManager) {
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Notifications,
-                    title = "通知を許可する",
-                    subtitle = "更新の準備ができたときや、確認が要るときに知らせます",
+                    title = txt(R.string.allow_notifications_2),
+                    subtitle = txt(R.string.tells_you_when_an_update_is_ready_or),
                     onClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                     showChevron = false
                 )
@@ -192,10 +194,10 @@ fun UpdateSettingsCard(m: UpdateManager) {
                         .padding(horizontal = SettingsHorizontalPadding, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("更新の履歴", style = MaterialTheme.typography.titleSmall)
+                    Text(txt(R.string.update_history), style = MaterialTheme.typography.titleSmall)
                     history.take(5).forEach { h ->
                         Text(
-                            "${formatTime(h.atEpochMillis)}  ${h.versionName}（${h.versionCode}）  ${h.result}",
+                            txt(R.string.update_history_row, formatTime(h.atEpochMillis), h.versionName, h.versionCode, h.result),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -223,50 +225,50 @@ private fun AccessTokenDialog(hasToken: Boolean, onDismiss: () -> Unit, onSave: 
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("アクセストークン") },
+        title = { Text(txt(R.string.access_token)) },
         text = {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.trim() },
-                label = { Text("トークン") },
+                label = { Text(txt(R.string.token)) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(text) }, enabled = text.isNotEmpty()) { Text("保存") }
+            TextButton(onClick = { onSave(text) }, enabled = text.isNotEmpty()) { Text(txt(R.string.save)) }
         },
         dismissButton = {
-            if (hasToken) TextButton(onClick = { onSave(null) }) { Text("トークンを削除") }
-            else TextButton(onClick = onDismiss) { Text("キャンセル") }
+            if (hasToken) TextButton(onClick = { onSave(null) }) { Text(txt(R.string.delete_token)) }
+            else TextButton(onClick = onDismiss) { Text(txt(R.string.cancel_2)) }
         }
     )
 }
 
 private fun statusText(st: UpdateState, installed: Long): String = when (st.status) {
-    UpdateStatus.IDLE, UpdateStatus.UP_TO_DATE -> "最新です（版の番号 $installed）"
-    UpdateStatus.CHECKING -> "更新を確かめています…"
-    UpdateStatus.DISABLED -> "この端末では今は更新を受け取れません"
-    UpdateStatus.UPDATE_AVAILABLE -> "新しい版があります"
-    UpdateStatus.DOWNLOADING -> "ダウンロードしています…"
-    UpdateStatus.VERIFYING -> "ダウンロードしたファイルを確かめています…"
-    UpdateStatus.READY_TO_INSTALL -> "入れる準備ができました"
-    UpdateStatus.INSTALLING -> "入れています…"
-    UpdateStatus.PENDING_USER_ACTION -> "インストールの確認を待っています"
-    UpdateStatus.SUCCESS -> "更新しました"
+    UpdateStatus.IDLE, UpdateStatus.UP_TO_DATE -> txt(R.string.up_to_date_version_code, installed)
+    UpdateStatus.CHECKING -> txt(R.string.checking_for_updates)
+    UpdateStatus.DISABLED -> txt(R.string.this_device_cant_receive_updates_right)
+    UpdateStatus.UPDATE_AVAILABLE -> txt(R.string.a_new_version_is_available)
+    UpdateStatus.DOWNLOADING -> txt(R.string.downloading_3)
+    UpdateStatus.VERIFYING -> txt(R.string.checking_the_downloaded_file)
+    UpdateStatus.READY_TO_INSTALL -> txt(R.string.ready_to_install)
+    UpdateStatus.INSTALLING -> txt(R.string.installing)
+    UpdateStatus.PENDING_USER_ACTION -> txt(R.string.waiting_for_you_to_confirm_the)
+    UpdateStatus.SUCCESS -> txt(R.string.updated)
     UpdateStatus.ERROR, UpdateStatus.FAILED -> errorText(st.error)
 }
 
 private fun errorText(e: UpdateError?): String = when (e) {
-    UpdateError.NETWORK -> "更新の配信サーバーにつながりませんでした。通信の状態を確かめてください"
-    UpdateError.SERVER -> "更新の配信サーバーでエラーが起きました。しばらくしてからもう一度試してください"
-    UpdateError.UNAUTHORIZED -> "アクセストークンが受け付けられませんでした。配信側のトークンを登録してください"
-    UpdateError.STORAGE -> "空き容量が足りないため、更新をダウンロードできません"
-    UpdateError.VERIFICATION -> "ダウンロードしたファイルが確認に通らなかったため、消しました"
-    UpdateError.INSTALL -> "更新を入れられませんでした"
-    UpdateError.PERMISSION -> "このアプリには更新を入れる許可がありません"
-    UpdateError.UNKNOWN, null -> "更新に失敗しました"
+    UpdateError.NETWORK -> txt(R.string.couldnt_connect_to_the_update_server)
+    UpdateError.SERVER -> txt(R.string.the_update_server_returned_an_error_try)
+    UpdateError.UNAUTHORIZED -> txt(R.string.the_access_token_wasnt_accepted_register)
+    UpdateError.STORAGE -> txt(R.string.not_enough_free_space_to_download_the)
+    UpdateError.VERIFICATION -> txt(R.string.the_downloaded_file_didnt_pass_the_check)
+    UpdateError.INSTALL -> txt(R.string.couldnt_install_the_update)
+    UpdateError.PERMISSION -> txt(R.string.this_app_doesnt_have_permission_to)
+    UpdateError.UNKNOWN, null -> txt(R.string.the_update_failed)
 }
 
 private fun notificationsGranted(context: Context): Boolean =

@@ -1,8 +1,11 @@
 package com.harugon.trode.timeline
 
 import android.util.Log
+import com.harugon.trode.R
 import com.harugon.trode.analytics.NetworkTimer
 import com.harugon.trode.analytics.RemoteFlags
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -77,11 +80,13 @@ class OverpassClient internal constructor(
          * overpass.kumi.systems は Private.coffee の旧名で、同じサービスなので入れない。
          * overpass.osm.jp は日本の公開サーバー（試験公開で、予告なく止まることがある）。
          */
-        val ENDPOINTS = listOf(
-            OverpassEndpoint("https://overpass-api.de/api/interpreter", "FOSSGIS（ドイツ）"),
-            OverpassEndpoint("https://overpass.private.coffee/api/interpreter", "Private.coffee（オーストリア）"),
-            OverpassEndpoint("https://overpass.osm.jp/api/interpreter", "OSMF Japan（日本）")
-        )
+        val ENDPOINTS by localized {
+            listOf(
+                OverpassEndpoint("https://overpass-api.de/api/interpreter", txt(R.string.fossgis_germany)),
+                OverpassEndpoint("https://overpass.private.coffee/api/interpreter", txt(R.string.private_coffee_austria)),
+                OverpassEndpoint("https://overpass.osm.jp/api/interpreter", txt(R.string.osmf_japan_japan))
+            )
+        }
 
         const val USER_AGENT = "Trode/1.0 (Android; +https://github.com/harugon/android-trode)"
         private const val CONNECT_TIMEOUT_MS = 10_000
@@ -124,12 +129,12 @@ class OverpassClient internal constructor(
                 connection.outputStream.use { it.write(postBody.toByteArray(Charsets.UTF_8)) }
                 return when (val code = connection.responseCode.also(timing::responseCode)) {
                     HttpURLConnection.HTTP_OK -> readLimited(connection)?.let(::classifyBody)
-                        ?: OverpassResponse.Rejected("応答が大きすぎる")
+                        ?: OverpassResponse.Rejected(txt(R.string.the_response_was_too_large))
                     429, 502, 503, 504 -> OverpassResponse.Unavailable("HTTP $code")
                     else -> OverpassResponse.Rejected("HTTP $code")
                 }
             } catch (e: IOException) {
-                return OverpassResponse.Unavailable("接続に失敗: ${e.message}")
+                return OverpassResponse.Unavailable(txt(R.string.couldnt_connect, e.message))
             } finally {
                 timing.stop()
                 connection?.disconnect()
@@ -146,7 +151,7 @@ class OverpassClient internal constructor(
          */
         internal fun classifyBody(body: String): OverpassResponse =
             if (SERVER_TROUBLE.containsMatchIn(body.takeLast(2_000))) {
-                OverpassResponse.Unavailable("時間切れ・メモリ不足")
+                OverpassResponse.Unavailable(txt(R.string.timed_out_or_ran_out_of_memory))
             } else {
                 OverpassResponse.Ok(body)
             }

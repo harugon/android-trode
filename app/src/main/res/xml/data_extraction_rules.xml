@@ -39,6 +39,9 @@
         <exclude domain="sharedpref" path="com.google.firebase.crashlytics.xml"/>
         <exclude domain="sharedpref" path="FirebasePerfSharedPrefs.xml"/>
         <exclude domain="file" path=".crashlytics.v3/"/>
+        <!-- 地域データの受け取りの途中と、勧めに答えたか。データは転送しないので、新しい端末でもう一度勧める -->
+        <exclude domain="sharedpref" path="region_packs.xml"/>
+        <exclude domain="sharedpref" path="region_prompt.xml"/>
         <!-- 復元の準備中のファイル -->
         <exclude domain="file" path="pending_restore/"/>
     </device-transfer>

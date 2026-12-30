@@ -1,5 +1,7 @@
 package com.harugon.trode.diagnostics
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import java.io.InputStream
 
 /** Android の tombstone protobuf から、診断に必要な部分だけを読む。 */
@@ -16,7 +18,7 @@ internal object NativeTombstone {
         val summary = runCatching { parse(bytes) }.getOrNull() ?: fallback(bytes)
         CrashScrubber.scrub(summary).take(MAX_SUMMARY)
     } catch (_: Exception) {
-        "ネイティブのトレースを読めませんでした"
+        txt(R.string.couldnt_read_the_native_trace)
     }
 
     private data class Field(val number: Int, val value: Long = 0, val bytes: ByteArray? = null)

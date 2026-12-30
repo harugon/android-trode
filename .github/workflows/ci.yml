@@ -50,12 +50,14 @@ jobs:
           node --test tools/gps-debugger/debugger.test.cjs
           python3 -m unittest discover -s server/tests -v
           python3 -m unittest discover -s .github/ci -v
+          python3 -m pip install --quiet --break-system-packages 'duckdb==2.0.1'
+          python3 -m unittest discover -s tools/fsq -v
 
       - name: 単体テスト
         run: |
-          # Robolectric が Maven から実行環境を取るとき、429 で落ちることがあるのでやり直す
+          # 依存の取得が一時的に失敗することがあるのでやり直す（Maven Central の 429 は、ミラーを使って避けている）
           for attempt in 1 2 3; do
-            if ./gradlew :app:testDebugUnitTest :updater:testDebugUnitTest --console=plain; then
+            if ./gradlew -I gradle/mirror.init.gradle.kts :app:testDebugUnitTest :updater:testDebugUnitTest --console=plain; then
               exit 0
             fi
             echo "単体テストが失敗したのでやり直します（${attempt}/3）"
@@ -66,7 +68,7 @@ jobs:
       - name: 画面の画像を作る
         env:
           TRODE_SCREENS: "1"
-        run: ./gradlew :app:testDebugUnitTest --tests '*ScreenImagesTest' --rerun --console=plain
+        run: ./gradlew -I gradle/mirror.init.gradle.kts :app:testDebugUnitTest --tests '*ScreenImagesTest' --rerun --console=plain
 
       - name: 画面の画像を残す
         uses: actions/upload-artifact@v4
@@ -85,29 +87,29 @@ jobs:
       # 何も渡さないビルドに、送信用のライブラリが入っていないことを確かめる
       - name: 送信用のライブラリが入っていないか
         run: |
-          ./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath --console=plain > deps.txt
+          ./gradlew -I gradle/mirror.init.gradle.kts -q :app:dependencies --configuration releaseRuntimeClasspath --console=plain > deps.txt
           grep -c 'androidx' deps.txt
           if grep -E 'com\.google\.firebase:firebase-(analytics|appdistribution|bom|config|crashlytics|inappmessaging|perf)|play-services-measurement|io\.sentry' deps.txt; then exit 1; fi
 
       - name: Release ビルド（署名なし）
-        run: ./gradlew :app:assembleRelease --console=plain
+        run: ./gradlew -I gradle/mirror.init.gradle.kts :app:assembleRelease --console=plain
 
       # Google Play に出す形（アプリ内更新なし）の AAB が作れて、更新の処理と権限が残っていないことを確かめる
       - name: Google Play 用の AAB（署名なし）
         run: |
-          ./gradlew :app:bundleRelease -Ptrode.updater=false --console=plain
+          ./gradlew -I gradle/mirror.init.gradle.kts :app:bundleRelease -Ptrode.updater=false -Ptrode.play=true --console=plain
           python3 .github/ci/check_play.py app/build/outputs/bundle/release/app-release.aab
 
       # 送信の仕組みを入れたビルドも作れて、位置などを消してから渡すことを確かめる（送信先は渡さない）
       - name: Firebase を入れたビルドのテスト
-        run: ./gradlew :app:testDebugUnitTest --tests '*CrashlyticsReporterTest' -Ptrode.firebase=true --console=plain
+        run: ./gradlew -I gradle/mirror.init.gradle.kts :app:testDebugUnitTest --tests '*CrashlyticsReporterTest' -Ptrode.firebase=true --console=plain
 
       # 配布版と同じ組み合わせ（Firebase とアプリ内更新あり。更新の配信先は渡さない）
       - name: Firebase とアプリ内更新を入れた Release ビルド（署名なし）
-        run: ./gradlew :app:assembleRelease -Ptrode.firebase=true -Ptrode.updater=true --console=plain
+        run: ./gradlew -I gradle/mirror.init.gradle.kts :app:assembleRelease -Ptrode.firebase=true -Ptrode.updater=true --console=plain
 
       - name: Lint
-        run: ./gradlew :app:lintDebug :updater:lintDebug --console=plain
+        run: ./gradlew -I gradle/mirror.init.gradle.kts :app:lintDebug :updater:lintDebug --console=plain
 
       - name: 失敗したときの記録
         if: failure()

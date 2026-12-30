@@ -22,7 +22,7 @@ import java.time.ZoneId
 
 /** Google タイムラインの取り込み: 確かめてから取り込む・まとめて消す・読めないファイルのわけ */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w360dp-h760dp-xhdpi")
+@Config(sdk = [35], qualifiers = "ja-rJP-w360dp-h760dp-xhdpi")
 class ImportScreenTest {
     @get:Rule val compose = createComposeRule()
 

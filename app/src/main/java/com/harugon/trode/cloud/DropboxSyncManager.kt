@@ -2,6 +2,7 @@ package com.harugon.trode.cloud
 
 import android.content.Context
 import android.util.Log
+import com.harugon.trode.R
 import com.harugon.trode.backup.BackupFormat
 import com.harugon.trode.backup.BackupLayout
 import com.harugon.trode.backup.MonthFile
@@ -9,6 +10,8 @@ import com.harugon.trode.backup.MonthlyBackupManager
 import com.harugon.trode.backup.MonthlyFormat
 import com.harugon.trode.backup.MonthlyTarget
 import com.harugon.trode.backup.PendingRestore
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.time.AppClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -278,11 +281,11 @@ class DropboxSyncManager @Inject constructor(
     private fun message(days: Int, revised: Int, full: Boolean, hasMore: Boolean): String {
         val parts = buildList {
             if (days > 0) add("日ごとの JSON を ${days}日分")
-            if (revised > 0) add("直した日を ${revised}日分")
-            if (full) add("フルバックアップを")
+            if (revised > 0) add(txtCount(R.plurals.edited_days, revised, revised))
+            if (full) add(txt(R.string.a_full_backup))
         }
-        val sent = if (parts.isEmpty() && hasMore) "過去の月のバックアップを送りました" else if (parts.isEmpty()) "新しく送るものはありませんでした" else parts.joinToString("、") + "送りました"
-        return if (hasMore) "$sent（続きを送っています）" else sent
+        val sent = if (parts.isEmpty() && hasMore) txt(R.string.sent_backups_of_past_months) else if (parts.isEmpty()) txt(R.string.nothing_new_to_send) else parts.joinToString(txt(R.string.list_separator)) + txt(R.string.sent)
+        return if (hasMore) txt(R.string.still_sending_more, sent) else sent
     }
 }
 

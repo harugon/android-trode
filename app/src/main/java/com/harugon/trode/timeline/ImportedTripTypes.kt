@@ -1,5 +1,9 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+
 /**
  * 取り込んだ移動の種類（Google タイムラインの activity の種類）と、このアプリの移動手段の対応
  *
@@ -19,19 +23,21 @@ object ImportedTripTypes {
     data class Type(val mode: MovementMode?, val vehicleKind: VehicleKind? = null, val detail: Detail? = null)
 
     /** 移動手段・電車・車より細かい種類（表示の名前とアイコンに使う） */
-    enum class Detail(val label: String) {
-        WHEELCHAIR("車いす"),
-        BUS("バス"),
-        TAXI("タクシー"),
-        MOTORCYCLE("バイク"),
-        SUBWAY("地下鉄"),
-        TRAM("路面電車"),
-        FUNICULAR("ケーブルカー"),
-        ROPEWAY("ロープウェイ"),
-        AIRPLANE("飛行機"),
-        SHIP("船"),
-        SKI("スキー"),
-        SNOWBOARD("スノーボード")
+    enum class Detail(@param:StringRes private val labelRes: Int) {
+        WHEELCHAIR(R.string.wheelchair),
+        BUS(R.string.bus),
+        TAXI(R.string.taxi),
+        MOTORCYCLE(R.string.motorcycle),
+        SUBWAY(R.string.subway),
+        TRAM(R.string.tram),
+        FUNICULAR(R.string.cable_car),
+        ROPEWAY(R.string.ropeway),
+        AIRPLANE(R.string.plane),
+        SHIP(R.string.boat),
+        SKI(R.string.skiing),
+        SNOWBOARD(R.string.snowboarding);
+
+    val label: String get() = txt(labelRes)
     }
 
     private val types: Map<String, Type> = buildMap {

@@ -1,5 +1,10 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.today
 import com.harugon.trode.ui.components.ReadableLazyColumn
@@ -86,14 +91,13 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-private val diagTime = DateTimeFormatter.ofPattern("M/d(E) H:mm", Locale.JAPANESE)
+private val diagTime by localized { DateTimeFormatter.ofPattern(txt(R.string.date_format_eee_mmm_d_h_mm), textLocale()) }
 
 /** 記録制御のログは数秒単位の前後関係を見るので秒まで出す */
-private val traceTime = DateTimeFormatter.ofPattern("H:mm:ss", Locale.JAPANESE)
-private val diagDay = DateTimeFormatter.ofPattern("M/d(E)", Locale.JAPANESE)
-private val clockTime = DateTimeFormatter.ofPattern("H:mm", Locale.JAPANESE)
+private val traceTime by localized { DateTimeFormatter.ofPattern("H:mm:ss", textLocale()) }
+private val diagDay by localized { DateTimeFormatter.ofPattern(txt(R.string.date_format_eee_mmm_d), textLocale()) }
+private val clockTime by localized { DateTimeFormatter.ofPattern("H:mm", textLocale()) }
 
 /**
  * 診断情報（端末の中にだけある情報。記録が途切れたときの手がかり）
@@ -168,77 +172,66 @@ internal fun DiagnosticsScreen(
                         TextButton(onClick = {
                             viewing = null
                             reportDay = day
-                        }) { Text("報告する") }
+                        }) { Text(txt(R.string.report)) }
                     }
                 TextButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Trode のクラッシュログ")
+                        putExtra(Intent.EXTRA_SUBJECT, txt(R.string.trode_crash_log))
                         putExtra(Intent.EXTRA_TEXT, text)
                     }
-                    context.startActivity(Intent.createChooser(send, "クラッシュログを共有"))
-                }) { Text("共有") }
+                    context.startActivity(Intent.createChooser(send, txt(R.string.share_crash_log)))
+                }) { Text(txt(R.string.share_2)) }
                 }
             },
-            dismissButton = { TextButton(onClick = { viewing = null }) { Text("閉じる") } }
+            dismissButton = { TextButton(onClick = { viewing = null }) { Text(txt(R.string.close)) } }
         )
     }
     if (confirmRemote) {
         AlertDialog(
             onDismissRequest = { confirmRemote = false },
             icon = { Icon(Icons.Default.CloudUpload, contentDescription = null) },
-            title = { Text("クラッシュを${viewModel.remoteServiceName}に送る") },
+            title = { Text(txt(R.string.send_crash_reports_to, viewModel.remoteServiceName)) },
             text = {
                 Text(
-                    "アプリが異常終了したり応答しなくなったりしたときに、エラーの内容（例外の種類・発生した箇所・アプリのバージョン・端末の機種・Androidのバージョン）と、" +
-                            "そのときの電池まわりの状態（省電力モード・システムによるアプリの制限・スリープ）を" +
-                            "${viewModel.remoteServiceName}に送り、不具合を直すのに使います。\n\n" +
-                            "どの端末のものかをまとめるため、このアプリだけで使うランダムな ID も付きます。" +
-                            "「利用状況を送る」もオンなら、直前に開いた画面と使った機能の種類も添えます。\n\n" +
-                            "位置・場所・タイムラインは送りません。エラーの文面にまぎれた座標・URL・トークンも消してから送ります。" +
-                            "いつでもオフにできます。"
+                    txt(R.string.when_the_app_crashes_or_stops_responding, viewModel.remoteServiceName)
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.setRemoteEnabled(true)
                     confirmRemote = false
-                }) { Text("送る") }
+                }) { Text(txt(R.string.send)) }
             },
-            dismissButton = { TextButton(onClick = { confirmRemote = false }) { Text("やめる") } }
+            dismissButton = { TextButton(onClick = { confirmRemote = false }) { Text(txt(R.string.cancel)) } }
         )
     }
     if (confirmGaps) {
         AlertDialog(
             onDismissRequest = { confirmGaps = false },
             icon = { Icon(Icons.Default.CloudUpload, contentDescription = null) },
-            title = { Text("記録の途切れも${viewModel.remoteServiceName}に送る") },
+            title = { Text(txt(R.string.also_send_recording_gaps_to, viewModel.remoteServiceName)) },
             text = {
                 Text(
-                    "記録が30分以上途切れたとき（記録を止めていたとき・アプリの更新を除く）に、" +
-                            "途切れの理由・長さ・始まりの電池まわりの状態と、その前後の記録の出来事" +
-                            "（記録の開始と停止、端末の起動、アプリの終了の理由、記録を止める設定、省電力モードとスリープの切り替え）とその時刻を" +
-                            "${viewModel.remoteServiceName}に送ります。異常終了のときも、直前の記録の出来事を添えます。\n\n" +
-                            "記録が止まる原因を端末の機種ごとに調べるのに使います。" +
-                            "位置・場所・タイムラインは送りません。オンにする前の途切れは送りません。いつでもオフにできます。"
+                    txt(R.string.when_recording_is_interrupted_for_30, viewModel.remoteServiceName)
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.setRecordingDiagnostics(true)
                     confirmGaps = false
-                }) { Text("送る") }
+                }) { Text(txt(R.string.send)) }
             },
-            dismissButton = { TextButton(onClick = { confirmGaps = false }) { Text("やめる") } }
+            dismissButton = { TextButton(onClick = { confirmGaps = false }) { Text(txt(R.string.cancel)) } }
         )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (technical) "技術診断" else SettingsCategory.QUALITY.title) },
+                title = { Text(if (technical) txt(R.string.diagnostics) else SettingsCategory.QUALITY.title) },
                 navigationIcon = {
-                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") }
+                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back)) }
                 }
             )
         }
@@ -255,47 +248,47 @@ internal fun DiagnosticsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (onOpenQuality == null) {
-                item { SettingsSectionHeader("答え合わせ") }
+                item { SettingsSectionHeader(txt(R.string.check_against_answers)) }
                 item { AnswerCheckCard(answerCheck, onCheck = viewModel::checkAnswers) }
                 // 判定の見比べ（試験中。判定は変えず、歩数・速度の精度と今の判定を並べるだけ）
-                item { SettingsSectionHeader("1日ごとの判定の材料") }
+                item { SettingsSectionHeader(txt(R.string.what_each_days_results_are_based_on)) }
                 item { DayNavigator(date = date, onDate = viewModel::selectDate) }
-                item { SettingsSectionHeader("歩数センサー") }
+                item { SettingsSectionHeader(txt(R.string.step_sensor)) }
                 item {
                     StepSensorCard(
                         steps = steps?.takeIf { it.date == date },
                         onDelete = viewModel::deleteStepSamples
                     )
                 }
-                item { SettingsSectionHeader("速度の精度") }
+                item { SettingsSectionHeader(txt(R.string.speed_accuracy)) }
                 item { SpeedAccuracyCard(speed?.takeIf { it.date == date }) }
-                item { SettingsSectionHeader("衛星の受信") }
+                item { SettingsSectionHeader(txt(R.string.satellite_reception)) }
                 item { GnssCard(gnss?.takeIf { it.date == date }) }
-                item { SettingsSectionHeader("車か電車かの手がかり") }
+                item { SettingsSectionHeader(txt(R.string.clues_for_car_or_train)) }
                 item { VehicleSignalsCard(vehicles?.takeIf { it.date == date }) }
-                item { SettingsSectionHeader("高さと気圧") }
+                item { SettingsSectionHeader(txt(R.string.height_and_air_pressure)) }
                 item {
                     // センサーの状態は記録の開始・停止のたびに変わるので、開いている間も追う
                     AltitudeCard(altitude?.takeIf { it.date == date }, pressureSensor.sensorName, pressureSensor.recording)
                 }
 
-                item { SettingsSectionHeader("滞在中の Wi-Fi") }
+                item { SettingsSectionHeader(txt(R.string.wi_fi_during_stays)) }
                 item {
                     LaunchedEffect(Unit) { viewModel.loadWifiTrial() }
                     WifiTrialCard(wifiTrial, wifiTrialEnabled)
                 }
 
                 // 記録制御のログ（出発直後の経路の欠けを調べるため。数が多いので開いたときだけ出す）
-                item { SettingsSectionHeader("記録制御のログ") }
+                item { SettingsSectionHeader(txt(R.string.recording_control_log)) }
                 item {
                     Column {
                         Text(
-                            "測位の間隔をいつ、なぜ変えたかの記録です（14日分・新しい順）",
+                            txt(R.string.a_log_of_when_and_why_the_location),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         TextButton(onClick = { showTrace = !showTrace }) {
-                            Text(if (showTrace) "閉じる" else "表示する（${traceEvents.size}件）")
+                            Text(if (showTrace) txt(R.string.close) else txt(R.string.show, traceEvents.size))
                         }
                         if (showTrace) {
                             Row(
@@ -306,7 +299,7 @@ internal fun DiagnosticsScreen(
                                     FilterChip(selected = filter == traceFilter, onClick = { traceFilter = filter }, label = { Text(filter.label) })
                                 }
                             }
-                            if (traceLines.isEmpty()) Text("この種類の記録はありません", style = MaterialTheme.typography.bodyMedium)
+                            if (traceLines.isEmpty()) Text(txt(R.string.no_records_of_this_kind), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -324,7 +317,7 @@ internal fun DiagnosticsScreen(
             }
             item {
                 Text(
-                    "ここにある情報は端末の中にだけあり、外へは送りません（下のクラッシュの送信をオンにしたときを除く）。",
+                    txt(R.string.the_information_here_stays_on_your),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -333,73 +326,73 @@ internal fun DiagnosticsScreen(
             item {
                 SettingsCard {
                     SettingsClickableItem(
-                        icon = Icons.AutoMirrored.Filled.FactCheck, title = "記録の確認",
-                        subtitle = "自動で決めた場所・路線・移動手段が合っているかを確認", onClick = onOpenQuality
+                        icon = Icons.AutoMirrored.Filled.FactCheck, title = txt(R.string.check_records),
+                        subtitle = txt(R.string.check_whether_automatically_chosen), onClick = onOpenQuality
                     )
                     SettingsDivider()
                     SettingsClickableItem(
-                        icon = Icons.Default.LocationOff, title = "記録の問題",
-                        subtitle = "記録の途切れと、測位の精度の低下・位置の急変を見る", onClick = onOpenProblems
+                        icon = Icons.Default.LocationOff, title = txt(R.string.recording_problems),
+                        subtitle = txt(R.string.see_gaps_in_recording_low_location), onClick = onOpenProblems
                     )
                     SettingsDivider()
                     SettingsClickableItem(
                         showChevron = false,
-                        icon = Icons.Default.BugReport, title = "不具合を報告する",
-                        subtitle = "日付を選び、その期間の記録（DB・JSON）とログをまとめてメールで送ります",
+                        icon = Icons.Default.BugReport, title = txt(R.string.report_a_problem),
+                        subtitle = txt(R.string.choose_dates_and_email_the_records_db),
                         onClick = { reportDay = appClock.today().toEpochDay() }
                     )
                 }
             }
 
             // 電池
-            item { SettingsSectionHeader("電池の減り方") }
+            item { SettingsSectionHeader(txt(R.string.battery_use)) }
             item {
                 SettingsCard {
                     if (battery.isEmpty()) {
                         Text(
-                            "まだ測れていません。15分ごとに電池残量を記録し、充電していない時間が2時間以上ある日から表示します",
+                            txt(R.string.not_measured_yet_the_battery_level_is),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(16.dp)
                         )
                     } else {
                         val avg = battery.take(7).map { it.drainPerDay }.average()
-                        SettingsInfoItem(Icons.Default.BatteryStd, "直近の平均", "1日あたり 約${avg.toInt()}%")
+                        SettingsInfoItem(Icons.Default.BatteryStd, txt(R.string.recent_average), txt(R.string.about_per_day, avg.toInt()))
                         battery.forEach { day ->
                             DiagnosticsRow(
                                 diagDay.format(day.date),
-                                "1時間に ${"%.1f".format(day.drainPerHour)}%",
-                                "${day.coveredMs / 3_600_000}時間で測定" + if (day.recordingShare < 0.5) "・記録を止めていた時間が多い日" else ""
+                                txt(R.string.per_hour, "%.1f".format(day.drainPerHour)),
+                                txt(R.string.measured_over_h, day.coveredMs / 3_600_000) + if (day.recordingShare < 0.5) txt(R.string.recording_was_off_for_much_of_the_day) else ""
                             )
                         }
-                        DiagnosticsHelp("充電していない間の減り方です。平均は直近7日分で、1日（24時間）に直した値です。画面やほかのアプリが使った分も入ります")
+                        DiagnosticsHelp(txt(R.string.battery_use_while_not_charging_the))
                     }
                 }
             }
 
             // 電池まわりの状態（記録が止まる・遅れる手がかり）
-            item { SettingsSectionHeader("記録を止める設定（今の状態）") }
+            item { SettingsSectionHeader(txt(R.string.settings_that_stop_recording_current)) }
             item { PowerStateCard(power) }
 
             // クラッシュ
-            item { SettingsSectionHeader("アプリの異常終了") }
+            item { SettingsSectionHeader(txt(R.string.app_crashes)) }
             item {
                 SettingsCard {
                     if (viewModel.remoteAvailable) {
                         SettingsToggleItem(
                             icon = Icons.Default.CloudUpload,
-                            title = "クラッシュを${viewModel.remoteServiceName}に送る",
-                            subtitle = "不具合を直すため、異常終了の内容だけを送ります（位置は送りません）",
+                            title = txt(R.string.send_crash_reports_to, viewModel.remoteServiceName),
+                            subtitle = txt(R.string.sends_only_crash_details_so_that),
                             checked = remoteEnabled,
                             onCheckedChange = { if (it) confirmRemote = true else viewModel.setRemoteEnabled(false) }
                         )
                         SettingsDivider()
                         SettingsToggleItem(
                             icon = Icons.Default.LocationOff,
-                            title = "記録の途切れも送る",
+                            title = txt(R.string.also_send_recording_gaps),
                             subtitle = if (remoteEnabled) {
-                                "記録が止まる原因を調べるため、途切れの理由と前後の記録の出来事を送ります（位置は送りません）"
+                                txt(R.string.to_find_out_why_recording_stops_sends)
                             } else {
-                                "クラッシュの送信をオンにすると選べます"
+                                txt(R.string.available_when_crash_reports_are_on)
                             },
                             checked = recordingDiagnostics,
                             enabled = remoteEnabled,
@@ -408,7 +401,7 @@ internal fun DiagnosticsScreen(
                         SettingsDivider()
                     }
                     if (crashes.isEmpty()) {
-                        Text("異常終了はありません", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
+                        Text(txt(R.string.no_crashes), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
                     } else {
                         crashes.forEach { log ->
                             SettingsClickableItem(
@@ -419,7 +412,7 @@ internal fun DiagnosticsScreen(
                                 onClick = {
                                     scope.launch {
                                         viewingDay = Instant.ofEpochMilli(log.time).atZone(zone).toLocalDate().toEpochDay()
-                                        viewing = "クラッシュログ" to viewModel.crashText(log)
+                                        viewing = txt(R.string.crash_logs) to viewModel.crashText(log)
                                     }
                                 }
                             )
@@ -428,7 +421,7 @@ internal fun DiagnosticsScreen(
                         SettingsClickableItem(
                             showChevron = false,
                             icon = Icons.Default.DeleteSweep,
-                            title = "クラッシュログを消す",
+                            title = txt(R.string.delete_crash_logs),
                             onClick = viewModel::deleteCrashLogs,
                             isDestructive = true
                         )
@@ -437,11 +430,11 @@ internal fun DiagnosticsScreen(
             }
 
             // 出来事
-            item { SettingsSectionHeader("記録の出来事") }
+            item { SettingsSectionHeader(txt(R.string.recording_events)) }
             if (events.isEmpty()) {
                 item {
                     Text(
-                        "まだありません。記録の開始・停止、端末の再起動、アプリの終了などをここに残します",
+                        txt(R.string.none_yet_recording_start_and_stop_device),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -468,7 +461,7 @@ internal fun DiagnosticsScreen(
 private fun PowerStateCard(power: PowerNow?) {
     SettingsCard {
         if (power == null) {
-            DiagnosticsMessage("読み込み中…")
+            DiagnosticsMessage(txt(R.string.loading_2))
             return@SettingsCard
         }
         val state = power.state
@@ -476,19 +469,16 @@ private fun PowerStateCard(power: PowerNow?) {
         // いちばん知りたい「止まるおそれがあるか」を先に出す
         SettingsInfoItem(
             if (problems.isEmpty()) Icons.Default.CheckCircle else Icons.Default.Warning,
-            if (problems.isEmpty()) "記録を止める設定は見つかりません" else "記録が止まる・遅れるおそれがあります",
-            if (problems.isEmpty()) "メーカー独自の省電力機能は、端末の設定で確かめてください" else problems.joinToString("、")
+            if (problems.isEmpty()) txt(R.string.no_settings_that_stop_recording_were) else txt(R.string.recording_may_stop_or_be_delayed),
+            if (problems.isEmpty()) txt(R.string.check_the_manufacturers_own_power_saving) else problems.joinToString(txt(R.string.list_separator))
         )
         SettingsDivider()
-        DiagnosticsRow("アプリの制限の段階", PowerLabels.bucket(state.standbyBucket))
-        DiagnosticsRow("省電力モード", if (state.powerSave) "オン" else "オフ")
-        DiagnosticsRow("省電力モードのときの位置情報", PowerLabels.locationMode(state.locationPowerSaveMode))
-        DiagnosticsRow("端末のスリープ（Doze）", if (power.idle) "スリープ中" else "起きている")
+        DiagnosticsRow(txt(R.string.app_restriction_level), PowerLabels.bucket(state.standbyBucket))
+        DiagnosticsRow(txt(R.string.battery_saver_2), if (state.powerSave) txt(R.string.on) else txt(R.string.off))
+        DiagnosticsRow(txt(R.string.location_in_battery_saver), PowerLabels.locationMode(state.locationPowerSaveMode))
+        DiagnosticsRow(txt(R.string.device_sleep_doze), if (power.idle) txt(R.string.asleep) else txt(R.string.awake))
         DiagnosticsHelp(
-            "制限の段階は、使う頻度でシステムが決めます。「まれに使う」「制限」では、記録の再開が大きく遅れることがあります。\n\n" +
-                    "省電力モードがオンのときは、位置情報の扱いによって記録が止まることがあります。オフのときは、いつも「変えない」になります。\n\n" +
-                    "画面を見ている間、端末は起きています。スリープに入った・戻った時刻は、技術診断の記録制御のログに残します。\n\n" +
-                    "Galaxy の「スリープ中のアプリ」など、メーカー独自の機能は Android から読めません。"
+            txt(R.string.the_system_decides_the_restriction_level)
         )
     }
 }
@@ -501,26 +491,26 @@ private fun PowerStateCard(power: PowerNow?) {
 @Composable
 internal fun WifiTrialCard(report: WifiTrialReport?, enabled: Boolean) {
     SettingsCard {
-        DiagnosticsRow("記録", if (enabled) "オン" else "オフ", "設定 → 記録とセンサー で変えたり、記録を消したりできます。下の集計は直近${WifiTrialReader.RECENT_DAYS}日の分です")
-        if (report == null) return@SettingsCard DiagnosticsMessage("読み込み中…")
-        DiagnosticsRow("残した回数", "${report.scans}回", "記録できた滞在 ${report.stays.size}件（確定した日のもの）")
+        DiagnosticsRow(txt(R.string.recording_2), if (enabled) txt(R.string.on) else txt(R.string.off), txt(R.string.you_can_change_this_or_delete_the, WifiTrialReader.RECENT_DAYS))
+        if (report == null) return@SettingsCard DiagnosticsMessage(txt(R.string.loading_2))
+        DiagnosticsRow(txt(R.string.times_recorded), txt(R.string.scan_count, report.scans), txt(R.string.stays_with_records_finished_days, report.stays.size))
         DiagnosticsRow(
-            "同じ場所の似かた", WifiTrialReport.summary(report.same),
-            "0〜1 の中央値です。下の「別の場所」よりはっきり高ければ、Wi-Fi で見分けられます"
+            txt(R.string.similarity_at_the_same_place), WifiTrialReport.summary(report.same),
+            txt(R.string.a_median_from_0_to_1_if_it_is_clearly)
         )
-        DiagnosticsRow("近くの別の場所の似かた", WifiTrialReport.summary(report.different), "150m 以内の、別の場所の滞在どうし")
+        DiagnosticsRow(txt(R.string.similarity_at_different_places_nearby), WifiTrialReport.summary(report.different), txt(R.string.stays_at_different_places_within_150_m))
         val links = report.links
-        DiagnosticsSubheader("つないだ Wi-Fi")
+        DiagnosticsSubheader(txt(R.string.connected_wi_fi))
         DiagnosticsRow(
-            "つながった回数", "${links.connections}回",
-            "つないだ滞在 ${links.stays}件・番号を読めなかった回数 ${links.unreadable}回（多ければ、この端末では使えません）"
+            txt(R.string.times_connected), txt(R.string.scan_count, links.connections),
+            txt(R.string.stays_while_connected_times_the_number, links.stays, links.unreadable)
         )
-        DiagnosticsRow("つないだまま分かれた滞在", "${links.split.size}組", "1つの滞在にまとめられそうなもの")
+        DiagnosticsRow(txt(R.string.stays_split_while_connected), txt(R.string.pairs, links.split.size), txt(R.string.could_probably_be_joined_into_one_stay))
         DiagnosticsRow(
-            "滞在の途中で切れた", "${links.drops}回",
-            "うち2分以内につなぎ直した ${links.rejoined}回。切れただけで出発とみなすと、間違える回数です"
+            txt(R.string.disconnected_during_a_stay), txt(R.string.scan_count, links.drops),
+            txt(R.string.reconnected_within_2_minutes_this_is_how, links.rejoined)
         )
-        DiagnosticsRow("出発から切れるまで", links.leaveSummary, "滞在の終わりとの差の中央値")
+        DiagnosticsRow(txt(R.string.from_leaving_to_disconnecting), links.leaveSummary, txt(R.string.median_difference_from_the_end_of_the))
     }
 }
 
@@ -533,63 +523,61 @@ private fun StepSensorCard(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("歩数の記録を消す") },
-            text = { Text("これまでに記録した歩数をすべて消します。位置の記録・タイムラインは消えません。") },
+            title = { Text(txt(R.string.delete_step_records)) },
+            text = { Text(txt(R.string.deletes_all_steps_recorded_so_far)) },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete()
                     confirmDelete = false
-                }) { Text("消す") }
+                }) { Text(txt(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("やめる") } }
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(txt(R.string.cancel)) } }
         )
     }
     SettingsCard {
         if (steps == null) {
-            DiagnosticsMessage("読み込み中…")
+            DiagnosticsMessage(txt(R.string.loading_2))
             return@SettingsCard
         }
         val status = steps.status
         if (steps.failed) {
-            DiagnosticsMessage("この日のタイムラインか歩数を読めませんでした")
+            DiagnosticsMessage(txt(R.string.couldnt_read_the_timeline_or_steps_for))
         } else {
             DiagnosticsRow(
-                "この日の合計", "${steps.total.counted.toInt()}歩",
+                txt(R.string.total_for_this_day), txt(R.string.steps, steps.total.counted.toInt()),
                 listOfNotNull(
-                    "時刻の分からない ${steps.total.unattributed}歩は別".takeIf { steps.total.unattributed > 0 },
-                    "異常な値 ${steps.total.anomalies}件は数えていません".takeIf { steps.total.anomalies > 0 }
-                ).joinToString("・").ifEmpty { null }
+                    txt(R.string.plus_steps_with_an_unknown_time, steps.total.unattributed).takeIf { steps.total.unattributed > 0 },
+                    txt(R.string.abnormal_values_arent_counted, steps.total.anomalies).takeIf { steps.total.anomalies > 0 }
+                ).joinToString(txt(R.string.dot_separator)).ifEmpty { null }
             )
         }
         DiagnosticsRow(
-            "センサー",
+            txt(R.string.sensor),
             when {
                 status.availability != StepSensorAvailability.AVAILABLE -> status.availability.label
-                status.recording -> "記録中"
-                else -> "待機中"
+                status.recording -> txt(R.string.recording)
+                else -> txt(R.string.waiting)
             },
             when {
                 status.availability != StepSensorAvailability.AVAILABLE -> null
                 status.recording -> status.sensorName
-                else -> "位置の記録中だけ記録します"
+                else -> txt(R.string.recorded_only_while_recording_location)
             }
         )
         if (steps.rows.isNotEmpty()) {
-            DiagnosticsSubheader("滞在・移動ごと")
+            DiagnosticsSubheader(txt(R.string.by_stay_and_trip))
             steps.rows.forEach { row -> StepComparisonLine(row) }
         } else if (!steps.failed) {
-            DiagnosticsMessage("この日のタイムラインはありません")
+            DiagnosticsMessage(txt(R.string.there_is_no_timeline_for_this_day))
         }
         DiagnosticsHelp(
-            "移動なのに歩数が多い、滞在なのに歩いている、といった食い違いを見つけるための表です。" +
-                    "この端末の歩数センサーの値だけを使い、ウォッチやヘルスケアのアプリの歩数は使いません。" +
-                    "歩数は、移動手段や滞在の判定の補助にも使います。端末の外へは送りません。"
+            txt(R.string.this_table_helps_find_mismatches_such_as)
         )
         SettingsDivider()
         SettingsClickableItem(
             showChevron = false,
             icon = Icons.Default.DeleteSweep,
-            title = "歩数の記録を消す",
+            title = txt(R.string.delete_step_records),
             onClick = { confirmDelete = true },
             isDestructive = true
         )
@@ -599,11 +587,11 @@ private fun StepSensorCard(
 @Composable
 private fun StepComparisonLine(row: StepComparisonRow) {
     val zone = LocalAppClock.current.zone()
-    val range = "${clockTime.format(Instant.ofEpochMilli(row.start).atZone(zone))}〜" +
+    val range = txt(R.string.time_from, clockTime.format(Instant.ofEpochMilli(row.start).atZone(zone))) +
             clockTime.format(Instant.ofEpochMilli(row.end).atZone(zone))
-    val pace = if (row.end > row.start) "毎分 ${"%.0f".format(row.stepsPerMinute)}歩" else null
+    val pace = if (row.end > row.start) txt(R.string.steps_min, "%.0f".format(row.stepsPerMinute)) else null
     val speed = row.medianSpeedMps?.let { "GPS ${"%.1f".format(it * 3.6)}km/h" }
-    DiagnosticsRow(row.label, "${row.steps.toInt()}歩", listOfNotNull(range, pace, speed).joinToString("・"))
+    DiagnosticsRow(row.label, txt(R.string.steps, row.steps.toInt()), listOfNotNull(range, pace, speed).joinToString(txt(R.string.dot_separator)))
 }
 
 /** 見比べる日の切り替え（歩数・速度の精度で共通） */
@@ -612,14 +600,14 @@ private fun DayNavigator(date: LocalDate, onDate: (LocalDate) -> Unit) {
     val today = LocalAppClock.current.today()
     SettingsCard {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
-            TextButton(onClick = { onDate(date.minusDays(1)) }) { Text("前の日") }
+            TextButton(onClick = { onDate(date.minusDays(1)) }) { Text(txt(R.string.previous_day)) }
             Text(
                 diagDay.format(date),
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center
             )
-            TextButton(onClick = { onDate(date.plusDays(1)) }, enabled = date < today) { Text("次の日") }
+            TextButton(onClick = { onDate(date.plusDays(1)) }, enabled = date < today) { Text(txt(R.string.next_day)) }
         }
     }
 }
@@ -635,33 +623,30 @@ private fun SpeedAccuracyCard(speed: SpeedDiagnostics?) {
     SettingsCard {
         val report = speed?.report
         if (speed == null || report == null) {
-            DiagnosticsMessage(if (speed == null) "読み込み中…" else "この日の位置を読めませんでした")
+            DiagnosticsMessage(if (speed == null) txt(R.string.loading_2) else txt(R.string.couldnt_read_the_locations_for_this_day))
             return@SettingsCard
         }
         val comparison = report.comparison
         val stats = comparison.stats
-        DiagnosticsRow("採用した位置", "${stats.total}点")
-        DiagnosticsRow("速度あり", "${stats.withSpeed}点")
+        DiagnosticsRow(txt(R.string.accepted_positions), txt(R.string.points, stats.total))
+        DiagnosticsRow(txt(R.string.with_speed), txt(R.string.points, stats.withSpeed))
         DiagnosticsRow(
-            "速度の精度あり", "${stats.withSpeedAccuracy}点",
-            stats.medianSpeedAccuracy?.let { "精度の中央値 ${"%.1f".format(it)}m/s" }
+            txt(R.string.with_speed_accuracy), txt(R.string.points, stats.withSpeedAccuracy),
+            stats.medianSpeedAccuracy?.let { txt(R.string.median_accuracy_m_s, "%.1f".format(it)) }
         )
-        DiagnosticsRow("精度が悪く信用できない速度", "${stats.untrusted}点", "うち、動いているとみなされる速さ ${stats.untrustedMoving}点")
+        DiagnosticsRow(txt(R.string.speeds_too_inaccurate_to_trust), txt(R.string.points, stats.untrusted), txt(R.string.of_them_are_fast_enough_to_count_as, stats.untrustedMoving))
         if (stats.withSpeedAccuracy == 0) {
-            DiagnosticsMessage("この日は速度の精度が付いた位置がありません")
+            DiagnosticsMessage(txt(R.string.no_positions_with_speed_accuracy_on_this))
         } else {
-            DiagnosticsSubheader("信用できない速度を外すと、判定はどう変わるか")
+            DiagnosticsSubheader(txt(R.string.how_results_change_without_untrusted))
             val trips = comparison.current.filter { it.kind == SegmentOutline.Kind.TRIP }
-            DiagnosticsRow("今の判定", "移動 ${trips.size}件", "合計 ${trips.sumOf { it.durationMs } / 60_000}分")
+            DiagnosticsRow(txt(R.string.current_logic), txtCount(R.plurals.trips_2, trips.size, trips.size), txt(R.string.min_in_total, trips.sumOf { it.durationMs } / 60_000))
             comparison.variants.forEach { (rule, delta) -> TimelineDeltaBlock(rule, delta) }
         }
-        DiagnosticsSubheader("保存時の判定ごと")
+        DiagnosticsSubheader(txt(R.string.by_result_when_saved))
         RawSpeedBlock(report.raw)
         DiagnosticsHelp(
-            "速度の精度は、真の速さが 速度±精度 に入る確率が68%の幅です。精度の値が速度以上なら、止まっていてもおかしくない速度なので、信用できないとみなします。" +
-                    "記録した端末や測位の方法によっては付きません。\n\n" +
-                    "判定の差は、今の設定で計算し直したものです。表示中のタイムラインは変えません。" +
-                    "差が良い方向かは、実際の出発・到着の時刻と照らしてください。"
+            txt(R.string.speed_accuracy_is_the_range_that)
         )
     }
 }
@@ -675,28 +660,32 @@ private fun SpeedAccuracyCard(speed: SpeedDiagnostics?) {
 private fun GnssCard(gnss: GnssDiagnostics?) {
     SettingsCard {
         when {
-            gnss == null -> DiagnosticsMessage("読み込み中…")
-            gnss.failed -> DiagnosticsMessage("この日の位置を読めませんでした")
-            gnss.total == 0 -> DiagnosticsMessage("この日の位置はありません")
-            gnss.withStatus == 0 -> DiagnosticsMessage("この日は衛星の状態が付いた位置がありません")
+            gnss == null -> DiagnosticsMessage(txt(R.string.loading_2))
+            gnss.failed -> DiagnosticsMessage(txt(R.string.couldnt_read_the_locations_for_this_day))
+            gnss.total == 0 -> DiagnosticsMessage(txt(R.string.no_positions_on_this_day))
+            gnss.withStatus == 0 -> DiagnosticsMessage(txt(R.string.no_positions_with_satellite_status_on))
             else -> {
-                DiagnosticsRow("衛星の状態が付いた位置", "${gnss.withStatus}点", "位置は全部で ${gnss.total}点・L5 帯を使った点 ${gnss.withL5?.let { "${it}点" } ?: "不明"}・みちびきを使った点 ${gnss.withQzss}点")
-                DiagnosticsRow("使った衛星の数", gnss.medianUsed?.let { "${it}機" } ?: "—", "中央値")
-                DiagnosticsRow("電波の強さ", gnss.medianCn0?.let { "%.1fdB-Hz".format(it) } ?: "—", "中央値")
-                DiagnosticsRow("使った衛星の高さ", gnss.medianElevation?.let { "%.0f°".format(it) } ?: "—", "地平線が0°、真上が90°。中央値")
-                DiagnosticsSubheader("電波の強さごとの精度")
+                DiagnosticsRow(txt(R.string.positions_with_satellite_status), txt(R.string.points, gnss.withStatus), txt(
+                    R.string.positions_in_all_using_the_l5_band_using,
+                    gnss.total,
+                    gnss.withL5?.let { txt(R.string.points, it) } ?: txt(R.string.unknown),
+                    gnss.withQzss,
+                ))
+                DiagnosticsRow(txt(R.string.satellites_used), gnss.medianUsed?.let { txt(R.string.satellite_count, it) } ?: "—", txt(R.string.median))
+                DiagnosticsRow(txt(R.string.signal_strength), gnss.medianCn0?.let { "%.1fdB-Hz".format(it) } ?: "—", txt(R.string.median))
+                DiagnosticsRow(txt(R.string.elevation_of_satellites_used), gnss.medianElevation?.let { "%.0f°".format(it) } ?: "—", txt(R.string.the_horizon_is_0_and_straight_up_is_90))
+                DiagnosticsSubheader(txt(R.string.accuracy_by_signal_strength))
                 gnss.bands.forEach { b ->
                     DiagnosticsRow(
                         b.band.label, b.medianAccuracy?.let { "%.0fm".format(it) } ?: "—",
-                        "${b.count}点・保存時に却下 ${b.rejected}点（${b.rejected * 100 / b.count}%）" +
-                                (b.medianElevation?.let { "・衛星の高さ %.0f°".format(it) } ?: "")
+                        txt(R.string.points_rejected_when_saving, b.count, b.rejected, b.rejected * 100 / b.count) +
+                                (b.medianElevation?.let { txt(R.string.satellite_elevation_0f).format(it) } ?: "")
                     )
                 }
             }
         }
         DiagnosticsHelp(
-            "電波の強さは、上位4機の平均（C/N0）です。電波が弱い帯で精度の値が小さいままなら、申告された精度を信じすぎています。\n\n" +
-                    "この機能を入れる前の記録、おおよその位置だけの権限、衛星の状態を出さない端末では付きません。"
+            txt(R.string.signal_strength_is_the_average_of_the)
         )
     }
 }
@@ -706,22 +695,20 @@ private fun GnssCard(gnss: GnssDiagnostics?) {
 internal fun VehicleSignalsCard(signals: VehicleSignals?) {
     SettingsCard {
         when {
-            signals == null -> DiagnosticsMessage("読み込み中…")
-            signals.failed -> DiagnosticsMessage("この日の記録を読めませんでした")
+            signals == null -> DiagnosticsMessage(txt(R.string.loading_2))
+            signals.failed -> DiagnosticsMessage(txt(R.string.couldnt_read_the_records_for_this_day))
             else -> {
                 DiagnosticsRow(
-                    "Android Auto の接続", if (signals.links == 0) "なし" else "${signals.links}回",
-                    if (signals.links == 0) "つながった移動は「車」と判定します" else "合計 約${signals.linkedMs / 60_000}分。つながった移動は「車」と判定します"
+                    txt(R.string.android_auto_connection), if (signals.links == 0) txt(R.string.none) else txt(R.string.scan_count, signals.links),
+                    if (signals.links == 0) txt(R.string.trips_while_connected_are_treated_as_car) else txt(R.string.about_min_in_total_trips_while_connected, signals.linkedMs / 60_000)
                 )
-                DiagnosticsRow("行動認識の「乗り物」", "${signals.vehicle}回")
-                DiagnosticsRow("行動認識の「道路の乗り物」", "${signals.road}回", "試験中。判定には使いません")
-                DiagnosticsRow("行動認識の「鉄道」", "${signals.rail}回", "試験中。判定には使いません")
+                DiagnosticsRow(txt(R.string.activity_recognition_vehicle), txt(R.string.scan_count, signals.vehicle))
+                DiagnosticsRow(txt(R.string.activity_recognition_road_vehicle), txt(R.string.scan_count, signals.road), txt(R.string.on_trial_not_used_for_results))
+                DiagnosticsRow(txt(R.string.activity_recognition_rail), txt(R.string.scan_count, signals.rail), txt(R.string.on_trial_not_used_for_results))
             }
         }
         DiagnosticsHelp(
-            "「道路の乗り物」と「鉄道」は、Google の公式の説明にない種類で、届くかどうかを確かめています。" +
-                    "車と電車に乗った日に、どちらも0回のままなら届いていません。\n\n" +
-                    "Android Auto のない車や、この機能を入れる前の記録では、接続は「なし」になります。"
+            txt(R.string.road_vehicle_and_rail_arent_in_googles)
         )
     }
 }
@@ -735,41 +722,39 @@ internal fun VehicleSignalsCard(signals: VehicleSignals?) {
 private fun AltitudeCard(altitude: AltitudeDiagnostics?, sensorName: String?, recording: Boolean) {
     SettingsCard {
         DiagnosticsRow(
-            "気圧センサー",
+            txt(R.string.air_pressure_sensor),
             when {
-                sensorName == null -> "ありません"
-                recording -> "記録中"
-                else -> "待機中"
+                sensorName == null -> txt(R.string.none_2)
+                recording -> txt(R.string.recording)
+                else -> txt(R.string.waiting)
             },
-            sensorName?.let { if (recording) it else "$it。位置の記録中だけ動かします" }
+            sensorName?.let { if (recording) it else txt(R.string.runs_only_while_recording_location, it) }
         )
         when {
-            altitude == null -> DiagnosticsMessage("読み込み中…")
-            altitude.failed -> DiagnosticsMessage("この日の位置を読めませんでした")
+            altitude == null -> DiagnosticsMessage(txt(R.string.loading_2))
+            altitude.failed -> DiagnosticsMessage(txt(R.string.couldnt_read_the_locations_for_this_day))
             else -> {
                 if (altitude.total == 0) {
-                    DiagnosticsMessage("この日の位置はありません")
+                    DiagnosticsMessage(txt(R.string.no_positions_on_this_day))
                 } else {
-                    DiagnosticsRow("高度あり", "${altitude.withAltitude}点", "位置は全部で ${altitude.total}点")
+                    DiagnosticsRow(txt(R.string.with_altitude), txt(R.string.points, altitude.withAltitude), txt(R.string.positions_in_all, altitude.total))
                     DiagnosticsRow(
-                        "海面からの高さあり", "${altitude.withMsl}点",
-                        altitude.medianSeparation?.let { "楕円体からの高さとの差 ${"%.1f".format(it)}m（日本ではおよそ 30〜40m）" }
+                        txt(R.string.with_height_above_sea_level), txt(R.string.points, altitude.withMsl),
+                        altitude.medianSeparation?.let { txt(R.string.difference_from_ellipsoid_height_m_about, "%.1f".format(it)) }
                     )
                 }
                 if (altitude.pressureCount == 0) {
-                    DiagnosticsRow("気圧の記録", "ありません")
+                    DiagnosticsRow(txt(R.string.air_pressure_records), txt(R.string.none_2))
                 } else {
                     DiagnosticsRow(
-                        "気圧の記録", "${altitude.pressureCount}件",
-                        "${"%.1f".format(altitude.pressureMin)}〜${"%.1f".format(altitude.pressureMax)}hPa・" +
-                                "高さにしておよそ ${"%.0f".format(altitude.pressureRangeMeters)}m の幅（天気の変化も入ります）"
+                        txt(R.string.air_pressure_records), txt(R.string.split_count, altitude.pressureCount),
+                        txt(R.string.hpa_a_range_of_about_m_in_height, "%.1f".format(altitude.pressureMin), "%.1f".format(altitude.pressureMax), "%.0f".format(altitude.pressureRangeMeters))
                     )
                 }
             }
         }
         DiagnosticsHelp(
-            "海面からの高さ（標高）は、移動の高さのグラフと GPX に使います。" +
-                    "気圧は、地下の移動の推定と、階を移って別の場所へ行ったときに滞在を分けるのに使います。"
+            txt(R.string.height_above_sea_level_is_used_for_the)
         )
     }
 }
@@ -780,14 +765,13 @@ private fun TimelineDeltaBlock(rule: SpeedTrustRule, delta: TimelineDelta) {
     val zone = LocalAppClock.current.zone()
     DiagnosticsRow(
         rule.label,
-        if (delta.changed) "変わる" else "変わらない",
-        if (!delta.changed) null else "移動 ${delta.tripsBefore}→${delta.tripsAfter}件・${signedMinutes(delta.tripMsAfter - delta.tripMsBefore)}・" +
-                "滞在 ${delta.visitsBefore}→${delta.visitsAfter}件" +
-                (if (delta.modeChanges > 0) "・移動手段が変わる ${delta.modeChanges}件" else "")
+        if (delta.changed) txt(R.string.changes) else txt(R.string.no_change_3),
+        if (!delta.changed) null else txt(R.string.trips_stays, delta.tripsBefore, delta.tripsAfter, signedMinutes(delta.tripMsAfter - delta.tripMsBefore), delta.visitsBefore, delta.visitsAfter) +
+                (if (delta.modeChanges > 0) txt(R.string.travel_mode_changes, delta.modeChanges) else "")
     )
-    val changes = delta.shifted.map { "${outlineLabel(it.current, zone)}: 出発 ${signedSeconds(it.startShiftMs)}・到着 ${signedSeconds(it.endShiftMs)}" } +
-            delta.removedTrips.map { "消える: ${outlineLabel(it, zone)}" } +
-            delta.addedTrips.map { "増える: ${outlineLabel(it, zone)}" }
+    val changes = delta.shifted.map { txt(R.string.leaves_arrives, outlineLabel(it.current, zone), signedSeconds(it.startShiftMs), signedSeconds(it.endShiftMs)) } +
+            delta.removedTrips.map { txt(R.string.removed_2, outlineLabel(it, zone)) } +
+            delta.addedTrips.map { txt(R.string.added_2, outlineLabel(it, zone)) }
     changes.forEach {
         Text(
             it,
@@ -803,38 +787,37 @@ private fun TimelineDeltaBlock(rule: SpeedTrustRule, delta: TimelineDelta) {
 private fun RawSpeedBlock(raw: RawSpeedAnalysis) {
     raw.groups.forEach { group ->
         DiagnosticsRow(
-            rejectLabel(group.reason), "${group.count}点",
-            "速度の精度あり ${group.withSpeedAccuracy}点・動きを裏付ける速度 ${group.trustedMoving}点・信用できない速度 ${group.untrustedMoving}点"
+            rejectLabel(group.reason), txt(R.string.points, group.count),
+            txt(R.string.with_speed_accuracy_speeds_that_show, group.withSpeedAccuracy, group.trustedMoving, group.untrustedMoving)
         )
     }
     if (raw.fastConfirmed > 0) {
-        DiagnosticsRow("速度を根拠に採用した速い移動", "${raw.fastConfirmed}点", "うち、信用できない速度 ${raw.fastConfirmedUntrusted}点")
+        DiagnosticsRow(txt(R.string.fast_movement_accepted_because_of_speed), txt(R.string.points, raw.fastConfirmed), txt(R.string.untrusted_speeds_among_them, raw.fastConfirmedUntrusted))
     }
 }
 
 private fun rejectLabel(reason: String?): String = when (reason) {
-    null -> "採用"
-    else -> runCatching { RejectReason.valueOf(reason) }.getOrNull()?.let { "却下（${it.description}）" } ?: "却下（$reason）"
+    null -> txt(R.string.accepted)
+    else -> runCatching { RejectReason.valueOf(reason) }.getOrNull()?.let { txt(R.string.rejected, it.description) } ?: txt(R.string.rejected, reason)
 }
 
 private fun outlineLabel(outline: SegmentOutline, zone: ZoneId): String {
     val kind = when (outline.kind) {
-        SegmentOutline.Kind.VISIT -> "滞在"
-        SegmentOutline.Kind.TRIP -> "移動（${outline.mode?.label.orEmpty()}）"
-        SegmentOutline.Kind.GAP -> "記録なし"
+        SegmentOutline.Kind.VISIT -> txt(R.string.stay_3)
+        SegmentOutline.Kind.TRIP -> txt(R.string.trip_3, outline.mode?.label.orEmpty())
+        SegmentOutline.Kind.GAP -> txt(R.string.no_records)
     }
-    return "${clockTime.format(Instant.ofEpochMilli(outline.start).atZone(zone))}〜" +
-            "${clockTime.format(Instant.ofEpochMilli(outline.end).atZone(zone))}の$kind"
+    return txt(R.string.kind_time_range, clockTime.format(Instant.ofEpochMilli(outline.start).atZone(zone)), clockTime.format(Instant.ofEpochMilli(outline.end).atZone(zone)), kind)
 }
 
 private fun signedSeconds(ms: Long): String = when {
-    ms == 0L -> "ずれなし"
-    ms > 0 -> "${ms / 1000}秒遅く"
-    else -> "${-ms / 1000}秒早く"
+    ms == 0L -> txt(R.string.no_difference)
+    ms > 0 -> txt(R.string.s_later, ms / 1000)
+    else -> txt(R.string.s_earlier, -ms / 1000)
 }
 
 private fun signedMinutes(ms: Long): String = when {
-    ms == 0L -> "移動時間は同じ"
-    ms > 0 -> "移動時間 +${ms / 60_000}分"
-    else -> "移動時間 -${-ms / 60_000}分"
+    ms == 0L -> txt(R.string.same_travel_time)
+    ms > 0 -> txt(R.string.travel_time_min, ms / 60_000)
+    else -> txt(R.string.travel_time_min_2, -ms / 60_000)
 }

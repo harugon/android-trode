@@ -1,12 +1,15 @@
 package com.harugon.trode.timeline
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.isJapaneseText
+import com.harugon.trode.i18n.txt
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Wikipedia（日本語版）の GeoSearch で、周辺のランドマーク（駅・観光名所・公共施設・著名な建物など）を探すための純粋なロジック
+ * Wikipedia（日本語の画面では日本語版、それ以外は英語版）の GeoSearch で、周辺のランドマーク（駅・観光名所・公共施設・著名な建物など）を探すための純粋なロジック
  *
  * MediaWiki Action API の list=geosearch を使う（無料・APIキー不要）。android.* に依存しないため、
  * URL の生成と結果の解析を JVM ユニットテストで検証できる。通信は PlacePoiNamer が担当する。
@@ -16,12 +19,18 @@ import kotlin.math.roundToInt
  */
 object WikipediaGeoSearch {
 
-    const val ENDPOINT = "https://ja.wikipedia.org/w/api.php"
+    private const val JAPANESE = "ja"
+    private const val ENGLISH = "en"
+
+    /** 探す版の言語 */
+    private val language: String get() = if (isJapaneseText()) JAPANESE else ENGLISH
+
+    private val endpoint: String get() = "https://$language.wikipedia.org/w/api.php"
 
     /** 保存する種類の接頭辞（例: wikipedia:station） */
     const val TYPE_PREFIX = "wikipedia:"
 
-    /** 駅の記事（題名が「駅」で終わる） */
+    /** 駅の記事（題名が「駅」か「station」で終わる） */
     const val TYPE_STATION = TYPE_PREFIX + "station"
 
     /** そのほかの記事 */
@@ -37,8 +46,8 @@ object WikipediaGeoSearch {
     /** 駅の距離に掛ける重み（OpenPoiApi・OverpassPoi と同じく駅を少し優先する） */
     private const val STATION_DISTANCE_WEIGHT = 0.5
 
-    /** 記事の ID の接頭辞（日本語版の pageid。例: jawiki/12345） */
-    private const val ID_PREFIX = "jawiki/"
+    /** 記事の ID（どの言語の版の pageid かを付ける。例: jawiki/12345、enwiki/12345） */
+    private val ID = Regex("($JAPANESE|$ENGLISH)wiki/(\\d+)")
 
     /**
      * 中心から半径 radiusM 以内に座標がある記事を探す URL
@@ -50,7 +59,7 @@ object WikipediaGeoSearch {
             Locale.US,
             "%s?action=query&list=geosearch&gscoord=%.6f%%7C%.6f&gsradius=%d&gslimit=%d&gsprimary=primary&gsnamespace=0" +
                     "&format=json&formatversion=2",
-            ENDPOINT, latitude, longitude, radiusM.roundToInt().coerceIn(MIN_RADIUS_M, MAX_RADIUS_M), limit
+            endpoint, latitude, longitude, radiusM.roundToInt().coerceIn(MIN_RADIUS_M, MAX_RADIUS_M), limit
         )
 
     /**
@@ -60,7 +69,7 @@ object WikipediaGeoSearch {
      */
     fun parse(json: String, latitude: Double, longitude: Double, radiusM: Double): List<PoiCandidate> {
         val root = JSONObject(json)
-        root.optJSONObject("error")?.let { throw JSONException("Wikipedia がエラーを返しました: ${it.optString("code")}") }
+        root.optJSONObject("error")?.let { throw JSONException(txt(R.string.wikipedia_returned_an_error, it.optString("code"))) }
         val results = root.optJSONObject("query")?.optJSONArray("geosearch") ?: return emptyList()
         val candidates = mutableListOf<PoiCandidate>()
         for (i in 0 until results.length()) {
@@ -80,7 +89,7 @@ object WikipediaGeoSearch {
                     latitude = lat,
                     longitude = lon,
                     distanceM = distance,
-                    externalId = if (pageId > 0) "$ID_PREFIX$pageId" else null
+                    externalId = if (pageId > 0) "${language}wiki/$pageId" else null
                 )
             )
         }
@@ -91,16 +100,16 @@ object WikipediaGeoSearch {
 
     /** 記事のページ（[PoiCandidate.externalId] から。形が違えば null） */
     fun articleUrl(externalId: String?): String? =
-        externalId?.removePrefix(ID_PREFIX)?.takeIf { externalId.startsWith(ID_PREFIX) && it.toLongOrNull() != null }
-            ?.let { "https://ja.wikipedia.org/?curid=$it" }
+        externalId?.let(ID::matchEntire)?.destructured?.let { (language, pageId) -> "https://$language.wikipedia.org/?curid=$pageId" }
 
     /** 施設の種類の表示名 */
-    fun typeLabel(type: String): String = if (type == TYPE_STATION) "駅" else "Wikipedia の記事"
+    fun typeLabel(type: String): String = if (type == TYPE_STATION) txt(R.string.station) else txt(R.string.wikipedia_article)
 
     /** 例: 東京駅 (JR東日本) のような曖昧さ回避の括弧を外す（題名だけで区別できるものはそのまま） */
     private fun displayName(title: String): String = title.replace(DISAMBIGUATION, "").trim().ifEmpty { title }
 
-    private fun isStation(title: String): Boolean = displayName(title).endsWith("駅")
+    private fun isStation(title: String): Boolean =
+        displayName(title).let { it.endsWith("駅") || it.endsWith(" station", ignoreCase = true) }
 
     /** 題名の末尾の曖昧さ回避（例: 「 (東京都)」） */
     private val DISAMBIGUATION = Regex("\\s*[（(][^（）()]*[）)]$")

@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -213,6 +214,9 @@ internal fun VisitEditor(
                     val nearbyPoi by viewModel.nearbyPoi.collectAsStateWithLifecycle()
                     val openPlaces by viewModel.openPlaces.collectAsStateWithLifecycle()
                     val poiLookupEnabled by viewModel.poiLookupEnabled.collectAsStateWithLifecycle()
+                    // 場所のある国を調べ終えるまでは、初期値の検索先にしておく
+                    val nearbyQuery by produceState(viewModel.initialNearbyPoiQuery, item.placeId) { value = viewModel.defaultNearbyPoiQuery(item.placeId) }
+                    var openPlacesAllowed by remember { mutableStateOf(viewModel.openPlacesAllowed) }
                     PlaceEditScreen(
                         item = item, nearbyPoi = nearbyPoi, searchOnOpen = poiLookupEnabled,
                         onSearchNearby = { query -> item.placeId?.let { viewModel.searchNearbyPoi(it, query) } },
@@ -225,8 +229,15 @@ internal fun VisitEditor(
                         openPlaces = openPlaces.takeIf { viewModel.openPlacesAvailable && item.placeId != null },
                         onOpenOpenPlaces = { item.placeId?.let(viewModel::openOpenPlaces) },
                         onSearchOpenPlaces = { category -> item.placeId?.let { viewModel.searchOpenPlaces(it, category) } },
-                        defaultNearbyQuery = remember(item.placeId) { viewModel.defaultNearbyPoiQuery() },
-                        save = save, nested = nested
+                        defaultNearbyQuery = nearbyQuery,
+                        save = save, nested = nested,
+                        onAllowNearby = { query -> item.placeId?.let { viewModel.allowNearbyPoi(it, query) } },
+                        onDeclineNearby = viewModel::declineNearbyPoi,
+                        openPlacesAllowed = openPlacesAllowed,
+                        onAllowOpenPlaces = {
+                            viewModel.allowOpenPlaces()
+                            openPlacesAllowed = true
+                        }
                     )
                 }
             }

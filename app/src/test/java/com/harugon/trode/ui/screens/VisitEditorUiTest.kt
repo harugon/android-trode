@@ -60,7 +60,7 @@ import org.robolectric.annotation.Config
 
 /** 滞在の編集画面（仕様書の E01〜E06）の操作と、狭い画面・大きな文字での収まり */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(qualifiers = "ja-rJP-w411dp-h891dp-xxhdpi")
 class VisitEditorUiTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
@@ -557,11 +557,11 @@ class VisitEditorUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    @Config(qualifiers = "ja-rJP-w320dp-h640dp-xhdpi")
     fun `幅320dpで文字を2倍にしても、確定のボタンが見えて最後まで送れる`() = checkLayouts()
 
     @Test
-    @Config(qualifiers = "w740dp-h360dp-land-xhdpi")
+    @Config(qualifiers = "ja-rJP-w740dp-h360dp-land-xhdpi")
     fun `横向きの低い画面でも、確定のボタンが見えて最後まで送れる`() = checkLayouts()
 
     @Test

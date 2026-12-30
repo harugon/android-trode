@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -20,10 +22,10 @@ internal class DocumentFolder(private val resolver: ContentResolver, private val
     fun children(): List<Child> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
         val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_SIZE, Document.COLUMN_MIME_TYPE)
-        val cursor = resolver.query(uri, columns, null as Bundle?, null) ?: throw IOException("保存先のフォルダを読めませんでした")
+        val cursor = resolver.query(uri, columns, null as Bundle?, null) ?: throw IOException(txt(R.string.couldnt_read_the_backup_folder))
         return cursor.use { c ->
             // 一部しか返っていない一覧で「ない」と決めない
-            if ((c.extras ?: Bundle.EMPTY).getBoolean(DocumentsContract.EXTRA_LOADING)) throw IOException("保存先のフォルダを読み込んでいる途中です。しばらくしてから試してください")
+            if ((c.extras ?: Bundle.EMPTY).getBoolean(DocumentsContract.EXTRA_LOADING)) throw IOException(txt(R.string.the_backup_folder_is_still_loading_try))
             buildList {
                 while (c.moveToNext()) {
                     add(Child(c.getString(0), c.getString(1).orEmpty(), if (c.isNull(2)) null else c.getLong(2), c.getString(3) == Document.MIME_TYPE_DIR))
@@ -33,7 +35,7 @@ internal class DocumentFolder(private val resolver: ContentResolver, private val
     }
 
     fun create(mimeType: String, name: String): String {
-        val uri = DocumentsContract.createDocument(resolver, uri(id), mimeType, name) ?: throw IOException("保存先にファイルを作れませんでした")
+        val uri = DocumentsContract.createDocument(resolver, uri(id), mimeType, name) ?: throw IOException(txt(R.string.couldnt_create_a_file_in_the_backup))
         return DocumentsContract.getDocumentId(uri)
     }
 
@@ -42,11 +44,11 @@ internal class DocumentFolder(private val resolver: ContentResolver, private val
         resolver.query(uri(documentId), arrayOf(Document.COLUMN_DISPLAY_NAME), null as Bundle?, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 
     fun write(documentId: String, file: File) {
-        val out = resolver.openOutputStream(uri(documentId), "wt") ?: throw IOException("保存先を開けませんでした")
+        val out = resolver.openOutputStream(uri(documentId), "wt") ?: throw IOException(txt(R.string.couldnt_open_the_backup_location))
         out.use { o -> file.inputStream().use { it.copyTo(o, 64 * 1024) } }
     }
 
-    fun read(documentId: String): InputStream = resolver.openInputStream(uri(documentId)) ?: throw IOException("ファイルを開けませんでした")
+    fun read(documentId: String): InputStream = resolver.openInputStream(uri(documentId)) ?: throw IOException(txt(R.string.couldnt_open_the_file))
 
     fun delete(documentId: String): Boolean = DocumentsContract.deleteDocument(resolver, uri(documentId))
 
@@ -83,13 +85,13 @@ internal class FolderMonthlyTarget(private val root: DocumentFolder, private val
         // 読めないだけのものは、中身が正しいかもしれないので上書きしない
         val existing = ids[name]
         if (existing != null) {
-            val before = hashOf(existing) ?: throw IOException("保存先に前からあるファイルを読めませんでした")
+            val before = hashOf(existing) ?: throw IOException(txt(R.string.couldnt_read_a_file_already_in_the))
             if (before == sha) return name
         }
         val id = existing ?: folder.create("application/zip", name)
         try {
             folder.write(id, file)
-            if (hashOf(id) != sha) throw IOException("保存したファイルを読み直したら、中身が違いました")
+            if (hashOf(id) != sha) throw IOException(txt(R.string.the_saved_file_had_different_contents))
         } catch (e: Exception) {
             // 消すのは、今回作ったものだけ（前からあるものは、ほかの本体も使っている）
             if (existing == null) runCatching { folder.delete(id) }
@@ -111,7 +113,7 @@ internal class FolderMonthlyTarget(private val root: DocumentFolder, private val
 
     override suspend fun delete(name: String) {
         val id = ids[name] ?: return
-        if (!folder().delete(id)) throw IOException("保存先のファイルを消せませんでした")
+        if (!folder().delete(id)) throw IOException(txt(R.string.couldnt_delete_a_file_in_the_backup))
         ids.remove(name)
     }
 }
@@ -134,8 +136,8 @@ internal class FolderMonthlySource private constructor(private val folder: Docum
             val devices = children.filter { it.isFolder && it.name.startsWith(MonthlyFormat.DIR_PREFIX) }
                 .mapNotNull { child -> root.folder(child.id).let { source(it, it.children()) } }
             // どの端末のものかを勝手に決めない
-            if (devices.size > 1) throw MonthlyRestore.Problem("複数の端末のバックアップがあります。戻したい端末のフォルダ（${MonthlyFormat.DIR_PREFIX}…）を選んでください")
-            return devices.firstOrNull() ?: throw MonthlyRestore.Problem("月ごとのバックアップが見つかりません。「${MonthlyFormat.DIR_PREFIX}…」のフォルダか、その1つ上を選んでください")
+            if (devices.size > 1) throw MonthlyRestore.Problem(txt(R.string.there_are_backups_from_more_than_one, MonthlyFormat.DIR_PREFIX))
+            return devices.firstOrNull() ?: throw MonthlyRestore.Problem(txt(R.string.no_monthly_backup_found_choose_the, MonthlyFormat.DIR_PREFIX))
         }
     }
 }
@@ -147,13 +149,13 @@ class MonthlyFolderBackup @Inject constructor(
     private val settings: BackupSettingsStore
 ) {
     suspend fun run(config: AutoBackupConfig): BackupManifest {
-        val tree = config.folder ?: error("保存先のフォルダが選ばれていません")
+        val tree = config.folder ?: error(txt(R.string.no_backup_folder_is_selected))
         val target = FolderMonthlyTarget(DocumentFolder.root(context.contentResolver, tree), settings.monthlyFolderName())
         val outcome = manager.run(
             target,
             readLedger = { settings.monthlyLedger(tree) },
             writeLedger = { settings.saveMonthlyLedger(tree, it) },
-            check = { check(settings.config.value.generation == config.generation) { "保存先のフォルダが変わりました" } }
+            check = { check(settings.config.value.generation == config.generation) { txt(R.string.the_backup_folder_has_changed) } }
         )
         return (outcome as MonthlyBackupManager.Outcome.Done).manifest
     }

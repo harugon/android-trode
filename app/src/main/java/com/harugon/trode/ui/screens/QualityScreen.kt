@@ -46,10 +46,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.Confirmations.DayState
 import com.harugon.trode.diagnostics.QualityIssue
 import com.harugon.trode.diagnostics.QualityKind
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.target
 import com.harugon.trode.time.LocalAppClock
@@ -72,10 +76,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-private val qualityDate = DateTimeFormatter.ofPattern("yyyy年M月d日(E)", Locale.JAPANESE)
-private val qualityTime = DateTimeFormatter.ofPattern("H:mm", Locale.JAPANESE)
+private val qualityDate by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d_yyyy), textLocale()) }
+private val qualityTime by localized { DateTimeFormatter.ofPattern("H:mm", textLocale()) }
 private val periods = listOf(1, 7, 30)
 
 /**
@@ -161,7 +164,7 @@ fun QualityScreen(
     LaunchedEffect(viewModel) {
         viewModel.messages.collectLatest { message ->
             val result = snackbar.showSnackbar(
-                message.text, actionLabel = "元に戻す".takeIf { message.undo != null },
+                message.text, actionLabel = txt(R.string.undo).takeIf { message.undo != null },
                 duration = if (message.undo == null) SnackbarDuration.Short else SnackbarDuration.Long
             )
             if (result == SnackbarResult.ActionPerformed) message.undo?.invoke()
@@ -220,13 +223,13 @@ private fun QualityState.isOpen(one: Picked) = one.issue in issues?.get(one.date
 @Composable
 private fun QualityTopBar(problems: Boolean, selection: QualitySelection, onBack: () -> Unit, onReload: () -> Unit) {
     if (selection.active) TopAppBar(
-        title = { Text("${selection.count}件を選択中") },
-        navigationIcon = { IconButton(onClick = selection::close) { Icon(Icons.Default.Close, "選択をやめる") } },
+        title = { Text(txt(R.string.selected_text_2, selection.count)) },
+        navigationIcon = { IconButton(onClick = selection::close) { Icon(Icons.Default.Close, txt(R.string.stop_selecting)) } },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
     ) else TopAppBar(
-        title = { Text(if (problems) "記録の問題" else "記録の確認") },
-        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "戻る") } },
-        actions = { IconButton(onClick = onReload) { Icon(Icons.Default.Refresh, "再チェック") } }
+        title = { Text(if (problems) txt(R.string.recording_problems) else txt(R.string.check_records)) },
+        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, txt(R.string.back)) } },
+        actions = { IconButton(onClick = onReload) { Icon(Icons.Default.Refresh, txt(R.string.check_again)) } }
     )
 }
 
@@ -285,22 +288,22 @@ internal fun QualityContent(
         ) {
             item(key = "period") {
                 ChoiceButtons(
-                    listOf(if (state.today) "今日" else "1日", "7日間", "30日間"),
+                    listOf(if (state.today) txt(R.string.today) else txt(R.string.n1_day), txt(R.string.n7_days), txt(R.string.n30_days_2)),
                     periods.indexOf(state.days), { selection.close(); onDays(periods[it]) }
                 )
             }
             state.end?.let { end ->
                 item(key = "range") {
                     val first = end.minusDays(state.days - 1L)
-                    val range = if (first == end) qualityDate.format(end) else "${qualityDate.format(first)}〜${qualityDate.format(end)}"
-                    if (problems) StatsSectionHeader("回答は不要です", subtitle = "$range の、位置の取得で起きたことの記録です。")
-                    else StatsSectionHeader(range, subtitle = "自動の判定のうち、合っているか確かめてほしいものです。")
+                    val range = if (first == end) qualityDate.format(end) else txt(R.string.time_range_2, qualityDate.format(first), qualityDate.format(end))
+                    if (problems) StatsSectionHeader(txt(R.string.no_answer_needed), subtitle = txt(R.string.a_record_of_what_happened_while_getting, range))
+                    else StatsSectionHeader(range, subtitle = txt(R.string.automatic_results_that_you_may_want_to))
                 }
             }
             when {
                 state.failed -> item(key = "failed") {
-                    Text("記録を読み込めませんでした")
-                    TextButton(onClick = retry) { Text("もう一度試す") }
+                    Text(txt(R.string.couldnt_load_the_records))
+                    TextButton(onClick = retry) { Text(txt(R.string.try_again)) }
                 }
                 state.issues == null -> item(key = "loading") { AppLoadingIndicator() }
                 else -> {
@@ -319,12 +322,12 @@ internal fun QualityContent(
                             if (shown.isNotEmpty() && !selection.active) TextButton(onClick = selection::start) {
                                 Icon(Icons.Default.Checklist, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                                 Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                                Text("まとめて選ぶ")
+                                Text(txt(R.string.select_several))
                             }
                         }
                     }
                     if (shown.isEmpty()) item(key = "empty") {
-                        StatsEmpty(Icons.AutoMirrored.Filled.FactCheck, if (problems) "この期間に記録の問題はありません" else filter.empty)
+                        StatsEmpty(Icons.AutoMirrored.Filled.FactCheck, if (problems) txt(R.string.no_recording_problems_in_this_period) else filter.empty)
                     }
                     // 「未確認」では、確かめたあとに変わった日も出す（1日だけのときは、確認するものがなくてもまとめて確かめられる）
                     val reviews = if (problems || selection.active || filter != QualityFilter.OPEN) emptyMap()
@@ -367,11 +370,11 @@ private fun DayHeader(date: LocalDate, items: List<Picked>, selection: QualitySe
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .triStateToggleable(state, role = Role.Checkbox) { selection.check(items, state != ToggleableState.On) }
-            .semantics { contentDescription = "${qualityDate.format(date)}の${items.size}件をすべて選ぶ" },
+            .semantics { contentDescription = txt(R.string.select_all_on, qualityDate.format(date), items.size) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.weight(1f)) { StatsSectionHeader(qualityDate.format(date)) }
-        Text("すべて選ぶ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(txt(R.string.select_all), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TriStateCheckbox(state, onClick = null, modifier = Modifier.padding(12.dp))
     }
 }
@@ -388,10 +391,10 @@ private fun SelectionToolbar(picked: List<Picked>, filter: QualityFilter, action
             if (filter == QualityFilter.OPEN) {
                 // 電車か車か・路線・特定できていない場所は、選んで決めるものなので、まとめて「合っている」とはしない
                 val answered = picked.count { it.issue.hasAnswer }
-                Button(onClick = { actions.confirm(picked); close() }, enabled = answered > 0) { Text("${answered}件は合っている") }
-                FilledTonalButton(onClick = { actions.hold(picked); close() }, enabled = picked.isNotEmpty()) { Text("${picked.size}件を保留") }
+                Button(onClick = { actions.confirm(picked); close() }, enabled = answered > 0) { Text(txt(R.string.mark_as_correct, answered)) }
+                FilledTonalButton(onClick = { actions.hold(picked); close() }, enabled = picked.isNotEmpty()) { Text(txt(R.string.put_on_hold_3, picked.size)) }
             } else {
-                Button(onClick = { actions.restore(picked); close() }, enabled = picked.isNotEmpty()) { Text("${picked.size}件を未確認に戻す") }
+                Button(onClick = { actions.restore(picked); close() }, enabled = picked.isNotEmpty()) { Text(txt(R.string.set_back_to_not_checked_3, picked.size)) }
             }
         }
     }
@@ -404,17 +407,17 @@ private const val RAIL_CHOICES_SHOWN = 2
 @Composable
 private fun IssueButtons(one: Picked, spoken: String, filter: QualityFilter, actions: QualityActions) {
     val (date, issue) = one
-    fun Modifier.described(label: String) = semantics { contentDescription = "$spoken、$label" }
+    fun Modifier.described(label: String) = semantics { contentDescription = txt(R.string.name_and_summary, spoken, label) }
     @Composable
     fun choose(label: String, onClick: () -> Unit) = FilledTonalButton(onClick = onClick, modifier = Modifier.described(label)) { Text(label) }
     @Composable
     fun quiet(label: String, onClick: () -> Unit) = TextButton(onClick = onClick, modifier = Modifier.described(label)) { Text(label) }
 
     when (filter) {
-        QualityFilter.HELD -> choose("未確認に戻す") { actions.restore(listOf(one)) }
+        QualityFilter.HELD -> choose(txt(R.string.set_back_to_not_checked_4)) { actions.restore(listOf(one)) }
         QualityFilter.CONFIRMED -> {
-            quiet("確認を取り消す") { actions.restore(listOf(one)) }
-            quiet("修正する") { actions.fix(date, issue) }
+            quiet(txt(R.string.undo_the_check)) { actions.restore(listOf(one)) }
+            quiet(txt(R.string.edit)) { actions.fix(date, issue) }
         }
         QualityFilter.OPEN -> {
             when {
@@ -427,27 +430,27 @@ private fun IssueButtons(one: Picked, spoken: String, filter: QualityFilter, act
                 else -> {
                     val choices = issue.rail?.choices.orEmpty()
                     choices.take(RAIL_CHOICES_SHOWN).forEachIndexed { i, (name, _) -> choose(name) { actions.rail(issue, i) } }
-                    quiet(if (choices.isEmpty()) "路線を選ぶ" else "ほかの答え") { actions.fix(date, issue) }
+                    quiet(if (choices.isEmpty()) txt(R.string.choose_line) else txt(R.string.other_answer)) { actions.fix(date, issue) }
                 }
             }
-            quiet("今回は保留する") { actions.hold(listOf(one)) }
+            quiet(txt(R.string.put_off_for_now)) { actions.hold(listOf(one)) }
         }
     }
 }
 
 /** 確かめてほしいこと */
 internal fun questionText(kind: QualityKind): String = when (kind) {
-    QualityKind.VISIT -> "ここに滞在していましたか？"
-    QualityKind.PLACE -> "滞在先は合っていますか？"
-    QualityKind.MODE -> "移動手段は合っていますか？"
-    QualityKind.VEHICLE -> "電車と車、どちらでしたか？"
-    QualityKind.RAIL -> "どの路線に乗りましたか？"
+    QualityKind.VISIT -> txt(R.string.were_you_staying_here)
+    QualityKind.PLACE -> txt(R.string.is_this_the_right_place)
+    QualityKind.MODE -> txt(R.string.is_the_travel_mode_correct)
+    QualityKind.VEHICLE -> txt(R.string.was_it_a_train_or_a_car)
+    QualityKind.RAIL -> txt(R.string.which_line_did_you_ride)
     else -> kind.label
 }
 
 private fun times(issue: QualityIssue, zone: ZoneId): String {
     fun time(at: Long) = qualityTime.format(Instant.ofEpochMilli(at).atZone(zone))
-    return "${time(issue.start)}〜${time(issue.end)}"
+    return txt(R.string.time_range_2, time(issue.start), time(issue.end))
 }
 
 /**
@@ -473,17 +476,17 @@ private fun IssueCard(
     val color = if (checked == true) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
     StatsCard {
         ListItem(
-            modifier = if (checked == null) Modifier.clickable(onClickLabel = "タイムラインで見る", role = Role.Button, onClick = onOpen)
+            modifier = if (checked == null) Modifier.clickable(onClickLabel = txt(R.string.see_in_timeline), role = Role.Button, onClick = onOpen)
             else Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = onCheck),
             colors = ListItemDefaults.colors(containerColor = color),
             leadingContent = { Icon(style.icon, contentDescription = null, tint = style.contentColor()) },
-            overlineContent = { Text(if (issue.isPlaceUnknown) "どこにいましたか？" else questionText(issue.kind)) },
+            overlineContent = { Text(if (issue.isPlaceUnknown) txt(R.string.where_were_you) else questionText(issue.kind)) },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${times(issue, zone)} ・ ${UiFormats.duration(issue.end - issue.start)}")
+                    Text(txt(R.string.range_and_duration, times(issue, zone), UiFormats.duration(issue.end - issue.start)))
                     if (changed != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Update, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
-                        Text("確認後に${changed}が変わりました", color = MaterialTheme.colorScheme.tertiary)
+                        Text(txt(R.string.changed_after_you_checked, changed), color = MaterialTheme.colorScheme.tertiary)
                     }
                     if (issue.reasons.isNotEmpty()) ReasonLines(issue.reasons)
                     if (issue.reason.isNotEmpty()) Text(issue.reason)
@@ -494,22 +497,22 @@ private fun IssueCard(
         ) { Text(result, style = MaterialTheme.typography.titleMedium) }
         if (checked == null) FlowRow(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) { buttons("${times(issue, zone)} の$result") }
+        ) { buttons(txt(R.string.result_at_time, times(issue, zone), result)) }
     }
 }
 
 /** カードを押すとタイムラインで開くことの印 */
 @Composable
 private fun TimelineLink() = Row(verticalAlignment = Alignment.CenterVertically) {
-    Text("タイムラインで見る", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    Text(txt(R.string.see_in_timeline), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
 }
 
 /** 起きたことの種類の印と、記録への影響 */
 private fun problemStyle(kind: QualityKind): Pair<ImageVector, String> = when (kind) {
-    QualityKind.ACCURACY -> Icons.Default.GpsNotFixed to "精度の低い位置は、経路と距離に使っていません"
-    QualityKind.JUMP -> Icons.Default.WrongLocation to "急に飛んだ位置は、経路と距離に使っていません"
-    else -> Icons.Default.LocationOff to "この間の位置は残っていません"
+    QualityKind.ACCURACY -> Icons.Default.GpsNotFixed to txt(R.string.low_accuracy_positions_arent_used_for)
+    QualityKind.JUMP -> Icons.Default.WrongLocation to txt(R.string.positions_that_jumped_suddenly_arent)
+    else -> Icons.Default.LocationOff to txt(R.string.there_are_no_positions_for_this_time)
 }
 
 /** 種類ごとの件数 */
@@ -522,7 +525,7 @@ private fun ProblemKinds(issues: List<QualityIssue>) = StatsCard {
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             leadingContent = { Icon(icon, contentDescription = null) },
             supportingContent = { Text(effect) },
-            trailingContent = { Text("${count}件", style = MaterialTheme.typography.titleMedium) }
+            trailingContent = { Text(txt(R.string.split_count, count), style = MaterialTheme.typography.titleMedium) }
         ) { Text(kind.label) }
     }
 }
@@ -531,10 +534,10 @@ private fun ProblemKinds(issues: List<QualityIssue>) = StatsCard {
 @Composable
 private fun ProblemCard(issue: QualityIssue, zone: ZoneId, onOpen: () -> Unit) = StatsCard {
     ListItem(
-        modifier = Modifier.clickable(onClickLabel = "タイムラインで見る", role = Role.Button, onClick = onOpen),
+        modifier = Modifier.clickable(onClickLabel = txt(R.string.see_in_timeline), role = Role.Button, onClick = onOpen),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = { Icon(problemStyle(issue.kind).first, contentDescription = null) },
-        overlineContent = { Text("${times(issue, zone)} ・ ${UiFormats.duration(issue.end - issue.start)}") },
+        overlineContent = { Text(txt(R.string.range_and_duration, times(issue, zone), UiFormats.duration(issue.end - issue.start))) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (issue.reason.isNotEmpty()) Text(issue.reason)
@@ -547,15 +550,15 @@ private fun ProblemCard(issue: QualityIssue, zone: ZoneId, onOpen: () -> Unit) =
 /** 次から起きにくくするための案内（過ぎた時間の位置は、設定を変えても戻らないことも伝える） */
 @Composable
 private fun ProblemHelp(open: (SettingsCategory) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-    StatsSectionHeader("これからの記録のために", subtitle = "設定の見直しは、これからの記録に効きます。過ぎた時間の途切れは元に戻りません。", modifier = Modifier.padding(bottom = 6.dp))
-    EditorItem(0, 2, Icons.Default.Tune, SettingsCategory.RECORDING.title, "記録のしかたと、使うセンサーを見直す", { open(SettingsCategory.RECORDING) })
-    EditorItem(1, 2, Icons.Default.MonitorHeart, SettingsCategory.QUALITY.title, "権限や省電力の設定で、記録が止まっていないか調べる", { open(SettingsCategory.QUALITY) })
+    StatsSectionHeader(txt(R.string.for_future_recording), subtitle = txt(R.string.changing_settings_helps_from_now_on_gaps), modifier = Modifier.padding(bottom = 6.dp))
+    EditorItem(0, 2, Icons.Default.Tune, SettingsCategory.RECORDING.title, txt(R.string.review_how_to_record_and_which_sensors), { open(SettingsCategory.RECORDING) })
+    EditorItem(1, 2, Icons.Default.MonitorHeart, SettingsCategory.QUALITY.title, txt(R.string.check_whether_permissions_or_power), { open(SettingsCategory.QUALITY) })
 }
 
 /** 「記録の問題」を開く（未確認の件数とは別に数える） */
 @Composable
 private fun ProblemsLink(count: Int, onOpen: () -> Unit) = EditorItem(
-    0, 1, Icons.Default.SensorsOff, "記録の問題 ${count}件", if (count == 0) "途切れや測位の問題はありませんでした" else "途切れや測位の問題です。回答は不要です", onOpen
+    0, 1, Icons.Default.SensorsOff, txt(R.string.recording_problems_2, count), if (count == 0) txt(R.string.no_gaps_or_location_problems) else txt(R.string.gaps_and_location_problems_no_answer), onOpen
 )
 
 /** 1日まとめての確認（終わった日の、滞在・移動と、「合っている」と答えられる残りの候補を確認済みにする） */
@@ -569,32 +572,32 @@ private fun DayReviewCard(review: DayReview, onConfirm: () -> Unit, onClear: () 
                 }
                 Text(
                     when (review.state) {
-                        DayState.NONE -> "1日まとめて確認"
-                        DayState.CONFIRMED -> "この日は確認済みです"
-                        DayState.CHANGED -> "確認したあとに変わったところがあります"
+                        DayState.NONE -> txt(R.string.check_the_whole_day)
+                        DayState.CONFIRMED -> txt(R.string.this_day_has_been_checked)
+                        DayState.CHANGED -> txt(R.string.something_changed_after_you_checked)
                     },
                     style = MaterialTheme.typography.titleSmall
                 )
             }
-            val held = if (review.held > 0) "（保留の${review.held}件も含む）" else ""
+            val held = if (review.held > 0) txt(R.string.including_on_hold, review.held) else ""
             val contents = listOfNotNull(
-                "滞在${review.visits}件".takeIf { review.visits > 0 },
-                "移動${review.trips}件".takeIf { review.trips > 0 },
-                "確認候補${review.candidates}件$held".takeIf { review.candidates > 0 }
-            ).joinToString("・")
+                txt(R.string.stays, review.visits).takeIf { review.visits > 0 },
+                txt(R.string.trips_3, review.trips).takeIf { review.trips > 0 },
+                txt(R.string.to_check, review.candidates, held).takeIf { review.candidates > 0 }
+            ).joinToString(txt(R.string.dot_separator))
             Text(
-                if (review.state == DayState.CONFIRMED) "$contents。滞在や移動が変わったら、ここで知らせます"
-                else "タイムラインを見て合っていれば、${contents}を確認済みにします。記録は変わらず、ほかの日の場所の選び方にも使いません（覚えさせるには、1件ずつ「合っている」を選びます）" +
-                        if (review.undecided > 0) "。電車か車か・路線が決まっていない${review.undecided}件は残るので、1件ずつ選んでください" else "",
+                if (review.state == DayState.CONFIRMED) txt(R.string.if_a_stay_or_trip_changes_it_is_shown, contents)
+                else txt(R.string.if_the_timeline_looks_right_this_marks, contents) +
+                        if (review.undecided > 0) txt(R.string.with_an_undecided_vehicle_or_rail_line, review.undecided) else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, end = 8.dp)
             )
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (review.state != DayState.NONE) TextButton(onClick = onClear) { Text("まとめての確認を取り消す") }
+                if (review.state != DayState.NONE) TextButton(onClick = onClear) { Text(txt(R.string.undo_checking_the_whole_day)) }
                 if (review.state != DayState.CONFIRMED) {
                     TextButton(onClick = onConfirm) {
-                        Text(if (review.state == DayState.CHANGED) "もう一度まとめて確認" else "この日をまとめて確認")
+                        Text(if (review.state == DayState.CHANGED) txt(R.string.check_the_whole_day_again) else txt(R.string.check_this_whole_day))
                     }
                 }
             }

@@ -353,9 +353,9 @@ object TimelineEngine {
     internal fun offsetFromSegment(p: LocationEntity, a: LocationEntity, c: LocationEntity): Double {
         val metersPerDegLat = 111_320.0
         val metersPerDegLon = 111_320.0 * kotlin.math.cos(Math.toRadians(a.latitude))
-        val cx = (c.longitude - a.longitude) * metersPerDegLon
+        val cx = GeoMath.longitudeDelta(a.longitude, c.longitude) * metersPerDegLon
         val cy = (c.latitude - a.latitude) * metersPerDegLat
-        val px = (p.longitude - a.longitude) * metersPerDegLon
+        val px = GeoMath.longitudeDelta(a.longitude, p.longitude) * metersPerDegLon
         val py = (p.latitude - a.latitude) * metersPerDegLat
         val lengthSq = cx * cx + cy * cy
         if (lengthSq < 1e-6) return kotlin.math.sqrt(px * px + py * py)
@@ -857,7 +857,7 @@ object TimelineEngine {
     }
 
     private fun medianPosition(points: List<LocationEntity>): Pair<Double, Double>? =
-        if (points.isEmpty()) null else GeoMath.median(points.map { it.latitude }) to GeoMath.median(points.map { it.longitude })
+        if (points.isEmpty()) null else GeoMath.median(points.map { it.latitude }) to GeoMath.medianLongitude(points.map { it.longitude })
 
     /**
      * 先頭・末尾に取り残された少数のドリフト点を隣接する滞在に吸収する
@@ -1724,6 +1724,7 @@ object TimelineEngine {
         private var sumW = 0.0
         private var sumLat = 0.0
         private var sumLon = 0.0
+        private var originLon = 0.0
         private var sumAcc = 0.0
         private var count = 0
 
@@ -1732,13 +1733,14 @@ object TimelineEngine {
             val w = 1.0 / (acc * acc)
             sumW += w
             sumLat += p.latitude * w
-            sumLon += p.longitude * w
+            if (count == 0) originLon = p.longitude
+            sumLon += GeoMath.unwrapLongitude(originLon, p.longitude) * w
             sumAcc += acc
             count++
         }
 
         val lat: Double get() = sumLat / sumW
-        val lon: Double get() = sumLon / sumW
+        val lon: Double get() = GeoMath.normalizeLongitude(sumLon / sumW)
         val meanAccuracy: Double get() = if (count > 0) sumAcc / count else C.ASSUMED_ACCURACY_M.toDouble()
     }
 

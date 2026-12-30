@@ -1,0 +1,13 @@
+{
+  "packs": [
+    {
+      "id": "jp",
+      "countries": ["JP"],
+      "tag": "fsq-jp-57f9341c5feed656c50e25faec0df11a8ed457468530059feadeb4c8a4d731b7",
+      "sha256": "57f9341c5feed656c50e25faec0df11a8ed457468530059feadeb4c8a4d731b7",
+      "size": 147158529,
+      "places": 4529960,
+      "release": "2026-12-17"
+    }
+  ]
+}

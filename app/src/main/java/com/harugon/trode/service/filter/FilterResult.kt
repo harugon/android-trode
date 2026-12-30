@@ -1,5 +1,9 @@
 package com.harugon.trode.service.filter
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+
 /**
  * 保存時の判定（StorageFilter）の結果
  *
@@ -17,34 +21,36 @@ package com.harugon.trode.service.filter
  * 名前は raw_locations.issuesJson に保存されるため、既存の値は消さない・変えない。
  */
 enum class FilterIssueType(
-    val description: String  // 人間可読な説明
+    @param:StringRes private val descriptionRes: Int  // 人間可読な説明
 ) {
     /** GPS精度が閾値を超えている */
-    POOR_ACCURACY("GPS精度不足"),
+    POOR_ACCURACY(R.string.low_gps_accuracy),
 
     /** 計算速度が物理的上限を超えている（ワープ） */
-    SPEED_WARP("瞬間移動（ワープ）"),
+    SPEED_WARP(R.string.sudden_jump),
 
     /** 計算速度が通常上限を超えている */
-    SPEED_TOO_FAST("速度超過"),
+    SPEED_TOO_FAST(R.string.too_fast),
 
     /** 急激な加速度（現在は判定していない。過去の記録の issuesJson に残っている値） */
-    EXCESSIVE_ACCELERATION("急加速"),
+    EXCESSIVE_ACCELERATION(R.string.sudden_acceleration),
 
     /** 高度が妥当な範囲外 */
-    INVALID_ALTITUDE("高度異常"),
+    INVALID_ALTITUDE(R.string.abnormal_altitude),
 
     /** 時間差が短すぎて速度計算が不安定 */
-    TIME_TOO_SHORT("時間間隔不足"),
+    TIME_TOO_SHORT(R.string.interval_too_short),
 
     /** 前回位置との時間差が大きすぎる（ギャップ） */
-    TIME_GAP("時間ギャップ"),
+    TIME_GAP(R.string.time_gap),
 
     /** GPS速度（ドップラー）が計算速度と一致したため、高速でも実際の移動と判断 */
-    FAST_MOVEMENT_CONFIRMED("高速移動（GPS速度で確認）"),
+    FAST_MOVEMENT_CONFIRMED(R.string.fast_movement_confirmed_by_gps_speed),
 
     /** 参照点が誤りだったとみなし、直前に却下した点を基準に採用し直した */
-    REANCHORED("参照点の再設定")
+    REANCHORED(R.string.reference_point_reset);
+
+    val description: String get() = txt(descriptionRes)
 }
 
 /**

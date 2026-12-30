@@ -1,7 +1,10 @@
 package com.harugon.trode.integration
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.DaySummaries
 import com.harugon.trode.timeline.GapSegment
 import com.harugon.trode.timeline.TimelineDay
@@ -27,19 +30,22 @@ import javax.crypto.spec.SecretKeySpec
  * MCP で「どこにいたか・何をしたか」を答えるだけなら場所の名前と住所で足り、
  * 地図に描くなら座標、経路を描くなら経路が要る。用途とプライバシーに合わせて選ぶ。
  */
-enum class WebhookDetail(val key: String, val label: String, val description: String) {
+enum class WebhookDetail(val key: String, @param:StringRes private val labelRes: Int, @param:StringRes private val descriptionRes: Int) {
     FULL(
-        "full", "経路まで（標準）",
-        "場所・滞在の座標に加えて、移動の経路（10m 程度に間引いた線）も送ります。地図に描けます"
+        "full", R.string.include_routes_standard,
+        R.string.sends_trip_routes_thinned_to_about_10_m
     ),
     PLACES(
-        "places", "場所の座標まで",
-        "場所・滞在の座標は送り、移動は手段・距離・時間だけにします（経路は送りません）"
+        "places", R.string.place_coordinates_only,
+        R.string.sends_the_coordinates_of_places_and
     ),
     NAMES(
-        "names", "名前と住所だけ",
-        "座標を一切送りません。場所は名前・種別・住所だけで表します"
+        "names", R.string.names_and_addresses_only,
+        R.string.never_sends_coordinates_places_are_shown
     );
+
+    val label: String get() = txt(labelRes)
+    val description: String get() = txt(descriptionRes)
 
     companion object {
         fun fromKey(key: String?): WebhookDetail = entries.firstOrNull { it.key == key } ?: FULL
@@ -363,7 +369,7 @@ object WebhookPayload {
     fun pingBody(installationId: String, deliveryId: String, sentAt: Long, zone: ZoneId): String =
         envelope(
             EVENT_PING, installationId, deliveryId, sentAt, zone,
-            json.encodeToJsonElement(WebhookPingData.serializer(), WebhookPingData("Trode からのテスト送信です"))
+            json.encodeToJsonElement(WebhookPingData.serializer(), WebhookPingData(txt(R.string.this_is_a_test_from_trode)))
         )
 
     private fun envelope(

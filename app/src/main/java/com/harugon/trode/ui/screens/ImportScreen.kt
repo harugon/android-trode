@@ -77,7 +77,11 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ImportedSummary
+import com.harugon.trode.i18n.monthText
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.importer.ImportFile
 import com.harugon.trode.importer.ImportPreview
 import com.harugon.trode.importer.ImportState
@@ -99,7 +103,7 @@ import java.util.Locale
 /** 数を3桁ごとに区切る（例: 2,418） */
 private fun count(n: Int): String = String.format(Locale.US, "%,d", n)
 
-private fun month(date: LocalDate) = "${date.year}年${date.monthValue}月"
+private fun month(date: LocalDate) = txt(R.string.year_month, date.year, monthText(date.monthValue))
 
 /** ファイルの大きさ（例: 84.2 MB。数と単位の間では折り返さない） */
 internal fun fileSize(bytes: Long): String = when {
@@ -153,45 +157,44 @@ internal fun ImportContent(
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
             icon = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("取り込んだ記録を削除しますか？") },
+            title = { Text(txt(R.string.delete_the_imported_records)) },
             text = {
                 Text(
-                    "取り込んだ${count(summary.days)}日分の滞在・移動と、その日の修正・写真の紐付けを削除します。書いたメモは残ります。" +
-                            "このアプリで記録した日と、名前を付けた場所は残ります。元に戻すには、もう一度ファイルから取り込んでください。"
+                    txt(R.string.deletes_the_imported_days_of_stays_and, count(summary.days))
                 )
             },
             confirmButton = {
-                TextButton(onClick = { confirmRemove = false; onRemove() }) { Text("削除", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { confirmRemove = false; onRemove() }) { Text(txt(R.string.delete_2), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("キャンセル") } }
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(txt(R.string.cancel_2)) } }
         )
     }
     if (confirmAddresses) {
         AlertDialog(
             onDismissRequest = { confirmAddresses = false },
             icon = { Icon(Icons.Default.LocationSearching, contentDescription = null) },
-            title = { Text("${count(unnamedPlaces)}か所の住所を調べますか？") },
-            text = { Text("場所の座標を、端末の住所検索（Android の Geocoder。多くの端末では Google）へ送ります。裏で1か所ずつ調べ、分かったものから表示します。") },
-            confirmButton = { TextButton(onClick = { confirmAddresses = false; onLookUpAddresses() }) { Text("調べる") } },
-            dismissButton = { TextButton(onClick = { confirmAddresses = false }) { Text("キャンセル") } }
+            title = { Text(txtCount(R.plurals.look_up_the_addresses_of_places, unnamedPlaces, count(unnamedPlaces))) },
+            text = { Text(txt(R.string.sends_the_coordinates_of_places_to_your)) },
+            confirmButton = { TextButton(onClick = { confirmAddresses = false; onLookUpAddresses() }) { Text(txt(R.string.look_up)) } },
+            dismissButton = { TextButton(onClick = { confirmAddresses = false }) { Text(txt(R.string.cancel_2)) } }
         )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("タイムラインを取り込む") },
+                title = { Text(txt(R.string.import_timeline)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back)) }
                 }
             )
         },
         bottomBar = {
             when (state) {
-                is ImportState.Preview -> BottomAction("取り込む", Icons.Default.Download, state.preview.importableDays > 0) { onImport(nameOffline) }
-                ImportState.Idle -> BottomAction(if (summary == null) "ファイルを選ぶ" else "別のファイルを取り込む", Icons.Default.FolderOpen) { onPick() }
-                is ImportState.Failed -> BottomAction("ファイルを選び直す", Icons.Default.FolderOpen) { onPick() }
-                is ImportState.Done, is ImportState.Removed -> BottomAction("閉じる", null) { onDismiss() }
+                is ImportState.Preview -> BottomAction(txt(R.string.import_text), Icons.Default.Download, state.preview.importableDays > 0) { onImport(nameOffline) }
+                ImportState.Idle -> BottomAction(if (summary == null) txt(R.string.choose_file) else txt(R.string.import_another_file), Icons.Default.FolderOpen) { onPick() }
+                is ImportState.Failed -> BottomAction(txt(R.string.choose_another_file), Icons.Default.FolderOpen) { onPick() }
+                is ImportState.Done, is ImportState.Removed -> BottomAction(txt(R.string.close), null) { onDismiss() }
                 else -> Unit
             }
         }
@@ -209,20 +212,20 @@ internal fun ImportContent(
                     guideItems()
                 }
                 is ImportState.Reading -> {
-                    item { FileCard(state.file, "やめる", onDismiss) }
-                    item { Progress("ファイルを読んでいます", state.progress) }
+                    item { FileCard(state.file, txt(R.string.cancel), onDismiss) }
+                    item { Progress(txt(R.string.reading_the_file), state.progress) }
                 }
                 is ImportState.Preview -> previewItems(state.preview, nameOffline, today, { nameOffline = it }, onPick)
                 is ImportState.Importing -> {
                     item { Progress(state.step, state.progress) }
-                    item { Note("画面を閉じても続きます。終わるまでアプリを終了しないでください") }
+                    item { Note(txt(R.string.it_continues_even_if_you_leave_this)) }
                 }
-                ImportState.Removing -> item { Progress("取り込んだ記録を削除しています", null) }
+                ImportState.Removing -> item { Progress(txt(R.string.deleting_imported_records), null) }
                 is ImportState.Done -> doneItems(state, unnamedPlaces) { confirmAddresses = true }
                 is ImportState.Removed -> item {
-                    Result(Icons.Default.CheckCircle, "${count(state.days)}日分を削除しました", "このアプリで記録した日はそのままです")
+                    Result(Icons.Default.CheckCircle, txtCount(R.plurals.deleted_days, state.days, count(state.days)), txt(R.string.days_recorded_with_this_app_are))
                 }
-                is ImportState.Failed -> item { Result(Icons.Default.ErrorOutline, "取り込めませんでした", state.message, isError = true) }
+                is ImportState.Failed -> item { Result(Icons.Default.ErrorOutline, txt(R.string.couldnt_import_2), state.message, isError = true) }
             }
         }
     }
@@ -261,13 +264,13 @@ private fun LazyListScope.previewItems(
     onNameOffline: (Boolean) -> Unit,
     onPick: () -> Unit
 ) {
-    item(key = "file") { FileCard(preview.file, "変更", onPick) }
+    item(key = "file") { FileCard(preview.file, txt(R.string.change), onPick) }
     item(key = "found") {
         Column(modifier = Modifier.padding(horizontal = 4.dp).semantics(mergeDescendants = true) { heading() }) {
-            Text("見つかった記録", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("${count(preview.days)}日", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            Text(txt(R.string.records_found), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(txtCount(R.plurals.days_2, preview.days, count(preview.days)), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Text(
-                if (month(preview.first) == month(preview.last)) month(preview.first) else "${month(preview.first)} 〜 ${month(preview.last)}",
+                if (month(preview.first) == month(preview.last)) month(preview.first) else txt(R.string.date_range, month(preview.first), month(preview.last)),
                 style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -279,7 +282,7 @@ private fun LazyListScope.previewItems(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-                listOf("滞在" to preview.visits, "移動" to preview.trips, "場所" to preview.places).forEach { (label, value) ->
+                listOf(txt(R.string.stay_3) to preview.visits, txt(R.string.trip_2) to preview.trips, txt(R.string.places) to preview.places).forEach { (label, value) ->
                     Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(count(value), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -291,22 +294,22 @@ private fun LazyListScope.previewItems(
     item(key = "options") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (preview.importableDays == 0) {
-                OptionRow(Icons.Default.Schedule, "取り込める日がありません", "どの日にも、このアプリの記録がすでにあるか、まだ終わっていない日です")
+                OptionRow(Icons.Default.Schedule, txt(R.string.no_days_can_be_imported), txt(R.string.every_day_already_has_records_from_this))
             }
             if (preview.recordedDays > 0) {
-                OptionRow(Icons.Default.Layers, "重なる${count(preview.recordedDays)}日は Trode を優先", "今ある記録は書き換えません")
+                OptionRow(Icons.Default.Layers, txt(R.string.trode_takes_priority_on_overlapping_days, count(preview.recordedDays)), txt(R.string.existing_records_arent_changed))
             } else {
-                OptionRow(Icons.Default.Layers, "Trode の記録とは重なりません", "今ある記録は書き換えません")
+                OptionRow(Icons.Default.Layers, txt(R.string.no_overlap_with_trode_records), txt(R.string.existing_records_arent_changed))
             }
             OptionRow(
                 icon = Icons.Default.Storefront,
-                title = "場所の名前を端末内のデータで付ける",
-                note = if (preview.canNameOffline) "座標は外に送りません" else "端末内の施設データ（FSQ）がないため使えません",
+                title = txt(R.string.name_places_using_data_on_this_device),
+                note = if (preview.canNameOffline) txt(R.string.coordinates_arent_sent_anywhere) else txt(R.string.available_after_you_add_venue_data_in),
                 checked = nameOffline && preview.canNameOffline,
                 enabled = preview.canNameOffline,
                 onCheckedChange = onNameOffline
             )
-            OptionRow(Icons.AutoMirrored.Filled.Undo, "あとからまとめて取り消せます", "取り込んだ分だけを削除")
+            OptionRow(Icons.AutoMirrored.Filled.Undo, txt(R.string.you_can_undo_the_whole_import_later), txt(R.string.deletes_only_what_was_imported))
         }
     }
 }
@@ -327,7 +330,7 @@ private fun FileCard(file: ImportFile, action: String, onAction: () -> Unit) {
             Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                 Text(file.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 Text(
-                    listOfNotNull("Google マップのタイムライン", file.size?.let(::fileSize)).joinToString("・"),
+                    listOfNotNull(txt(R.string.google_maps_timeline), file.size?.let(::fileSize)).joinToString(txt(R.string.dot_separator)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -351,7 +354,7 @@ private fun YearBars(years: List<YearDays>, thisYear: Int) {
     val most = years.maxOfOrNull { it.days }?.coerceAtLeast(1) ?: return
     val full = MaterialTheme.colorScheme.primary
     val partial = lerp(MaterialTheme.colorScheme.surface, full, 0.4f)
-    val description = "年ごとの日数: " + years.joinToString("、") { "${it.year}年 ${it.days}日" }
+    val description = txt(R.string.days_by_year) + years.joinToString(txt(R.string.list_separator)) { txt(R.string.days_4, it.year, it.days) }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description }) {
         val gap: Dp = 7.dp
         val width = ((maxWidth - gap * (years.size - 1)) / years.size).coerceAtLeast(BarMinWidth).let { if (it > 64.dp) 64.dp else it }
@@ -462,12 +465,12 @@ private fun LazyListScope.doneItems(state: ImportState.Done, unnamedPlaces: Int,
     item {
         Result(
             Icons.Default.CheckCircle,
-            "${count(count.days)}日分を取り込みました",
-            "滞在 ${count(count.visits)}・移動 ${count(count.trips)}" +
-                    if (state.namedPlaces > 0) "・名前の付いた場所 ${count(state.namedPlaces)}" else ""
+            txtCount(R.plurals.imported_days, count.days, count(count.days)),
+            txt(R.string.stays_trips, count(count.visits), count(count.trips)) +
+                    if (state.namedPlaces > 0) txt(R.string.named_places, count(state.namedPlaces)) else ""
         )
     }
-    if (count.recordedDays > 0) item { Note("Trode の記録がある${count(count.recordedDays)}日は、そのままにしました") }
+    if (count.recordedDays > 0) item { Note(txtCount(R.plurals.days_with_trode_records_were_left_as, count.recordedDays, count(count.recordedDays))) }
     if (unnamedPlaces > 0) item { AddressCard(unnamedPlaces, onLookUpAddresses) }
 }
 
@@ -476,8 +479,8 @@ private fun AddressCard(unnamedPlaces: Int, onClick: () -> Unit) {
     SettingsCard {
         SettingsClickableItem(
             icon = Icons.Default.LocationSearching,
-            title = "場所の住所を調べる",
-            subtitle = "名前も住所もない場所が${count(unnamedPlaces)}か所あります。座標を端末の住所検索へ送って調べます",
+            title = txt(R.string.look_up_place_addresses),
+            subtitle = txtCount(R.plurals.places_have_no_name_or_address_sends, unnamedPlaces, count(unnamedPlaces)),
             showChevron = false,
             onClick = onClick
         )
@@ -496,21 +499,21 @@ private fun LazyListScope.importedItems(
     onLookUpAddresses: () -> Unit
 ) {
     fun date(time: Long) = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
-    item { SettingsSectionHeader("取り込んだ記録") }
+    item { SettingsSectionHeader(txt(R.string.imported_records)) }
     item {
         SettingsCard {
             SettingsInfoItem(
                 icon = Icons.Default.History,
-                title = "${count(summary.days)}日分",
-                value = "${month(date(summary.firstTime))} 〜 ${month(date(summary.lastTime))}",
-                supporting = "滞在 ${count(summary.visits)}・移動 ${count(summary.trips)}"
+                title = txtCount(R.plurals.days_3, summary.days, count(summary.days)),
+                value = txt(R.string.date_range, month(date(summary.firstTime)), month(date(summary.lastTime))),
+                supporting = txt(R.string.stays_trips, count(summary.visits), count(summary.trips))
             )
             if (unnamedPlaces > 0) {
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.LocationSearching,
-                    title = "場所の住所を調べる",
-                    subtitle = "名前も住所もない場所が${count(unnamedPlaces)}か所あります。座標を端末の住所検索へ送って調べます",
+                    title = txt(R.string.look_up_place_addresses),
+                    subtitle = txtCount(R.plurals.places_have_no_name_or_address_sends, unnamedPlaces, count(unnamedPlaces)),
                     showChevron = false,
                     onClick = onLookUpAddresses
                 )
@@ -518,8 +521,8 @@ private fun LazyListScope.importedItems(
             SettingsDivider()
             SettingsClickableItem(
                 icon = Icons.Default.DeleteForever,
-                title = "取り込んだ記録を削除",
-                subtitle = "取り込んだ分だけを消します",
+                title = txt(R.string.delete_imported_records),
+                subtitle = txt(R.string.deletes_only_what_was_imported_2),
                 showChevron = false,
                 isDestructive = true,
                 onClick = onRemove
@@ -531,34 +534,34 @@ private fun LazyListScope.importedItems(
 private fun LazyListScope.guideItems() {
     item {
         Text(
-            "Google マップのタイムラインを書き出したファイルから、昔の滞在と移動を取り込みます。カレンダー・統計・移動の線・年間のまとめが、取り込んだ日まで埋まります。",
+            txt(R.string.imports_past_stays_and_trips_from_a_file),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
     }
-    item { SettingsSectionHeader("ファイルの書き出し方") }
+    item { SettingsSectionHeader(txt(R.string.how_to_export_the_file)) }
     item {
         SettingsCard {
             SettingsInfoItem(
                 icon = Icons.Default.PhoneAndroid,
                 title = "Android",
-                value = "設定 → 位置情報 → 位置情報サービス → タイムライン →「タイムライン データをエクスポート」",
-                supporting = "Timeline.json が保存されます"
+                value = txt(R.string.settings_location_location_services),
+                supporting = txt(R.string.timeline_json_is_saved)
             )
             SettingsDivider()
             SettingsInfoItem(
                 icon = Icons.Default.PhoneIphone,
                 title = "iPhone",
-                value = "Google マップ → 設定 → 個人的なコンテンツ →「タイムライン データをエクスポート」",
-                supporting = "location-history.json を、この端末に送ってください"
+                value = txt(R.string.google_maps_settings_personal_content),
+                supporting = txt(R.string.send_location_history_json_to_this)
             )
         }
     }
-    item { Note("メニューの名前は、端末や版で違うことがあります。パソコンの Google データ エクスポート（Takeout）の古い形式には対応していません。") }
+    item { Note(txt(R.string.menu_names_may_differ_by_device_and)) }
     item {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            OptionRow(Icons.Default.Layers, "Trode の記録がある日は取り込みません", "今ある記録は書き換えません")
-            OptionRow(Icons.Default.PhoneAndroid, "ファイルは端末の中だけで読みます", "外へは送りません")
+            OptionRow(Icons.Default.Layers, txt(R.string.days_with_trode_records_arent_imported), txt(R.string.existing_records_arent_changed))
+            OptionRow(Icons.Default.PhoneAndroid, txt(R.string.the_file_is_read_only_on_this_device), txt(R.string.nothing_is_sent_anywhere))
         }
     }
 }

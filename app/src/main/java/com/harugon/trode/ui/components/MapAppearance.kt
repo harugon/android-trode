@@ -116,7 +116,7 @@ fun MapLibreMap.applyMapSettings(
     onStyleLoaded: (Style) -> Unit
 ) {
     val style = settings.effective
-    val uri = style.styleUri(settings.mapboxToken) ?: MapStyle.DEFAULT.styleUriBase
+    val uri = style.styleUri(settings.mapboxToken) ?: settings.default.styleUriBase
     if (style.requiresToken) {
         MapLibre.getInstance(context, settings.mapboxToken, WellKnownTileServer.Mapbox)
     }

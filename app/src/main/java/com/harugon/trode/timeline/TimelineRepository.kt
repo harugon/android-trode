@@ -876,6 +876,10 @@ class TimelineRepository @Inject constructor(
         return placePoiNamer.searchNearby(place.latitude, place.longitude, source, radiusM)
     }
 
+    /** 自動取得で、その場所を調べる検索先（[PlacePoiNamer.sourceFor]。調べない場所なら null） */
+    suspend fun poiSourceFor(placeId: Long): PoiSource? =
+        placeDao.getPlace(placeId)?.let { placePoiNamer.sourceFor(it.latitude, it.longitude) }
+
     /**
      * 滞在先の候補にする近くの施設（[MAX_FACILITIES] 件まで）
      *

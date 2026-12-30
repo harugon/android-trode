@@ -11,6 +11,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.MapboxTokenEdit
 import com.harugon.trode.ui.SettingsViewModel
 import com.harugon.trode.ui.components.SingleLinePlaceholder
@@ -39,19 +41,18 @@ fun MapboxTokenDialog(
 
     AlertDialog(
         onDismissRequest = { if (!checking) onDismiss() },
-        title = { Text("Mapbox アクセストークン") },
+        title = { Text(txt(R.string.mapbox_access_token)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Mapbox のアカウント画面で作った公開トークン（pk. で始まる）を貼り付けてください。" +
-                            "トークンは端末の中にだけ保存し、バックアップや機種変更の転送には含めません。",
+                    text = txt(R.string.paste_a_public_token_starts_with_pk),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text("アクセストークン") },
+                    label = { Text(txt(R.string.access_token)) },
                     placeholder = { SingleLinePlaceholder("pk.") },
                     singleLine = true,
                     enabled = !checking,
@@ -68,26 +69,26 @@ fun MapboxTokenDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("トークンを確かめています…", style = MaterialTheme.typography.bodySmall)
+                        Text(txt(R.string.checking_the_token), style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 TextButton(
                     onClick = { uriHandler.openUri(MAPBOX_TOKENS_URL) },
                     contentPadding = PaddingValues(0.dp)
-                ) { Text("トークンを作る・確認する（Mapbox）") }
+                ) { Text(txt(R.string.create_or_check_a_token_mapbox)) }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(input) }, enabled = !checking && input.isNotBlank()) { Text("保存") }
+            TextButton(onClick = { onSave(input) }, enabled = !checking && input.isNotBlank()) { Text(txt(R.string.save)) }
         },
         dismissButton = {
             Row {
                 if (currentToken != null) {
                     TextButton(onClick = onClear, enabled = !checking) {
-                        Text("削除", color = MaterialTheme.colorScheme.error)
+                        Text(txt(R.string.delete_2), color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss, enabled = !checking) { Text("キャンセル") }
+                TextButton(onClick = onDismiss, enabled = !checking) { Text(txt(R.string.cancel_2)) }
             }
         }
     )
@@ -95,7 +96,7 @@ fun MapboxTokenDialog(
 
 /** 例: pk.eyJ1Ij…f0aQ（設定画面に全体を出さない） */
 internal fun maskToken(token: String): String =
-    if (token.length <= 12) "設定済み" else token.take(8) + "…" + token.takeLast(4)
+    if (token.length <= 12) txt(R.string.set_2) else token.take(8) + "…" + token.takeLast(4)
 
 /**
  * Mapbox のトークンの入力ダイアログ（保存・削除できたら閉じる）

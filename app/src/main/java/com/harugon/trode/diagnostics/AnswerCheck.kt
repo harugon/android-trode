@@ -1,8 +1,11 @@
 package com.harugon.trode.diagnostics
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ConfirmationEntity
 import com.harugon.trode.data.local.ModeCorrectionEntity
 import com.harugon.trode.data.local.VisitCorrectionEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.TimeRange
 import java.time.LocalDate
@@ -11,13 +14,15 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** 見比べる判定のしかた */
-enum class JudgementVariant(val label: String) {
+enum class JudgementVariant(@param:StringRes private val labelRes: Int) {
     /** 近所の散歩を滞在に含めていたころの判定 */
-    BEFORE("前の判定"),
-    CURRENT("今の判定"),
+    BEFORE(R.string.previous_logic),
+    CURRENT(R.string.current_logic),
 
     /** 今の判定に、場所ごとの位置のずれの癖を足したもの（試すだけで、タイムラインには使っていない） */
-    DRIFT("ずれも考慮")
+    DRIFT(R.string.with_drift_considered);
+
+    val label: String get() = txt(labelRes)
 }
 
 /**

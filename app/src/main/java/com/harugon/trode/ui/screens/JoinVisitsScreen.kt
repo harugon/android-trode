@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.VisitEdits
 import com.harugon.trode.ui.TimelineItem
@@ -73,38 +75,38 @@ internal fun JoinVisitsScreen(
     }
     val keep = if (keepLast) last else first
     EditorScaffold(
-        title = "滞在を結合", subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, save = save, onReload = onReload,
-        action = EditorAction(if (keep == null) "結合" else "「${detailTitle(keep)}」の1件に結合", enabled = keep != null) { if (keep != null) onJoin(parts, keep) }
+        title = txt(R.string.join_stays), subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, save = save, onReload = onReload,
+        action = EditorAction(if (keep == null) txt(R.string.join) else txt(R.string.join_into_one_stay_at, detailTitle(keep)), enabled = keep != null) { if (keep != null) onJoin(parts, keep) }
     ) {
         if (first == null || last == null || keep == null) {
-            item { EditorNote("この日の前後に、結合できる滞在がありません。") }
+            item { EditorNote(txt(R.string.there_are_no_stays_to_join_before_or)) }
             return@EditorScaffold
         }
         if (previous.isNotEmpty() && next.isNotEmpty()) {
-            editorSection("どちらと結合しますか？")
+            editorSection(txt(R.string.join_with_which_one))
             item(key = "side") {
                 ChoiceButtons(
-                    listOf("前の滞在", "次の滞在"), side, { side = it }, Modifier.padding(bottom = 8.dp)
+                    listOf(txt(R.string.previous_stay), txt(R.string.next_stay)), side, { side = it }, Modifier.padding(bottom = 8.dp)
                 )
             }
         }
-        editorSection("結合する区間", "時刻の早い順")
+        editorSection(txt(R.string.section_to_join), txt(R.string.earliest_first))
         parts.forEachIndexed { i, part ->
             item(key = "part:${part.startTime}") { PartItem(part, i, parts.size, zone) }
         }
         if (!samePlace) {
-            editorSection("残す場所", "初めは、長い方の滞在の場所を選んでいます")
+            editorSection(txt(R.string.place_to_keep), txt(R.string.the_place_of_the_longer_stay_is_selected))
             item(key = "keep") {
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     listOf(first, last).forEachIndexed { i, visit ->
                         ChoiceItem(
-                            i, 2, selected = keep == visit, title = detailTitle(visit), detail = "${timeRangeText(visit, zone)} ・ ${detailDuration(visit.dayDurationMs)}"
+                            i, 2, selected = keep == visit, title = detailTitle(visit), detail = txt(R.string.range_and_duration, timeRangeText(visit, zone), detailDuration(visit.dayDurationMs))
                         ) { keepLast = i == 1 }
                     }
                 }
             }
         }
-        editorSection("結合した後")
+        editorSection(txt(R.string.after_joining))
         item(key = "result") {
             val result = remember(first, last) { VisitEdits.join(first.span, last.span, keep.placeId).corrections.single() }
             StatsHeroCard(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
@@ -116,7 +118,7 @@ internal fun JoinVisitsScreen(
             }
         }
         item(key = "note") {
-            EditorNote("間の移動や記録のない時間も、この滞在に変わります。記録した位置は消えないので、後から取り消せます。")
+            EditorNote(txt(R.string.trips_and_times_without_records_in))
         }
     }
 }
@@ -131,7 +133,7 @@ private fun PartItem(part: TimelineItem, index: Int, count: Int, zone: ZoneId) {
         shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = editorItemColors(),
         leadingContent = { Icon(activityStyle(part).icon, contentDescription = null, tint = activityStyle(part).contentColor()) },
-        supportingContent = { Text("${timeRangeText(part, zone)} ・ ${detailDuration(part.dayDurationMs)}" + if (part.isVisit) "" else " ・ 滞在に変わります") }
+        supportingContent = { Text(txt(R.string.range_and_duration, timeRangeText(part, zone), detailDuration(part.dayDurationMs)) + if (part.isVisit) "" else txt(R.string.becomes_part_of_the_stay)) }
     ) { Text(detailTitle(part)) }
 }
 
@@ -160,7 +162,7 @@ internal fun ChoiceItem(
 @Composable
 private fun MapNumber(number: Int) = Surface(shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface) {
     Box(
-        Modifier.defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).clearAndSetSemantics { contentDescription = "地図の番号 $number" },
+        Modifier.defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).clearAndSetSemantics { contentDescription = txt(R.string.number_on_the_map, number) },
         contentAlignment = Alignment.Center
     ) {
         Text("$number", style = MaterialTheme.typography.labelMedium)

@@ -29,11 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.TimelineItem
+import com.harugon.trode.ui.UiFormats
 import com.harugon.trode.ui.VisitSave
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import com.harugon.trode.ui.components.SingleLinePlaceholder
@@ -102,14 +105,14 @@ internal fun AssignPlaceScreen(
         candidates.orEmpty().map { (place, distance) -> placeRow(place, distance) }.filterNot { row -> near.any { it.key == row.key } }
     }
     val fallback = listOfNotNull(
-        PlaceRow(NEW, "新しい場所", "この滞在の位置に、新しく場所を作ります", PlaceAnswer.New, "新しい場所に変更").takeIf { item.centerLatitude != null },
-        PlaceRow(NOT_HERE, "現在の候補ではない", "「$current」ではないと記録して、自動で選び直します", PlaceAnswer.NotHere, "「$current」ではないと記録").takeIf { allowNotHere && !item.isPlaceUnknown },
-        PlaceRow(HOLD, "今回は保留する", "記録は変えません。「保留」からいつでも確かめられます", PlaceAnswer.Hold, "今回は保留する").takeIf { asking }
+        PlaceRow(NEW, txt(R.string.new_place), txt(R.string.create_a_new_place_at_the_position_of), PlaceAnswer.New, txt(R.string.change_to_a_new_place)).takeIf { item.centerLatitude != null },
+        PlaceRow(NOT_HERE, txt(R.string.none_of_the_current_candidates), txt(R.string.record_that_it_wasnt_and_choose_again, current), PlaceAnswer.NotHere, txt(R.string.record_that_it_wasnt, current)).takeIf { allowNotHere && !item.isPlaceUnknown },
+        PlaceRow(HOLD, txt(R.string.put_off_for_now), txt(R.string.records_arent_changed_you_can_check_it), PlaceAnswer.Hold, txt(R.string.put_off_for_now)).takeIf { asking }
     )
     val keep = when {
         !asking || item.placeId == null -> null
-        item.isPlaceUnknown -> PlaceRow(CURRENT, current, "$UNKNOWN_PLACE。決めなくてよければ、これを選んでください", PlaceAnswer.Correct, KEEP_UNKNOWN)
-        else -> PlaceRow(CURRENT, current, "${visitStatus(item)} ・ 合っているときは、これを選んでください", PlaceAnswer.Correct, "「$current」で合っている")
+        item.isPlaceUnknown -> PlaceRow(CURRENT, current, txt(R.string.choose_this_if_you_dont_need_to_decide, UNKNOWN_PLACE), PlaceAnswer.Correct, KEEP_UNKNOWN)
+        else -> PlaceRow(CURRENT, current, txt(R.string.choose_this_if_it_is_correct, visitStatus(item)), PlaceAnswer.Correct, txt(R.string.is_correct, current))
     }
     val picked = (listOfNotNull(keep) + near + others + fallback).firstOrNull { it.key == selected }
     fun matching(rows: List<PlaceRow>) = if (query.isBlank()) rows
@@ -130,13 +133,13 @@ internal fun AssignPlaceScreen(
     val radius = remember(item) { stayRadius(item) }
 
     EditorScaffold(
-        title = "滞在先を変更", subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, changed = picked != null, save = save, onReload = onReload,
-        action = EditorAction(picked?.confirm ?: "滞在先を選んでください", enabled = picked != null) { picked?.let { onAnswer(it.answer) } },
+        title = txt(R.string.change_place), subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, changed = picked != null, save = save, onReload = onReload,
+        action = EditorAction(picked?.confirm ?: txt(R.string.choose_where_you_stayed), enabled = picked != null) { picked?.let { onAnswer(it.answer) } },
         pane = if (map == null || stay == null) null else {
             { modifier -> map(PlaceMapState(stay.first, stay.second, radius, pins, selected) { if (!save.isBusy) selected = it }, modifier) }
         }
     ) {
-        editorSection("現在の滞在先")
+        editorSection(txt(R.string.current_place))
         if (keep != null) rows(listOf(keep), selected) { selected = it }
         else item(key = "current") {
             SegmentedListItem(
@@ -146,26 +149,26 @@ internal fun AssignPlaceScreen(
             ) { Text(current) }
         }
         if (near.size + others.size >= FILTER_FROM) item(key = "filter") { FilterField(query, { query = it }) }
-        if (candidates == null) item(key = "loading") { LoadingRow("候補を探しています…") }
+        if (candidates == null) item(key = "loading") { LoadingRow(txt(R.string.looking_for_candidates)) }
         if (nearShown.isNotEmpty()) {
-            editorSection("近くの候補")
+            editorSection(txt(R.string.nearby_candidates))
             foldedRows(nearShown, if (query.isBlank()) nearVisible else nearShown, selected, "more-near", { showAllNear = true }, ::numberOf) { selected = it }
         }
         if (candidates != null && query.isNotBlank() && nearShown.isEmpty() && othersShown.isEmpty()) {
-            item(key = "none") { EditorNote("「${query.trim()}」に合う候補はありません。新しい場所を選ぶと、後で名前を付けられます。") }
+            item(key = "none") { EditorNote(txt(R.string.no_candidates_match_if_you_choose_a_new, query.trim())) }
         }
         if (candidates != null && others.isEmpty() && near.isEmpty()) {
-            item(key = "empty") { EditorNote("1km 以内に、ほかの場所の記録はありません。") }
+            item(key = "empty") { EditorNote(txt(R.string.there_are_no_other_recorded_places)) }
         }
         if (othersShown.isNotEmpty()) {
-            editorSection("ほかの場所", "1km 以内で記録した場所を、近い順に出しています")
+            editorSection(txt(R.string.other_places), txt(R.string.places_recorded_within_1_km_nearest))
             foldedRows(othersShown, collapse(othersShown, OTHERS_COUNT, showAll || query.isNotBlank(), selected), selected, "more", { showAll = true }) { selected = it }
         }
         if (fallback.isNotEmpty()) {
-            editorSection("候補にないとき")
+            editorSection(txt(R.string.not_in_the_list))
             rows(fallback, selected) { selected = it }
         }
-        item(key = "scope") { EditorNote("変わるのはこの滞在だけです。場所の名前や、ほかの日の訪問は変わりません。") }
+        item(key = "scope") { EditorNote(txt(R.string.only_this_stay_changes_the_places_name)) }
     }
 }
 
@@ -184,7 +187,7 @@ private fun LazyListScope.foldedRows(
         SegmentedListItem(
             onClick = onMore, shapes = ListItemDefaults.segmentedShapes(visible.size, visible.size + 1), colors = editorItemColors(),
             leadingContent = { Icon(Icons.Default.ExpandMore, contentDescription = null) }
-        ) { Text("残りの${hidden}件を表示") }
+        ) { Text(txt(R.string.show_the_other, hidden)) }
     }
 }
 
@@ -207,15 +210,15 @@ private fun nearRows(candidates: List<Pair<PlaceEntity, Double>>?, facilities: L
     return visited.map { (place, distance) -> placeRow(place, distance) } +
             fresh.map { poi ->
                 PlaceRow(
-                    "facility:${poi.externalId}:${poi.name}", poi.name, listOfNotNull("約${poi.distanceM.roundToInt()}m".takeIf { !poi.isArea }, "近くの施設（${PoiSource.ofType(poi.type).label}）").joinToString(" ・ "),
-                    PlaceAnswer.Facility(poi), "「${poi.name}」に変更", position = poi.latitude to poi.longitude
+                    "facility:${poi.externalId}:${poi.name}", poi.name, listOfNotNull(txt(R.string.about_m, poi.distanceM.roundToInt()).takeIf { !poi.isArea }, txt(R.string.nearby_venues, PoiSource.ofType(poi.type).label)).joinToString(txt(R.string.dot_separator_wide)),
+                    PlaceAnswer.Facility(poi), txt(R.string.change_to, poi.name), position = poi.latitude to poi.longitude
                 )
             }
 }
 
 private fun placeRow(place: PlaceEntity, distance: Double) = PlaceRow(
-    "place:${place.placeId}", place.displayName, listOfNotNull("${distance.roundToInt()}m", "訪問したことのある場所", place.addressShort).joinToString(" ・ "),
-    PlaceAnswer.Known(place.placeId), "「${place.displayName}」に変更", place.address,
+    "place:${place.placeId}", place.displayName, listOfNotNull(UiFormats.meters(distance.roundToInt()), txt(R.string.places_you_have_visited), place.addressShort).joinToString(txt(R.string.dot_separator_wide)),
+    PlaceAnswer.Known(place.placeId), txt(R.string.change_to, place.displayName), place.address,
     position = place.latitude to place.longitude, category = place.effectiveCategory
 )
 
@@ -241,10 +244,10 @@ private fun FilterField(query: String, onChange: (String) -> Unit) {
     val focus = LocalFocusManager.current
     OutlinedTextField(
         value = query, onValueChange = onChange, singleLine = true,
-        placeholder = { SingleLinePlaceholder("名前や住所で候補を絞り込む") },
+        placeholder = { SingleLinePlaceholder(txt(R.string.filter_by_name_or_address)) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         trailingIcon = if (query.isEmpty()) null else {
-            { IconButton(onClick = { onChange("") }) { Icon(Icons.Default.Clear, "絞り込みを消す") } }
+            { IconButton(onClick = { onChange("") }) { Icon(Icons.Default.Clear, txt(R.string.clear_filter)) } }
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),

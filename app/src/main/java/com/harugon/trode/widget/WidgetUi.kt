@@ -34,6 +34,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.service.RecordingStatus
 import com.harugon.trode.timeline.MovementMode
 
@@ -212,8 +213,8 @@ private fun DetailedLayout(content: WidgetContent, plan: WidgetLayoutPlan, onRef
             Spacer(GlanceModifier.defaultWeight())
             // 3段目: 今日の要約（補助情報）と、更新のボタン（要約の行はボタンより高いので、高さが増えない）
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Stat(label = "今日の移動", value = content.distance, modifier = GlanceModifier.defaultWeight())
-                Stat(label = "訪問", value = content.places, modifier = GlanceModifier.defaultWeight())
+                Stat(label = txt(R.string.todays_trips), value = content.distance, modifier = GlanceModifier.defaultWeight())
+                Stat(label = txt(R.string.visits_2), value = content.places, modifier = GlanceModifier.defaultWeight())
                 if (plan.refresh == RefreshPlacement.BOTTOM && onRefresh != null) RefreshButton(onRefresh)
             }
         }
@@ -274,7 +275,7 @@ private fun RefreshButton(onRefresh: Action) {
             .size(WidgetLayouts.REFRESH_TOUCH.dp)
             .cornerRadius((WidgetLayouts.REFRESH_TOUCH / 2).dp)
             .clickable(onRefresh)
-            .semantics { contentDescription = "ウィジェットを更新" },
+            .semantics { contentDescription = txt(R.string.update_widget) },
         contentAlignment = Alignment.Center
     ) {
         Image(
@@ -299,8 +300,8 @@ private fun ActivityBadge(content: WidgetContent, size: Int) {
         Image(
             provider = ImageProvider(activityIcon(content)),
             contentDescription = when (content.activity) {
-                WidgetActivity.STAY -> "滞在"
-                WidgetActivity.MOVE -> "移動"
+                WidgetActivity.STAY -> txt(R.string.stay_3)
+                WidgetActivity.MOVE -> txt(R.string.trip_2)
                 WidgetActivity.NONE -> null
             },
             modifier = GlanceModifier.size((size * 0.55).toInt().dp),

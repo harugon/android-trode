@@ -1,52 +1,46 @@
 package com.harugon.trode.timeline
 
-import android.content.res.AssetManager
 import java.io.DataInputStream
-import java.io.FileInputStream
-import java.io.FileNotFoundException
+import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.zip.InflaterInputStream
 import kotlin.math.floor
 
 /**
- * tools/fsq/pack_apk.py で作った読み取り専用の日本版。署名済み APK の中だけから開く。
- * 端末にコピーせず、検索範囲に重なる 0.02 度四方の区画だけをメモリ上で展開する。
- * SQLite の手動取り込みは従来どおり別の経路で扱う。
+ * tools/fsq で作った、読み取り専用の地域データ（.fsqp）。
+ * 検索範囲に重なる 0.02 度四方の区画だけをメモリ上で展開する。
+ * SQLite の手動取り込みは別の経路で扱う。
  */
 internal class FsqBundle(private val data: ByteBuffer) {
     companion object {
-        private const val PATH = "fsq/jp.fsqp"
         private const val MAGIC = 0x46535131 // FSQ1
         private const val COLUMNS = 20_000
         private const val STEP = 20_000 // 100万分の1度単位
         private const val HEADER_BYTES = 18
 
-        // 設定画面や起動時はヘッダーしか読まない。
-        fun info(assets: AssetManager): FsqDataInfo? = try {
-            DataInputStream(assets.open(PATH)).use { stream ->
+        /** 先頭だけを読んで、形を確かめる（読めなければ null） */
+        fun info(file: File): FsqDataInfo? = try {
+            DataInputStream(file.inputStream()).use { stream ->
                 val bytes = ByteArray(HEADER_BYTES)
                 stream.readFully(bytes)
                 header(ByteBuffer.wrap(bytes))
             }
-        } catch (_: FileNotFoundException) {
+        } catch (_: IOException) {
             null
         }
 
         private fun header(input: ByteBuffer): FsqDataInfo {
             if (input.int != MAGIC) throw IOException("Unsupported FSQ bundle")
             val date = ByteArray(10).also { input.get(it) }.decodeToString()
-            return FsqDataInfo(date, null, input.int.toLong(), bundled = true)
+            return FsqDataInfo(date, null, input.int.toLong(), pack = true)
         }
 
-        fun open(assets: AssetManager): FsqBundle =
-            assets.openFd(PATH).use { fd ->
-                // openFd のオフセットは APK の先頭から。マッピングは閉じた後も有効。
-                FileInputStream(fd.fileDescriptor).use { file ->
-                    FsqBundle(file.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length))
-                }
-            }
+        /** マッピングは、ファイルを閉じたり消したりした後も有効 */
+        fun open(file: File): FsqBundle =
+            RandomAccessFile(file, "r").use { FsqBundle(it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length())) }
 
         private fun ByteBuffer.u16() = short.toInt() and 0xffff
         private fun ByteBuffer.text() = ByteArray(u16()).also { get(it) }.decodeToString()

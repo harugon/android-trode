@@ -1,5 +1,6 @@
 package com.harugon.trode.data.local
 
+import com.harugon.trode.timeline.AddressText
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -78,7 +79,6 @@ data class EventGeocodeEntity(
      * 結合された住所を取得
      */
     fun getFormattedAddress(): String? {
-        val parts = listOfNotNull(prefecture, city, town)
-        return if (parts.isNotEmpty()) parts.joinToString("") else fullAddress
+        return AddressText.join(listOf(prefecture, city, town)) ?: fullAddress
     }
 }

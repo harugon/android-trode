@@ -8,7 +8,9 @@ import com.harugon.trode.BuildConfig
 import com.harugon.trode.data.local.EventGeocodeDao
 import com.harugon.trode.data.local.EventGeocodeEntity
 import com.harugon.trode.time.AppClock
+import com.harugon.trode.timeline.AddressText
 import com.harugon.trode.timeline.GeoMath
+import com.harugon.trode.timeline.PlaceGeocoder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
@@ -53,7 +55,7 @@ class StillAddressGeocoder @Inject constructor(
         private const val TAG = "StillAddressGeocoder"
     }
 
-    private val geocoder: Geocoder by lazy { Geocoder(context, Locale.JAPAN) }
+    private val geocoder: Geocoder by lazy { Geocoder(context, PlaceGeocoder.addressLocale()) }
     private var workerJob: Job? = null
     private var isListening = false
 
@@ -216,13 +218,14 @@ class StillAddressGeocoder @Inject constructor(
         val medianLat = goodLocations.map { it.latitude }.sorted().let {
             it[it.size / 2]
         }
-        val medianLon = goodLocations.map { it.longitude }.sorted().let {
+        val originLon = goodLocations.first().longitude
+        val medianLon = goodLocations.map { GeoMath.unwrapLongitude(originLon, it.longitude) }.sorted().let {
             it[it.size / 2]
         }
 
         return goodLocations.minByOrNull { loc ->
             val dLat = loc.latitude - medianLat
-            val dLon = loc.longitude - medianLon
+            val dLon = GeoMath.longitudeDelta(medianLon, loc.longitude)
             dLat * dLat + dLon * dLon
         } ?: fallback
     }
@@ -268,7 +271,7 @@ class StillAddressGeocoder @Inject constructor(
                                             addr.subLocality,
                                             addr.thoroughfare,
                                             addr.subThoroughfare
-                                        ).takeIf { it.isNotEmpty() }?.joinToString(""),
+                                        ).let(AddressText::join),
                                         fullAddress = addr.getAddressLine(0)
                                     )
                                     resumeSafely(continuation, components)

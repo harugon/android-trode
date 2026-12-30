@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 
 /** 新しい版の APK を置いている場所（.github/workflows/apk.yml） */
 private const val RELEASES_URL = "https://github.com/harugon/android-trode/releases"
@@ -54,23 +56,21 @@ fun NewerDatabaseScreen(
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(48.dp)
             )
-            Text("このアプリは記録より古い版です", style = MaterialTheme.typography.titleLarge)
+            Text(txt(R.string.this_app_is_older_than_your_records), style = MaterialTheme.typography.titleLarge)
             Text(
-                "記録は、いま入っているものより新しい版のアプリで保存されています。" +
-                    "古い版では読めないため、記録の表示と新しい記録を止めています。記録はそのまま残っています。",
+                txt(R.string.your_records_were_saved_by_a_newer),
                 style = MaterialTheme.typography.bodyMedium
             )
             Text(
-                "新しい版のアプリを上書きで入れ直すと、元の記録のまま使えます。" +
-                    "アンインストールすると記録が消えるので、しないでください。",
+                txt(R.string.install_a_newer_version_over_this_one_to),
                 style = MaterialTheme.typography.bodyMedium
             )
             Text(
-                "記録の版: $storedVersion ／ このアプリの版: $appVersion（$appVersionName）",
+                txt(R.string.records_version_app_version, storedVersion, appVersion, appVersionName),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(onClick = { uriHandler.openUri(RELEASES_URL) }) { Text("新しい版を探す") }
+            Button(onClick = { uriHandler.openUri(RELEASES_URL) }) { Text(txt(R.string.look_for_a_newer_version)) }
         }
     }
 }

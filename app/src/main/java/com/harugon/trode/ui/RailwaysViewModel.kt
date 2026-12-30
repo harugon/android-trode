@@ -3,7 +3,9 @@ package com.harugon.trode.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
 import com.harugon.trode.data.local.RailDecisionEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.HeatmapRepository
 import com.harugon.trode.timeline.PlacesPeriod
 import com.harugon.trode.timeline.RailLineRecord
@@ -99,8 +101,8 @@ class RailwaysViewModel @Inject constructor(
         val before = found
         fun report(progress: String) { if (before == null) trySend(Matches(progress = progress)) }
         if (before == null) report(CHECKING) else send(Matches(before))
-        val days = heatmaps.load(PlacesPeriod.ALL) { done, total -> report("$CHECKING　${done}日 / ${total}日") }
-        send(Matches(rails.match(days) { done, total -> report("$CHECKING　${done}日 / ${total}日") }.also { found = it }))
+        val days = heatmaps.load(PlacesPeriod.ALL) { done, total -> report(txt(R.string.days, CHECKING, done, total)) }
+        send(Matches(rails.match(days) { done, total -> report(txt(R.string.days, CHECKING, done, total)) }.also { found = it }))
     }.catch { e ->
         if (e is CancellationException) throw e
         android.util.Log.w("RailwaysViewModel", "乗った鉄道を調べられませんでした", e)
@@ -152,13 +154,13 @@ class RailwaysViewModel @Inject constructor(
     /** この道のりに乗った、と決める（同じ区間のほかの移動にも当てはめる） */
     fun confirm(question: RailQuestion, option: RailOption) {
         val network = uiState.value.network ?: return
-        decide(question.rides.first(), RailRides.correct(network, option), "${name(network, option)}を塗りました")
+        decide(question.rides.first(), RailRides.correct(network, option), txt(R.string.colored_in, name(network, option)))
     }
 
     /** 自動で塗った路線で合っている、と決める（次からの選び方にも生かす） */
     fun markCorrect(ride: RailRide) {
         val network = uiState.value.network ?: return
-        decide(ride, RailRides.correct(network, RailOption(ride.legs)), "合っている路線として記録しました")
+        decide(ride, RailRides.correct(network, RailOption(ride.legs)), txt(R.string.confirmed_the_rail_line_as_correct))
     }
 
     /** この路線ではない、と決める（[instead] は本当に乗った路線。分からなければ null で、確かめてほしい移動に戻す） */
@@ -166,7 +168,7 @@ class RailwaysViewModel @Inject constructor(
         val network = uiState.value.network ?: return
         decide(
             ride, RailRides.wrong(network, RailOption(ride.legs), instead),
-            if (instead == null) "この路線ではないと覚えました" else "${name(network, instead)}に直しました"
+            if (instead == null) txt(R.string.noted_that_it_wasnt_this_line) else txt(R.string.changed_to_3, name(network, instead))
         )
     }
 
@@ -174,11 +176,11 @@ class RailwaysViewModel @Inject constructor(
 
     /** 鉄道ではない（残りの区間には乗っていない）、と決める（同じ区間のほかの移動にも当てはめる） */
     fun reject(question: RailQuestion) {
-        decide(question.rides.first(), listOf(RailVerdict(false, question.key)), if (question.partial) "残りの区間は塗りません" else "鉄道ではない移動にしました")
+        decide(question.rides.first(), listOf(RailVerdict(false, question.key)), if (question.partial) txt(R.string.the_remaining_section_wont_be_colored_in) else txt(R.string.marked_the_trip_as_not_by_rail))
     }
 
     /** この移動だけを外す */
-    fun remove(ride: RailRide) = decide(ride, RailRides.NOT_RAIL, "この移動を外しました")
+    fun remove(ride: RailRide) = decide(ride, RailRides.NOT_RAIL, txt(R.string.removed_this_trip))
 
     private fun decide(ride: RailRide, verdicts: List<RailVerdict>, text: String) {
         viewModelScope.launch { _messages.emit(RailMessage(text, timeline.decideRail(ride.start, ride.end, verdicts))) }
@@ -203,6 +205,6 @@ class RailwaysViewModel @Inject constructor(
     private companion object {
         const val KEY_LINE = "railway_line"
         const val NO_LINE = -1
-        const val CHECKING = "乗った鉄道を調べています"
+        val CHECKING: String get() = txt(R.string.checking_the_railways_you_rode)
     }
 }

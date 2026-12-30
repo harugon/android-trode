@@ -1,5 +1,8 @@
 package com.harugon.trode.map
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import java.net.URLEncoder
 import kotlin.math.PI
 import kotlin.math.cos
@@ -28,8 +31,8 @@ import kotlin.math.tan
  */
 enum class MapStyle(
     val key: String,
-    val label: String,
-    val description: String,
+    @param:StringRes private val labelRes: Int,
+    @param:StringRes private val descriptionRes: Int,
     val styleUriBase: String,
     val maxZoom: Double,
     val requiresAttribution: Boolean,
@@ -39,8 +42,8 @@ enum class MapStyle(
 ) {
     GSI(
         key = "gsi",
-        label = "国土地理院",
-        description = "キー不要。日本の地名・建物に強い",
+        labelRes = R.string.gsi_japan,
+        descriptionRes = R.string.no_key_needed_strong_on_japanese_place,
         styleUriBase = "$GSI_STYLES/std.json",
         maxZoom = 17.0,
         requiresAttribution = false,
@@ -50,8 +53,8 @@ enum class MapStyle(
     ),
     GSI_PALE(
         key = "gsi_pale",
-        label = "国土地理院 淡色",
-        description = "キー不要。色を抑えた地図で、経路や移動の線が目立つ",
+        labelRes = R.string.gsi_japan_pale,
+        descriptionRes = R.string.no_key_needed_a_muted_map_that_makes,
         styleUriBase = "$GSI_STYLES/pale.json",
         maxZoom = 17.0,
         requiresAttribution = false,
@@ -61,8 +64,8 @@ enum class MapStyle(
     ),
     GSI_PHOTO(
         key = "gsi_photo",
-        label = "国土地理院 写真",
-        description = "キー不要。航空写真に地名を重ねる。建物や公園のどこにいたかを見返せる",
+        labelRes = R.string.gsi_japan_photo,
+        descriptionRes = R.string.no_key_needed_aerial_photos_with_place,
         // 写真は地図の読み込み後に一番下へ敷き、標準地図の文字だけを残す（MapAppearance の useGsiPhoto）
         styleUriBase = "$GSI_STYLES/std.json",
         maxZoom = 17.0,
@@ -73,8 +76,8 @@ enum class MapStyle(
     ),
     OPENFREEMAP_LIBERTY(
         key = "openfreemap_liberty",
-        label = "OpenFreeMap Liberty",
-        description = "キー不要。GPS Debugger と同じ地図",
+        labelRes = R.string.openfreemap_liberty,
+        descriptionRes = R.string.no_key_needed_the_same_map_as_gps,
         styleUriBase = "https://tiles.openfreemap.org/styles/liberty",
         maxZoom = 20.0,
         requiresAttribution = true,
@@ -84,8 +87,8 @@ enum class MapStyle(
     ),
     MAPBOX_LIGHT(
         key = "mapbox_light",
-        label = "Mapbox Light",
-        description = "白を基調にした控えめな地図。経路が目立つ",
+        labelRes = R.string.mapbox_light,
+        descriptionRes = R.string.a_quiet_mostly_white_map_routes_stand,
         styleUriBase = "$MAPBOX_STYLES/light-v11",
         maxZoom = MAPBOX_MAX_ZOOM,
         requiresAttribution = true,
@@ -95,8 +98,8 @@ enum class MapStyle(
     ),
     MAPBOX_OUTDOORS(
         key = "mapbox_outdoors",
-        label = "Mapbox Outdoors",
-        description = "地形・等高線・登山道が入った地図",
+        labelRes = R.string.mapbox_outdoors,
+        descriptionRes = R.string.a_map_with_terrain_contour_lines_and,
         styleUriBase = "$MAPBOX_STYLES/outdoors-v12",
         maxZoom = MAPBOX_MAX_ZOOM,
         requiresAttribution = true,
@@ -106,8 +109,8 @@ enum class MapStyle(
     ),
     MAPBOX_DARK(
         key = "mapbox_dark",
-        label = "Mapbox Dark",
-        description = "暗い背景の地図。夜や暗いテーマ向け",
+        labelRes = R.string.mapbox_dark,
+        descriptionRes = R.string.a_map_with_a_dark_background_for_night,
         styleUriBase = "$MAPBOX_STYLES/dark-v11",
         maxZoom = MAPBOX_MAX_ZOOM,
         requiresAttribution = true,
@@ -117,8 +120,8 @@ enum class MapStyle(
     ),
     MAPBOX_STREETS(
         key = "mapbox_streets",
-        label = "Mapbox Streets",
-        description = "道路・店・駅を細かく描いた標準的な地図",
+        labelRes = R.string.mapbox_streets,
+        descriptionRes = R.string.a_standard_map_with_detailed_roads_shops,
         styleUriBase = "$MAPBOX_STYLES/streets-v12",
         maxZoom = MAPBOX_MAX_ZOOM,
         requiresAttribution = true,
@@ -126,6 +129,9 @@ enum class MapStyle(
         requiresToken = true,
         previewTileTemplate = "$MAPBOX_STYLES/streets-v12/$MAPBOX_TILE_PATH"
     );
+
+    val label: String get() = txt(labelRes)
+    val description: String get() = txt(descriptionRes)
 
     /**
      * 地図に重ねる場所のラベルのフォント（スタイルの文字の配信元にあるもの。ないフォントの文字は出ない）
@@ -188,13 +194,13 @@ enum class MapStyle(
         get() = when {
             requiresToken -> "© Mapbox © OpenStreetMap"
             this == OPENFREEMAP_LIBERTY -> "© OpenFreeMap © OpenMapTiles © OpenStreetMap"
-            else -> "国土地理院"
+            else -> txt(R.string.gsi_japan)
         }
 
     /** 使うための条件（キーの要否と料金） */
     val usageNote: String
-        get() = if (requiresToken) "Mapbox のアクセストークンが必要。無料枠を超えると、トークンの持ち主のアカウントに課金されます"
-        else "キー不要・無料"
+        get() = if (requiresToken) txt(R.string.needs_a_mapbox_access_token_use_beyond)
+        else txt(R.string.no_key_needed_free)
 
     /**
      * 選択肢に添える見本のタイル（東京駅のあたり。トークンが必要なのに未設定・見本がないスタイルなら null）
@@ -215,20 +221,24 @@ enum class MapStyle(
     }
 
     companion object {
+        /** 日本で使う人の初期値 */
         val DEFAULT = GSI
+
+        /** 日本の外で使い始めた人の初期値（国土地理院の地図は日本だけなので） */
+        val DEFAULT_WORLD = OPENFREEMAP_LIBERTY
 
         /** 見本のタイルの位置（東京駅）とズーム */
         const val PREVIEW_LATITUDE = 35.6812
         const val PREVIEW_LONGITUDE = 139.7671
         const val PREVIEW_ZOOM = 15
 
-        fun fromKey(key: String?): MapStyle = entries.firstOrNull { it.key == key } ?: DEFAULT
+        fun fromKey(key: String?, default: MapStyle = DEFAULT): MapStyle = entries.firstOrNull { it.key == key } ?: default
 
         /**
-         * 実際に表示するスタイル（トークンが必要なのに未設定なら国土地理院に戻す）
+         * 実際に表示するスタイル（トークンが必要なのに未設定なら、初期値の地図に戻す）
          */
-        fun effective(selected: MapStyle, token: String?): MapStyle =
-            if (selected.styleUri(token) == null) DEFAULT else selected
+        fun effective(selected: MapStyle, token: String?, default: MapStyle = DEFAULT): MapStyle =
+            if (selected.styleUri(token) == null) default else selected
 
         /** 経度からタイルの x（Web メルカトル） */
         fun tileX(longitude: Double, zoom: Int): Int =
@@ -245,7 +255,7 @@ enum class MapStyle(
 private const val GSI_STYLES = "https://gsi-cyberjapan.github.io/gsivectortile-mapbox-gl-js"
 
 /** 国土地理院のタイルの出典（国土地理院が示す表示の例に合わせる） */
-internal const val GSI_CREDIT = "出典: 地理院タイル"
+internal val GSI_CREDIT: String get() = txt(R.string.source_gsi_tiles)
 
 /** 地理院タイルの一覧（出典の説明と利用の条件） */
 internal const val GSI_CREDIT_URL = "https://maps.gsi.go.jp/development/ichiran.html"

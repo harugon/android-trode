@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.SettingsViewModel
 import com.harugon.trode.ui.navigation.Routes
 
@@ -43,23 +45,23 @@ fun RecordingSettingsScreen(
             SettingsCard {
                 SettingsClickableItem(
                     icon = Icons.Default.Checklist,
-                    title = "記録の権限とバッテリー",
-                    subtitle = "位置情報・身体活動の許可と省電力設定を確認します",
+                    title = txt(R.string.recording_permissions_and_battery),
+                    subtitle = txt(R.string.check_location_and_physical_activity),
                     onClick = { onNavigate(Routes.ONBOARDING) }
                 )
                 SettingsDivider()
                 SettingsToggleItem(
                     icon = Icons.Default.Wifi,
-                    title = "Wi-Fi で店と滞在を見分ける",
-                    subtitle = "まわりの Wi-Fi を端末の中にだけ残し、ビルや地下街の店の見分けと、出発の検知に使います。Wi-Fi の名前は残しません",
+                    title = txt(R.string.use_wi_fi_to_tell_shops_and_stays_apart),
+                    subtitle = txt(R.string.keeps_nearby_wi_fi_only_on_your_device),
                     checked = wifiTrialEnabled,
                     onCheckedChange = viewModel::setWifiTrialEnabled
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.DeleteSweep,
-                    title = "これまでの Wi-Fi の記録を消す",
-                    subtitle = "オフにしても、それまでの記録は残ります。位置の記録とタイムラインは消えません",
+                    title = txt(R.string.delete_wi_fi_records_so_far),
+                    subtitle = txt(R.string.turning_this_off_keeps_earlier_records),
                     showChevron = false,
                     onClick = { confirmDeleteWifi = true }
                 )
@@ -81,8 +83,8 @@ fun NotificationSettingsScreen(
                 // 通知の重要度・ロック画面での表示は OS の設定で変える（アプリからは変えない）
                 SettingsClickableItem(
                     icon = Icons.Default.Notifications,
-                    title = "通知の設定",
-                    subtitle = "「位置情報の記録」（記録中の通知）と「記録の警告」は、端末の設定で別々にオン・オフできます",
+                    title = txt(R.string.notification_settings),
+                    subtitle = txt(R.string.location_recording_the_notification),
                     onClick = {
                         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -98,9 +100,9 @@ fun NotificationSettingsScreen(
                 SettingsDivider()
                 SettingsToggleItem(
                     icon = Icons.Default.Widgets,
-                    title = "ウィジェットに場所の名前を出す",
-                    subtitle = if (showWidgetPlaceNames) "ホーム画面のウィジェットに、今いる場所の名前を出します"
-                    else "場所の名前は出さず「滞在中」とだけ出します（ホーム画面を人に見られても場所が分からないように）",
+                    title = txt(R.string.show_place_names_in_widgets),
+                    subtitle = if (showWidgetPlaceNames) txt(R.string.shows_the_name_of_the_place_where_you)
+                    else txt(R.string.shows_only_staying_without_the_place),
                     checked = showWidgetPlaceNames,
                     onCheckedChange = viewModel::setShowWidgetPlaceNames
                 )
@@ -108,8 +110,7 @@ fun NotificationSettingsScreen(
         }
         item {
             SettingsFootnote(
-                "記録中の通知とウィジェットには、記録の状態と最後に位置が届いた時刻を出します。" +
-                        "通知には場所の名前を出さず、ロック画面では状態だけを出します。"
+                txt(R.string.the_recording_notification_and_widgets)
             )
         }
     }
@@ -120,9 +121,9 @@ private fun DeleteWifiDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
-        title = { Text("Wi-Fi の記録を消す") },
-        text = { Text("これまでに残した、まわりの Wi-Fi の一覧と、つないだ Wi-Fi の記録をすべて消します。位置の記録・タイムラインは消えません。") },
-        confirmButton = { TextButton(onClick = { onDelete(); onDismiss() }) { Text("消す") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } }
+        title = { Text(txt(R.string.delete_wi_fi_records)) },
+        text = { Text(txt(R.string.deletes_all_saved_lists_of_nearby_wi_fi)) },
+        confirmButton = { TextButton(onClick = { onDelete(); onDismiss() }) { Text(txt(R.string.delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(txt(R.string.cancel)) } }
     )
 }

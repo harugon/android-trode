@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.VisitCorrections
 import com.harugon.trode.ui.TimelineItem
@@ -52,25 +54,25 @@ internal fun VisitToTripScreen(
     val outlook = rememberOutlook(remember(item, items) { tripEdit(item, items) }, items, preview)
     val forecast = outlook.forecast
     EditorScaffold(
-        title = "移動の一部にする", subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, save = save, onReload = onReload,
-        action = EditorAction("この滞在を移動に含める", enabled = forecast != Forecast.Calculating && !item.isOngoing, onClick = onSave)
+        title = txt(R.string.make_it_part_of_a_trip), subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, save = save, onReload = onReload,
+        action = EditorAction(txt(R.string.add_this_stay_to_a_trip), enabled = forecast != Forecast.Calculating && !item.isOngoing, onClick = onSave)
     ) {
         item(key = "about") {
-            EditorNote("並んだ・待った・ゆっくり歩いたなど、滞在と呼びたくない時間に使います。変わるのはこの日のこの時間だけで、同じ場所へのほかの訪問は変わりません。")
+            EditorNote(txt(R.string.use_this_for_time_you_dont_want_to_call))
         }
-        editorSection("いまの区間")
+        editorSection(txt(R.string.current_section))
         around.forEachIndexed { i, part ->
             item(key = "part:${part.startTime}") { NowItem(part, i, around.size, zone) }
         }
-        editorSection("変更した後")
+        editorSection(txt(R.string.after_the_change))
         item(key = "result") { ResultCard(item, forecast, items, zone) }
         item(key = "note") {
             Column {
-                if (around.none { !it.isVisit && !it.isGap }) EditorNote("前後に移動がないので、1つの移動にします。移動手段は後から直せます。")
-                EditorNote("止まっていた間の位置の揺れは、移動の距離に足しません。")
-                if (item.continued != null) EditorNote("日付をまたぐ滞在のうち、この日の分だけが変わります。")
-                if (item.notes.isNotEmpty()) EditorNote("この滞在のメモは消えません。「付け先がなくなったメモ」に移るので、移動に付け直せます。")
-                EditorNote("記録した位置は消えません。保存した後の「元に戻す」のほか、編集の履歴や移動の「移動手段を直す」からも滞在に戻せます。")
+                if (around.none { !it.isVisit && !it.isGap }) EditorNote(txt(R.string.there_is_no_trip_before_or_after_so_this))
+                EditorNote(txt(R.string.position_drift_while_you_were_still_isnt))
+                if (item.continued != null) EditorNote(txt(R.string.for_a_stay_that_crosses_midnight_only))
+                if (item.notes.isNotEmpty()) EditorNote(txt(R.string.the_note_for_this_stay_isnt_deleted_it))
+                EditorNote(txt(R.string.recorded_locations_arent_deleted_you_can))
             }
         }
     }
@@ -86,7 +88,7 @@ private fun NowItem(part: TimelineItem, index: Int, count: Int, zone: ZoneId) {
         colors = editorItemColors(),
         leadingContent = { Icon(style.icon, contentDescription = null, tint = style.contentColor()) },
         supportingContent = {
-            Text("${timeRangeText(part, zone)} ・ ${detailDuration(part.dayDurationMs)}" + if (part.isVisit) " ・ 滞在をやめます" else "")
+            Text(txt(R.string.range_and_duration, timeRangeText(part, zone), detailDuration(part.dayDurationMs)) + if (part.isVisit) txt(R.string.no_longer_a_stay) else "")
         }
     ) { Text(detailTitle(part)) }
 }
@@ -102,15 +104,15 @@ private fun ResultCard(item: TimelineItem, forecast: Forecast, now: List<Timelin
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when {
                 forecast == Forecast.Calculating -> Text(CALCULATING, style = MaterialTheme.typography.titleMedium)
-                trip == null -> Text("変更した後の区間を計算できませんでした。保存した後に再判定します", style = MaterialTheme.typography.titleMedium)
+                trip == null -> Text(txt(R.string.couldnt_calculate_the_sections_after_the), style = MaterialTheme.typography.titleMedium)
                 else -> {
                     Text(knownTitle(trip, now), style = MaterialTheme.typography.displaySmallEmphasized)
                     Text(timeRangeText(trip, zone), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        listOfNotNull(detailDuration(trip.dayDurationMs), trip.distanceMeters.takeIf { it > 0 }?.let(UiFormats::distance)).joinToString(" ・ "),
+                        listOfNotNull(detailDuration(trip.dayDurationMs), trip.distanceMeters.takeIf { it > 0 }?.let(UiFormats::distance)).joinToString(txt(R.string.dot_separator_wide)),
                         style = MaterialTheme.typography.bodyLarge
                     )
-                    if (inside.any { it.isVisit }) Text("一部は滞在のまま残ります", style = MaterialTheme.typography.bodyMedium)
+                    if (inside.any { it.isVisit }) Text(txt(R.string.part_of_it_remains_a_stay), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

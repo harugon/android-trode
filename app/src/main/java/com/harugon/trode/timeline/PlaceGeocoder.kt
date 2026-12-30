@@ -56,11 +56,15 @@ class PlaceGeocoder @Inject constructor(
         /** 住所キャッシュを再利用する最大距離（メートル） */
         private const val CACHE_REUSE_DISTANCE_M = 80.0
 
+        /** 住所の言語。日本語の端末では、これまでどおり日本の書き方で受け取る */
+        fun addressLocale(device: Locale = Locale.getDefault()): Locale =
+            if (device.language == Locale.JAPANESE.language) Locale.JAPAN else device
+
         /** 約100mに相当する緯度経度の幅（矩形検索用） */
         private const val BOX_DEGREES = 0.001
     }
 
-    private val geocoder by lazy { Geocoder(context, Locale.JAPAN) }
+    private val geocoder by lazy { Geocoder(context, addressLocale()) }
     private val inFlight = ConcurrentHashMap.newKeySet<Long>()
 
     /**
@@ -120,16 +124,18 @@ class PlaceGeocoder @Inject constructor(
 
     /** 記録中に取得済みの住所が近くにあれば、それを付ける（通信しない） */
     private suspend fun reuseCached(place: PlaceEntity): Boolean {
-        val cached = eventGeocodeDao.getGeocodesInBox(
-            place.latitude - BOX_DEGREES, place.latitude + BOX_DEGREES,
-            place.longitude - BOX_DEGREES, place.longitude + BOX_DEGREES
-        ).minByOrNull { GeoMath.distance(place.latitude, place.longitude, it.latitude, it.longitude) }
+        val cached = GeoMath.longitudeRanges(place.longitude - BOX_DEGREES, place.longitude + BOX_DEGREES).flatMap { range ->
+            eventGeocodeDao.getGeocodesInBox(
+                place.latitude - BOX_DEGREES, place.latitude + BOX_DEGREES,
+                range.start, range.endInclusive
+            )
+        }.minByOrNull { GeoMath.distance(place.latitude, place.longitude, it.latitude, it.longitude) }
             ?.takeIf { GeoMath.distance(place.latitude, place.longitude, it.latitude, it.longitude) <= CACHE_REUSE_DISTANCE_M }
             ?: return false
         placeDao.updateAddress(
             place.placeId,
             address = cached.getFormattedAddress(),
-            addressShort = listOfNotNull(cached.city, cached.town).joinToString("").ifEmpty { null },
+            addressShort = AddressText.join(listOf(cached.city, cached.town)),
             attemptedAt = clock.millis()
         )
         return true
@@ -183,11 +189,9 @@ class PlaceGeocoder @Inject constructor(
 
     /** 例: 千代田区丸の内1丁目 */
     private fun formatShort(address: Address): String? {
-        return listOfNotNull(
-            address.locality ?: address.subAdminArea,
-            address.subLocality,
-            address.thoroughfare
-        ).distinct().joinToString("").ifEmpty { address.adminArea }
+        return AddressText.join(
+            listOf(address.locality ?: address.subAdminArea, address.subLocality, address.thoroughfare)
+        ) ?: address.adminArea
     }
 
     /** 例: 東京都千代田区丸の内1丁目9−1（国名・郵便番号は除く） */

@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -24,14 +25,12 @@ class FsqPlacesStoreTest {
     private lateinit var context: Context
     private lateinit var work: File
     private lateinit var store: FsqPlacesStore
-    private var bundled: FsqDataInfo? = null
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         work = File(context.cacheDir, "fsq-test").apply { deleteRecursively(); mkdirs() }
         File(context.noBackupFilesDir, FsqPlacesStore.FILE_NAME).delete()
-        bundled = FsqBundle.info(context.assets)
         store = FsqPlacesStore(context)
     }
 
@@ -65,9 +64,9 @@ class FsqPlacesStoreTest {
     }
 
     @Test
-    fun `取り込む前は同梱データだけが使える`() = runBlocking {
-        assertEquals(bundled, store.info.value)
-        assertEquals(bundled != null, store.queryNearby(35.6812, 139.7671, 100.0) != null)
+    fun `何も入れていなければ引けない`() = runBlocking {
+        assertNull(store.manual.value)
+        assertNull(store.queryNearby(35.6812, 139.7671, 100.0))
     }
 
     @Test
@@ -75,7 +74,7 @@ class FsqPlacesStoreTest {
         val result = store.import(Uri.fromFile(fixture()))
 
         assertTrue(result is FsqImportResult.Imported)
-        assertEquals(FsqDataInfo("2026-12-01", "2026-12-12T00:00:00Z", 3L), store.info.value)
+        assertEquals(FsqDataInfo("2026-12-01", "2026-12-12T00:00:00Z", 3L), store.manual.value)
         val rows = store.queryNearby(35.6812, 139.7671, 100.0)!!
         assertEquals(setOf("a1", "a2"), rows.map { it.fsqPlaceId }.toSet())
         val candidates = FsqOsPlaces.toCandidates(rows, 35.6812, 139.7671, 100.0)
@@ -83,7 +82,7 @@ class FsqPlacesStoreTest {
         assertEquals(listOf("東京駅", "スターバックス 東京駅店"), candidates.map { it.name })
 
         // 作り直しても（アプリの再起動）取り込んだデータが残る
-        assertNotNull(FsqPlacesStore(context).info.value)
+        assertNotNull(FsqPlacesStore(context).manual.value)
     }
 
     @Test
@@ -93,7 +92,7 @@ class FsqPlacesStoreTest {
         val result = store.import(Uri.fromFile(fixture(name = "old.sqlite", schemaVersion = "0")))
 
         assertTrue(result is FsqImportResult.Invalid)
-        assertEquals(3L, store.info.value?.rowCount)
+        assertEquals(3L, store.manual.value?.rowCount)
         assertEquals(2, store.queryNearby(35.6812, 139.7671, 100.0)?.size)
     }
 
@@ -104,7 +103,7 @@ class FsqPlacesStoreTest {
         val result = store.import(Uri.fromFile(text))
 
         assertTrue(result is FsqImportResult.Invalid)
-        assertEquals(bundled, store.info.value)
+        assertNull(store.manual.value)
     }
 
     @Test
@@ -113,7 +112,7 @@ class FsqPlacesStoreTest {
 
         store.delete()
 
-        assertEquals(bundled, store.info.value)
-        assertEquals(bundled != null, store.queryNearby(35.6812, 139.7671, 100.0) != null)
+        assertNull(store.manual.value)
+        assertNull(store.queryNearby(35.6812, 139.7671, 100.0))
     }
 }

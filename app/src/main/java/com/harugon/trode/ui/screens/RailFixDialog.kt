@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 
 /**
  * 移動の路線が違うとき・決めきれないときに、本当に乗った路線を選ぶダイアログ
@@ -49,17 +51,17 @@ internal fun RailFixDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Train, contentDescription = null) },
-        title = { Text("どの路線に乗りましたか？") },
+        title = { Text(txt(R.string.which_line_did_you_ride)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 Text(
-                    (if (current != null) "「$current」ではないと記録し、" else "") + "次に同じ区間を通ったときの選び方に生かします",
+                    (if (current != null) txt(R.string.records_that_it_wasnt_and, current) else "") + txt(R.string.uses_your_answer_the_next_time_you_pass),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 choices.forEachIndexed { i, label -> ChoiceRow(selected == i, label, null) { selected = i } }
-                if (current != null) ChoiceRow(selected == UNKNOWN, "分からない", if (choices.isEmpty()) "この路線ではなかった" else "上のどれでもない・はっきりしない") { selected = UNKNOWN }
-                ChoiceRow(selected == NOT_RAIL, "鉄道ではない", "この移動だけを外す") { selected = NOT_RAIL }
+                if (current != null) ChoiceRow(selected == UNKNOWN, txt(R.string.i_dont_know), if (choices.isEmpty()) txt(R.string.it_wasnt_this_line) else txt(R.string.none_of_the_above_or_not_sure)) { selected = UNKNOWN }
+                ChoiceRow(selected == NOT_RAIL, txt(R.string.not_by_rail), txt(R.string.removes_only_this_trip)) { selected = NOT_RAIL }
             }
         },
         confirmButton = {
@@ -73,9 +75,9 @@ internal fun RailFixDialog(
                         else -> onPick(i)
                     }
                 }
-            ) { Text("決定") }
+            ) { Text(txt(R.string.ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(txt(R.string.cancel_2)) } }
     )
 }
 

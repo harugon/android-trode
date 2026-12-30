@@ -1,7 +1,10 @@
 package com.harugon.trode.service.filter
 
 import android.location.Location
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.GeoMath
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -336,9 +339,11 @@ data class LocationFix(
 /**
  * 拒否理由
  */
-enum class RejectReason(val description: String) {
-    POOR_ACCURACY("GPS精度が閾値を超えている"),
-    WARP("物理的に不可能な移動（ワープ）"),
-    OUT_OF_ORDER("直前に採用した点より古い（古いキャッシュの再配信など）"),
-    FUTURE_TIMESTAMP("現在時刻より未来の時刻（端末の時計のずれ）")
+enum class RejectReason(@param:StringRes private val descriptionRes: Int) {
+    POOR_ACCURACY(R.string.gps_accuracy_is_over_the_limit),
+    WARP(R.string.physically_impossible_movement_jump),
+    OUT_OF_ORDER(R.string.older_than_the_last_accepted_point_an),
+    FUTURE_TIMESTAMP(R.string.later_than_the_current_time_the_device);
+
+    val description: String get() = txt(descriptionRes)
 }

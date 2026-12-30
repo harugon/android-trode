@@ -1,9 +1,11 @@
 package com.harugon.trode.ui.replay
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.ReplayFrame
 import com.harugon.trode.ui.TimelineItem
+import com.harugon.trode.ui.UiFormats
 import java.util.IdentityHashMap
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -21,10 +23,10 @@ data class ReplayGuidance(val kind: Kind, val distance: String, val placeName: S
     /** 画面に出す文 */
     val text: String
         get() = when (kind) {
-            Kind.LEFT -> "${distance}先 左へ"
-            Kind.RIGHT -> "${distance}先 右へ"
-            Kind.U_TURN -> "${distance}先 折り返し"
-            Kind.ARRIVE -> "${placeName ?: "到着"}まで $distance"
+            Kind.LEFT -> txt(R.string.left_in, distance)
+            Kind.RIGHT -> txt(R.string.right_in, distance)
+            Kind.U_TURN -> txt(R.string.u_turn_in, distance)
+            Kind.ARRIVE -> txt(R.string.in_text, placeName ?: txt(R.string.arrival), distance)
         }
 }
 
@@ -75,9 +77,9 @@ class ReplayGuide(private val items: List<TimelineItem>) {
 
         /** 距離（近いほど細かく丸める） */
         internal fun distanceText(meters: Double): String = when {
-            meters < 100 -> "${(meters / 10).roundToInt() * 10}m"
-            meters < 975 -> "${(meters / 50).roundToInt() * 50}m"
-            else -> String.format(Locale.US, "%.1fkm", meters / 1000)
+            meters < 100 -> UiFormats.meters((meters / 10).roundToInt() * 10)
+            meters < 975 -> UiFormats.meters((meters / 50).roundToInt() * 50)
+            else -> UiFormats.kilometers(meters / 1000)
         }
     }
 }

@@ -23,8 +23,12 @@ import com.harugon.trode.analytics.LocalAnalytics
 import com.harugon.trode.backup.PendingRestore
 import com.harugon.trode.data.local.DatabaseGate
 import com.harugon.trode.backup.RestartActivity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.map.MapSettingsStore
 import com.harugon.trode.onboarding.OnboardingStore
+import com.harugon.trode.region.RegionAdvisor
+import com.harugon.trode.region.RegionPacks
+import com.harugon.trode.region.RegionSuggestion
 import com.harugon.trode.service.RecordingStatusUpdater
 import com.harugon.trode.service.ServiceStateManager
 import com.harugon.trode.service.health.HealthIssue
@@ -37,6 +41,7 @@ import com.harugon.trode.ui.TimelineRequests
 import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.LocalMapSettings
 import com.harugon.trode.ui.components.RecordingHealthDialog
+import com.harugon.trode.ui.components.RegionSuggestionDialog
 import com.harugon.trode.ui.navigation.AppDestination
 import com.harugon.trode.ui.navigation.AppLinks
 import com.harugon.trode.ui.navigation.AppNavigation
@@ -97,6 +102,12 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var healthReporter: HealthReporter
 
+    @Inject
+    lateinit var regionAdvisor: RegionAdvisor
+
+    @Inject
+    lateinit var regionPacks: RegionPacks
+
     /** 画面を出す（画面が今の時刻・タイムゾーンを読む時計を渡す） */
     private fun setAppContent(content: @Composable () -> Unit) = setContent {
         CompositionLocalProvider(LocalAppClock provides clock, LocalAnalytics provides analytics::track, content = content)
@@ -116,6 +127,9 @@ class MainActivity : ComponentActivity() {
      * まとめて警告し、OK を押したら1日1回までに抑える（RecordingHealthMonitor）。
      */
     private var healthIssues by mutableStateOf<List<HealthIssue>>(emptyList())
+
+    /** 勧める地域データ（なければ null）。答えたものはもう勧めない（RegionAdvisor） */
+    private var regionSuggestion by mutableStateOf<RegionSuggestion?>(null)
 
     /**
      * 「Google 位置情報の精度」をオンにする Google の標準ダイアログ
@@ -212,6 +226,21 @@ class MainActivity : ComponentActivity() {
                             healthIssues = emptyList()
                         }
                     )
+                } else {
+                    regionSuggestion?.let { suggestion ->
+                        RegionSuggestionDialog(
+                            suggestion = suggestion,
+                            metered = regionPacks.isMetered,
+                            onAccept = { chosen, allowMetered ->
+                                regionAdvisor.accept(suggestion, chosen, allowMetered)
+                                regionSuggestion = null
+                            },
+                            onDecline = {
+                                regionAdvisor.answered(suggestion)
+                                regionSuggestion = null
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -242,7 +271,15 @@ class MainActivity : ComponentActivity() {
         if (onboardingStore.done.value) {
             healthIssues = recordingHealthMonitor.warningsToShow(showing = healthIssues.isNotEmpty())
             // 記録を止める設定の警告を出している間は重ねない（次に開いたときに確かめる）
-            if (healthIssues.isEmpty()) checkLocationAccuracy()
+            if (healthIssues.isEmpty()) checkPrompts()
+        }
+    }
+
+    /** 地域データを勧めるか、「Google 位置情報の精度」を確かめる（1度に出すのは1つだけ） */
+    private fun checkPrompts() {
+        lifecycleScope.launch {
+            if (regionSuggestion == null) regionSuggestion = regionAdvisor.suggest()
+            if (regionSuggestion == null) checkLocationAccuracy()
         }
     }
 
@@ -263,7 +300,7 @@ class MainActivity : ComponentActivity() {
         if (recoveryMode) return
         recordingHealthMonitor.isAppVisible = false
         // アプリを閉じたら、ホーム画面のウィジェットを今の状態にする（アプリで記録の設定を変えたかもしれない）
-        recordingStatusUpdater.onStatusChecked(force = true, reason = "アプリを閉じた")
+        recordingStatusUpdater.onStatusChecked(force = true, reason = txt(R.string.closed_the_app))
     }
 
     /** 元のデータに戻す画面（戻せたらアプリを再起動して、元のデータで起動し直す） */

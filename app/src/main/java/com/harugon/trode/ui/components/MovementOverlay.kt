@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.components
 
+import com.harugon.trode.timeline.GeoMath
 import android.graphics.Color
 import com.harugon.trode.timeline.MovementLineSet
 import org.maplibre.android.geometry.LatLng
@@ -32,18 +33,29 @@ class MovementOverlay(lines: MovementLineSet) : LineOverlay {
     val opacity: Float = (1.2 / sqrt(days.coerceAtLeast(1).toDouble())).coerceIn(0.12, 0.5).toFloat()
 
     init {
-        var south = 90.0; var north = -90.0; var west = 180.0; var east = -180.0
+        var south = 90.0; var north = -90.0
+        val longitudes = ArrayList<Double>()
         features = FeatureCollection.fromFeatures(lines.paths.map { path ->
             Feature.fromGeometry(LineString.fromLngLats(List(path.size) { i ->
                 val lon = path.longitude(i); val lat = path.latitude(i)
                 if (lat < south) south = lat
                 if (lat > north) north = lat
-                if (lon < west) west = lon
-                if (lon > east) east = lon
+                longitudes += lon
                 Point.fromLngLat(lon, lat)
             })).apply { addStringProperty("mode", path.mode.name) }
         })
-        bounds = if (lines.isEmpty) emptyList() else listOf(LatLng(south, west), LatLng(north, east)).distinct()
+        bounds = if (longitudes.isEmpty()) emptyList() else {
+            val span = GeoMath.longitudeSpan(longitudes)
+            buildList {
+                add(LatLng(south, GeoMath.normalizeLongitude(span.start)))
+                add(LatLng(north, GeoMath.normalizeLongitude(span.endInclusive)))
+                // 世界の半周を超える本当に広い範囲は、端だけだと短い方の円弧に誤解される。
+                // その場合だけ元の経度を渡して、全体表示の範囲を保持する。
+                if (span.endInclusive - span.start > 180.0) {
+                    longitudes.distinct().forEach { add(LatLng((south + north) / 2, it)) }
+                }
+            }.distinct()
+        }
     }
 
     override fun addTo(style: Style, dark: Boolean) = addMovementLayers(style, this, dark)

@@ -3,6 +3,9 @@ package com.harugon.trode.importer
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.MalformedJsonException
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.ImportedTripTypes
 import java.io.BufferedInputStream
 import java.io.EOFException
@@ -15,16 +18,17 @@ import java.time.OffsetDateTime
 
 /** 取り込めないファイル（[reason] は画面に出す理由） */
 class UnsupportedTimelineException(val reason: Reason) : Exception(reason.name) {
-    enum class Reason(val message: String) {
-        EMPTY("ファイルが空です"),
-        ZIP("ZIP ファイルのままでは取り込めません。スマートフォンのタイムラインから書き出した JSON ファイルを選んでください"),
-        NOT_JSON("タイムラインの書き出しファイルではないようです（JSON ではありません）"),
+    enum class Reason(@param:StringRes private val messageRes: Int) {
+        EMPTY(R.string.the_file_is_empty),
+        ZIP(R.string.zip_files_cant_be_imported_choose_the),
+        NOT_JSON(R.string.this_doesnt_look_like_a_timeline_export),
         TAKEOUT(
-            "Google データ エクスポート（Takeout）の古い形式には対応していません。" +
-                    "スマートフォンのタイムラインから書き出した JSON ファイルを選んでください"
+            R.string.the_old_google_takeout_format_isnt
         ),
-        BROKEN("ファイルが壊れているか、途中で切れています。もう一度書き出してください"),
-        NO_RECORDS("ファイルに滞在や移動の記録がありません")
+        BROKEN(R.string.the_file_is_damaged_or_cut_off_export_it),
+        NO_RECORDS(R.string.the_file_has_no_stays_or_trips);
+
+    val message: String get() = txt(messageRes)
     }
 }
 

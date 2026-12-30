@@ -1,5 +1,6 @@
 package com.harugon.trode.diagnostics
 
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ImportedSegmentDao
 import com.harugon.trode.data.local.PlaceDao
 import com.harugon.trode.data.local.PlaceEntity
@@ -8,6 +9,8 @@ import com.harugon.trode.data.local.TripRouteEntity
 import com.harugon.trode.data.local.VehicleKindCorrectionDao
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
 import com.harugon.trode.data.local.VisitEntity
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.CarLinks
 import com.harugon.trode.timeline.FacilityChooser
@@ -85,15 +88,15 @@ object Judgements {
         val category = decision.chosen.place.effectiveCategory
         val everyday = category == PlaceEntity.CATEGORY_HOME || category == PlaceEntity.CATEGORY_WORK
         return when {
-            decision.margin < 0 -> "今の記録で比べると、近くの「$rival」のほうがありそうです"
-            decision.hold == PlaceHold.HEIGHT -> "前にここを選んだときと、いた高さ（階）が違います。同じ建物のほかの階で待っていただけかもしれません"
-            decision.hold == PlaceHold.WIFI -> "前にここを選んだときと、見えた Wi-Fi がまったく違います。近くのほかの店だったかもしれません"
+            decision.margin < 0 -> txt(R.string.based_on_the_current_records_the_nearby, rival)
+            decision.hold == PlaceHold.HEIGHT -> txt(R.string.you_were_at_a_different_height_floor)
+            decision.hold == PlaceHold.WIFI -> txt(R.string.the_wi_fi_networks_seen_are_completely)
             // 自宅や職場には、少しだけ戻ることも多い
             !everyday && usualMs != null && usualMs >= USUAL_MIN_MS && visit.durationMs * SHORT_RATIO <= usualMs ->
-                "ふだんの滞在（${duration(usualMs)}くらい）よりかなり短く、近くで待っていただけかもしれません"
-            decision.hold == PlaceHold.CROWDED -> "駅の近くや店の集まる場所なので、この店にいたと決める手がかりが足りません"
+                txt(R.string.this_is_much_shorter_than_your_usual, duration(usualMs))
+            decision.hold == PlaceHold.CROWDED -> txt(R.string.it_is_near_a_station_or_among_many_shops)
             decision.skipped != null -> skippedReason(decision.skipped.place)
-            decision.margin < CLOSE_MARGIN -> "近くの「$rival」と取り違えているかもしれません"
+            decision.margin < CLOSE_MARGIN -> txt(R.string.this_may_be_mixed_up_with_the_nearby, rival)
             else -> null
         }
     }
@@ -102,17 +105,21 @@ object Judgements {
     private fun unknownPlaceDoubt(decision: PlaceDecision, held: List<String>): String? {
         val rival = decision.rival?.place?.takeIf { it.isIdentified }?.displayName
         return when {
-            rival != null && decision.margin < CLOSE_MARGIN -> "近くの「$rival」にいたのかもしれません"
+            rival != null && decision.margin < CLOSE_MARGIN -> txt(R.string.you_may_have_been_at_the_nearby, rival)
             decision.skipped != null -> skippedReason(decision.skipped.place)
             // このままでよいと答えてあれば、聞き直さない
             held.isNotEmpty() && decision.timesChosen == 0 ->
-                "近くに${held.take(MAX_HELD).joinToString("") { "「$it」" }}${if (held.size > MAX_HELD) "など" else ""}があり、どこにいたかを自動では決めませんでした。行っていれば選んでください"
+                txt(
+                    R.string.are_nearby_so_trode_didnt_decide_where,
+                    held.take(MAX_HELD).joinToString("") { txt(R.string.quoted_prefix, it) },
+                    if (held.size > MAX_HELD) txt(R.string.and_others) else "",
+                )
             else -> null
         }
     }
 
     private fun skippedReason(place: PlaceEntity) =
-        "近くに「${place.displayName}」がありますが、駅の近くや店の集まる場所なので、自動では決めませんでした。行っていれば選んでください"
+        txt(R.string.is_nearby_but_it_is_near_a_station_or, place.displayName)
 
     /** 場所を自動で選んだ理由（強いものから [MAX_REASONS] つ。タイムラインの詳細と記録の確認で同じものを出す） */
     fun placeReasons(decision: PlaceDecision): List<String> {
@@ -123,22 +130,22 @@ object Judgements {
         // ほかの場所のほうがありそうなとき（placeDoubt で知らせる）は、選んだ場所のほうがよいわけを並べない
         val better = rival?.takeIf { decision.margin >= 0 }?.let {
             listOfNotNull(
-                "近い".takeIf { chosen.distance + NEARER_M <= rival.distance },
-                "よく訪れる".takeIf { chosen.visits > rival.visits },
-                "この時間帯によく訪れる".takeIf { chosen.timeRatio > rival.timeRatio + 0.1 }
-            ).firstOrNull()?.let { better -> "近くの「${rival.place.displayName}」より$better" }
+                txt(R.string.it_is_closer).takeIf { chosen.distance + NEARER_M <= rival.distance },
+                txt(R.string.you_go_there_often).takeIf { chosen.visits > rival.visits },
+                txt(R.string.you_often_go_there_at_this_time_of_day).takeIf { chosen.timeRatio > rival.timeRatio + 0.1 }
+            ).firstOrNull()?.let { better -> txt(R.string.chosen_over_the_nearby_because, rival.place.displayName, better) }
         }
         return listOfNotNull(
-            "前に${decision.timesChosen}回、ここだと答えた場所".takeIf { decision.timesChosen > 0 },
-            "見えた Wi-Fi が、前にここを選んだときと似ている".takeIf { decision.sameWifi },
+            txtCount(R.plurals.you_confirmed_this_place_times_before, decision.timesChosen, decision.timesChosen).takeIf { decision.timesChosen > 0 },
+            txt(R.string.the_wi_fi_networks_seen_are_similar_to).takeIf { decision.sameWifi },
             better,
-            "ほかの日に${chosen.visits}回訪れている".takeIf { chosen.visits > 0 },
-            "場所の中心から約${chosen.distance.roundToInt()}m"
+            txtCount(R.plurals.visited_times_on_other_days, chosen.visits, chosen.visits).takeIf { chosen.visits > 0 },
+            txt(R.string.about_m_from_the_center_of_the_place, chosen.distance.roundToInt())
         ).take(MAX_REASONS)
     }
 
     fun modeReasons(trip: TripSegment): List<String> =
-        listOf("平均時速${trip.averageSpeedKmh.roundToInt()}km・最高時速${(trip.maxSpeedMps * 3.6).roundToInt()}km")
+        listOf(txt(R.string.average_km_h_top_km_h, trip.averageSpeedKmh.roundToInt(), (trip.maxSpeedMps * 3.6).roundToInt()))
 
     /**
      * 電車か車か・路線の候補（なければ null）
@@ -157,8 +164,8 @@ object Judgements {
             )
             kind == VehicleKind.TRAIN && rail != null && rail.current == null && rail.choices.size >= 2 -> issue(
                 QualityKind.RAIL, VehicleKind.TRAIN.label,
-                if (rail.wrongBefore) "前に「この路線ではない」とした区間なので、自動では決めませんでした"
-                else "「${rail.choices[0].first}」と「${rail.choices[1].first}」のどちらも通った道に合い、路線を決めきれませんでした", rail
+                if (rail.wrongBefore) txt(R.string.you_said_not_this_line_for_this_section)
+                else txt(R.string.both_and_fit_the_path_you_took_so_trode, rail.choices[0].first, rail.choices[1].first), rail
             )
             else -> null
         }
@@ -166,7 +173,7 @@ object Judgements {
 
     private fun duration(ms: Long): String {
         val minutes = ms / MINUTE
-        return listOfNotNull("${minutes / 60}時間".takeIf { minutes >= 60 }, "${minutes % 60}分".takeIf { minutes % 60 > 0 }).joinToString("")
+        return listOfNotNull(txt(R.string.h, minutes / 60).takeIf { minutes >= 60 }, txt(R.string.min, minutes % 60).takeIf { minutes % 60 > 0 }).joinToString("")
     }
 
     /**

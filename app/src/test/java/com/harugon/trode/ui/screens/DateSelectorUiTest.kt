@@ -45,7 +45,7 @@ import java.time.LocalDate
  * 幅はよくあるスマートフォンの縦向き（411dp）で確かめる
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(qualifiers = "ja-rJP-w411dp-h891dp-xxhdpi")
 class DateSelectorUiTest {
 
     @get:Rule

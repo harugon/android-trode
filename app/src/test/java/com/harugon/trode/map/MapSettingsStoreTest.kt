@@ -42,6 +42,32 @@ class MapSettingsStoreTest {
         assertEquals(MapStyle.GSI, store.settings.value.selected)
     }
 
+    /** 日本の外の端末として作る */
+    private fun abroad(): Context {
+        val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale.US) }
+        return context.createConfigurationContext(config)
+    }
+
+    @Test
+    fun `日本の外で使い始めた人は OpenFreeMap と端末の言語になり、あとで国が変わっても変えない`() {
+        MapSettingsStore(abroad()).settings.value.let {
+            assertEquals(MapStyle.OPENFREEMAP_LIBERTY, it.effective)
+            assertEquals(MapLanguage.DEVICE, it.language)
+            assertEquals("トークンがなければ初期値の地図", MapStyle.OPENFREEMAP_LIBERTY, it.copy(selected = MapStyle.MAPBOX_LIGHT).effective)
+        }
+        assertEquals(MapStyle.OPENFREEMAP_LIBERTY, MapSettingsStore(context).settings.value.effective)
+    }
+
+    @Test
+    fun `前から使っている人は、日本の外でも国土地理院のまま`() {
+        val onboarding = context.getSharedPreferences("onboarding", Context.MODE_PRIVATE)
+        onboarding.edit().putBoolean("done", true).commit()
+        val settings = MapSettingsStore(abroad()).settings.value
+        onboarding.edit().clear().commit()
+        assertEquals(MapStyle.GSI, settings.effective)
+        assertEquals(MapLanguage.JAPANESE, settings.language)
+    }
+
     @Test
     fun `OpenFreeMap Liberty はトークンなしで保存と復元ができる`() {
         val store = MapSettingsStore(context)

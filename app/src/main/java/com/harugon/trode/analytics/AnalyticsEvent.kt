@@ -62,7 +62,7 @@ sealed interface AnalyticsEvent {
 
     enum class Step(val value: String) {
         WELCOME("welcome"), LOCATION("location"), NOTIFICATIONS("notifications"), BACKGROUND("background"),
-        BATTERY("battery"), MAKER("maker"), START("start"), FINISH("finish")
+        BATTERY("battery"), MAKER("maker"), REGION("region"), START("start"), FINISH("finish")
     }
 
     enum class StepResult(val value: String) { SHOWN("shown"), DONE("done"), SKIPPED("skipped"), DENIED("denied") }

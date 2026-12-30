@@ -11,6 +11,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.service.RecordingPermissions
 import com.harugon.trode.service.WarningType
 import androidx.compose.runtime.Composable
@@ -88,7 +90,7 @@ fun RecordingStatusBlock(viewModel: SettingsViewModel, onPermissions: () -> Unit
         value = ""
         while (isServiceEnabled && lastLocationTime > 0L) {
             val age = (clock.millis() - lastLocationTime).coerceAtLeast(0L)
-            value = "・最終取得 " + formatLastLocation(lastLocationTime, age, clock.zone())
+            value = txt(R.string.last_fix_2) + formatLastLocation(lastLocationTime, age, clock.zone())
             if (age >= 3_600_000L) break
             delay(if (age < 60_000L) 1_000L else 60_000L - age % 60_000L)
         }
@@ -101,7 +103,7 @@ fun RecordingStatusBlock(viewModel: SettingsViewModel, onPermissions: () -> Unit
         SettingsCard {
             SettingsToggleItem(
                 icon = state.icon,
-                title = "位置情報の記録",
+                title = txt(R.string.location_recording),
                 subtitle = state.label + lastFix,
                 checked = isServiceEnabled,
                 onCheckedChange = viewModel::setServiceEnabled,
@@ -115,7 +117,7 @@ fun RecordingStatusBlock(viewModel: SettingsViewModel, onPermissions: () -> Unit
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(warning.message, color = MaterialTheme.colorScheme.error)
                         TextButton(onClick = { if (denied) onPermissions() else viewModel.setServiceEnabled(true) }) {
-                            Text(if (denied) "権限を確認" else "再試行")
+                            Text(if (denied) txt(R.string.check_permissions) else txt(R.string.retry))
                         }
                     }
                 }
@@ -124,8 +126,8 @@ fun RecordingStatusBlock(viewModel: SettingsViewModel, onPermissions: () -> Unit
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = state.icon,
-                    title = "${minutes}分間、位置を取得できていません",
-                    subtitle = if (retrying) "再登録を試行中・診断を開く" else "記録の診断を開く",
+                    title = txt(R.string.no_location_for_min, minutes),
+                    subtitle = if (retrying) txt(R.string.trying_to_register_again_open) else txt(R.string.open_recording_diagnostics),
                     hasWarning = true,
                     onClick = onDiagnostics
                 )
@@ -135,9 +137,9 @@ fun RecordingStatusBlock(viewModel: SettingsViewModel, onPermissions: () -> Unit
 }
 
 internal fun formatLastLocation(time: Long, ageMs: Long, zone: ZoneId): String = when {
-    ageMs < 60_000 -> "${ageMs / 1_000}秒前"
-    ageMs < 3_600_000 -> "${ageMs / 60_000}分前"
-    else -> SimpleDateFormat("M月d日 H:mm", Locale.getDefault()).inZone(zone).format(Date(time))
+    ageMs < 60_000 -> txt(R.string.s_ago, ageMs / 1_000)
+    ageMs < 3_600_000 -> txt(R.string.min_ago, ageMs / 60_000)
+    else -> SimpleDateFormat(txt(R.string.mmm_d_h_mm), Locale.getDefault()).inZone(zone).format(Date(time))
 }
 
 /**
