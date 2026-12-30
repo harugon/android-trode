@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(qualifiers = "ja-rJP-w411dp-h891dp-xxhdpi")
 class HeatAndQualityUiTest {
     @get:Rule val compose = createComposeRule()
 

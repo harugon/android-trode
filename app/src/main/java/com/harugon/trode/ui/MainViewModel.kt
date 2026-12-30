@@ -151,6 +151,9 @@ sealed interface NearbyPoiState {
         val source: PoiSource get() = query.source
     }
 
+    /** 座標を外へ送る検索先なので、使う前に同意がいる */
+    data class NeedsConsent(val placeId: Long, val query: NearbyPoiQuery) : NearbyPoiState
+
     /** サーバーが混雑している */
     data class Busy(val placeId: Long, val query: NearbyPoiQuery) : NearbyPoiState
 
@@ -240,7 +243,7 @@ data class VisitNeighbors(val previous: TimelineItem?, val next: TimelineItem?)
 class MainViewModel @Inject constructor(
     private val serviceStateManager: ServiceStateManager,
     private val timelineRepository: TimelineRepository,
-    timelineSettingsStore: TimelineSettingsStore,
+    private val timelineSettingsStore: TimelineSettingsStore,
     private val timelineRequests: TimelineRequests,
     private val savedStateHandle: SavedStateHandle,
     private val recordingGapRepository: RecordingGapRepository,
@@ -1653,11 +1656,13 @@ class MainViewModel @Inject constructor(
     /** 施設名の自動取得が有効か（有効なら編集ダイアログを開いたときに近くの施設を探す） */
     val poiLookupEnabled: StateFlow<Boolean> = timelineSettingsStore.poiLookupEnabled
 
-    /** 自動取得の検索先（編集画面の「近くの施設」は、これから始める） */
-    private val poiSource: StateFlow<PoiSource> = timelineSettingsStore.poiSource
+    /** 自動取得の設定どおりの検索先と、いちばん狭い半径 */
+    val initialNearbyPoiQuery: NearbyPoiQuery
+        get() = NearbyPoiQuery(timelineSettingsStore.poiSource.value, PlacePoiNamer.NEARBY_RADII_M.first())
 
-    /** 編集画面の「近くの施設」で最初に使う検索先と半径 */
-    fun defaultNearbyPoiQuery(): NearbyPoiQuery = NearbyPoiQuery(poiSource.value, PlacePoiNamer.NEARBY_RADII_M.first())
+    /** 編集画面の「近くの施設」で最初に使う検索先と半径（自動取得で、その場所を調べる検索先から始める） */
+    suspend fun defaultNearbyPoiQuery(placeId: Long?): NearbyPoiQuery =
+        placeId?.let { timelineRepository.poiSourceFor(it) }?.let { initialNearbyPoiQuery.copy(source = it) } ?: initialNearbyPoiQuery
 
     private val _nearbyPoi = MutableStateFlow<NearbyPoiState>(NearbyPoiState.Idle)
     val nearbyPoi: StateFlow<NearbyPoiState> = _nearbyPoi.asStateFlow()
@@ -1672,8 +1677,12 @@ class MainViewModel @Inject constructor(
      *
      * 前の検索を待たずに切り替えられる（応答の遅い検索先を待っている間も、ほかの検索先の結果を出せる）。
      */
-    fun searchNearbyPoi(placeId: Long, query: NearbyPoiQuery = defaultNearbyPoiQuery()) {
+    fun searchNearbyPoi(placeId: Long, query: NearbyPoiQuery) {
         nearbyPoiJob?.cancel()
+        if (!timelineSettingsStore.isAllowed(query.source)) {
+            _nearbyPoi.value = NearbyPoiState.NeedsConsent(placeId, query)
+            return
+        }
         nearbyPoiCache[placeId to query]?.let {
             _nearbyPoi.value = NearbyPoiState.Loaded(placeId, it, query)
             return
@@ -1691,6 +1700,17 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** 座標を送ることに同意して、[query] の検索先で探す */
+    fun allowNearbyPoi(placeId: Long, query: NearbyPoiQuery) {
+        timelineSettingsStore.allow(query.source)
+        searchNearbyPoi(placeId, query)
+    }
+
+    /** 座標を送ることに同意しなかった（探す前に戻す） */
+    fun declineNearbyPoi() {
+        _nearbyPoi.value = NearbyPoiState.Idle
+    }
+
     /**
      * 編集ダイアログを閉じたときに検索をやめる
      */
@@ -1703,6 +1723,11 @@ class MainViewModel @Inject constructor(
 
     /** Open Places API の手動検索が使えるか（APIキーが設定されているか） */
     val openPlacesAvailable: Boolean get() = timelineRepository.isOpenPlacesAvailable
+
+    /** Open Places へ座標を送ることに同意しているか */
+    val openPlacesAllowed: Boolean get() = timelineSettingsStore.isAllowed(ExternalPlaceRef.SOURCE_OPEN_PLACES)
+
+    fun allowOpenPlaces() = timelineSettingsStore.allow(ExternalPlaceRef.SOURCE_OPEN_PLACES)
 
     private val _openPlaces = MutableStateFlow(OpenPlacesState())
     val openPlaces: StateFlow<OpenPlacesState> = _openPlaces.asStateFlow()

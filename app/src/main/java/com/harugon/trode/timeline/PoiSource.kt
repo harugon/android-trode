@@ -7,6 +7,7 @@ package com.harugon.trode.timeline
  * @property shortLabel 編集画面の切り替えに出す、得意なものを添えた短い名前
  * @property credit 施設名を表示するときに添える出典
  * @property creditUrl 出典・ライセンスのページ
+ * @property sendsLocation 探す場所の座標を外へ送るか（送るものは、使う前に説明して同意を取る。[TimelineSettingsStore.isAllowed]）
  * @property autoLookup 場所の名前の自動取得に使えるか（使えないものは、ユーザーが候補から選ぶときだけ使う）
  */
 enum class PoiSource(
@@ -16,7 +17,8 @@ enum class PoiSource(
     val description: String,
     val credit: String,
     val creditUrl: String,
-    val autoLookup: Boolean = true
+    val autoLookup: Boolean = true,
+    val sendsLocation: Boolean = true
 ) {
     /**
      * Foursquare の公開データ FSQ OS Places（Apache 2.0）を端末に取り込んで引く（[FsqPlacesStore]）
@@ -29,7 +31,8 @@ enum class PoiSource(
         shortLabel = "FSQ（端末内）",
         description = "端末内の Foursquare の公開データから探す。通信不要で回数の上限もない",
         credit = "出典: Foursquare OS Places（Apache 2.0）",
-        creditUrl = "https://docs.foursquare.com/data-products/docs/fsq-places-open-source"
+        creditUrl = "https://docs.foursquare.com/data-products/docs/fsq-places-open-source",
+        sendsLocation = false
     ),
 
     /** 日本国内の施設を検索する OpenPOI API（応答が速いが、駅の名前は取れにくい） */

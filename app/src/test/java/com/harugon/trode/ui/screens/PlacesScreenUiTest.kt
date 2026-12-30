@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
  * 場所タブ: 期間・絞り込み・並べ方と、場所の行
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(qualifiers = "ja-rJP-w411dp-h891dp-xxhdpi")
 class PlacesScreenUiTest {
 
     @get:Rule

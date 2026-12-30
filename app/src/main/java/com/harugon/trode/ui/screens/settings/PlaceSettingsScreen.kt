@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.TravelExplore
@@ -50,6 +51,7 @@ import com.harugon.trode.timeline.FrequentPlace
 import com.harugon.trode.timeline.FsqDataInfo
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.SettingsViewModel
+import com.harugon.trode.ui.components.LocationConsentDialog
 
 /**
  * 設定 → 場所と移動（自宅・職場・施設名の自動取得と検索先）
@@ -66,6 +68,7 @@ internal fun PlaceSettingsScreen(
     val poiLookupEnabled by viewModel.poiLookupEnabled.collectAsStateWithLifecycle()
     val routeLookupEnabled by viewModel.routeLookupEnabled.collectAsStateWithLifecycle()
     val poiSource by viewModel.poiSource.collectAsStateWithLifecycle()
+    val osmFallback by viewModel.osmFallback.collectAsStateWithLifecycle()
     val fsqData by viewModel.fsqData.collectAsStateWithLifecycle()
     val isImportingFsq by viewModel.isImportingFsq.collectAsStateWithLifecycle()
     // SQLite の MIME は端末やアプリによってまちまちなので、種類で絞らない
@@ -85,6 +88,29 @@ internal fun PlaceSettingsScreen(
             onDismiss = { showRouteConsent = false }
         )
     }
+    // 座標を外へ送る検索先は、送る内容を説明してから使う
+    var consentFor by rememberSaveable { mutableStateOf<PoiSource?>(null) }
+    consentFor?.let { source ->
+        LocationConsentDialog(
+            source.label, automatic = true,
+            onConfirm = {
+                viewModel.setPoiSource(source)
+                consentFor = null
+            },
+            onDismiss = { consentFor = null }
+        )
+    }
+    var showFallbackConsent by rememberSaveable { mutableStateOf(false) }
+    if (showFallbackConsent) {
+        LocationConsentDialog(
+            PoiSource.OPEN_STREET_MAP.label, automatic = true,
+            onConfirm = {
+                viewModel.setOsmFallback(true)
+                showFallbackConsent = false
+            },
+            onDismiss = { showFallbackConsent = false }
+        )
+    }
     if (showPoiSourceDialog) {
         OptionPickerDialog(
             title = "施設名の検索先",
@@ -96,7 +122,7 @@ internal fun PlaceSettingsScreen(
             options = PoiSource.AUTO_LOOKUP.map { it to it.label + if (it == PoiSource.DEFAULT) "（標準）" else "" },
             selected = poiSource,
             onSelect = {
-                viewModel.setPoiSource(it)
+                if (viewModel.isPoiSourceAllowed(it)) viewModel.setPoiSource(it) else consentFor = it
                 showPoiSourceDialog = false
             },
             onDismiss = { showPoiSourceDialog = false }
@@ -177,6 +203,16 @@ internal fun PlaceSettingsScreen(
                         onClick = { showPoiSourceDialog = true },
                         showChevron = false
                     )
+                    if (poiSource == PoiSource.FSQ_OS_PLACES) {
+                        SettingsDivider()
+                        SettingsToggleItem(
+                            icon = Icons.Default.Public,
+                            title = "データのない国は OpenStreetMap で調べる",
+                            subtitle = "施設データを用意していない国では、滞在した場所の座標を送って調べます。オフなら住所で表示します",
+                            checked = osmFallback,
+                            onCheckedChange = { if (it) showFallbackConsent = true else viewModel.setOsmFallback(false) }
+                        )
+                    }
                 } else {
                     TextButton(onClick = { showPoiSourceDialog = true }) { Text("検索先を変更") }
                 }

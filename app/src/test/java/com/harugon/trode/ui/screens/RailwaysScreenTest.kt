@@ -42,7 +42,7 @@ import java.time.ZoneId
 /** 鉄道: 乗った距離・自動で塗った知らせ・確かめてほしい移動・路線の詳細 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w360dp-h760dp-xhdpi")
+@Config(sdk = [35], qualifiers = "ja-rJP-w360dp-h760dp-xhdpi")
 class RailwaysScreenTest {
     @get:Rule val compose = createComposeRule()
 

@@ -49,6 +49,8 @@ sealed interface PoiSearchResult {
  * - OpenStreetMap の Overpass API: 世界中の施設と駅。応答が遅いことがある
  * - Wikipedia の GeoSearch: ランドマーク。記事の座標は入口とは限らないので、ユーザーが候補から選ぶときだけ使う
  *
+ * FSQ OS Places を選んでいるときは、どのデータで調べるかを場所のある国で決める（[sourceFor]）。
+ *
  * 公開サーバーの利用ルールに沿って、次のように控えめに使う:
  * - 1つの場所につき1回だけ問い合わせ、結果を places に保存する（見つからなければ30日は再試行しない。
  *   検索先を切り替えたときは、それより前に見つからなかった場所を新しい検索先で調べ直す）
@@ -75,7 +77,8 @@ class PlacePoiNamer @Inject constructor(
     private val clock: AppClock,
     private val overpassClient: OverpassClient,
     private val fsqPlacesStore: FsqPlacesStore,
-    private val chooser: FacilityChooser
+    private val chooser: FacilityChooser,
+    private val countries: CountryFinder = CountryFinder()
 ) {
     companion object {
         private const val TAG = "PlacePoiNamer"
@@ -203,12 +206,8 @@ class PlacePoiNamer @Inject constructor(
      */
     fun ensurePoiNames(places: Collection<PlaceEntity>) {
         if (!settingsStore.poiLookupEnabled.value) return
-        val source = settingsStore.poiSource.value
-        if (!source.autoLookup) return
-        // 端末内のデータを取り込んでいなければ、調べたことにしない（取り込んだ後に調べる）
-        if (source == PoiSource.FSQ_OS_PLACES && !fsqPlacesStore.isAvailable) return
+        if (!settingsStore.poiSource.value.autoLookup) return
         val now = clock.millis()
-        if (requestsUsedToday(source, now) >= dailyRequestLimit(source)) return
         val sourceChangedAt = settingsStore.poiSourceChangedAt
         places
             .filter { needsLookup(it, now, sourceChangedAt) }
@@ -216,6 +215,7 @@ class PlacePoiNamer @Inject constructor(
                 if (!inFlight.add(place.placeId)) return@forEach
                 applicationScope.launch {
                     try {
+                        val source = sourceFor(place.latitude, place.longitude) ?: return@launch
                         mutexes.getValue(source).withLock {
                             // ユーザーが待っている検索を先に通す（譲った場所は次の再計算で再び試す）
                             if (pendingUserSearches.get() == 0) lookup(place.placeId, source)
@@ -229,6 +229,28 @@ class PlacePoiNamer @Inject constructor(
                     }
                 }
             }
+    }
+
+    /**
+     * 自動取得で、その場所を調べる検索先
+     *
+     * 自分で選んだ外の検索先なら、どこでもそれを使う。FSQ OS Places なら、ユーザーの国ではなく場所のある国で決める:
+     * - 端末内にその国のデータがある: 端末の中で探す
+     * - データを用意している国だが、まだ端末にない: 調べない（調べたことにもしない。入れた後に調べる）
+     * - データを用意していない国: 同意していれば OpenStreetMap、していなければ調べない
+     *
+     * @return 調べないなら null（住所で表示する）
+     */
+    suspend fun sourceFor(latitude: Double, longitude: Double): PoiSource? {
+        val chosen = settingsStore.poiSource.value
+        if (chosen != PoiSource.FSQ_OS_PLACES) return chosen.takeIf(settingsStore::isAllowed)
+        return withContext(Dispatchers.Default) {
+            when (fsqPlacesStore.coverage(countries.at(latitude, longitude), latitude, longitude)) {
+                FsqCoverage.READY -> PoiSource.FSQ_OS_PLACES
+                FsqCoverage.NOT_INSTALLED -> null
+                FsqCoverage.NO_DATA -> PoiSource.OPEN_STREET_MAP.takeIf { settingsStore.osmFallback.value }
+            }
+        }
     }
 
     /**
@@ -293,11 +315,10 @@ class PlacePoiNamer @Inject constructor(
         val place = placeDao.getPlace(placeId) ?: return
         val now = clock.millis()
         // 待っている間に検索先を切り替えたら、新しい検索先で次の再計算のときに調べる
-        if (source != settingsStore.poiSource.value) return
+        if (source != sourceFor(place.latitude, place.longitude)) return
         if (!settingsStore.poiLookupEnabled.value || !needsLookup(place, now, settingsStore.poiSourceChangedAt)) return
         if (isBusy(source) || now < (failedUntil[source] ?: 0L)) return
         if (requestsUsedToday(source, now) >= dailyRequestLimit(source)) return
-        if (source == PoiSource.FSQ_OS_PLACES && !fsqPlacesStore.isAvailable) return
 
         val timeZone = TimeZone.getTimeZone(clock.zone())
         if (isHomeCandidate(placeDao.getVisitsForPlace(placeId), timeZone)) {
@@ -313,7 +334,7 @@ class PlacePoiNamer @Inject constructor(
         // 窓口の順番待ちや、本家の応答待ちの間（予備へ送り直す前）に、設定をオフにした・検索先を変えた・
         // 場所を消した・名前を付けたなら送らない
         val result = query(source, place.latitude, place.longitude, radius) {
-            source == settingsStore.poiSource.value && settingsStore.poiLookupEnabled.value &&
+            source == sourceFor(place.latitude, place.longitude) && settingsStore.poiLookupEnabled.value &&
                     placeDao.getPlace(placeId)?.let { needsLookup(it, clock.millis(), settingsStore.poiSourceChangedAt) } == true
         } ?: return
         if (result is PoiSearchResult.Found) {

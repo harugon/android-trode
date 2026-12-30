@@ -215,20 +215,24 @@ enum class MapStyle(
     }
 
     companion object {
+        /** 日本で使う人の初期値 */
         val DEFAULT = GSI
+
+        /** 日本の外で使い始めた人の初期値（国土地理院の地図は日本だけなので） */
+        val DEFAULT_WORLD = OPENFREEMAP_LIBERTY
 
         /** 見本のタイルの位置（東京駅）とズーム */
         const val PREVIEW_LATITUDE = 35.6812
         const val PREVIEW_LONGITUDE = 139.7671
         const val PREVIEW_ZOOM = 15
 
-        fun fromKey(key: String?): MapStyle = entries.firstOrNull { it.key == key } ?: DEFAULT
+        fun fromKey(key: String?, default: MapStyle = DEFAULT): MapStyle = entries.firstOrNull { it.key == key } ?: default
 
         /**
-         * 実際に表示するスタイル（トークンが必要なのに未設定なら国土地理院に戻す）
+         * 実際に表示するスタイル（トークンが必要なのに未設定なら、初期値の地図に戻す）
          */
-        fun effective(selected: MapStyle, token: String?): MapStyle =
-            if (selected.styleUri(token) == null) DEFAULT else selected
+        fun effective(selected: MapStyle, token: String?, default: MapStyle = DEFAULT): MapStyle =
+            if (selected.styleUri(token) == null) default else selected
 
         /** 経度からタイルの x（Web メルカトル） */
         fun tileX(longitude: Double, zoom: Int): Int =

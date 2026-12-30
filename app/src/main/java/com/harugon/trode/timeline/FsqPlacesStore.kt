@@ -21,6 +21,18 @@ import javax.inject.Singleton
 /** 同梱した、または取り込んだ FSQ OS Places のデータの概要 */
 data class FsqDataInfo(val release: String?, val builtAt: String?, val rowCount: Long, val bundled: Boolean = false)
 
+/** ある場所を、端末内の FSQ OS Places で調べられるか */
+enum class FsqCoverage {
+    /** 端末内にデータがある */
+    READY,
+
+    /** その国のデータを用意しているが、まだ端末にない */
+    NOT_INSTALLED,
+
+    /** その国のデータは用意していない */
+    NO_DATA
+}
+
 /** FSQ OS Places のデータを取り込んだ結果 */
 sealed interface FsqImportResult {
     data class Imported(val info: FsqDataInfo) : FsqImportResult
@@ -45,6 +57,9 @@ class FsqPlacesStore @Inject constructor(@ApplicationContext private val context
 
         /** 取り込めるファイルの大きさの上限（日本の分は数百MBの見込み。端末の容量を守る） */
         const val MAX_FILE_BYTES = 4L * 1024 * 1024 * 1024
+
+        /** 取り込んだデータがその場所の国のものかを、施設がこの距離にあるかで見分ける（メートル） */
+        private const val COVERAGE_RADIUS_M = 10_000.0
     }
 
     private val dir: File = context.noBackupFilesDir
@@ -68,6 +83,18 @@ class FsqPlacesStore @Inject constructor(@ApplicationContext private val context
 
     /** 同梱データまたは手動で取り込んだデータを使えるか */
     val isAvailable: Boolean get() = _info.value != null
+
+    /**
+     * その場所を端末内のデータで調べられるか
+     *
+     * @param country 場所のある国（ISO 3166-1 の2文字）。海の上などで分からなければ null
+     */
+    suspend fun coverage(country: String?, latitude: Double, longitude: Double): FsqCoverage = when {
+        country == null || country == CountryMap.JAPAN -> if (isAvailable) FsqCoverage.READY else FsqCoverage.NOT_INSTALLED
+        // 自分で作ったデータを取り込んだときは、どの国のものか分からないので、近くに施設があるかで決める
+        _info.value?.bundled == false && !queryNearby(latitude, longitude, COVERAGE_RADIUS_M).isNullOrEmpty() -> FsqCoverage.READY
+        else -> FsqCoverage.NO_DATA
+    }
 
     /**
      * 中心から半径 radiusM の行を返す（データがない・読めなければ null）

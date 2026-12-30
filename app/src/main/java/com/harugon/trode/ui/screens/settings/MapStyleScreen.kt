@@ -192,7 +192,7 @@ internal fun MapStyleOption(
             Column(modifier = Modifier.weight(1f).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = style.label + if (style == MapStyle.DEFAULT) "（標準）" else "",
+                        text = style.label + if (style == settings.default) "（標準）" else "",
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f, fill = false)
                     )

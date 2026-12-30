@@ -23,6 +23,6 @@ enum class MapLanguage(val key: String, val label: String) {
     }
 
     companion object {
-        fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: JAPANESE
+        fun fromKey(key: String?, default: MapLanguage = JAPANESE) = entries.firstOrNull { it.key == key } ?: default
     }
 }

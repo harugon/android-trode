@@ -1,0 +1,49 @@
+package com.harugon.trode.timeline
+
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * 国の境界（Natural Earth を約500m の誤差で間引いて同梱したもの。作り方は tools/countries）
+ *
+ * 点がどの国にあるかを端末の中だけで調べる（場所を外へ送らない）。国は ISO 3166-1 の2文字の符号（例: JP）で表す。
+ * 境目の描き方は日本の立場の版による。間引いてあるので、国境のすぐ近くでは隣と取り違えることがある。
+ *
+ * android.* に依存しないため、JVMユニットテストで検証できる。
+ */
+class CountryMap internal constructor(internal val borders: MunicipalityMap) {
+
+    /** 国の符号（重なりなし） */
+    val codes: List<String> get() = borders.municipalities.map { it.name }
+
+    /** 点のある国。海の上なら [COAST_M] 以内でいちばん近い国（港・橋・小さな島）。どちらもなければ null */
+    fun at(latitude: Double, longitude: Double): String? = borders.near(latitude, longitude, COAST_M)?.name
+
+    companion object {
+        const val JAPAN = "JP"
+
+        /** 岸からこの距離までは、その国にいるとみなす（メートル。小さな島は間引いてある） */
+        const val COAST_M = 30_000.0
+
+        /** 面を探す区画の大きさ（1度） */
+        private const val CELL = MunicipalityMap.SCALE
+
+        /** 国の符号を、境界のファイルの番号にする（tools/countries/simplify.sh と合わせる） */
+        fun codeOf(country: String): Int = (country[0] - 'A') * 26 + (country[1] - 'A')
+
+        /** 同梱した境界を読む（圧縮を解いて組み立てるので、メインスレッドでは呼ばない） */
+        fun load(): CountryMap =
+            CountryMap(checkNotNull(CountryMap::class.java.getResourceAsStream("/country_borders.bin")).use { MunicipalityMap.read(it, CELL) })
+    }
+}
+
+/** 点のある国を調べる（境界は、初めて使うときに読んで持ち続ける） */
+@Singleton
+class CountryFinder @Inject constructor() {
+    private val loaded by lazy(CountryMap::load)
+
+    /** 境界を読んでいなければ読むので、メインスレッドでは呼ばない */
+    fun at(latitude: Double, longitude: Double): String? = loaded.at(latitude, longitude)
+
+    fun map(): CountryMap = loaded
+}

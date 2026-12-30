@@ -41,7 +41,7 @@ import java.time.ZoneId
 
 /** メモとタグの表示と操作 */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp")
+@Config(qualifiers = "ja-rJP-w411dp-h891dp")
 class NoteUiTest {
 
     @get:Rule

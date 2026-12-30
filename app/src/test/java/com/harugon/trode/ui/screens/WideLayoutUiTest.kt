@@ -55,7 +55,7 @@ import org.robolectric.annotation.Config
  * 広い画面の並べ方: 右のパネルの幅と地図の保持、場所の詳細のパネル表示、統計の2列、読み物の幅、設定の個別画面
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+@Config(qualifiers = "ja-rJP-w1280dp-h800dp-land-xhdpi")
 class WideLayoutUiTest {
 
     @get:Rule
@@ -197,7 +197,7 @@ class WideLayoutUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    @Config(qualifiers = "ja-rJP-w411dp-h891dp-xhdpi")
     fun `スマートフォンの統計は1列のまま`() {
         showStats()
         val a = compose.onNodeWithTag("a").getUnclippedBoundsInRoot()

@@ -43,7 +43,7 @@ import org.robolectric.annotation.Config
 
 /** 編集メニューから画面を開き、保存すると閉じる（分割の続きは後半の滞在先へ進む）までを、本物の ViewModel と DB で通す */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(qualifiers = "ja-rJP-w411dp-h891dp-xxhdpi")
 class VisitEditorFlowTest {
     @get:Rule val compose = createComposeRule()
 

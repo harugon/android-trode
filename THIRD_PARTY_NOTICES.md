@@ -7,6 +7,7 @@ Trode のソースとは別に、それぞれのライセンスで提供され�
 | もの | 場所 | 出典・ライセンス |
 |---|---|---|
 | 市区町村の境界 | `app/src/main/resources/municipality_borders.bin`・`municipalities.txt` | 「国土数値情報（行政区域データ N03）」（国土交通省）を加工。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)。作り方は [tools/municipalities](tools/municipalities/README.md) |
+| 国の境界 | `app/src/main/resources/country_borders.bin` | [Natural Earth](https://www.naturalearthdata.com/) 5.1.1（パブリックドメイン。日本の立場の版）を加工。作り方は [tools/countries](tools/countries/README.md) |
 | 鉄道の線路と駅 | `app/src/main/resources/railways.bin` | 「国土数値情報（鉄道データ N02）」（国土交通省）を加工。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)。作り方は [tools/railways](tools/railways/README.md) |
 | Google Sans Flex（数字と英字だけを切り出したもの） | `app/src/main/res/font/google_sans_flex.ttf` | SIL Open Font License 1.1。全文は [google_sans_flex_OFL.txt](app/src/main/assets/licenses/google_sans_flex_OFL.txt)。`docs/brand/` の図のロゴと英数字は、この書体の文字を輪郭にしたもの |
 | Mapbox のロゴ（Mapbox の地図を選んだときの帰属表示） | `app/src/main/res/drawable-*/mapbox_logo.png` | Mapbox GL JS v1.13.3（BSD-3-Clause、Copyright (c) 2020, Mapbox）の `mapboxgl-ctrl-logo.svg` を書き出したもの。Mapbox の商標です |

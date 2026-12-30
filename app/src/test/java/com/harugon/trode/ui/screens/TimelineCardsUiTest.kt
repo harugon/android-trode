@@ -255,7 +255,7 @@ class TimelineCardsUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h900dp-xxhdpi")
+    @Config(qualifiers = "ja-rJP-w360dp-h900dp-xxhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `移動の文字のまとまりと時間は、縦の中心がそろう`() {
         showCard(train)
@@ -263,7 +263,7 @@ class TimelineCardsUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h900dp-xxhdpi")
+    @Config(qualifiers = "ja-rJP-w360dp-h900dp-xxhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `滞在は、ラベルを名前の右に添え、アイコンと縦の中心がそろう`() {
         showCard(visit)
@@ -275,7 +275,7 @@ class TimelineCardsUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h900dp-xxhdpi")
+    @Config(qualifiers = "ja-rJP-w360dp-h900dp-xxhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `名前だけの1行でも、縦の中心がそろう`() {
         showCard(train.copy(distanceMeters = 0.0, averageSpeedKmh = null, routeVia = null))
@@ -283,7 +283,7 @@ class TimelineCardsUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h900dp-xxhdpi", fontScale = 1.3f)
+    @Config(qualifiers = "ja-rJP-w360dp-h900dp-xxhdpi", fontScale = 1.3f)
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `文字を少し大きくしても、縦の中心がそろう`() {
         showCard(train.copy(routeVia = null))
@@ -291,7 +291,7 @@ class TimelineCardsUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h900dp-xhdpi", fontScale = 2f)
+    @Config(qualifiers = "ja-rJP-w360dp-h900dp-xhdpi", fontScale = 2f)
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `文字を2倍にしても、どの行も切れない`() {
         var item by mutableStateOf(visit)

@@ -127,7 +127,7 @@ import org.robolectric.annotation.GraphicsMode
  *   TRODE_SCREENS=1 ./gradlew :app:testDebugUnitTest --tests '*ScreenImagesTest' --rerun
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w400dp-h860dp-xhdpi")
+@Config(qualifiers = "ja-rJP-w400dp-h860dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenImagesTest {
 
@@ -297,7 +297,7 @@ class ScreenImagesTest {
     fun `滞在先を変更`() = editor("place")
 
     @Test
-    @Config(qualifiers = "w740dp-h360dp-land-xhdpi")
+    @Config(qualifiers = "ja-rJP-w740dp-h360dp-land-xhdpi")
     fun `横向きの滞在先を変更`() = editor("place", suffix = "-land")
 
     @Test
@@ -319,26 +319,26 @@ class ScreenImagesTest {
     fun `移動の一部にする`() = editor("trip")
 
     @Test
-    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    @Config(qualifiers = "ja-rJP-w320dp-h640dp-xhdpi", fontScale = 2f)
     fun `狭い画面と大きな文字の移動の一部にする`() = editor("trip", suffix = "-narrow")
 
     @Test
     fun `場所の名前`() = editor("details")
 
     @Test
-    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    @Config(qualifiers = "ja-rJP-w320dp-h640dp-xhdpi", fontScale = 2f)
     fun `狭い画面と大きな文字の編集メニュー`() = editor("menu", suffix = "-narrow")
 
     @Test
-    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    @Config(qualifiers = "ja-rJP-w320dp-h640dp-xhdpi", fontScale = 2f)
     fun `狭い画面と大きな文字の滞在の確認`() = editor("review", suffix = "-narrow")
 
     @Test
-    @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    @Config(qualifiers = "ja-rJP-w320dp-h640dp-xhdpi", fontScale = 2f)
     fun `狭い画面と大きな文字の時刻を変更`() = editor("time", suffix = "-narrow", press = listOf("到着を1分遅くする"))
 
     @Test
-    @Config(qualifiers = "w740dp-h360dp-land-xhdpi")
+    @Config(qualifiers = "ja-rJP-w740dp-h360dp-land-xhdpi")
     fun `横向きの滞在を分割`() = editor("split", suffix = "-land")
 
     /** 電車か車か決めきれないときに、実際に出る文（JudgementsTest で確かめている） */
@@ -422,21 +422,21 @@ class ScreenImagesTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h900dp-xhdpi")
+    @Config(qualifiers = "ja-rJP-w360dp-h900dp-xhdpi")
     fun `再生の操作カード`() = replayCards("replay-cards")
 
     @Test
-    @Config(qualifiers = "w360dp-h1300dp-xhdpi", fontScale = 1.5f)
+    @Config(qualifiers = "ja-rJP-w360dp-h1300dp-xhdpi", fontScale = 1.5f)
     fun `大きな文字の再生の操作カード`() = replayCards("replay-cards-large")
 
     @Test
-    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Config(qualifiers = "ja-rJP-w360dp-h780dp-xhdpi")
     fun `長い名前の滞在と、推定した自宅`() = shoot("timeline-errand", dark = false) {
         Surface(Modifier.fillMaxSize()) { TimelineList(items = errand, onEdit = {}) }
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h400dp-xhdpi")
+    @Config(qualifiers = "ja-rJP-w360dp-h400dp-xhdpi")
     fun `場所のまとめ`() = shoot("place-summary", dark = false) {
         val station = PlaceEntity(
             placeId = 2, latitude = 35.02, longitude = 139.0, radiusMeters = 50.0, name = fuelStop, address = "見本県見本市見本南５丁目１－１",
@@ -503,7 +503,7 @@ class ScreenImagesTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h900dp-xhdpi", fontScale = 1.5f)
+    @Config(qualifiers = "ja-rJP-w320dp-h900dp-xhdpi", fontScale = 1.5f)
     fun `狭い画面と大きな文字の答え合わせ`() = answerCheck("answer-check-narrow")
 
     /** 夕方に近所を28分歩いて戻った日を、本物の判定に渡した結果 */

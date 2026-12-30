@@ -106,6 +106,14 @@ internal fun AboutSettingsScreen(
                 )
                 SettingsDivider()
                 SettingsClickableItem(
+                    icon = Icons.Default.Map,
+                    title = "国の境界（Natural Earth）",
+                    subtitle = "Made with Natural Earth（パブリックドメイン）を加工（端末の中で使う）",
+                    onClick = { uriHandler.openUri("https://www.naturalearthdata.com") },
+                    showChevron = false
+                )
+                SettingsDivider()
+                SettingsClickableItem(
                     icon = Icons.Default.Train,
                     title = "鉄道の線路と駅（国土数値情報）",
                     subtitle = "国土交通省「国土数値情報（鉄道データ）」（CC BY 4.0）を加工（端末の中で使う）",

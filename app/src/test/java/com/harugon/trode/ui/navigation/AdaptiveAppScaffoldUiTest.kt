@@ -62,7 +62,7 @@ class AdaptiveAppScaffoldUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h891dp")
+    @Config(qualifiers = "ja-rJP-w411dp-h891dp")
     fun `スマートフォンの縦向きは下のバーで上下に分ける`() {
         show()
         compose.onNodeWithTag(NAVIGATION_BAR_TAG).assertExists()
@@ -71,7 +71,7 @@ class AdaptiveAppScaffoldUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w891dp-h411dp")
+    @Config(qualifiers = "ja-rJP-w891dp-h411dp")
     fun `スマートフォンの横向きはレールで左右に並べる`() {
         show()
         compose.onNodeWithTag(NAVIGATION_RAIL_TAG).assertExists()
@@ -80,7 +80,7 @@ class AdaptiveAppScaffoldUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w900dp-h1280dp")
+    @Config(qualifiers = "ja-rJP-w900dp-h1280dp")
     fun `幅 840dp 以上の縦向きのタブレットは、レールを引くと 840dp を切っても左右に並べる`() {
         show()
         compose.onNodeWithTag(NAVIGATION_RAIL_TAG).assertExists()
@@ -90,7 +90,7 @@ class AdaptiveAppScaffoldUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w673dp-h841dp")
+    @Config(qualifiers = "ja-rJP-w673dp-h841dp")
     fun `折りたたみの縦向きはレールで上下に分ける`() {
         show()
         compose.onNodeWithTag(NAVIGATION_RAIL_TAG).assertExists()
@@ -98,7 +98,7 @@ class AdaptiveAppScaffoldUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w1280dp-h800dp")
+    @Config(qualifiers = "ja-rJP-w1280dp-h800dp")
     fun `広い画面では、設定のカテゴリや個別の画面でもレールを残す`() {
         compose.setContent {
             TrodeTheme(darkTheme = false) {
@@ -109,7 +109,7 @@ class AdaptiveAppScaffoldUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w673dp-h841dp")
+    @Config(qualifiers = "ja-rJP-w673dp-h841dp")
     fun `折りたたみを本のように半分開くと、折り目で左右に並べる`() {
         compose.setContent {
             val density = LocalDensity.current.density

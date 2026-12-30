@@ -178,6 +178,14 @@ class SettingsViewModel @Inject constructor(
 
     fun setPoiSource(source: PoiSource) = timelineSettingsStore.setPoiSource(source)
 
+    /** 座標を送ることに同意しているか（していなければ、説明してから [setPoiSource] を呼ぶ） */
+    fun isPoiSourceAllowed(source: PoiSource): Boolean = timelineSettingsStore.isAllowed(source)
+
+    /** 施設データのない国の場所を OpenStreetMap で調べるか */
+    val osmFallback: StateFlow<Boolean> = timelineSettingsStore.osmFallback
+
+    fun setOsmFallback(enabled: Boolean) = timelineSettingsStore.setOsmFallback(enabled)
+
     /** 同梱または取り込んだ FSQ OS Places のデータ（どちらもなければ null） */
     val fsqData: StateFlow<FsqDataInfo?> = fsqPlacesStore.info
 
@@ -251,7 +259,7 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** トークンを消す（Mapbox の地図を選んでいた場合は国土地理院で表示する） */
+    /** トークンを消す（Mapbox の地図を選んでいた場合は初期値の地図で表示する） */
     fun clearMapboxToken() {
         mapSettingsStore.setMapboxToken(null)
         _mapboxTokenEdit.value = MapboxTokenEdit.Saved

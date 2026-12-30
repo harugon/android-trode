@@ -38,7 +38,7 @@ import java.time.LocalDate
 /** 市区町村: 達成率・新しく塗った一覧・都道府県と全国の行き来と、地図の形 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w360dp-h760dp-xhdpi")
+@Config(sdk = [35], qualifiers = "ja-rJP-w360dp-h760dp-xhdpi")
 class MunicipalitiesScreenTest {
     @get:Rule val compose = createComposeRule()
 

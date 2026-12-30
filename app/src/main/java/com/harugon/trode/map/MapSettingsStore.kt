@@ -1,6 +1,7 @@
 package com.harugon.trode.map
 
 import android.content.Context
+import com.harugon.trode.region.HomeCountry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,15 +20,17 @@ data class MapSettings(
     val mapboxToken: String? = null,
     /** ダークで表示している（設定 → 地図と表示 の「地図も暗くする」がオンのときだけ true にして渡す） */
     val dark: Boolean = false,
-    val language: MapLanguage = MapLanguage.JAPANESE
+    val language: MapLanguage = MapLanguage.JAPANESE,
+    /** 選んでいないとき・選んだ地図を表示できないときのスタイル（使い始めた国で決まる） */
+    val default: MapStyle = MapStyle.DEFAULT
 ) {
     /**
-     * 実際に表示するスタイル（トークンが必要なのに未設定なら国土地理院。
+     * 実際に表示するスタイル（トークンが必要なのに未設定なら初期値の地図。
      * ダークでトークンがあれば Mapbox Dark。国土地理院には暗い地図がないので、トークンがなければそのまま）
      */
     val effective: MapStyle
         get() = if (dark && MapStyle.MAPBOX_DARK.styleUri(mapboxToken) != null) MapStyle.MAPBOX_DARK
-        else MapStyle.effective(selected, mapboxToken)
+        else MapStyle.effective(selected, mapboxToken, default)
 
     /** 選んだスタイルと実際に表示しているスタイルが違う理由 */
     val override: MapStyleOverride
@@ -53,7 +56,7 @@ enum class MapStyleOverride {
     /** 選んだとおりに表示している */
     NONE,
 
-    /** Mapbox を選んだがトークンが未設定なので、国土地理院で表示している */
+    /** Mapbox を選んだがトークンが未設定なので、初期値の地図で表示している */
     NO_TOKEN,
 
     /** ダークで「地図も暗くする」がオンなので、Mapbox Dark で表示している */
@@ -66,21 +69,35 @@ enum class MapStyleOverride {
  * スタイルの選択はバックアップするが、アクセストークンは Webhook のシークレットと同じく
  * バックアップ・機種変更の転送から外す（data_extraction_rules.xml）。
  * トークンはソースに埋め込まず、ユーザーが設定画面で入力したものだけを使う。
+ *
+ * 選んでいないときの初期値は、初めて起動したときに1度だけ決めて残す（[Region]。あとで SIM や言語が変わっても地図は変わらない）。
+ * 前から使っている人は、これまでどおり国土地理院と日本語のまま。
  */
 @Singleton
 class MapSettingsStore @Inject constructor(
-    @ApplicationContext context: Context
+    @ApplicationContext private val context: Context,
+    private val homeCountry: HomeCountry = HomeCountry(context)
 ) {
+    /** 初期値の組（日本か、それ以外か） */
+    private enum class Region(val key: String, val style: MapStyle, val language: MapLanguage) {
+        JAPAN("jp", MapStyle.DEFAULT, MapLanguage.JAPANESE),
+        WORLD("world", MapStyle.DEFAULT_WORLD, MapLanguage.DEVICE)
+    }
+
     companion object {
         private const val PREFS_NAME = "map_settings"
         private const val SECRET_PREFS_NAME = "mapbox_token"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_STYLE = "style"
         private const val KEY_TOKEN = "token"
+        private const val KEY_REGION = "default_region"
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val secretPrefs = context.getSharedPreferences(SECRET_PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val region: Region = Region.entries.firstOrNull { it.key == prefs.getString(KEY_REGION, null) }
+        ?: decideRegion().also { prefs.edit().putString(KEY_REGION, it.key).apply() }
 
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<MapSettings> = _settings.asStateFlow()
@@ -110,9 +127,17 @@ class MapSettingsStore @Inject constructor(
         _settings.value = load()
     }
 
+    private fun decideRegion(): Region {
+        fun flag(prefs: String, key: String) = context.getSharedPreferences(prefs, Context.MODE_PRIVATE).getBoolean(key, false)
+        // 初回の案内を終えた・もう記録しているなら、この初期値ができる前から使っている人（OnboardingStore・ServiceStateManager の値）
+        val existing = flag("onboarding", "done") || flag("service_state_prefs", "service_enabled")
+        return if (existing || homeCountry.code().let { it == null || it == "JP" }) Region.JAPAN else Region.WORLD
+    }
+
     private fun load() = MapSettings(
-        language = MapLanguage.fromKey(prefs.getString(KEY_LANGUAGE, null)),
-        selected = MapStyle.fromKey(prefs.getString(KEY_STYLE, null)),
+        default = region.style,
+        language = MapLanguage.fromKey(prefs.getString(KEY_LANGUAGE, null), region.language),
+        selected = MapStyle.fromKey(prefs.getString(KEY_STYLE, null), region.style),
         mapboxToken = secretPrefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }
     )
 }

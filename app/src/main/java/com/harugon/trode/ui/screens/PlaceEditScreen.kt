@@ -29,6 +29,7 @@ import com.harugon.trode.timeline.PlacePoiNamer
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.NearbyPoiQuery
+import com.harugon.trode.ui.components.LocationConsentDialog
 import com.harugon.trode.ui.NearbyPoiState
 import com.harugon.trode.ui.OpenPlacesSearch
 import com.harugon.trode.ui.OpenPlacesState
@@ -66,6 +67,8 @@ private val categories = listOf(
  *
  * @param searchOnOpen 「施設から名前を選ぶ」を開いたら、すぐ近くの施設を探してよいか（自動取得の設定。前に位置を送った場所だけ）
  * @param onAssignPlace この滞在だけ場所が違うときに、「滞在先を変更」へ移る
+ * @param onAllowNearby 座標を外へ送る検索先を初めて使うときに、説明を読んで同意した
+ * @param openPlacesAllowed Open Places へ座標を送ることに、もう同意しているか
  */
 @Composable
 internal fun PlaceEditScreen(
@@ -81,7 +84,11 @@ internal fun PlaceEditScreen(
     onSearchOpenPlaces: (category: String) -> Unit = {},
     defaultNearbyQuery: NearbyPoiQuery = NearbyPoiQuery(PoiSource.DEFAULT, PlacePoiNamer.NEARBY_RADII_M.first()),
     save: VisitSave = VisitSave.Idle,
-    nested: Boolean = false
+    nested: Boolean = false,
+    onAllowNearby: (NearbyPoiQuery) -> Unit = {},
+    onDeclineNearby: () -> Unit = {},
+    openPlacesAllowed: Boolean = true,
+    onAllowOpenPlaces: () -> Unit = {}
 ) {
     // 表示名が種別ラベル（自宅/職場）や住所の場合は、ユーザー命名ではないので空欄から始める
     val initialName = item.placeName?.takeIf {
@@ -99,7 +106,7 @@ internal fun PlaceEditScreen(
     val selected = picked?.takeIf { it.refFor(name) != null }
     var autoPoiDismissed by rememberSaveable(item.placeId) { mutableStateOf(item.isAutoPoiDismissed) }
     // 「近くの施設」で選んでいる検索先と半径（この画面だけの切り替え。自動取得の設定は変えない）
-    var nearbyQuery by rememberSaveable(item.placeId, stateSaver = querySaver) { mutableStateOf(defaultNearbyQuery) }
+    var nearbyQuery by rememberSaveable(item.placeId, defaultNearbyQuery, stateSaver = querySaver) { mutableStateOf(defaultNearbyQuery) }
     var searching by rememberSaveable(item.placeId) { mutableStateOf(false) }
 
     // 自動で付いた名前（施設名など）は、空欄のときのヒントとして見せる
@@ -109,6 +116,22 @@ internal fun PlaceEditScreen(
                 it != item.addressShort
     }
     val nearby = nearbyPoi.takeIf { it.placeIdOrNull() == item.placeId } ?: NearbyPoiState.Idle
+    if (nearby is NearbyPoiState.NeedsConsent) {
+        LocationConsentDialog(nearby.query.source.label, automatic = false, onConfirm = { onAllowNearby(nearby.query) }, onDismiss = onDeclineNearby)
+    }
+    // Open Places で探そうとしているカテゴリ（座標を送ることに同意したら探す）
+    var openPlacesAsk by remember { mutableStateOf<String?>(null) }
+    openPlacesAsk?.let { category ->
+        LocationConsentDialog(
+            OPEN_PLACES_LABEL, automatic = false,
+            onConfirm = {
+                openPlacesAsk = null
+                onAllowOpenPlaces()
+                onSearchOpenPlaces(category)
+            },
+            onDismiss = { openPlacesAsk = null }
+        )
+    }
     // 自動取得で施設名が付いた場所（すでに位置を送った場所）だけ、開いたときに近くの施設を探す。
     // 自宅やその候補は位置を送らないよう、ボタンを押すまで探さない
     val searchAtOnce = searchOnOpen && item.hasPoiName && item.placeCategory != PlaceEntity.CATEGORY_HOME
@@ -185,7 +208,7 @@ internal fun PlaceEditScreen(
                                 state = openPlaces.takeIf { it.placeId == item.placeId } ?: OpenPlacesState(),
                                 selected = selected,
                                 onOpen = onOpenOpenPlaces,
-                                onSearch = onSearchOpenPlaces,
+                                onSearch = { if (openPlacesAllowed) onSearchOpenPlaces(it) else openPlacesAsk = it },
                                 onPick = ::pick
                             )
                         }
@@ -257,7 +280,7 @@ private fun NearbyPoiSection(
             }
         }
         when (state) {
-            NearbyPoiState.Idle -> OutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth()) {
+            NearbyPoiState.Idle, is NearbyPoiState.NeedsConsent -> OutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("近くの施設を探す")
@@ -313,6 +336,8 @@ private fun NearbyPoiSection(
         }
     }
 }
+
+private const val OPEN_PLACES_LABEL = "Open Places API"
 
 /** 例: 300m・1km */
 private fun radiusLabel(radiusM: Int): String =
@@ -503,6 +528,7 @@ private fun NearbyPoiState.placeIdOrNull(): Long? = when (this) {
     NearbyPoiState.Idle -> null
     is NearbyPoiState.Loading -> placeId
     is NearbyPoiState.Loaded -> placeId
+    is NearbyPoiState.NeedsConsent -> placeId
     is NearbyPoiState.Busy -> placeId
     is NearbyPoiState.Failed -> placeId
 }

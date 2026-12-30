@@ -35,6 +35,7 @@ internal fun PrivacySettingsScreen(
     val context = LocalContext.current
     val poi by viewModel.poiLookupEnabled.collectAsStateWithLifecycle()
     val source by viewModel.poiSource.collectAsStateWithLifecycle()
+    val osmFallback by viewModel.osmFallback.collectAsStateWithLifecycle()
     val route by viewModel.routeLookupEnabled.collectAsStateWithLifecycle()
     val dropbox by overview.dropbox.collectAsStateWithLifecycle()
     val webhook by overview.webhook.collectAsStateWithLifecycle()
@@ -86,6 +87,8 @@ internal fun PrivacySettingsScreen(
                     Icons.Default.Storefront, "施設名の自動取得",
                     when {
                         !poi -> "オフ"
+                        source == PoiSource.FSQ_OS_PLACES && osmFallback ->
+                            "オン・${source.label} を端末内で検索。データのない国では座標を ${PoiSource.OPEN_STREET_MAP.label} に送信"
                         source == PoiSource.FSQ_OS_PLACES -> "オン・${source.label} を端末内で検索（座標の送信なし）"
                         else -> "オン・滞在先の座標を ${source.label} に送信"
                     },
