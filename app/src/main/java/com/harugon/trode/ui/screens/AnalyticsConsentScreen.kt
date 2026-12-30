@@ -24,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 
 /**
  * 利用状況（Firebase。Google アナリティクスなど）を送ってよいかを、いちばん最初に聞く
@@ -45,44 +47,33 @@ fun AnalyticsConsentScreen(onAnswer: (Boolean) -> Unit) {
                 modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("利用状況を送ってもよいですか？", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(txt(R.string.share_usage_information), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "使いにくいところや、記録の途切れ・判定の間違いを見つけて直すために、アプリの使われ方を集めています。" +
-                        "送り先は Google の Firebase（アナリティクスなど）で、開発者が見ます。送らなくても、すべての機能をそのまま使えます。",
+                    txt(R.string.to_find_and_fix_what_is_hard_to_use_gaps),
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Section(
-                    "送るもの",
-                    "・開いた画面と、使った機能の種類（検索、書き出し、バックアップなど）\n" +
-                        "・初回の案内の、どの段階まで進んだか\n" +
-                        "・記録が途切れた時間・直した移動・名前の付かなかった滞在の数の範囲（「1〜9」など）と、途切れた理由の種類\n" +
-                        "・移動手段を直したときの、直す前の種類（歩行・走行・自転車・乗り物）\n" +
-                        "・起動と画面の表示の速さ、施設名や画像を調べる公開サービスとの通信の速さと成否（サービスのホスト名まで）、CPU とメモリの使用量\n" +
-                        "・アプリの起動と利用時間、アプリの版、機種、OS の版、言語、おおよその地域（IP アドレスから Google が推定します）\n" +
-                        "・このアプリだけで使う、ランダムな ID"
+                    txt(R.string.what_is_sent),
+                    txt(R.string.screens_you_open_and_the_kinds_of)
                 )
                 Section(
-                    "送らないもの",
-                    "・位置、経路、場所の名前、住所、タイムライン\n" +
-                        "・検索した言葉、質問、メモ、タグ、写真\n" +
-                        "・広告用の ID（広告には使いません）"
+                    txt(R.string.what_isnt_sent),
+                    txt(R.string.locations_routes_place_names_addresses)
                 )
                 Section(
-                    "受け取るもの",
-                    "・開発者からのお知らせ（アプリの中に表示します）\n" +
-                        "・外部サービスへの問い合わせを止めるなど、不具合を抑えるための設定"
+                    txt(R.string.what_you_receive),
+                    txt(R.string.announcements_from_the_developer_shown)
                 )
                 Text(
-                    "答えるまでは何も送りません。あとから 設定 → プライバシー → 利用状況を送る で、いつでも変えられます。" +
-                        "「クラッシュを送る」は別の設定で、ここでの答えでは変わりません。",
+                    txt(R.string.nothing_is_sent_until_you_answer_you_can),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(onClick = { showPrivacy = true }) { Text("プライバシーポリシーを読む") }
+                TextButton(onClick = { showPrivacy = true }) { Text(txt(R.string.read_the_privacy_policy)) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(onClick = { onAnswer(false) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("送らない") }
-                FilledTonalButton(onClick = { onAnswer(true) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("送ってもよい") }
+                FilledTonalButton(onClick = { onAnswer(false) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text(txt(R.string.dont_share)) }
+                FilledTonalButton(onClick = { onAnswer(true) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text(txt(R.string.share)) }
             }
         }
     }

@@ -1,6 +1,9 @@
 package com.harugon.trode.diagnostics
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.RecordingEventEntity
+import com.harugon.trode.i18n.txt
 
 /**
  * 記録の出来事・記録制御のログを、画面で読みやすくまとめたもの
@@ -21,12 +24,14 @@ data class EventLine(
 )
 
 /** 記録制御のログの絞り込み */
-enum class TraceFilter(val label: String) {
-    ALL("すべて"),
-    LOCATION("測位の間隔"),
-    MOTION("動きの検知"),
-    ACTIVITY("行動認識"),
-    OTHER("その他")
+enum class TraceFilter(@param:StringRes private val labelRes: Int) {
+    ALL(R.string.all),
+    LOCATION(R.string.location_interval),
+    MOTION(R.string.motion_detection),
+    ACTIVITY(R.string.activity_recognition),
+    OTHER(R.string.other);
+
+    val label: String get() = txt(labelRes)
 }
 
 /** 出来事の言葉と、並べ方（純粋ロジック） */
@@ -48,35 +53,35 @@ object EventLog {
         return result
     }
 
-    private const val IGNORED_MOTION = "動きの検知（無視）"
+    private val IGNORED_MOTION: String get() = txt(R.string.motion_detection_ignored)
 
     private fun lineOf(event: RecordingEventEntity): EventLine {
         val detail = event.detail?.takeIf { it.isNotBlank() }
         val type = runCatching { RecordingEventType.valueOf(event.type) }.getOrNull()
         val (title, note) = when (type) {
-            RecordingEventType.RECORDING_STARTED -> "記録を始めました" to null
-            RecordingEventType.RECORDING_STOPPED -> "記録を止めました" to null
-            RecordingEventType.DEVICE_BOOT -> "端末が起動しました" to null
-            RecordingEventType.PROCESS_EXIT -> "アプリが終了しました" to listOfNotNull(
-                ExitReasons.codeOf(event.detail)?.let(ExitReasons::label) ?: "理由不明",
+            RecordingEventType.RECORDING_STARTED -> txt(R.string.recording_started) to null
+            RecordingEventType.RECORDING_STOPPED -> txt(R.string.recording_stopped) to null
+            RecordingEventType.DEVICE_BOOT -> txt(R.string.device_started) to null
+            RecordingEventType.PROCESS_EXIT -> txt(R.string.the_app_was_closed) to listOfNotNull(
+                ExitReasons.codeOf(event.detail)?.let(ExitReasons::label) ?: txt(R.string.unknown_reason),
                 event.detail?.substringAfter('|', "")?.takeIf { it.isNotBlank() }
-            ).joinToString("・")
-            RecordingEventType.SETTING_ISSUE -> "記録を止める設定があります" to detail
-            RecordingEventType.SERVICE_RECOVERED -> "止まっていた記録を再開しました" to null
-            RecordingEventType.POWER_STATE -> "電池まわりの状態が変わりました" to (PowerState.decode(event.detail)?.describe() ?: detail)
+            ).joinToString(txt(R.string.dot_separator))
+            RecordingEventType.SETTING_ISSUE -> txt(R.string.a_setting_is_stopping_the_recording) to detail
+            RecordingEventType.SERVICE_RECOVERED -> txt(R.string.resumed_a_recording_that_had_stopped) to null
+            RecordingEventType.POWER_STATE -> txt(R.string.battery_related_state_changed) to (PowerState.decode(event.detail)?.describe() ?: detail)
             RecordingEventType.DEVICE_IDLE ->
-                (if (PowerLabels.isIdle(event.detail)) "端末がスリープに入りました" else "端末がスリープから戻りました") to null
-            RecordingEventType.AR_REGISTERED -> "行動認識の登録" to detail
-            RecordingEventType.AR_FIRST_RESULT -> "行動認識を受信" to detail
-            RecordingEventType.AR_NO_RESULT -> "行動認識の受信に失敗" to detail
-            RecordingEventType.MOTION_TRIGGER -> (if (detail != null && "無視" in detail) IGNORED_MOTION else "動きの検知") to detail
-            RecordingEventType.PROBE_STARTED -> "高頻度の測位を開始" to detail
-            RecordingEventType.PROBE_ENDED -> "高頻度の測位を終了" to detail
-            RecordingEventType.GPS_PROMOTION -> "位置から移動に切り替え" to detail
-            RecordingEventType.GPS_SETTLED -> "位置から静止に切り替え" to detail
-            RecordingEventType.LOCATION_REQUEST -> "測位の間隔を変更" to detail
-            RecordingEventType.FAST_FIXES -> "車の移動の1秒ごとの測位" to detail
-            RecordingEventType.STEP_SENSOR -> "歩数センサー" to detail
+                (if (PowerLabels.isIdle(event.detail)) txt(R.string.the_device_went_to_sleep) else txt(R.string.the_device_woke_up_from_sleep)) to null
+            RecordingEventType.AR_REGISTERED -> txt(R.string.activity_recognition_registered) to detail
+            RecordingEventType.AR_FIRST_RESULT -> txt(R.string.activity_recognition_received) to detail
+            RecordingEventType.AR_NO_RESULT -> txt(R.string.failed_to_receive_activity_recognition) to detail
+            RecordingEventType.MOTION_TRIGGER -> (if (detail != null && "無視" in detail) IGNORED_MOTION else txt(R.string.motion_detection)) to detail
+            RecordingEventType.PROBE_STARTED -> txt(R.string.frequent_location_started) to detail
+            RecordingEventType.PROBE_ENDED -> txt(R.string.frequent_location_ended) to detail
+            RecordingEventType.GPS_PROMOTION -> txt(R.string.switched_to_moving_based_on_location) to detail
+            RecordingEventType.GPS_SETTLED -> txt(R.string.switched_to_still_based_on_location) to detail
+            RecordingEventType.LOCATION_REQUEST -> txt(R.string.location_interval_changed) to detail
+            RecordingEventType.FAST_FIXES -> txt(R.string.one_second_location_while_driving) to detail
+            RecordingEventType.STEP_SENSOR -> txt(R.string.step_sensor) to detail
             null -> event.type to detail
         }
         return EventLine(event.eventId, event.time, event.time, title, note, filterOf(type))

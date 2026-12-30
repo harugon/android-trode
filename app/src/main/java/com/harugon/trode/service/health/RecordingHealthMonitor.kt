@@ -16,6 +16,8 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.onboarding.OnboardingStore
 import com.harugon.trode.service.RecordingPermissions
 import com.harugon.trode.service.ServiceStateManager
@@ -117,19 +119,19 @@ class RecordingHealthMonitor @Inject constructor(
         )
         if (!notify || !canNotify()) return
 
-        val text = if (issues.size == 1) issues.first().title else "${issues.first().title} ほか${issues.size - 1}件"
+        val text = if (issues.size == 1) issues.first().title else txt(R.string.and_more, issues.first().title, issues.size - 1)
         // 記録の状態と対処を表示する設定トップを開く
         val openApp = AppLinks.pendingIntent(context, AppDestination.RECORDING_SETTINGS, REQUEST_OPEN)
         // ロック画面では、どの設定かまでは出さない
         val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
-            .setContentTitle("記録が途切れるおそれがあります")
+            .setContentTitle(txt(R.string.recording_may_be_interrupted))
             .build()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
-            .setContentTitle("記録が途切れるおそれがあります")
+            .setContentTitle(txt(R.string.recording_may_be_interrupted))
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(issues.joinToString("\n") { "・${it.title}" }))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(issues.joinToString("\n") { txt(R.string.bullet_item, it.title) }))
             .setContentIntent(openApp)
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -149,8 +151,8 @@ class RecordingHealthMonitor @Inject constructor(
 
     /** 警告の通知チャンネル（記録中の常駐通知とは分け、ユーザーが個別にオフにできるようにする） */
     fun createNotificationChannel() {
-        val channel = NotificationChannel(CHANNEL_ID, "記録の警告", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "記録が途切れるおそれのある端末の設定をお知らせします（1日1回まで）"
+        val channel = NotificationChannel(CHANNEL_ID, txt(R.string.recording_warnings), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = txt(R.string.tells_you_about_device_settings_that_may)
         }
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
     }

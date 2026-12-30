@@ -40,6 +40,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.PlaceLook
 import com.harugon.trode.ui.theme.iconOn
 
@@ -189,13 +191,13 @@ internal fun StatsPlaceRow(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (onClick != null) Modifier.clickable(onClickLabel = "場所の詳細を開く", role = Role.Button, onClick = onClick)
+                if (onClick != null) Modifier.clickable(onClickLabel = txt(R.string.open_place_details), role = Role.Button, onClick = onClick)
                 else Modifier
             )
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = listOfNotNull("${rank}位", name, supporting, trailing).joinToString("、")
+                contentDescription = listOfNotNull(txt(R.string.rank_number, rank), name, supporting, trailing).joinToString(txt(R.string.list_separator))
             },
         verticalAlignment = Alignment.CenterVertically
     ) {

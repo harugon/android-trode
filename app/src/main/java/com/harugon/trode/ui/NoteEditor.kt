@@ -5,8 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
+import com.harugon.trode.R
 import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.inZone
 import com.harugon.trode.timeline.NoteTags
 import com.harugon.trode.timeline.Notes
@@ -18,7 +22,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
-import java.util.Locale
 
 /**
  * 書いている途中のメモ
@@ -63,32 +66,32 @@ data class NoteDraft(
     )
 
     companion object {
-        private val dayTitle = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPANESE)
+        private val dayTitle by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
 
         /** この日のメモ */
         fun day(day: TimelineDay, note: NoteEntity?): NoteDraft = NoteDraft(
             target = NoteEntity.DAY, localDate = day.date.toEpochDay(), startTime = day.start, endTime = day.end,
-            title = "${dayTitle.format(day.date)}のメモ"
+            title = txt(R.string.note_for_3, dayTitle.format(day.date))
         ).with(note)
 
         /** 訪問・移動のメモ（記録なしの区間には付けない） */
         fun item(item: TimelineItem, date: LocalDate, zone: ZoneId, note: NoteEntity?): NoteDraft {
             val name = if (item.isVisit) item.placeName ?: item.addressShort ?: PlaceEntity.UNKNOWN_PLACE_NAME else item.tripTitle
-            val time = SimpleDateFormat("H:mm", Locale.JAPANESE).inZone(zone).format(Date(item.startTime))
+            val time = SimpleDateFormat("H:mm", textLocale()).inZone(zone).format(Date(item.startTime))
             return NoteDraft(
                 target = targetOf(item), localDate = date.toEpochDay(), startTime = item.startTime, endTime = item.endTime,
                 placeId = item.placeId, label = name,
                 title = when {
-                    item.continuesFromPreviousDay -> "$name・前日からの訪問"
-                    item.isVisit -> "$name・$time の訪問"
-                    else -> "$name・$time の移動"
+                    item.continuesFromPreviousDay -> txt(R.string.visit_since_the_day_before, name)
+                    item.isVisit -> txt(R.string.visit_at, name, time)
+                    else -> txt(R.string.trip_at, name, time)
                 }
             ).with(note)
         }
 
         /** 場所のメモ */
         fun place(place: PlaceEntity, note: NoteEntity?): NoteDraft = NoteDraft(
-            target = NoteEntity.PLACE, placeId = place.placeId, label = place.displayName, title = "${place.displayName}のメモ"
+            target = NoteEntity.PLACE, placeId = place.placeId, label = place.displayName, title = txt(R.string.note_for_3, place.displayName)
         ).with(note)
 
         /** 付け先がなくなったメモ（付け先はそのままで、中身だけを直す） */

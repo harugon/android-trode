@@ -1,6 +1,11 @@
 package com.harugon.trode.widget
 
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.service.RecordingSnapshot
 import com.harugon.trode.service.RecordingStatus
 import com.harugon.trode.service.RecordingStatusTexts
@@ -9,11 +14,11 @@ import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.TimelineEntry
 import com.harugon.trode.timeline.TripSegment
 import com.harugon.trode.timeline.VisitSegment
+import com.harugon.trode.ui.UiFormats
 import com.harugon.trode.ui.navigation.AppDestination
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * 今の様子（主表示のアイコン。タイムラインの滞在・移動の色の意味とそろえる）
@@ -53,7 +58,7 @@ data class WidgetContent(
     val warning: Boolean get() = tone == RecordingStatus.Tone.ERROR
 
     /** 今日の要約（1行） */
-    val today: String get() = "今日: 移動 $distance ・ $places"
+    val today: String get() = txt(R.string.today_traveled, distance, places)
 
     /** 1行しか出せないときの文言（問題があれば状態、なければ今いる場所・移動の様子） */
     val singleLine: String get() = if (status == RecordingStatus.RECORDING) headline else statusText
@@ -75,8 +80,8 @@ data class WidgetContent(
  */
 object WidgetContents {
 
-    private val timeOnly = DateTimeFormatter.ofPattern("H:mm", Locale.JAPAN)
-    private val dateTime = DateTimeFormatter.ofPattern("M/d H:mm", Locale.JAPAN)
+    private val timeOnly by localized { DateTimeFormatter.ofPattern("H:mm", textLocale()) }
+    private val dateTime by localized { DateTimeFormatter.ofPattern(txt(R.string.date_format_mmm_d_h_mm), textLocale()) }
 
     /**
      * @param snapshot 記録の状態（ServiceStateManager.currentStatus）
@@ -102,20 +107,20 @@ object WidgetContents {
             is VisitSegment -> {
                 activity = WidgetActivity.STAY
                 when {
-                    !showPlaceNames -> if (fresh && s.isOngoing) "滞在中" else "最後に確認: 滞在"
-                    fresh && s.isOngoing -> "${placeName}に滞在中"
-                    else -> "最後に確認: $placeName"
+                    !showPlaceNames -> if (fresh && s.isOngoing) txt(R.string.staying) else txt(R.string.last_known_staying)
+                    fresh && s.isOngoing -> txt(R.string.at, placeName)
+                    else -> txt(R.string.last_known, placeName)
                 }
             }
             is TripSegment -> {
                 activity = WidgetActivity.MOVE
                 mode = s.mode
-                if (fresh && s.isOngoing) "${s.displayLabel}で移動中" else "最後に確認: ${s.displayLabel}で移動"
+                if (fresh && s.isOngoing) txt(R.string.traveling_by, s.displayLabel) else txt(R.string.last_known_moving_by, s.displayLabel)
             }
             else -> when (status) {
-                RecordingStatus.WAITING_FIRST_FIX -> "現在地を取得しています"
-                RecordingStatus.STOPPED -> "今日の記録はありません"
-                else -> "今日の記録はまだありません"
+                RecordingStatus.WAITING_FIRST_FIX -> txt(R.string.getting_your_location)
+                RecordingStatus.STOPPED -> txt(R.string.no_records_today)
+                else -> txt(R.string.no_records_yet_today)
             }
         }
 
@@ -127,9 +132,9 @@ object WidgetContents {
             activity = activity,
             mode = mode,
             headline = headline,
-            distance = String.format(Locale.JAPAN, "%.1fkm", summary.distanceMeters / 1000),
-            places = "${summary.placeCount}か所",
-            lastFix = lastFixAt.takeIf { it > 0L }?.let { "最終測位 ${formatTime(it, now, zone)}" }
+            distance = UiFormats.kilometers(summary.distanceMeters / 1000),
+            places = txtCount(R.plurals.places_2, summary.placeCount, summary.placeCount),
+            lastFix = lastFixAt.takeIf { it > 0L }?.let { txt(R.string.last_fix_3, formatTime(it, now, zone)) }
         )
     }
 
@@ -142,10 +147,10 @@ object WidgetContents {
         statusDetail = null,
         activity = WidgetActivity.STAY,
         mode = null,
-        headline = "カフェに滞在中",
+        headline = txt(R.string.at_a_cafe),
         distance = "2.5km",
-        places = "3か所",
-        lastFix = "最終測位 9:41"
+        places = txt(R.string.n3_places),
+        lastFix = txt(R.string.last_fix_9_41)
     )
 
     /** 今日なら時刻だけ、それより前なら日付も付ける */

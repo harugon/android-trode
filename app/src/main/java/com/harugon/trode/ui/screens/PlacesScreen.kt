@@ -21,6 +21,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.ui.PlaceDetailViewModel
 import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.MapFocus
@@ -178,7 +181,10 @@ fun PlacesScreen(
     onOpenHere: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
     viewModel: PlacesViewModel = hiltViewModel()
 ) {
-    val mode by viewModel.mode.collectAsStateWithLifecycle()
+    val visited by viewModel.visited.collectAsStateWithLifecycle()
+    val modes = remember(visited) { PlacesMode.available(visited) }
+    val chosen by viewModel.mode.collectAsStateWithLifecycle()
+    val mode = chosen.takeIf { it in modes } ?: PlacesMode.PLACES
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     BackHandler(fullscreen) { fullscreen = false }
     val twoPane = LocalWindowLayout.current?.useTwoPane == true
@@ -186,7 +192,7 @@ fun PlacesScreen(
 
     @Composable
     fun ModeButtons(modifier: Modifier) {
-        ChoiceButtons(PlacesMode.entries.map { it.label }, mode.ordinal, { viewModel.setMode(PlacesMode.entries[it]) }, modifier)
+        ChoiceButtons(modes.map { it.label(visited) }, modes.indexOf(mode), { viewModel.setMode(modes[it]) }, modifier)
     }
 
     @Composable
@@ -249,7 +255,7 @@ internal fun PlacesPaneHeader(onOpenSearch: () -> Unit, modeButtons: @Composable
     ) {
         modeButtons(Modifier.weight(1f))
         IconButton(onClick = onOpenSearch) {
-            Icon(Icons.Default.Search, contentDescription = "場所を検索")
+            Icon(Icons.Default.Search, contentDescription = txt(R.string.search_places))
         }
     }
 }
@@ -427,11 +433,11 @@ private fun PlacesList(
         if (!state.filter.isAll) {
             // 選んだ都市や種類が新しい期間の候補から消えても、条件と解除手段を残す。
             item(key = "active-filter") {
-                val label = state.filter.city ?: state.filter.kind?.label ?: "名前なし"
+                val label = state.filter.city ?: state.filter.kind?.label ?: txt(R.string.no_name)
                 TextButton(onClick = { onFilterChange(PlaceFilter()) }, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Icon(Icons.Default.FilterAltOff, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(label + "　絞り込みを解除")
+                    Text(label + txt(R.string.clear_filter_2))
                 }
             }
         }
@@ -442,7 +448,7 @@ private fun PlacesList(
                 }
             }
             listings.isEmpty() -> item(key = "empty") {
-                StatsEmpty(icon = Icons.Default.Place, text = "${state.period.emptyLabel}訪れた場所はありません")
+                StatsEmpty(icon = Icons.Default.Place, text = txt(R.string.no_places_visited, state.period.emptyLabel))
             }
             else -> {
                 if (state.cities.size >= 2 && !dense) {
@@ -451,7 +457,7 @@ private fun PlacesList(
                 item(key = "header") { PlacesHeader(state, onSortChange) }
                 if (state.shown.isEmpty()) {
                     item(key = "filtered-empty") {
-                        StatsEmpty(icon = Icons.Default.FilterAltOff, text = "条件に合う場所はありません")
+                        StatsEmpty(icon = Icons.Default.FilterAltOff, text = txt(R.string.no_places_match))
                     }
                 }
                 items(state.shown, key = { "place-${it.place.placeId}" }) { listing ->
@@ -465,9 +471,9 @@ private fun PlacesList(
 /** 期間の名前を文の頭に置く形（例: 直近30日に） */
 private val PlacesPeriod.emptyLabel: String
     get() = when (this) {
-        PlacesPeriod.MONTH -> "直近30日に"
-        PlacesPeriod.YEAR -> "直近1年に"
-        PlacesPeriod.ALL -> "これまでに"
+        PlacesPeriod.MONTH -> txt(R.string.in_the_last_30_days)
+        PlacesPeriod.YEAR -> txt(R.string.in_the_last_year)
+        PlacesPeriod.ALL -> txt(R.string.so_far)
     }
 
 /** 期間の切り替え（統計の日・週・月・年と同じ、つながったボタンの組） */
@@ -521,7 +527,7 @@ private fun PlacesPeriodChip(selected: PlacesPeriod, onSelect: (PlacesPeriod) ->
             onClick = { expanded = true },
             label = { Text(selected.label) },
             trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
-            modifier = Modifier.semantics { contentDescription = "期間: ${selected.label}" }
+            modifier = Modifier.semantics { contentDescription = txt(R.string.period_2, selected.label) }
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             PlacesPeriod.entries.forEach { period ->
@@ -532,7 +538,7 @@ private fun PlacesPeriodChip(selected: PlacesPeriod, onSelect: (PlacesPeriod) ->
                         expanded = false
                     },
                     leadingIcon = if (period == selected) {
-                        { Icon(Icons.Default.Check, contentDescription = "選択中") }
+                        { Icon(Icons.Default.Check, contentDescription = txt(R.string.selected_text)) }
                     } else null
                 )
             }
@@ -562,7 +568,7 @@ private fun PlacesFilterRow(
             FilterChip(
                 selected = state.filter.isAll,
                 onClick = { onFilterChange(PlaceFilter()) },
-                label = { Text("すべて $all") }
+                label = { Text(txt(R.string.all_3, all)) }
             )
         }
         if (state.unnamedCount > 0) {
@@ -570,7 +576,7 @@ private fun PlacesFilterRow(
                 FilterChip(
                     selected = state.filter.unnamedOnly,
                     onClick = { onFilterChange(if (state.filter.unnamedOnly) PlaceFilter() else PlaceFilter(unnamedOnly = true)) },
-                    label = { Text("名前なし ${state.unnamedCount}") },
+                    label = { Text(txt(R.string.no_name_2, state.unnamedCount)) },
                     leadingIcon = { Icon(Icons.Default.EditLocationAlt, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
                 )
             }
@@ -616,7 +622,7 @@ private fun PlacesFilterRow(
 private fun PlacesCityRow(state: PlacesUiState, onFilterChange: (PlaceFilter) -> Unit) {
     val cities = state.cities.take(PlacesUiState.MAX_CITIES)
     Column(modifier = Modifier.padding(top = 8.dp)) {
-        StatsSectionHeader("都市", modifier = Modifier.padding(horizontal = 16.dp))
+        StatsSectionHeader(txt(R.string.cities), modifier = Modifier.padding(horizontal = 16.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -633,7 +639,7 @@ private fun PlacesCityRow(state: PlacesUiState, onFilterChange: (PlaceFilter) ->
         }
         state.filter.city?.let { state.cityImages[it] }?.let { image ->
             Text(
-                "画像: ${image.attribution}",
+                txt(R.string.image, image.attribution),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -648,14 +654,14 @@ private fun PlacesCityRow(state: PlacesUiState, onFilterChange: (PlaceFilter) ->
 @Composable
 private fun CityCard(listing: CityListing, image: CommonsImage?, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    val summary = "${listing.placeCount}か所・${listing.visitCount}回"
+    val summary = txt(R.string.places_visits, listing.placeCount, listing.visitCount)
     Column(
         modifier = Modifier
             .width(CITY_CARD_WIDTH)
             .clip(shape)
             .selectable(selected = selected, onClick = onClick)
             .semantics(mergeDescendants = true) {
-                contentDescription = "${listing.city.name}、$summary"
+                contentDescription = txt(R.string.name_and_summary, listing.city.name, summary)
             }
             .testTag(placesCityTag(listing.city.key))
     ) {
@@ -728,11 +734,11 @@ private fun PlacesHeader(state: PlacesUiState, onSortChange: (PlaceSort) -> Unit
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatsSectionHeader(
-            title = "${state.shown.size}か所",
+            title = txtCount(R.plurals.places_2, state.shown.size, state.shown.size),
             subtitle = when {
-                state.filter.unnamedOnly -> "タップして名前を付けられます"
-                state.filter.city != null -> state.cities.firstOrNull { it.city.key == state.filter.city }?.city?.name?.let { "${it}の場所" }
-                state.shown.isNotEmpty() -> "地図を長押しすると、来た日が分かります"
+                state.filter.unnamedOnly -> txt(R.string.tap_to_give_it_a_name)
+                state.filter.city != null -> state.cities.firstOrNull { it.city.key == state.filter.city }?.city?.name?.let { txt(R.string.places_in, it) }
+                state.shown.isNotEmpty() -> txt(R.string.press_and_hold_the_map_to_see_when_you)
                 else -> null
             },
             modifier = Modifier.weight(1f)
@@ -740,7 +746,7 @@ private fun PlacesHeader(state: PlacesUiState, onSortChange: (PlaceSort) -> Unit
         Box {
             TextButton(
                 onClick = { expanded = true },
-                modifier = Modifier.semantics { contentDescription = "並べ方: ${state.sort.label}" }
+                modifier = Modifier.semantics { contentDescription = txt(R.string.sort, state.sort.label) }
             ) {
                 Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
@@ -749,13 +755,13 @@ private fun PlacesHeader(state: PlacesUiState, onSortChange: (PlaceSort) -> Unit
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 PlaceSort.entries.forEach { sort ->
                     DropdownMenuItem(
-                        text = { Text(sort.label + "の順") },
+                        text = { Text(sort.label + txt(R.string.first)) },
                         onClick = {
                             onSortChange(sort)
                             expanded = false
                         },
                         leadingIcon = if (sort == state.sort) {
-                            { Icon(Icons.Default.Check, contentDescription = "選択中") }
+                            { Icon(Icons.Default.Check, contentDescription = txt(R.string.selected_text)) }
                         } else null
                     )
                 }
@@ -766,11 +772,11 @@ private fun PlacesHeader(state: PlacesUiState, onSortChange: (PlaceSort) -> Unit
 
 /** 一覧の行の補足（例: 12回・合計 8時間30分・最後に来た日 昨日） */
 internal fun placeListingSupporting(listing: PlaceListing, clock: AppClock): String =
-    "${listing.visitCount}回・合計 ${UiFormats.duration(listing.totalDurationMs)}・最後に来た日 ${relativeDay(listing.lastVisitAt, clock)}"
+    txtCount(R.plurals.visits_in_total_last_visit, listing.visitCount, listing.visitCount, UiFormats.duration(listing.totalDurationMs), relativeDay(listing.lastVisitAt, clock))
 
 /** 一覧の行の2行目（種類。名前の分からない場所は「名前なし」と住所） */
 internal fun placeListingDetail(listing: PlaceListing): String? = when {
-    listing.unnamed -> listOfNotNull("名前なし", listing.place.addressShort?.takeIf { it != listing.place.displayName }).joinToString("・")
+    listing.unnamed -> listOfNotNull(txt(R.string.no_name), listing.place.addressShort?.takeIf { it != listing.place.displayName }).joinToString(txt(R.string.dot_separator))
     else -> placeKindText(listing.place)
 }
 
@@ -784,14 +790,14 @@ private fun PlaceListingRow(listing: PlaceListing, clock: AppClock, onClick: () 
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                onClickLabel = if (listing.unnamed) "場所の詳細を開いて名前を付ける" else "場所の詳細を開く",
+                onClickLabel = if (listing.unnamed) txt(R.string.open_place_details_to_give_it_a_name) else txt(R.string.open_place_details),
                 role = Role.Button,
                 onClick = onClick
             )
             .heightIn(min = 64.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = listOfNotNull(place.displayName, supporting, detail).joinToString("、")
+                contentDescription = listOfNotNull(place.displayName, supporting, detail).joinToString(txt(R.string.list_separator))
             }
             .testTag(placesRowTag(place.placeId)),
         verticalAlignment = Alignment.CenterVertically

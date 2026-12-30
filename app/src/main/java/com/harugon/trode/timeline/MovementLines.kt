@@ -1,7 +1,9 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
-import kotlin.math.abs
+import com.harugon.trode.i18n.txt
 import kotlin.math.cos
 import kotlin.math.hypot
 
@@ -28,11 +30,13 @@ class MovementLineSet(val paths: List<MovementPath>, val days: Int) {
     val isEmpty get() = paths.isEmpty()
 }
 
-enum class HeatFilter(val label: String, private vararg val modes: MovementMode) {
-    ALL("すべて"),
-    FOOT("徒歩・走行", MovementMode.WALKING, MovementMode.RUNNING),
-    BIKE("自転車", MovementMode.BICYCLE),
-    VEHICLE("車・電車", MovementMode.VEHICLE);
+enum class HeatFilter(@param:StringRes private val labelRes: Int, private vararg val modes: MovementMode) {
+    ALL(R.string.all),
+    FOOT(R.string.walking_and_running, MovementMode.WALKING, MovementMode.RUNNING),
+    BIKE(R.string.cycling, MovementMode.BICYCLE),
+    VEHICLE(R.string.car_and_train, MovementMode.VEHICLE);
+
+    val label: String get() = txt(labelRes)
 
     internal fun includes(mode: MovementMode) = modes.isEmpty() || mode in modes
 }
@@ -93,10 +97,13 @@ object MovementLines {
             var run = mutableListOf<DoubleArray>()
             fun flush() {
                 if (run.size >= 2) {
-                    val kept = simplify(run, DAY_TOLERANCE_METERS)
-                    paths += MovementPath(
-                        trip.mode, DoubleArray(kept.size * 2) { kept[it / 2][it % 2] }, trip.startTime, trip.endTime, airborne
-                    )
+                    // 日付変更線で両側に境界点を補い、描ける線は捨てない。
+                    for (part in GeoMath.splitAtDateline(run.map { it[1] to it[0] })) {
+                        val kept = simplify(part.map { doubleArrayOf(it.second, it.first) }, DAY_TOLERANCE_METERS)
+                        paths += MovementPath(
+                            trip.mode, DoubleArray(kept.size * 2) { kept[it / 2][it % 2] }, trip.startTime, trip.endTime, airborne
+                        )
+                    }
                 }
                 run = mutableListOf()
             }
@@ -109,8 +116,7 @@ object MovementLines {
                 val end = minOf(b.fixTime, trip.endTime)
                 if (end <= start) { flush(); continue }
                 val distance = GeoMath.distance(a.latitude, a.longitude, b.latitude, b.longitude)
-                // 日付変更線をまたぐ線は、地球を一周させずにそこで切る。
-                if (!distance.isFinite() || distance > MAX_STEP_METERS || abs(b.longitude - a.longitude) > 180) { flush(); continue }
+                if (!distance.isFinite() || distance > MAX_STEP_METERS) { flush(); continue }
                 val from = at(a, b, start)
                 val to = at(a, b, end)
                 val last = run.lastOrNull()
@@ -160,7 +166,7 @@ object MovementLines {
         if (time == a.fixTime) return doubleArrayOf(a.longitude, a.latitude)
         if (time == b.fixTime) return doubleArrayOf(b.longitude, b.latitude)
         val t = (time - a.fixTime).toDouble() / (b.fixTime - a.fixTime)
-        return doubleArrayOf(a.longitude + (b.longitude - a.longitude) * t, a.latitude + (b.latitude - a.latitude) * t)
+        return doubleArrayOf(GeoMath.interpolateLongitude(a.longitude, b.longitude, t), a.latitude + (b.latitude - a.latitude) * t)
     }
 
     /** Douglas-Peucker。経度・緯度を、その線の緯度で近似したメートルに直して比べる。 */

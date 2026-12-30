@@ -413,4 +413,25 @@ class TrackSmootherTest {
         assertNotNull(value)
         return value!!
     }
+
+    @Test
+    fun `日付変更線を越える直線の平滑化は通常の地域と同じ`() {
+        val points = (0..20).map { i ->
+            LocationEntity(
+                fixTime = i * 5_000L, receivedAt = 0, savedAt = 0, latitude = originLat,
+                longitude = GeoMath.normalizeLongitude(179.9998 + i * 0.00004),
+                accuracy = 5f, provider = LocationEntity.PROVIDER_GPS
+            )
+        }
+        val ordinary = points.map { it.copy(longitude = 139.0 + GeoMath.longitudeDelta(points.first().longitude, it.longitude)) }
+        val noise = TrackSmoother.accelerationNoiseFor(MovementMode.WALKING)
+        val smoothed = TrackSmoother.smooth(points, noise)
+        val expected = TrackSmoother.smooth(ordinary, noise)
+        smoothed.zip(expected).forEach { (actual, normal) ->
+            assertTrue(actual.longitude in -180.0..180.0)
+            val expectedLon = GeoMath.normalizeLongitude(points.first().longitude + normal.longitude - 139.0)
+            assertTrue(GeoMath.distance(actual.latitude, actual.longitude, normal.latitude, expectedLon) < 0.01)
+        }
+    }
+
 }

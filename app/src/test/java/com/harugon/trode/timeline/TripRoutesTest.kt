@@ -563,4 +563,16 @@ class TripRoutesTest {
         val newer = correction.copy(kind = "ROAD_VEHICLE", createdAt = 2)
         assertEquals(VehicleKind.ROAD_VEHICLE, TripRoutes.correctedKind(listOf(correction, newer), 1_000, 11_000))
     }
+
+    @Test
+    fun `日付変更線の線路は近くで一致し反対側では一致しない`() {
+        val way = listOf(lat to 179.999, lat to -179.999)
+        assertEquals(0.0, TripRoutes.distanceToLine(lat to 180.0, way), 0.01)
+        assertTrue(TripRoutes.distanceToLine(lat to 0.0, way) > 1_000_000)
+        val result = TripRoutes.buildQuery(listOf(RouteSample(lat, 179.999, 100.0, part = 0), RouteSample(lat, -179.999, 100.0, part = 0)))
+        val bbox = result.substringAfter("[bbox:").substringBefore("]").split(",").map(String::toDouble)
+        assertTrue(bbox[1] > bbox[3])
+        assertTrue(bbox[1] in 170.0..180.0 && bbox[3] in -180.0..-170.0)
+    }
+
 }

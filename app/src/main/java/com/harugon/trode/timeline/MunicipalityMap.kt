@@ -1,5 +1,7 @@
 package com.harugon.trode.timeline
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import java.io.DataInputStream
 import java.io.InputStream
 import java.util.zip.InflaterInputStream
@@ -119,24 +121,28 @@ internal class MunicipalityLines(private val starts: IntArray, val x: IntArray, 
  *
  * android.* に依存しないため、JVMユニットテストで検証できる。
  *
+ * 国の境界（[CountryMap]）も同じ形式で持ち、点の調べ方を共有する。
+ *
  * @property prefectures 都道府県の名前（番号の順。[prefectureName] で引く）
+ * @param cell 面を探すための区画の大きさ（広い国は区画を大きくして、区画の数を抑える）
  */
 class MunicipalityMap internal constructor(
     val prefectures: List<String>,
     val municipalities: List<Municipality>,
-    internal val lines: MunicipalityLines
+    internal val lines: MunicipalityLines,
+    private val cell: Int = CELL
 ) {
     private class Entry(val municipality: Municipality, val area: MunicipalityArea)
 
     private val byCode = municipalities.associateBy { it.code }
     private val byPrefecture = municipalities.groupBy { it.prefecture }
 
-    /** 四角い区画（[CELL]）ごとの、そこにかかる面 */
+    /** 四角い区画（[cell]）ごとの、そこにかかる面 */
     private val grid: Map<Long, List<Entry>> = buildMap<Long, MutableList<Entry>> {
         for (municipality in municipalities) for (area in municipality.areas) {
             val entry = Entry(municipality, area)
-            for (cx in area.minX.floorDiv(CELL)..area.maxX.floorDiv(CELL)) {
-                for (cy in area.minY.floorDiv(CELL)..area.maxY.floorDiv(CELL)) getOrPut(cell(cx, cy)) { mutableListOf() } += entry
+            for (cx in area.minX.floorDiv(cell)..area.maxX.floorDiv(cell)) {
+                for (cy in area.minY.floorDiv(cell)..area.maxY.floorDiv(cell)) getOrPut(cellKey(cx, cy)) { mutableListOf() } += entry
             }
         }
     }
@@ -152,7 +158,7 @@ class MunicipalityMap internal constructor(
     fun at(latitude: Double, longitude: Double): Municipality? {
         val x = longitude * SCALE
         val y = latitude * SCALE
-        return grid[cell(Math.floorDiv(x.toInt(), CELL), Math.floorDiv(y.toInt(), CELL))]?.firstOrNull { it.area.contains(x, y) }?.municipality
+        return grid[cellKey(Math.floorDiv(x.toInt(), cell), Math.floorDiv(y.toInt(), cell))]?.firstOrNull { it.area.contains(x, y) }?.municipality
     }
 
     /** 点のある市区町村。海の上なら、[meters] 以内でいちばん近い市区町村（間引いた海岸線の外に出た港や桟橋） */
@@ -160,9 +166,9 @@ class MunicipalityMap internal constructor(
         at(latitude, longitude)?.let { return it }
         val x = longitude * SCALE
         val y = latitude * SCALE
-        val cx = Math.floorDiv(x.toInt(), CELL)
-        val cy = Math.floorDiv(y.toInt(), CELL)
-        return (cx - 1..cx + 1).flatMap { i -> (cy - 1..cy + 1).flatMap { j -> grid[cell(i, j)].orEmpty() } }.distinct()
+        val cx = Math.floorDiv(x.toInt(), cell)
+        val cy = Math.floorDiv(y.toInt(), cell)
+        return (cx - 1..cx + 1).flatMap { i -> (cy - 1..cy + 1).flatMap { j -> grid[cellKey(i, j)].orEmpty() } }.distinct()
             .map { it.municipality to it.area.distanceToEdge(x, y) }
             .filter { it.second <= meters }.minByOrNull { it.second }?.first
     }
@@ -176,13 +182,13 @@ class MunicipalityMap internal constructor(
 
         const val PREFECTURE_COUNT = 47
 
-        private fun cell(x: Int, y: Int): Long = (x.toLong() shl 32) or (y.toLong() and 0xFFFFFFFFL)
+        private fun cellKey(x: Int, y: Int): Long = (x.toLong() shl 32) or (y.toLong() and 0xFFFFFFFFL)
 
         /** 都道府県ごとの呼び方（東京都には区があり、ほかは市町村。全国は市区町村） */
         fun unit(prefecture: Int?): String = when (prefecture) {
-            null -> "市区町村"
-            13 -> "区市町村"
-            else -> "市町村"
+            null -> txt(R.string.municipalities)
+            13 -> txt(R.string.municipalities_2)
+            else -> txt(R.string.municipalities_3)
         }
 
         /** 同梱した境界を読む（圧縮を解いて組み立てるので、メインスレッドでは呼ばない） */
@@ -190,7 +196,7 @@ class MunicipalityMap internal constructor(
             checkNotNull(MunicipalityMap::class.java.getResourceAsStream("/municipality_borders.bin")).use(::read)
 
         /** 形式は tools/municipalities/pack.py の説明を参照 */
-        internal fun read(input: InputStream): MunicipalityMap {
+        internal fun read(input: InputStream, cell: Int = CELL): MunicipalityMap {
             val data = DataInputStream(InflaterInputStream(input).buffered(1 shl 16))
             fun int(): Int {
                 var value = 0
@@ -233,7 +239,7 @@ class MunicipalityMap internal constructor(
                     MunicipalityArea(List(int()) { IntArray(int()) { signed() } }, lines)
                 })
             }
-            return MunicipalityMap(prefectures, municipalities, lines)
+            return MunicipalityMap(prefectures, municipalities, lines, cell)
         }
     }
 }

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 画面の文。足し方は docs/internals.md の「画面の文と言語」 -->
+<resources>
+    <!-- updater/ui/screens/settings/UpdateSettingsCard.kt -->
+    <string name="automatic_updates_arent_available">自動アップデートは使えません</string>
+    <string name="debug_builds_dont_update_automatically">デバッグ版は自動で更新しません。更新を受け取るには、GitHub のリリースの APK（Release 版）を入れてください。</string>
+    <string name="new_version">新しい版: %1$s（%2$s）</string>
+    <string name="last_checked">"最後に確かめた日時: "</string>
+    <string name="not_checked_yet">まだ確かめていません</string>
+    <string name="update_now">今すぐ更新する</string>
+    <string name="check_for_updates">更新を確かめる</string>
+    <string name="automatic_updates">自動アップデート</string>
+    <string name="downloads_and_installs_new_versions_in">新しい版をバックグラウンドでダウンロードして入れます</string>
+    <string name="check_when_the_app_opens">アプリを開いたときに確かめる</string>
+    <string name="download_only_on_wi_fi">Wi-Fi のときだけダウンロード</string>
+    <string name="on_metered_connections_such_as_mobile">モバイル通信など従量制の回線では、更新の確認だけをします</string>
+    <string name="install_without_asking">確認なしで入れる</string>
+    <string name="when_android_allows_it_installs_updates">Android が許すときは、確認の画面を出さずに更新を入れます</string>
+    <string name="access_token_optional">アクセストークン（任意）</string>
+    <string name="registered_tap_to_replace_or_delete_it">登録してあります。押すと入れ替え・削除ができます</string>
+    <string name="not_registered_enter_one_only_if">未登録です。配信を限定しているときだけ入れてください</string>
+    <string name="allow_installing_updates">更新のインストールを許可する</string>
+    <string name="turn_on_allow_from_this_source_so_that">「この提供元のアプリを許可」をオンにすると、このアプリが自分の新しい版を入れられます</string>
+    <string name="allow_notifications_2">通知を許可する</string>
+    <string name="tells_you_when_an_update_is_ready_or">更新の準備ができたときや、確認が要るときに知らせます</string>
+    <string name="update_history">更新の履歴</string>
+    <string name="update_history_row">"%1$s  %2$s（%3$s）  %4$s"</string>
+    <string name="token">トークン</string>
+    <string name="delete_token">トークンを削除</string>
+    <string name="up_to_date_version_code">最新です（版の番号 %1$s）</string>
+    <string name="checking_for_updates">更新を確かめています…</string>
+    <string name="this_device_cant_receive_updates_right">この端末では今は更新を受け取れません</string>
+    <string name="downloading_3">ダウンロードしています…</string>
+    <string name="checking_the_downloaded_file">ダウンロードしたファイルを確かめています…</string>
+    <string name="ready_to_install">入れる準備ができました</string>
+    <string name="installing">入れています…</string>
+    <string name="waiting_for_you_to_confirm_the">インストールの確認を待っています</string>
+    <string name="updated">更新しました</string>
+    <string name="couldnt_connect_to_the_update_server">更新の配信サーバーにつながりませんでした。通信の状態を確かめてください</string>
+    <string name="the_update_server_returned_an_error_try">更新の配信サーバーでエラーが起きました。しばらくしてからもう一度試してください</string>
+    <string name="the_access_token_wasnt_accepted_register">アクセストークンが受け付けられませんでした。配信側のトークンを登録してください</string>
+    <string name="not_enough_free_space_to_download_the">空き容量が足りないため、更新をダウンロードできません</string>
+    <string name="the_downloaded_file_didnt_pass_the_check">ダウンロードしたファイルが確認に通らなかったため、消しました</string>
+    <string name="couldnt_install_the_update">更新を入れられませんでした</string>
+    <string name="this_app_doesnt_have_permission_to">このアプリには更新を入れる許可がありません</string>
+    <string name="the_update_failed">更新に失敗しました</string>
+</resources>

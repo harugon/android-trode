@@ -275,7 +275,12 @@ object TrackSmoother {
             val sigma = measurementSigma(points[it])
             sigma * sigma * (factors?.get(it) ?: 1.0)
         }
-        val east = DoubleArray(points.size) { (points[it].longitude - originLon) * metersPerDegLon }
+        // 経度を前の点の近くに展開する。日付変更線をまたいでも数万kmの跳びにしない。
+        var previousLon = originLon
+        val east = DoubleArray(points.size) {
+            previousLon = GeoMath.unwrapLongitude(previousLon, points[it].longitude)
+            (previousLon - originLon) * metersPerDegLon
+        }
         val north = DoubleArray(points.size) { (points[it].latitude - originLat) * metersPerDegLat }
 
         val velocities = points.map { velocityObservation(it) }
@@ -304,7 +309,7 @@ object TrackSmoother {
         return points.mapIndexed { i, p ->
             p.copy(
                 latitude = originLat + smoothedNorth[i] / metersPerDegLat,
-                longitude = originLon + smoothedEast[i] / metersPerDegLon
+                longitude = GeoMath.normalizeLongitude(originLon + smoothedEast[i] / metersPerDegLon)
             )
         }
     }

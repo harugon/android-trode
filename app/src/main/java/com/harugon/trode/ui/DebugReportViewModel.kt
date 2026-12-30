@@ -2,9 +2,11 @@ package com.harugon.trode.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
 import com.harugon.trode.diagnostics.DebugReport
 import com.harugon.trode.diagnostics.DebugReportBuilder
 import com.harugon.trode.diagnostics.DebugReportRequest
+import com.harugon.trode.i18n.txt
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +40,7 @@ class DebugReportViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                DebugReportState.Failed("報告を作れませんでした（${e.message ?: e.javaClass.simpleName}）")
+                DebugReportState.Failed(txt(R.string.couldnt_create_the_report, e.message ?: e.javaClass.simpleName))
             }
         }
     }

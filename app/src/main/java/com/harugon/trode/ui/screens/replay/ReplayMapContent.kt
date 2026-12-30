@@ -1,5 +1,8 @@
 package com.harugon.trode.ui.screens.replay
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.theme.rememberAnimationsDisabled
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.LaunchedEffect
@@ -88,7 +91,6 @@ import com.harugon.trode.ui.screens.DayReplayControls
 import com.harugon.trode.ui.theme.AppMotion
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * 1日のリプレイの再生専用画面で、全画面の地図に重ねるもの
@@ -306,9 +308,9 @@ private fun ReplayHeader(
     onSelectMode: (ReplayViewMode) -> Unit,
     options: @Composable () -> Unit
 ) {
-    val dateText = remember(date) { date?.format(DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPANESE)) }
+    val dateText = remember(date) { date?.format(DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale())) }
     // 入りきらない（狭い画面・大きな文字）ときは「12/8(火)」の短い書き方にする（それでも入らなければ省略する）
-    val shortDateText = remember(date) { date?.format(DateTimeFormatter.ofPattern("M/d(E)", Locale.JAPANESE)) }
+    val shortDateText = remember(date) { date?.format(DateTimeFormatter.ofPattern(txt(R.string.date_format_eee_mmm_d), textLocale())) }
     var compactDate by remember(date) { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -323,7 +325,7 @@ private fun ReplayHeader(
             horizontalArrangement = Arrangement.spacedBy(HEADER_GAP),
             modifier = Modifier.weight(1f)
         ) {
-            HeaderIconButton(icon = Icons.Default.Close, description = "リプレイを閉じる", onClick = onClose)
+            HeaderIconButton(icon = Icons.Default.Close, description = txt(R.string.close_replay), onClick = onClose)
             if (dateText != null) {
                 HeaderSurface(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
@@ -334,7 +336,7 @@ private fun ReplayHeader(
                         onTextLayout = { if (it.hasVisualOverflow && !compactDate) compactDate = true },
                         modifier = Modifier
                             .padding(horizontal = 14.dp)
-                            .semantics { heading(); contentDescription = "${dateText}のリプレイ" }
+                            .semantics { heading(); contentDescription = txt(R.string.replay_of, dateText) }
                     )
                 }
             }
@@ -395,7 +397,7 @@ private fun ReplayModeSelector(mode: ReplayViewMode, onSelectMode: (ReplayViewMo
             onClick = { open = true },
             modifier = Modifier
                 .testTag(REPLAY_MODE_SELECTOR_TAG)
-                .semantics { contentDescription = "見せ方"; stateDescription = mode.label }
+                .semantics { contentDescription = txt(R.string.view); stateDescription = mode.label }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -427,7 +429,7 @@ private fun ReplayModeSelector(mode: ReplayViewMode, onSelectMode: (ReplayViewMo
                     modifier = Modifier
                         .widthIn(min = 240.dp)
                         .semantics {
-                            contentDescription = "${m.label}：${m.description}"
+                            contentDescription = txt(R.string.label_colon_description, m.label, m.description)
                             selected = m == mode
                         }
                 )
@@ -463,9 +465,9 @@ internal const val REPLAY_MODE_SELECTOR_TAG = "replay_mode_selector"
 @Composable
 private fun ReturnToFollowButton(mode: ReplayViewMode, zoomOnly: Boolean, onClick: () -> Unit) {
     val label = when {
-        zoomOnly -> "自動ズームに戻る"
-        mode.follows -> "追尾に戻る"
-        else -> "全体に戻る"
+        zoomOnly -> txt(R.string.back_to_auto_zoom)
+        mode.follows -> txt(R.string.back_to_following)
+        else -> txt(R.string.back_to_the_whole_day)
     }
     FilledTonalButton(
         onClick = onClick,
@@ -508,13 +510,13 @@ private fun ReplayOptionsMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        HeaderIconButton(icon = Icons.Default.MoreVert, description = "再生オプション", onClick = { open = true })
+        HeaderIconButton(icon = Icons.Default.MoreVert, description = txt(R.string.playback_options), onClick = { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // オフは「先を明るく」（1日の経路をすべて出し、これから進む先を明るく）、オンは通った経路だけを描いていく
             val trail = routeStyle == ReplayRouteStyle.TRAIL
             OptionSwitchItem(
-                label = "線を描いていく",
-                supporting = if (cinematic) "シネマでは、通った経路を明るく、これから進む経路を薄く描きます" else null,
+                label = txt(R.string.draw_the_line_as_you_go),
+                supporting = if (cinematic) txt(R.string.in_cinema_the_route_already_taken_is) else null,
                 // 説明は読み上げにだけ添える（画面に出すと、オフのときの描き方をスイッチの意味と取り違えやすい）。
                 // シネマでは描き方が効かないので、今の描き方の説明は読まない（画面の説明を読む）
                 stateText = if (cinematic) null else (if (trail) ReplayRouteStyle.TRAIL else ReplayRouteStyle.AHEAD).description,
@@ -525,8 +527,8 @@ private fun ReplayOptionsMenu(
             if (autoZoom != null) {
                 val effective = autoZoom && !manualZoom
                 OptionSwitchItem(
-                    label = "自動ズーム",
-                    supporting = if (autoZoom && manualZoom) "手動ズーム中" else null,
+                    label = txt(R.string.auto_zoom),
+                    supporting = if (autoZoom && manualZoom) txt(R.string.zoomed_by_hand) else null,
                     checked = effective,
                     onChange = onAutoZoomChange
                 )

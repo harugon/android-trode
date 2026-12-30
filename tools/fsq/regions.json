@@ -1,0 +1,23 @@
+{
+  "groups": [
+    {"id": "jp", "countries": ["JP"]},
+    {"id": "us", "countries": ["US"]},
+    {"id": "pr", "countries": ["PR", "VI"]},
+    {"id": "kr", "countries": ["KR"]},
+    {"id": "tw", "countries": ["TW"]},
+    {"id": "hk", "countries": ["HK", "MO"]},
+    {"id": "th", "countries": ["TH"]},
+    {"id": "vn", "countries": ["VN"]},
+    {"id": "sg", "countries": ["SG"]},
+    {"id": "my", "countries": ["MY", "BN"]},
+    {"id": "id", "countries": ["ID", "TL"]},
+    {"id": "ph", "countries": ["PH"]},
+    {"id": "mekong", "countries": ["KH", "LA", "MM"]},
+    {"id": "in", "countries": ["IN"]},
+    {"id": "south-asia", "countries": ["LK", "NP", "BD", "PK", "MV", "BT"]},
+    {"id": "au", "countries": ["AU"]},
+    {"id": "nz", "countries": ["NZ"]},
+    {"id": "pacific", "countries": ["GU", "MP", "FJ", "NC", "PF", "PW", "FM", "MH", "PG", "SB", "VU", "WS", "AS", "TO", "CK", "KI", "TV", "NR", "NU"]},
+    {"id": "mn", "countries": ["MN"]}
+  ]
+}

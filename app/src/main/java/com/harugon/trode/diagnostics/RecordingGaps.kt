@@ -1,7 +1,10 @@
 package com.harugon.trode.diagnostics
 
 import android.app.ApplicationExitInfo
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.RecordingEventEntity
+import com.harugon.trode.i18n.txt
 
 /**
  * 記録に関わる出来事の種類（recording_events.type）
@@ -82,14 +85,16 @@ enum class RecordingEventType {
  *
  * @property isProblem 直した方がよい途切れか（記録を止めていたときは false）
  */
-enum class GapReason(val label: String, val isProblem: Boolean) {
-    STOPPED("記録を止めていました", false),
-    DEVICE_OFF("端末の電源が切れていたか、再起動しました", true),
-    CRASH("アプリが異常終了しました", true),
-    KILLED("システムがアプリを終了しました", true),
-    UPDATED("アプリを更新しました", false),
-    SETTING("記録を止める設定になっていました", true),
-    UNKNOWN("位置情報が届きませんでした", true)
+enum class GapReason(@param:StringRes private val labelRes: Int, val isProblem: Boolean) {
+    STOPPED(R.string.recording_was_turned_off, false),
+    DEVICE_OFF(R.string.the_device_was_off_or_restarted, true),
+    CRASH(R.string.the_app_crashed, true),
+    KILLED(R.string.the_system_closed_the_app, true),
+    UPDATED(R.string.the_app_was_updated, false),
+    SETTING(R.string.a_setting_was_stopping_the_recording, true),
+    UNKNOWN(R.string.no_location_was_received, true);
+
+    val label: String get() = txt(labelRes)
 }
 
 /**
@@ -125,22 +130,22 @@ object ExitReasons {
     }
 
     fun label(code: Int): String = when (code) {
-        ApplicationExitInfo.REASON_CRASH -> "アプリの不具合で終了"
-        ApplicationExitInfo.REASON_CRASH_NATIVE -> "アプリの不具合（ネイティブ）で終了"
-        ApplicationExitInfo.REASON_ANR -> "アプリが応答しなくなって終了"
-        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "起動に失敗"
-        ApplicationExitInfo.REASON_LOW_MEMORY -> "メモリ不足でシステムが終了"
-        ApplicationExitInfo.REASON_SIGNALED -> "システム（または省電力機能）が終了"
-        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "電池や処理を使いすぎたとしてシステムが終了"
-        ApplicationExitInfo.REASON_FREEZER -> "システムがアプリを凍結して終了"
-        ApplicationExitInfo.REASON_USER_REQUESTED -> "強制停止された"
-        ApplicationExitInfo.REASON_USER_STOPPED -> "ユーザーが停止した"
-        ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "権限が変わったため終了"
-        ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "アプリの更新"
-        ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> "アプリの状態の変更（無効化など）"
-        ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "関係するアプリが終了したため終了"
-        ApplicationExitInfo.REASON_EXIT_SELF -> "アプリが自分で終了（再起動など）"
-        else -> "その他の理由で終了"
+        ApplicationExitInfo.REASON_CRASH -> txt(R.string.closed_because_of_an_app_error)
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> txt(R.string.closed_because_of_an_app_error_native)
+        ApplicationExitInfo.REASON_ANR -> txt(R.string.closed_because_the_app_stopped)
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> txt(R.string.failed_to_start)
+        ApplicationExitInfo.REASON_LOW_MEMORY -> txt(R.string.closed_by_the_system_because_memory_was)
+        ApplicationExitInfo.REASON_SIGNALED -> txt(R.string.closed_by_the_system_or_a_power_saving)
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> txt(R.string.closed_by_the_system_for_using_too_much)
+        ApplicationExitInfo.REASON_FREEZER -> txt(R.string.frozen_and_closed_by_the_system)
+        ApplicationExitInfo.REASON_USER_REQUESTED -> txt(R.string.force_stopped)
+        ApplicationExitInfo.REASON_USER_STOPPED -> txt(R.string.stopped_by_the_user)
+        ApplicationExitInfo.REASON_PERMISSION_CHANGE -> txt(R.string.closed_because_a_permission_changed)
+        ApplicationExitInfo.REASON_PACKAGE_UPDATED -> txt(R.string.app_update)
+        ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> txt(R.string.app_state_changed_disabled_etc)
+        ApplicationExitInfo.REASON_DEPENDENCY_DIED -> txt(R.string.closed_because_a_related_app_closed)
+        ApplicationExitInfo.REASON_EXIT_SELF -> txt(R.string.closed_by_the_app_itself_restart_etc)
+        else -> txt(R.string.closed_for_another_reason)
     }
 
     /** recording_events.detail（「理由の番号|説明」）から理由の番号を読む */
@@ -234,7 +239,7 @@ object RecordingGaps {
     }
 
     /** 端末がスリープしていた途切れに添える説明 */
-    const val IDLE_DETAIL = "端末はスリープ（Doze）していました"
+    val IDLE_DETAIL: String get() = txt(R.string.the_device_was_asleep_doze)
 
     /**
      * [a]〜[b] の間の電池まわりの状態のうち、記録を止めたり遅らせたりしうるもの（最初に見つかったもの）

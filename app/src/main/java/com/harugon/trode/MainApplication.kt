@@ -1,6 +1,7 @@
 package com.harugon.trode
 
 import android.app.Application
+import android.content.Context
 import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
@@ -18,6 +19,7 @@ import com.harugon.trode.diagnostics.BatterySampler
 import com.harugon.trode.diagnostics.CrashStore
 import com.harugon.trode.diagnostics.DiagnosticsSettings
 import com.harugon.trode.diagnostics.RecordingEvents
+import com.harugon.trode.i18n.Texts
 import com.harugon.trode.integration.WebhookSettingsStore
 import com.harugon.trode.integration.WebhookTrigger
 import com.harugon.trode.integration.WebhookWorker
@@ -102,6 +104,12 @@ class MainApplication : Application(), Configuration.Provider {
             // 記録は続けられるので落とさない（定期の作業は、空きが戻った後の起動で動く）
             .setInitializationExceptionHandler { Log.e("MainApplication", "WorkManager を始められませんでした", it) }
             .build()
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // Hilt の注入の途中でも文を作るので、いちばん先に渡す
+        Texts.install(this)
+    }
 
     override fun onCreate() {
         // 再起動用のプロセス（RestartActivity の :restart）では何もしない

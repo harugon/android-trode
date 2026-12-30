@@ -34,6 +34,8 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.LocalWindowLayout
 import com.harugon.trode.ui.SettingsOverviewViewModel
 import com.harugon.trode.ui.SettingsViewModel
@@ -50,6 +52,7 @@ internal val SettingsCategory.icon: ImageVector
         RECORDING -> Icons.Default.GpsFixed
         DISPLAY -> Icons.Default.Palette
         PLACES -> Icons.Default.Place
+        REGIONS -> Icons.Default.Public
         NOTIFICATIONS -> Icons.Default.Notifications
         DATA -> Icons.Default.Backup
         WEBHOOK -> Icons.Default.Webhook
@@ -86,7 +89,8 @@ internal fun SettingsScreen(
                 DISPLAY -> DisplaySettingsScreen(onBack = back, section = section) {
                     onNavigate(SettingsCategory.MAP_STYLE_ROUTE)
                 }
-                PLACES -> PlaceSettingsScreen(onBack = back, section = section)
+                PLACES -> PlaceSettingsScreen(onBack = back, onNavigate = onNavigate, section = section)
+                REGIONS -> RegionSettingsScreen(onBack = back)
                 NOTIFICATIONS -> NotificationSettingsScreen(onBack = back)
                 DATA -> DataSettingsScreen(back, onNavigate)
                 WEBHOOK -> WebhookSettingsScreen(back, section == SettingsSection.WEBHOOK_OPTIONS)
@@ -138,7 +142,7 @@ internal fun SettingsPanes(
     )
 }
 
-internal fun Boolean.onOff() = if (this) "オン" else "オフ"
+internal fun Boolean.onOff() = if (this) txt(R.string.on) else txt(R.string.off)
 
 /** @param home 検索語と一覧の位置を持つ設定のトップ（カテゴリを移っても保つ） */
 @Composable
@@ -185,21 +189,23 @@ private fun SettingsMenu(
         )
     }
     val count by overview.todayCount.collectAsStateWithLifecycle()
+    val regions by overview.regions.collectAsStateWithLifecycle()
     val summaries = mapOf(
-        RECORDING to "権限・電池・Wi-Fi での見分け ${wifi.onOff()}",
-        DISPLAY to "${appearance.themeMode.label}・${map.label}",
-        PLACES to "自宅・職場・施設名の自動取得 ${poi.onOff()}",
-        NOTIFICATIONS to "ウィジェットの場所名 ${widget.onOff()}",
-        DATA to "自動バックアップ ${(backup.enabled || dropbox.active).onOff()}",
+        RECORDING to txt(R.string.permissions_battery_wi_fi, wifi.onOff()),
+        DISPLAY to txt(R.string.pack_and_size, appearance.themeMode.label, map.label),
+        PLACES to txt(R.string.home_work_automatic_venue_names, poi.onOff()),
+        REGIONS to regions,
+        NOTIFICATIONS to txt(R.string.place_names_in_widgets, widget.onOff()),
+        DATA to txt(R.string.automatic_backup, (backup.enabled || dropbox.active).onOff()),
         WEBHOOK to when {
-            webhook.isReady -> "Webhook オン・${webhook.frequency.label}"
-            webhook.enabled -> "送信先の設定を確認してください"
-            else -> "Webhook オフ"
+            webhook.isReady -> txt(R.string.webhook_on, webhook.frequency.label)
+            webhook.enabled -> txt(R.string.check_the_destination_settings)
+            else -> txt(R.string.webhook_off)
         },
-        PRIVACY to "権限・外部への送信状況",
-        QUALITY to (count?.let { "今日の確認候補 ${it}件・電池・ログ" } ?: "記録の途切れ・電池・ログ"),
-        ADVANCED to "GPS 精度 ${params.maxAccuracyM.toInt()}m・滞在 ${params.stayMinDurationMs / 60_000}分",
-        ABOUT to "バージョン ${BuildConfig.VERSION_NAME}・出典"
+        PRIVACY to txt(R.string.permissions_and_what_is_sent_out),
+        QUALITY to (count?.let { txt(R.string.to_check_today_battery_logs, it) } ?: txt(R.string.recording_gaps_battery_logs)),
+        ADVANCED to txt(R.string.gps_accuracy_m_stay_min, params.maxAccuracyM.toInt(), params.stayMinDurationMs / 60_000),
+        ABOUT to txt(R.string.version_sources, BuildConfig.VERSION_NAME)
     )
     val listState = rememberLazyListState(overview.menuIndex, overview.menuOffset)
     SettingsDirectory(
@@ -243,7 +249,7 @@ internal fun SettingsDirectory(
         focus.clearFocus()
     }
     BackHandler(query.isNotEmpty()) { clear() }
-    SettingsScaffold("設定", null, snackbar, listState) {
+    SettingsScaffold(txt(R.string.settings), null, snackbar, listState) {
         item("search") {
             SettingsSearchField(query, onSearch, ::clear)
         }
@@ -251,7 +257,7 @@ internal fun SettingsDirectory(
         if (showRecording) item("recording") { recording() }
         if (query.isNotBlank()) {
             if (results.isEmpty() && !showRecording) item {
-                Text("一致する設定がありません。別の言葉で検索してください。")
+                Text(txt(R.string.no_settings_match_try_other_words))
             }
             items(results, key = { it.title }) { result ->
                 SettingsCard {
@@ -264,7 +270,7 @@ internal fun SettingsDirectory(
             if (issue != null) item {
                 SettingsCard {
                     SettingsClickableItem(
-                        Icons.Default.Warning, issue, "詳細と対処方法を確認",
+                        Icons.Default.Warning, issue, txt(R.string.see_details_and_how_to_fix),
                         onShowIssues, hasWarning = true, showChevron = false
                     )
                 }
@@ -272,7 +278,7 @@ internal fun SettingsDirectory(
             if (backupFailed) item {
                 SettingsCard {
                     SettingsClickableItem(
-                        Icons.Default.Backup, "自動バックアップに失敗しました", "詳細を確認",
+                        Icons.Default.Backup, txt(R.string.automatic_backup_failed), txt(R.string.see_details),
                         { select(Routes.BACKUP) }, hasWarning = true
                     )
                 }
@@ -315,12 +321,12 @@ internal fun SettingsSearchField(query: String, onChange: (String) -> Unit, onCl
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         leadingIcon = { Icon(Icons.Default.Search, null) },
-        label = { Text("設定を検索") },
+        label = { Text(txt(R.string.search_settings)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         trailingIcon = if (query.isEmpty()) null else {
-            { IconButton(onClick = onClear) { Icon(Icons.Default.Close, "検索をクリア") } }
+            { IconButton(onClick = onClear) { Icon(Icons.Default.Close, txt(R.string.clear_search)) } }
         }
     )
 }

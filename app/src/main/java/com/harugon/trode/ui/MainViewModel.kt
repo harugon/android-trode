@@ -1,5 +1,6 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.R
 import com.harugon.trode.diagnostics.QualityKind
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -12,6 +13,8 @@ import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.PressureSampleEntity
 import com.harugon.trode.data.local.TripRouteEntity
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.service.LocationWarning
 import com.harugon.trode.service.RecordingSnapshot
 import com.harugon.trode.service.ServiceStateManager
@@ -151,6 +154,9 @@ sealed interface NearbyPoiState {
         val source: PoiSource get() = query.source
     }
 
+    /** 座標を外へ送る検索先なので、使う前に同意がいる */
+    data class NeedsConsent(val placeId: Long, val query: NearbyPoiQuery) : NearbyPoiState
+
     /** サーバーが混雑している */
     data class Busy(val placeId: Long, val query: NearbyPoiQuery) : NearbyPoiState
 
@@ -186,8 +192,8 @@ data class EditNotice(val message: String, val editId: Long? = null, val retry: 
     /** スナックバーのボタンの文字（取り消す・やり直す。どちらもなければ null） */
     val actionLabel: String?
         get() = when {
-            editId != null || revert != null -> "元に戻す"
-            retry != null -> "再試行"
+            editId != null || revert != null -> txt(R.string.undo)
+            retry != null -> txt(R.string.retry)
             else -> null
         }
 
@@ -240,7 +246,7 @@ data class VisitNeighbors(val previous: TimelineItem?, val next: TimelineItem?)
 class MainViewModel @Inject constructor(
     private val serviceStateManager: ServiceStateManager,
     private val timelineRepository: TimelineRepository,
-    timelineSettingsStore: TimelineSettingsStore,
+    private val timelineSettingsStore: TimelineSettingsStore,
     private val timelineRequests: TimelineRequests,
     private val savedStateHandle: SavedStateHandle,
     private val recordingGapRepository: RecordingGapRepository,
@@ -1020,7 +1026,7 @@ class MainViewModel @Inject constructor(
             val result = _notices.guardEdit(retry = { undo(editId) }) { timelineRepository.undo(editId) }.getOrNull() ?: return@launch
             _notices.emit(
                 when (result) {
-                    is UndoResult.Done -> EditNotice("元に戻しました")
+                    is UndoResult.Done -> EditNotice(txt(R.string.undone))
                     is UndoResult.Blocked -> EditNotice(result.reason)
                 }
             )
@@ -1040,10 +1046,10 @@ class MainViewModel @Inject constructor(
             val mark = if (name == null || item.isPlaceChosen) null else {
                 timelineRepository.confirm(shownDateNow(), Confirmations.Target(ConfirmationEntity.VISIT, item.startTime, item.endTime, placeId = placeId))
             }
-            revertible("場所の変更を保存しました") {
+            revertible(txt(R.string.place_changes_saved)) {
                 if (undoQuietly(editId)) {
                     mark?.let { timelineRepository.clearConfirmations(listOf(it)) }
-                    _notices.emit(EditNotice("元に戻しました"))
+                    _notices.emit(EditNotice(txt(R.string.undone)))
                 }
             }
         }
@@ -1062,9 +1068,9 @@ class MainViewModel @Inject constructor(
     fun correctTripMode(item: TimelineItem, choice: TripModeChoice?) {
         val correction = TripModeChoice.correctionFor(item, choice) ?: return
         val message = when {
-            choice == null -> "自動判定に戻しました"
-            choice.vehicleKind != null -> "「${choice.vehicleKind.label}」に直しました"
-            else -> "移動手段を直しました"
+            choice == null -> txt(R.string.set_back_to_automatic)
+            choice.vehicleKind != null -> txt(R.string.changed_to, choice.vehicleKind.label)
+            else -> txt(R.string.travel_mode_changed)
         }
         edit(message) { timelineRepository.correctTrip(item.startTime, item.endTime, correction, item.tripTitle) }
     }
@@ -1079,12 +1085,12 @@ class MainViewModel @Inject constructor(
     fun relookupTrip(item: TimelineItem) {
         val trip = tripSegmentOf(item) ?: return
         val message = when (tripRouteNamer.relookup(trip)) {
-            TripRouteNamer.RelookupResult.STARTED -> "地図で調べ直しています"
-            TripRouteNamer.RelookupResult.ALREADY_RUNNING -> "この移動はいま調べています"
-            TripRouteNamer.RelookupResult.DISABLED -> "設定の「電車・車の自動判別」がオフです"
-            TripRouteNamer.RelookupResult.NOT_ELIGIBLE -> "この移動は調べられません"
-            TripRouteNamer.RelookupResult.RESTING -> "地図のサーバーが混んでいるため、しばらくしてから調べ直してください"
-            TripRouteNamer.RelookupResult.LIMIT_REACHED -> "今日はもう調べられません（1日の回数の上限）"
+            TripRouteNamer.RelookupResult.STARTED -> txt(R.string.checking_again_on_the_map)
+            TripRouteNamer.RelookupResult.ALREADY_RUNNING -> txt(R.string.this_trip_is_being_checked_now)
+            TripRouteNamer.RelookupResult.DISABLED -> txt(R.string.automatic_train_or_car_detection_is_off)
+            TripRouteNamer.RelookupResult.NOT_ELIGIBLE -> txt(R.string.this_trip_cant_be_checked)
+            TripRouteNamer.RelookupResult.RESTING -> txt(R.string.the_map_server_is_busy_try_again_in_a)
+            TripRouteNamer.RelookupResult.LIMIT_REACHED -> txt(R.string.no_more_checks_today_daily_limit)
         }
         viewModelScope.launch { _notices.emit(EditNotice(message)) }
     }
@@ -1167,7 +1173,7 @@ class MainViewModel @Inject constructor(
                 val notice = if (current == null || refused != null) null else save(current)
                 when {
                     refused != null -> refused
-                    notice == null -> VisitSave.Failed("場所が見つかりません。選び直してください")
+                    notice == null -> VisitSave.Failed(txt(R.string.the_place_wasnt_found_choose_again))
                     else -> {
                         // 続けて別の編集をするときは、最後の編集のお知らせだけを出す（前の編集は、編集の履歴から取り消せる）
                         heldNotice = notice.takeIf { next != null }
@@ -1224,13 +1230,13 @@ class MainViewModel @Inject constructor(
         listOf(item), next = at.takeIf { chooseSecond },
         check = { (current) ->
             val range = VisitEdits.splitRange(current.span)
-            if (range != null && at in range.start..range.end) null else VisitSave.Failed("分ける時刻を選び直してください（前半と後半がそれぞれ1分以上）")
+            if (range != null && at in range.start..range.end) null else VisitSave.Failed(txt(R.string.choose_another_time_to_split_each_part))
         }
     ) { (current) ->
         val editId = timelineRepository.correctVisits(
-            VisitEdits.split(current.span, at), "${range(at, at).substringBefore("〜")}　「${label(current)}」の滞在1件 → 2件"
+            VisitEdits.split(current.span, at), txt(R.string.stay_at_1_2, range(at, at).substringBefore(txt(R.string.time_range_separator)), label(current))
         )
-        EditNotice("滞在を2件に分割しました", editId)
+        EditNotice(txt(R.string.split_the_stay_into_two), editId)
     }
 
     /**
@@ -1247,7 +1253,7 @@ class MainViewModel @Inject constructor(
             val edit = VisitEdits.retime(current.span, start, end)
             when {
                 problem != null -> VisitSave.Failed(retimeProblemText(problem, current.isOngoing, allowed, zone()))
-                edit == null -> VisitSave.Failed("時刻が変わっていません")
+                edit == null -> VisitSave.Failed(txt(R.string.the_time_hasnt_changed))
                 !sameWithin(edit.range, seen, chronologicalItems()) -> VisitSave.Stale
                 else -> null
             }
@@ -1256,9 +1262,9 @@ class MainViewModel @Inject constructor(
         val edit = checkNotNull(VisitEdits.retime(current.span, start, end))
         val saved = edit.corrections.single()
         val editId = timelineRepository.correctVisits(
-            edit, "${range(current.startTime, current.endTime)} → ${range(saved.startTime, saved.endTime)}（${label(current)}）"
+            edit, txt(R.string.time_change, range(current.startTime, current.endTime), range(saved.startTime, saved.endTime), label(current))
         )
-        EditNotice("滞在の時刻を変更しました", editId)
+        EditNotice(txt(R.string.changed_the_time_of_the_stay), editId)
     }
 
     /**
@@ -1268,11 +1274,11 @@ class MainViewModel @Inject constructor(
      */
     fun joinVisits(parts: List<TimelineItem>, keep: TimelineItem) = saveVisit(parts) { current ->
         val kept = if (keep.startTime == parts.first().startTime) current.first() else current.last()
-        EditNotice("滞在を結合しました", saveJoin(current.first(), current.last(), kept))
+        EditNotice(txt(R.string.joined_the_stays), saveJoin(current.first(), current.last(), kept))
     }
 
     private suspend fun saveJoin(first: TimelineItem, second: TimelineItem, keep: TimelineItem): Long = timelineRepository.correctVisits(
-        VisitEdits.join(first.span, second.span, keep.placeId), "${range(first.startTime, second.endTime)}　滞在2件 → 1件（${label(keep)}）"
+        VisitEdits.join(first.span, second.span, keep.placeId), txt(R.string.n2_stays_1, range(first.startTime, second.endTime), label(keep))
     )
 
     /**
@@ -1284,18 +1290,18 @@ class MainViewModel @Inject constructor(
         val previous = items.getOrNull(index - 1)?.takeIf { it.isVisit }
         val next = items.getOrNull(index + 1)?.takeIf { it.isVisit }
         when {
-            previous != null && next != null -> edit("滞在を結合しました") {
+            previous != null && next != null -> edit(txt(R.string.joined_the_stays)) {
                 saveJoin(previous, next, if (VisitEdits.longer(previous.span, next.span) == previous.span) previous else next)
             }
             // 片側だけに滞在があれば、その滞在を移動の時間まで広げる
-            previous != null -> edit("移動を滞在にしました") {
+            previous != null -> edit(txt(R.string.turned_the_trip_into_a_stay)) {
                 timelineRepository.correctVisits(
-                    VisitEdits.join(previous.span, trip.span, previous.placeId), "${range(trip.startTime, trip.endTime)}　移動 → 滞在（${label(previous)}）"
+                    VisitEdits.join(previous.span, trip.span, previous.placeId), txt(R.string.trip_stay, range(trip.startTime, trip.endTime), label(previous))
                 )
             }
-            next != null -> edit("移動を滞在にしました") {
+            next != null -> edit(txt(R.string.turned_the_trip_into_a_stay)) {
                 timelineRepository.correctVisits(
-                    VisitEdits.join(trip.span, next.span, next.placeId), "${range(trip.startTime, trip.endTime)}　移動 → 滞在（${label(next)}）"
+                    VisitEdits.join(trip.span, next.span, next.placeId), txt(R.string.trip_stay, range(trip.startTime, trip.endTime), label(next))
                 )
             }
         }
@@ -1305,13 +1311,13 @@ class MainViewModel @Inject constructor(
      * 滞在先を別の場所にする（[placeId] が null なら、滞在の位置に新しい場所を作る）
      */
     fun assignPlace(item: TimelineItem, placeId: Long?) = saveVisit(listOf(item)) { (current) ->
-        stayFixes.assignPlace(current, placeId)?.let { EditNotice("滞在先を変更しました", it) }
+        stayFixes.assignPlace(current, placeId)?.let { EditNotice(txt(R.string.changed_the_place_of_the_stay), it) }
     }
 
     /** 滞在先を、近くの施設 [facility] にする（その施設の場所がなければ作る。元に戻すと、付けた名前も外す） */
     fun assignFacility(item: TimelineItem, facility: PoiCandidate) = saveVisit(listOf(item)) { (current) ->
         val edits = stayFixes.assignFacility(current, facility)
-        if (edits.isEmpty()) null else revertible("滞在先を変更しました") { edits.forEach { undoQuietly(it) } }
+        if (edits.isEmpty()) null else revertible(txt(R.string.changed_the_place_of_the_stay)) { edits.forEach { undoQuietly(it) } }
     }
 
     /** 編集を取り消す（取り消せないときだけ、理由を知らせる。取り消せたか） */
@@ -1333,7 +1339,7 @@ class MainViewModel @Inject constructor(
     private fun revertible(message: String, revert: suspend () -> Unit) =
         EditNotice(message, revert = { viewModelScope.launch { _notices.guardEdit(retry = null) { revert() } } })
 
-    private fun correctMessage(item: TimelineItem) = if (item.isPlaceUnknown) KEPT_UNKNOWN_PLACE else "「${label(item)}」で合っていると記録しました"
+    private fun correctMessage(item: TimelineItem) = if (item.isPlaceUnknown) KEPT_UNKNOWN_PLACE else txt(R.string.confirmed_as_correct, label(item))
 
     private fun placeTarget(item: TimelineItem) =
         Confirmations.Target(ConfirmationEntity.VISIT, item.startTime, item.endTime, placeId = item.placeId)
@@ -1348,10 +1354,10 @@ class MainViewModel @Inject constructor(
 
     /** 詳細で聞いた判定（移動手段・場所を決めていない滞在など）で合っている、と記録する */
     fun markQuestionCorrect(question: DetailQuestion) =
-        answer(question.issue.title?.let { "「$it」で合っていると記録しました" } ?: "この滞在で合っていると記録しました", Confirmations.of(question.issue))
+        answer(question.issue.title?.let { txt(R.string.confirmed_as_correct, it) } ?: txt(R.string.confirmed_this_stay_as_correct), Confirmations.of(question.issue))
 
     /** 詳細で聞いたことに今回は答えない（記録の確認の「保留」に移す） */
-    fun holdQuestion(question: DetailQuestion) = answer("確認を保留にしました", Confirmations.skipOf(question.issue))
+    fun holdQuestion(question: DetailQuestion) = answer(txt(R.string.put_off_for_later), Confirmations.skipOf(question.issue))
 
     private fun answer(message: String, target: Confirmations.Target) =
         judge(message, { id: Long -> timelineRepository.clearConfirmations(listOf(id)) }) { timelineRepository.confirm(shownDateNow(), target) }
@@ -1364,20 +1370,20 @@ class MainViewModel @Inject constructor(
 
     /** 自動で判定した移動手段で合っている、と記録する */
     fun markModeCorrect(item: TimelineItem) =
-        judge("「${item.mode?.label}」で合っていると記録しました", { id: Long -> timelineRepository.clearConfirmations(listOf(id)) }) {
+        judge(txt(R.string.confirmed_as_correct, item.mode?.label), { id: Long -> timelineRepository.clearConfirmations(listOf(id)) }) {
             timelineRepository.confirm(shownDateNow(), Confirmations.Target(ConfirmationEntity.TRIP, item.startTime, item.endTime, mode = item.mode?.name))
         }
 
     /** 滞在先を決めずに、記録の確認の「保留」に移す（記録は変えない） */
     fun holdPlace(item: TimelineItem) = saveVisit(listOf(item)) { (current) ->
         val id = openPlaceIssue(current)?.let { timelineRepository.confirm(shownDateNow(), Confirmations.skipOf(it)) }
-        id?.let { revertible("確認を保留にしました") { timelineRepository.clearConfirmations(listOf(it)) } }
+        id?.let { revertible(txt(R.string.put_off_for_later)) { timelineRepository.clearConfirmations(listOf(it)) } }
     }
 
     /** 自動で当てはめた滞在先ではない（どこかは決めない）、と記録して選び直す */
     fun markPlaceWrong(item: TimelineItem) = saveVisit(listOf(item)) { (current) ->
         val rejection = current.placeId?.let { timelineRepository.rejectPlace(shownDateNow(), TimeRange(current.startTime, current.endTime), it) }
-        rejection?.let { revertible("「${label(current)}」ではないと記録しました") { timelineRepository.undoRejection(it) } }
+        rejection?.let { revertible(txt(R.string.noted_that_it_wasnt, label(current))) { timelineRepository.undoRejection(it) } }
     }
 
     /** 滞在先の「この場所ではない」を取り消す */
@@ -1390,12 +1396,12 @@ class MainViewModel @Inject constructor(
     }
 
     /** 自動で決めた路線で合っている、と決める（次からの路線の選び方にも生かす） */
-    fun markRailCorrect(check: RailCheck) = decideRail(check, "合っている路線として記録しました") { RailRides.correct(it, RailOption(check.ride.legs)) }
+    fun markRailCorrect(check: RailCheck) = decideRail(check, txt(R.string.confirmed_the_rail_line_as_correct)) { RailRides.correct(it, RailOption(check.ride.legs)) }
 
     /** 今の路線ではない、と決める（[instead] は [RailCheck.choices] の番号。分からなければ null） */
     fun markRailWrong(check: RailCheck, instead: Int?) {
         val choice = instead?.let { check.choices.getOrNull(it) ?: return }
-        val message = if (choice == null) "この路線ではないと覚えました" else "${choice.first}として覚えました"
+        val message = if (choice == null) txt(R.string.noted_that_it_wasnt_this_line) else txt(R.string.remembered_as, choice.first)
         decideRail(check, message) {
             when {
                 check.current != null -> RailRides.wrong(it, RailOption(check.ride.legs), choice?.second)
@@ -1406,7 +1412,7 @@ class MainViewModel @Inject constructor(
     }
 
     /** この移動は鉄道ではない、と決める */
-    fun markNotRail(check: RailCheck) = decideRail(check, "路線を外しました") { RailRides.NOT_RAIL }
+    fun markNotRail(check: RailCheck) = decideRail(check, txt(R.string.removed_the_rail_line)) { RailRides.NOT_RAIL }
 
     private fun decideRail(check: RailCheck, message: String, verdicts: (RailNetwork) -> List<RailVerdict>) {
         judge(message, { ids: List<Long> -> timelineRepository.clearRailDecisions(ids) }) {
@@ -1429,21 +1435,21 @@ class MainViewModel @Inject constructor(
         check = { (current) ->
             val around = aroundVisit(item, seen).let { TimeRange(it.first().startTime, it.last().endTime) }
             when {
-                current.isOngoing -> VisitSave.Failed("滞在中は変更できません。出発してからもう一度選んでください")
+                current.isOngoing -> VisitSave.Failed(txt(R.string.cant_be_changed_during_the_stay_choose))
                 !sameWithin(around, seen, chronologicalItems()) -> VisitSave.Stale
                 else -> null
             }
         }
     ) { (current) ->
         val editId = timelineRepository.correctVisits(
-            tripEdit(current, chronologicalItems()), "${range(current.startTime, current.endTime)}　滞在（${label(current)}） → 移動の一部"
+            tripEdit(current, chronologicalItems()), txt(R.string.stay_part_of_the_trip, range(current.startTime, current.endTime), label(current))
         )
-        EditNotice("移動の一部にしました", editId)
+        EditNotice(txt(R.string.made_it_part_of_the_trip), editId)
     }
 
     /** 移動 [trip] の一部にした滞在を、滞在に戻す */
-    fun restoreStays(trip: TimelineItem) = edit("滞在に戻しました") {
-        timelineRepository.restoreStays(TimeRange(trip.startTime, trip.endTime), "${range(trip.startTime, trip.endTime)}　移動の一部にした滞在 → 滞在")
+    fun restoreStays(trip: TimelineItem) = edit(txt(R.string.turned_it_back_into_a_stay)) {
+        timelineRepository.restoreStays(TimeRange(trip.startTime, trip.endTime), txt(R.string.stay_merged_into_a_trip_stay, range(trip.startTime, trip.endTime)))
     }
 
     /**
@@ -1451,9 +1457,9 @@ class MainViewModel @Inject constructor(
      */
     fun resetVisit(item: TimelineItem) = saveVisit(listOf(item)) { (current) ->
         val editId = timelineRepository.correctVisits(
-            TimeRange(current.startTime, current.endTime), emptyList(), "${range(current.startTime, current.endTime)}　手動指定（${label(current)}） → 自動判定"
+            TimeRange(current.startTime, current.endTime), emptyList(), txt(R.string.manual_choice_automatic, range(current.startTime, current.endTime), label(current))
         )
-        EditNotice("自動判定に戻しました", editId)
+        EditNotice(txt(R.string.set_back_to_automatic), editId)
     }
 
     // ============================================================
@@ -1464,13 +1470,17 @@ class MainViewModel @Inject constructor(
      * 写真を区間から外す（自動で付いた写真は外した印を付け、追加した写真は追加をやめる）
      */
     fun removePhoto(photo: LinkedPhoto) {
-        edit(if (photo.attached) "写真の追加をやめました" else "写真を外しました") {
+        edit(if (photo.attached) txt(R.string.stopped_adding_photos) else txt(R.string.removed_the_photo)) {
             timelineRepository.editPhotos(
                 listOf(photo.uri),
                 if (photo.attached) emptyList() else listOf(
                     PhotoOverrideEntity(uri = photo.uri, kind = PhotoOverrideEntity.KIND_EXCLUDE, takenAt = photo.takenAt, createdAt = 0)
                 ),
-                "${EditHistory.timeRangeLabel(photo.takenAt, photo.takenAt, clock.zone()).substringBefore("〜")}　写真を表示 → ${if (photo.attached) "追加解除" else "非表示"}"
+                txt(
+                    R.string.photo_shown,
+                    EditHistory.timeRangeLabel(photo.takenAt, photo.takenAt, clock.zone()).substringBefore(txt(R.string.time_range_separator)),
+                    if (photo.attached) txt(R.string.not_added) else txt(R.string.hidden),
+                )
             )
         }
     }
@@ -1509,20 +1519,20 @@ class MainViewModel @Inject constructor(
     /** シートの内容を保存して閉じる */
     fun saveNote(draft: NoteDraft) {
         noteEditor.close()
-        edit(if (draft.clears) "メモを消しました" else "メモを保存しました") { noteRepository.save(draft.toEntity()) }
+        edit(if (draft.clears) txt(R.string.note_deleted) else txt(R.string.note_saved)) { noteRepository.save(draft.toEntity()) }
     }
 
     fun deleteNote(draft: NoteDraft) {
         noteEditor.close()
-        edit("メモを消しました") { noteRepository.delete(draft.toEntity()) }
+        edit(txt(R.string.note_deleted)) { noteRepository.delete(draft.toEntity()) }
     }
 
-    fun deleteNote(note: NoteEntity) = edit("メモを消しました") { noteRepository.delete(note) }
+    fun deleteNote(note: NoteEntity) = edit(txt(R.string.note_deleted)) { noteRepository.delete(note) }
 
     /** 付け先がなくなったメモを、選んだ訪問・移動に付け直す */
     fun attachNote(note: NoteEntity, item: TimelineItem) {
         val target = NoteDraft.item(item, selectedDay().date, zone(), null)
-        edit("メモを付け直しました") {
+        edit(txt(R.string.note_reassigned)) {
             noteRepository.save(
                 note.copy(
                     target = target.target, localDate = target.localDate, startTime = target.startTime, endTime = target.endTime,
@@ -1535,7 +1545,7 @@ class MainViewModel @Inject constructor(
     /** 付け先がなくなったメモを、この日のメモにする（この日のメモがまだないときだけ） */
     fun moveNoteToDay(note: NoteEntity) {
         val day = selectedDay()
-        edit("この日のメモにしました") {
+        edit(txt(R.string.made_it_the_note_for_this_day)) {
             noteRepository.save(
                 note.copy(
                     target = NoteEntity.DAY, localDate = day.date.toEpochDay(), startTime = day.start, endTime = day.end,
@@ -1552,7 +1562,7 @@ class MainViewModel @Inject constructor(
         }.first { it != null } ?: return null
         val item = if (loaded.failed) null else loaded.items.findVisit(key)
         if (item == null) {
-            _notices.emit(EditNotice(if (loaded.failed) "記録を読み直してから再度お試しください" else "対象の滞在が見つかりません。滞在を選び直してください"))
+            _notices.emit(EditNotice(if (loaded.failed) txt(R.string.load_the_records_again_then_retry) else txt(R.string.the_stay_wasnt_found_choose_the_stay)))
         }
         return item
     }
@@ -1563,7 +1573,7 @@ class MainViewModel @Inject constructor(
         val found = visits.findVisit(item.visitKey)
             ?: visits.filter { it.startTime < item.endTime && it.endTime > item.startTime }
                 .maxByOrNull { minOf(it.endTime, item.endTime) - maxOf(it.startTime, item.startTime) }
-        if (found == null) _notices.tryEmit(EditNotice("対象の滞在が見つかりません。滞在を選び直してください"))
+        if (found == null) _notices.tryEmit(EditNotice(txt(R.string.the_stay_wasnt_found_choose_the_stay)))
         return found
     }
 
@@ -1576,14 +1586,14 @@ class MainViewModel @Inject constructor(
     internal fun attachPickedPhotos(key: String?, uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            if (key == null) _notices.emit(EditNotice("写真を追加する滞在を選び直してください"))
+            if (key == null) _notices.emit(EditNotice(txt(R.string.choose_the_stay_to_add_photos_to_again)))
             else resolveVisit(key)?.let { attachPhotos(it, uris) }
         }
     }
 
     private fun attachPhotos(item: TimelineItem, uris: List<Uri>) {
         if (uris.isEmpty()) return
-        edit("写真を${uris.size}枚追加しました") {
+        edit(txtCount(R.plurals.added_photos, uris.size, uris.size)) {
             val overrides = uris.map { uri ->
                 PhotoOverrideEntity(
                     uri = uri.toString(),
@@ -1598,7 +1608,7 @@ class MainViewModel @Inject constructor(
             timelineRepository.editPhotos(
                 overrides.map { it.uri },
                 overrides,
-                "${EditHistory.timeRangeLabel(item.startTime, item.endTime, clock.zone())}　写真${uris.size}枚　未指定 → ${label(item)}"
+                txt(R.string.photos_unassigned, EditHistory.timeRangeLabel(item.startTime, item.endTime, clock.zone()), uris.size, label(item))
             )
         }
     }
@@ -1611,14 +1621,14 @@ class MainViewModel @Inject constructor(
             _notices.guardEdit(retry = { restoreExcludedPhotos(item) }) {
                 val uris = devicePhotos.excludedBetween(item.startTime, item.endTime)
                 if (uris.isEmpty()) {
-                    _notices.emit(EditNotice("この滞在で外した写真はありません"))
+                    _notices.emit(EditNotice(txt(R.string.no_photos_were_removed_from_this_stay)))
                     return@guardEdit
                 }
                 val editId = timelineRepository.editPhotos(
                     uris, emptyList(),
-                    "${EditHistory.timeRangeLabel(item.startTime, item.endTime, clock.zone())}　写真${uris.size}枚　非表示 → 表示（${label(item)}）"
+                    txt(R.string.photos_hidden_shown, EditHistory.timeRangeLabel(item.startTime, item.endTime, clock.zone()), uris.size, label(item))
                 )
-                _notices.emit(EditNotice("外した写真を${uris.size}枚戻しました", editId))
+                _notices.emit(EditNotice(txtCount(R.plurals.restored_removed_photos, uris.size, uris.size), editId))
             }
         }
     }
@@ -1653,11 +1663,13 @@ class MainViewModel @Inject constructor(
     /** 施設名の自動取得が有効か（有効なら編集ダイアログを開いたときに近くの施設を探す） */
     val poiLookupEnabled: StateFlow<Boolean> = timelineSettingsStore.poiLookupEnabled
 
-    /** 自動取得の検索先（編集画面の「近くの施設」は、これから始める） */
-    private val poiSource: StateFlow<PoiSource> = timelineSettingsStore.poiSource
+    /** 自動取得の設定どおりの検索先と、いちばん狭い半径 */
+    val initialNearbyPoiQuery: NearbyPoiQuery
+        get() = NearbyPoiQuery(timelineSettingsStore.poiSource.value, PlacePoiNamer.NEARBY_RADII_M.first())
 
-    /** 編集画面の「近くの施設」で最初に使う検索先と半径 */
-    fun defaultNearbyPoiQuery(): NearbyPoiQuery = NearbyPoiQuery(poiSource.value, PlacePoiNamer.NEARBY_RADII_M.first())
+    /** 編集画面の「近くの施設」で最初に使う検索先と半径（自動取得で、その場所を調べる検索先から始める） */
+    suspend fun defaultNearbyPoiQuery(placeId: Long?): NearbyPoiQuery =
+        placeId?.let { timelineRepository.poiSourceFor(it) }?.let { initialNearbyPoiQuery.copy(source = it) } ?: initialNearbyPoiQuery
 
     private val _nearbyPoi = MutableStateFlow<NearbyPoiState>(NearbyPoiState.Idle)
     val nearbyPoi: StateFlow<NearbyPoiState> = _nearbyPoi.asStateFlow()
@@ -1672,8 +1684,12 @@ class MainViewModel @Inject constructor(
      *
      * 前の検索を待たずに切り替えられる（応答の遅い検索先を待っている間も、ほかの検索先の結果を出せる）。
      */
-    fun searchNearbyPoi(placeId: Long, query: NearbyPoiQuery = defaultNearbyPoiQuery()) {
+    fun searchNearbyPoi(placeId: Long, query: NearbyPoiQuery) {
         nearbyPoiJob?.cancel()
+        if (!timelineSettingsStore.isAllowed(query.source)) {
+            _nearbyPoi.value = NearbyPoiState.NeedsConsent(placeId, query)
+            return
+        }
         nearbyPoiCache[placeId to query]?.let {
             _nearbyPoi.value = NearbyPoiState.Loaded(placeId, it, query)
             return
@@ -1691,6 +1707,17 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** 座標を送ることに同意して、[query] の検索先で探す */
+    fun allowNearbyPoi(placeId: Long, query: NearbyPoiQuery) {
+        timelineSettingsStore.allow(query.source)
+        searchNearbyPoi(placeId, query)
+    }
+
+    /** 座標を送ることに同意しなかった（探す前に戻す） */
+    fun declineNearbyPoi() {
+        _nearbyPoi.value = NearbyPoiState.Idle
+    }
+
     /**
      * 編集ダイアログを閉じたときに検索をやめる
      */
@@ -1703,6 +1730,11 @@ class MainViewModel @Inject constructor(
 
     /** Open Places API の手動検索が使えるか（APIキーが設定されているか） */
     val openPlacesAvailable: Boolean get() = timelineRepository.isOpenPlacesAvailable
+
+    /** Open Places へ座標を送ることに同意しているか */
+    val openPlacesAllowed: Boolean get() = timelineSettingsStore.isAllowed(ExternalPlaceRef.SOURCE_OPEN_PLACES)
+
+    fun allowOpenPlaces() = timelineSettingsStore.allow(ExternalPlaceRef.SOURCE_OPEN_PLACES)
 
     private val _openPlaces = MutableStateFlow(OpenPlacesState())
     val openPlaces: StateFlow<OpenPlacesState> = _openPlaces.asStateFlow()
@@ -1807,7 +1839,7 @@ class MainViewModel @Inject constructor(
         val gap = gaps.maxByOrNull { minOf(it.end, endTime) - maxOf(it.start, startTime) }
             ?.takeIf { minOf(it.end, endTime) > maxOf(it.start, startTime) }
             ?: return this
-        return copy(gapReason = listOfNotNull(gap.reason.label, gap.detail).joinToString("（") + if (gap.detail != null) "）" else "")
+        return copy(gapReason = listOfNotNull(gap.reason.label, gap.detail).joinToString(txt(R.string.open_parenthesis)) + if (gap.detail != null) txt(R.string.close_parenthesis) else "")
     }
 
     /** 移動に、その間に歩いた歩数を添える */

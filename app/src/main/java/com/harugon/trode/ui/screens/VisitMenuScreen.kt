@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.VisitEdits
 import com.harugon.trode.ui.TimelineItem
@@ -60,18 +62,18 @@ private fun Long.zoned(zone: ZoneId): ZonedDateTime = Instant.ofEpochMilli(this)
 internal fun timeRangeText(item: TimelineItem, zone: ZoneId): String = timeRangeText(item.startTime, item.endTime, item.isOngoing, zone)
 
 internal fun timeRangeText(start: Long, end: Long, ongoing: Boolean, zone: ZoneId): String =
-    "${hourMinute.format(start.zoned(zone))}〜${if (ongoing) "現在" else hourMinute.format(end.zoned(zone))}"
+    txt(R.string.time_range_2, hourMinute.format(start.zoned(zone)), if (ongoing) txt(R.string.now) else hourMinute.format(end.zoned(zone)))
 
 /** 編集画面の見出しの下に出す、どの滞在を直しているか（例: 喫茶ノラ ・ 10月3日(土) 10:20〜12:45・2時間25分） */
 internal fun visitCaption(item: TimelineItem, zone: ZoneId): String =
-    "${detailTitle(item)} ・ ${detailSubtitle(item.startTime, item.endTime, item.isOngoing, zone, item.continued)}"
+    txt(R.string.range_and_duration, detailTitle(item), detailSubtitle(item.startTime, item.endTime, item.isOngoing, zone, item.continued))
 
 /** 滞在の範囲と場所が、いまどう決まっているか */
 internal fun visitStatus(item: TimelineItem): String = when {
-    item.isPlaceChosen -> "滞在先を選択済み"
-    item.isVisitCorrected -> "手で直した滞在"
-    item.isImported -> "取り込んだ記録"
-    else -> "自動判定"
+    item.isPlaceChosen -> txt(R.string.place_chosen)
+    item.isVisitCorrected -> txt(R.string.stay_edited_by_you)
+    item.isImported -> txt(R.string.imported_records)
+    else -> txt(R.string.automatic)
 }
 
 /** 編集メニューから開く操作（[photos] と [restorePhotos] は、写真の設定がオフなら null） */
@@ -117,54 +119,54 @@ internal fun VisitMenuScreen(
     val zone = LocalAppClock.current.zone()
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     val sides = listOfNotNull(
-        neighbors.previous?.let { "前: ${detailTitle(it)}（${timeRangeText(it, zone)}）" },
-        neighbors.next?.let { "次: ${detailTitle(it)}（${timeRangeText(it, zone)}）" }
+        neighbors.previous?.let { txt(R.string.before, detailTitle(it), timeRangeText(it, zone)) },
+        neighbors.next?.let { txt(R.string.after, detailTitle(it), timeRangeText(it, zone)) }
     )
     val visit = listOfNotNull(
-        MenuEntry(Icons.Default.AddLocationAlt, "滞在先を変更", "この時間にいた場所を選び直します", actions.assignPlace),
+        MenuEntry(Icons.Default.AddLocationAlt, txt(R.string.change_place), txt(R.string.choose_again_where_you_were_at_this_time), actions.assignPlace),
         MenuEntry(
-            Icons.Default.AccessTime, "時刻を変更",
-            if (item.isOngoing) "滞在中なので、到着だけ変更できます" else "到着と出発の時刻", actions.retime
+            Icons.Default.AccessTime, txt(R.string.change_time),
+            if (item.isOngoing) txt(R.string.you_are_still_here_so_only_the_arrival) else txt(R.string.arrival_and_departure_times), actions.retime
         ),
         MenuEntry(
-            Icons.Default.JoinFull, "前後の滞在と結合",
-            if (sides.isEmpty()) "この日の前後に、結合できる滞在がありません" else sides.joinToString("\n"), actions.join.takeIf { sides.isNotEmpty() }
+            Icons.Default.JoinFull, txt(R.string.join_with_the_stay_before_or_after),
+            if (sides.isEmpty()) txt(R.string.there_are_no_stays_to_join_before_or_2) else sides.joinToString("\n"), actions.join.takeIf { sides.isNotEmpty() }
         ),
         VisitEdits.splitRange(item.span).let { range ->
             MenuEntry(
-                Icons.AutoMirrored.Filled.CallSplit, "滞在を分割",
-                if (range == null) "2分に満たない滞在は分割できません" else "途中の時刻で2件に分けます", actions.split.takeIf { range != null }
+                Icons.AutoMirrored.Filled.CallSplit, txt(R.string.split_stay),
+                if (range == null) txt(R.string.stays_shorter_than_2_minutes_cant_be) else txt(R.string.splits_it_into_two_at_a_time_in_between), actions.split.takeIf { range != null }
             )
         },
         MenuEntry(
-            Icons.AutoMirrored.Filled.DirectionsWalk, "移動の一部にする",
-            if (item.isOngoing) "滞在中は変更できません。出発してから選べます" else "並んだ・待ったなど、滞在と呼びたくない時間を前後の移動に含めます",
+            Icons.AutoMirrored.Filled.DirectionsWalk, txt(R.string.make_it_part_of_a_trip),
+            if (item.isOngoing) txt(R.string.cant_be_changed_during_the_stay_you_can) else txt(R.string.adds_time_you_dont_want_to_call_a_stay),
             actions.makeTrip.takeUnless { item.isOngoing }
         ),
-        MenuEntry(Icons.Default.Restore, "自動判定に戻す", "この時間に手で変えた内容を取り消します") { confirmReset = true }.takeIf { item.isVisitCorrected }
+        MenuEntry(Icons.Default.Restore, txt(R.string.set_back_to_automatic_3), txt(R.string.undoes_the_changes_you_made_to_this_time)) { confirmReset = true }.takeIf { item.isVisitCorrected }
     )
     val extras = listOfNotNull(
-        MenuEntry(Icons.Default.EditNote, if (item.notes.isEmpty()) "メモを書く" else "メモを直す", "この日時の訪問だけに付きます", actions.note),
-        actions.photos?.let { MenuEntry(Icons.Default.AddPhotoAlternate, "写真を追加", "撮った時刻に関係なく付けられます", it) },
-        actions.restorePhotos?.let { MenuEntry(Icons.Default.Restore, "外した写真を戻す", "この時間に撮った写真のうち、外したもの", it) }
+        MenuEntry(Icons.Default.EditNote, if (item.notes.isEmpty()) txt(R.string.write_a_note) else txt(R.string.edit_note), txt(R.string.attached_only_to_the_visit_at_this_date), actions.note),
+        actions.photos?.let { MenuEntry(Icons.Default.AddPhotoAlternate, txt(R.string.add_photos), txt(R.string.can_be_added_regardless_of_when_they), it) },
+        actions.restorePhotos?.let { MenuEntry(Icons.Default.Restore, txt(R.string.restore_removed_photos), txt(R.string.photos_taken_during_this_time_that_you), it) }
     )
     EditorScaffold(
-        title = "滞在を編集", subtitle = null, onClose = onClose, save = save, onReload = onReload
+        title = txt(R.string.edit_stay), subtitle = null, onClose = onClose, save = save, onReload = onReload
     ) {
         item(key = "visit") { VisitHeader(item, zone) }
-        editorSection("この滞在だけを変更", "ほかの日の訪問は変わりません")
+        editorSection(txt(R.string.change_only_this_stay), txt(R.string.visits_on_other_days_dont_change))
         entries(visit)
-        editorSection("この滞在のメモ・写真")
+        editorSection(txt(R.string.note_and_photos_for_this_stay))
         entries(extras)
-        editorSection("場所そのものを変更", "過去の訪問も含めて、同じ場所への訪問すべてに反映します")
+        editorSection(txt(R.string.change_the_place_itself), txt(R.string.applies_to_all_visits_to_the_same_place_2))
         entries(
             listOf(
-                if (item.placeId != null) MenuEntry(Icons.Default.Edit, "場所の名前・種別", detailTitle(item), actions.editPlace)
-                else MenuEntry(Icons.Default.Edit, "場所の名前・種別", "場所がまだ決まっていません。先に「滞在先を変更」で場所を選んでください", null)
+                if (item.placeId != null) MenuEntry(Icons.Default.Edit, txt(R.string.place_name_or_type), detailTitle(item), actions.editPlace)
+                else MenuEntry(Icons.Default.Edit, txt(R.string.place_name_or_type), txt(R.string.the_place_isnt_decided_yet_choose_a), null)
             )
         )
-        editorSection("変更した内容")
-        entries(listOf(MenuEntry(Icons.Default.History, "編集の履歴", "これまでの変更を確かめて、取り消せます", actions.history)))
+        editorSection(txt(R.string.what_you_changed))
+        entries(listOf(MenuEntry(Icons.Default.History, txt(R.string.edit_history), txt(R.string.review_earlier_changes_and_undo_them), actions.history)))
     }
     if (confirmReset) ResetVisitDialog(item, onDismiss = { confirmReset = false }) {
         confirmReset = false
@@ -205,14 +207,13 @@ internal fun ResetVisitDialog(item: TimelineItem, onDismiss: () -> Unit, onReset
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Restore, contentDescription = null) },
-        title = { Text("自動判定に戻しますか？") },
+        title = { Text(txt(R.string.set_back_to_automatic_5)) },
         text = {
             Text(
-                "${timeRangeText(item, zone)} に手で変えた内容（分割・結合・時刻・滞在先）を取り消して、自動判定の結果に戻します。" +
-                        "場所の名前と種別は変わりません。"
+                txt(R.string.undoes_the_changes_you_made_to_split, timeRangeText(item, zone))
             )
         },
-        confirmButton = { TextButton(onClick = onReset) { Text("自動判定に戻す") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } }
+        confirmButton = { TextButton(onClick = onReset) { Text(txt(R.string.set_back_to_automatic_3)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(txt(R.string.cancel_2)) } }
     )
 }

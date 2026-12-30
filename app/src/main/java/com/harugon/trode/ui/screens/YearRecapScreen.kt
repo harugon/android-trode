@@ -1,5 +1,10 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.monthText
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.ui.AdaptiveLayout
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import android.content.Intent
@@ -69,7 +74,6 @@ import com.harugon.trode.ui.YearRecapViewModel
 import com.harugon.trode.ui.theme.LocalActivityColors
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * 年間のまとめ（1年の振り返りを、左右にめくるカードで見せる）
@@ -88,10 +92,10 @@ fun YearRecapScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("${viewModel.year}年のまとめ") },
+                title = { Text(txt(R.string.in_review, viewModel.year)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back))
                     }
                 }
             )
@@ -107,18 +111,18 @@ fun YearRecapScreen(
                 YearRecapUiState.Loading -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     AppLoadingIndicator()
                     Spacer(Modifier.height(16.dp))
-                    Text("1年分の記録を集計しています", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(txt(R.string.adding_up_a_year_of_records), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 YearRecapUiState.Failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                    Text("まとめを作れませんでした", style = MaterialTheme.typography.titleMedium)
+                    Text(txt(R.string.couldnt_create_the_review), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = viewModel::load) { Text("もう一度") }
+                    TextButton(onClick = viewModel::load) { Text(txt(R.string.again)) }
                 }
                 is YearRecapUiState.Ready -> if (s.recap.hasData) {
                     RecapPager(s.recap, onOpenPlace)
                 } else {
                     Text(
-                        "${s.recap.year}年の記録はまだありません",
+                        txt(R.string.no_records_for_yet, s.recap.year),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(24.dp)
@@ -183,11 +187,11 @@ internal fun RecapPager(recap: YearRecap, onOpenPlace: (Long) -> Unit) {
             TextButton(
                 onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
                 enabled = pagerState.currentPage > 0
-            ) { Text("前へ") }
+            ) { Text(txt(R.string.previous_2)) }
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clearAndSetSemantics { contentDescription = "${pagerState.currentPage + 1} / ${pages.size} ページ" },
+                    .clearAndSetSemantics { contentDescription = txt(R.string.page_of, pagerState.currentPage + 1, pages.size) },
                 horizontalArrangement = Arrangement.Center
             ) {
                 repeat(pages.size) { i ->
@@ -206,7 +210,7 @@ internal fun RecapPager(recap: YearRecap, onOpenPlace: (Long) -> Unit) {
             TextButton(
                 onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
                 enabled = pagerState.currentPage < pages.lastIndex
-            ) { Text("次へ") }
+            ) { Text(txt(R.string.next)) }
         }
     }
 }
@@ -271,7 +275,7 @@ private fun PlaceRow(name: String, detail: String, onClick: (() -> Unit)?) {
 }
 
 private fun Modifier.clickableRow(onClick: () -> Unit): Modifier =
-    clickable(onClickLabel = "この場所の訪問履歴を開く", onClick = onClick)
+    clickable(onClickLabel = txt(R.string.open_visit_history_of_this_place), onClick = onClick)
 
 // ── 各カード ──
 
@@ -286,24 +290,24 @@ private fun IntroPage(recap: YearRecap) {
         Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
         Spacer(Modifier.height(24.dp))
         Text("${recap.year}", style = MaterialTheme.typography.displayLargeEmphasized)
-        Text("あなたの1年の移動", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Text(txt(R.string.your_year_of_travel), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
-        Caption("${recap.recordedDays}日分の記録から振り返ります")
+        Caption(txtCount(R.plurals.looking_back_on_days_of_records, recap.recordedDays, recap.recordedDays))
         Spacer(Modifier.height(48.dp))
-        Text("左右にめくって見てください", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(txt(R.string.swipe_left_or_right), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun DistancePage(recap: YearRecap) {
-    PageTitle(Icons.Default.Public, "移動した距離")
+    PageTitle(Icons.Default.Public, txt(R.string.distance_traveled_3))
     BigNumber(YearRecapText.km(recap.total.distanceMeters), "km")
     YearRecapText.comparison(recap.total.distanceMeters)?.let { Caption(it) }
     Spacer(Modifier.height(24.dp))
     MonthlyChart(recap)
     recap.busiestMonth?.let {
         Spacer(Modifier.height(12.dp))
-        Caption("いちばん移動したのは ${it.month}月（${YearRecapText.km(it.distanceMeters)} km）")
+        Caption(txt(R.string.you_traveled_most_in_km, monthText(it.month), YearRecapText.km(it.distanceMeters)))
     }
 }
 
@@ -317,8 +321,8 @@ private fun MonthlyChart(recap: YearRecap) {
             .fillMaxWidth()
             .height(140.dp)
             .clearAndSetSemantics {
-                contentDescription = "月ごとの移動距離: " + recap.months.filter { it.distanceMeters > 0 }
-                    .joinToString("、") { "${it.month}月 ${YearRecapText.km(it.distanceMeters)} km" }
+                contentDescription = txt(R.string.distance_by_month) + recap.months.filter { it.distanceMeters > 0 }
+                    .joinToString(txt(R.string.list_separator)) { txt(R.string.km, monthText(it.month), YearRecapText.km(it.distanceMeters)) }
             },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.Bottom
@@ -359,11 +363,11 @@ private fun MonthlyChart(recap: YearRecap) {
 
 @Composable
 private fun ModesPage(recap: YearRecap) {
-    PageTitle(Icons.Default.Explore, "移動手段")
+    PageTitle(Icons.Default.Explore, txt(R.string.travel_mode))
     val colors = LocalActivityColors.current
     val modes = recap.total.byMode.filterValues { it.distanceMeters > 0 || it.durationMs > 0 }
     val maxDistance = modes.values.maxOfOrNull { it.distanceMeters }?.takeIf { it > 0 } ?: 1.0
-    if (modes.isEmpty()) Caption("移動の記録はありません")
+    if (modes.isEmpty()) Caption(txt(R.string.no_trips))
     modes.forEach { (mode, total) ->
         val style = modeStyle(mode, colors)
         Column(
@@ -376,7 +380,7 @@ private fun ModesPage(recap: YearRecap) {
                 Spacer(Modifier.width(8.dp))
                 Text(mode.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Text(
-                    "${YearRecapText.km(total.distanceMeters)} km ・ ${YearRecapText.hours(total.durationMs)}",
+                    txt(R.string.km_2, YearRecapText.km(total.distanceMeters), YearRecapText.hours(total.durationMs)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -400,37 +404,37 @@ private fun ModesPage(recap: YearRecap) {
     }
     if (recap.onFootMeters >= 1000) {
         Spacer(Modifier.height(16.dp))
-        Caption("歩いた・走った距離は ${YearRecapText.km(recap.onFootMeters)} km" +
-                (YearRecapText.comparison(recap.onFootMeters)?.let { "（$it）" } ?: ""))
+        Caption(txt(R.string.km_on_foot_2, YearRecapText.km(recap.onFootMeters)) +
+                (YearRecapText.comparison(recap.onFootMeters)?.let { txt(R.string.in_parentheses, it) } ?: ""))
     }
     val vehicle = recap.total.byMode[MovementMode.VEHICLE]
     if (vehicle != null && vehicle.durationMs >= 60 * 60_000L) {
         Spacer(Modifier.height(8.dp))
-        Caption("車・電車に乗っていた時間は ${YearRecapText.hours(vehicle.durationMs)}")
+        Caption(txt(R.string.in_cars_and_trains, YearRecapText.hours(vehicle.durationMs)))
     }
 }
 
 @Composable
 private fun PlacesPage(recap: YearRecap, onOpenPlace: (Long) -> Unit) {
-    PageTitle(Icons.Default.EmojiEvents, "訪れた場所")
-    BigNumber(YearRecapText.count(recap.visitedPlaces), "か所")
+    PageTitle(Icons.Default.EmojiEvents, txt(R.string.places_visited_4))
+    BigNumber(YearRecapText.count(recap.visitedPlaces), txtCount(R.plurals.unit_places, recap.visitedPlaces))
     if (recap.newPlaces.isNotEmpty()) {
-        Caption("そのうち ${YearRecapText.count(recap.newPlaces.size)} か所は、初めて訪れた場所です")
+        Caption(txt(R.string.of_them_for_the_first_time_2, YearRecapText.count(recap.newPlaces.size)))
         Spacer(Modifier.height(16.dp))
-        Text("初めて訪れた場所", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(txt(R.string.places_visited_for_the_first_time), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
         recap.newPlaces.take(NEW_PLACES_SHOWN).forEach { place ->
             PlaceRow(place.displayName, "", onClick = { onOpenPlace(place.placeId) })
         }
         if (recap.newPlaces.size > NEW_PLACES_SHOWN) {
-            Text("ほか ${recap.newPlaces.size - NEW_PLACES_SHOWN} か所", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(txt(R.string.more_3, recap.newPlaces.size - NEW_PLACES_SHOWN), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     recap.mostVisited?.let { p ->
         Spacer(Modifier.height(20.dp))
-        Text("いちばん通った場所", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(txt(R.string.where_you_went_most_often), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
-        PlaceRow(p.place.displayName, "${YearRecapText.count(p.visits)}回", onClick = { onOpenPlace(p.place.placeId) })
+        PlaceRow(p.place.displayName, txt(R.string.scan_count, YearRecapText.count(p.visits)), onClick = { onOpenPlace(p.place.placeId) })
     }
 }
 
@@ -438,25 +442,23 @@ private const val NEW_PLACES_SHOWN = 5
 
 @Composable
 private fun FavoritesPage(recap: YearRecap, onOpenPlace: (Long) -> Unit) {
-    PageTitle(Icons.Default.Home, "長く過ごした場所")
+    PageTitle(Icons.Default.Home, txt(R.string.where_you_spent_a_long_time))
     if (recap.homeMs > 0) {
-        val (number, unit) = YearRecapText.hours(recap.homeMs).let { text ->
-            if (text.endsWith("時間")) text.removeSuffix("時間") to "時間" else text.removeSuffix("分") to "分"
-        }
+        val (number, unit) = YearRecapText.hoursWithUnit(recap.homeMs)
         BigNumber(number, unit)
         val share = recap.homeMs.toDouble() / (recap.total.visitMs + recap.total.movingMs).coerceAtLeast(1L)
-        Caption("自宅で過ごした時間（記録のうち ${Math.round(share * 100)}%）")
+        Caption(txt(R.string.time_at_home_of_your_records, Math.round(share * 100)))
         Spacer(Modifier.height(20.dp))
     }
     if (recap.favoritePlaces.isEmpty()) {
-        Caption("自宅のほかに、長く過ごした場所はありません")
+        Caption(txt(R.string.there_is_no_place_other_than_home_where))
     } else {
-        Text("自宅のほかに長く過ごした場所", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(txt(R.string.places_other_than_home_where_you_spent_a), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
         recap.favoritePlaces.forEachIndexed { index, p ->
             PlaceRow(
                 "${index + 1}. ${p.place.displayName}",
-                "${YearRecapText.hours(p.durationMs)} ・ ${YearRecapText.count(p.visits)}回",
+                txt(R.string.visits_3, YearRecapText.hours(p.durationMs), YearRecapText.count(p.visits)),
                 onClick = { onOpenPlace(p.place.placeId) }
             )
         }
@@ -465,26 +467,26 @@ private fun FavoritesPage(recap: YearRecap, onOpenPlace: (Long) -> Unit) {
 
 @Composable
 private fun RecordsPage(recap: YearRecap) {
-    PageTitle(Icons.Default.EmojiEvents, "この1年の記録")
-    val dateFormat = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPANESE)
+    PageTitle(Icons.Default.EmojiEvents, txt(R.string.your_records_this_year))
+    val dateFormat = DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale())
     recap.farthestDay?.let { day ->
-        Text("いちばん移動した日", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(txt(R.string.most_traveled_day), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
         BigNumber(YearRecapText.km(day.distanceMeters), "km")
         Caption(dateFormat.format(day.date))
         Spacer(Modifier.height(24.dp))
     }
     recap.longestTrip?.let { trip ->
-        Text("いちばん長い移動", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(txt(R.string.longest_trip), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
         BigNumber(YearRecapText.km(trip.distanceMeters), "km")
-        Caption("${dateFormat.format(trip.date)}・${trip.mode.label}・${YearRecapText.duration(trip.durationMs)}")
+        Caption(txt(R.string.three_parts, dateFormat.format(trip.date), trip.mode.label, YearRecapText.duration(trip.durationMs)))
         val from = trip.from?.displayName
         val to = trip.to?.displayName
         if (from != null || to != null) {
             Spacer(Modifier.height(4.dp))
             Text(
-                "${from ?: "？"} → ${to ?: "？"}",
+                "${from ?: txt(R.string.question_mark)} → ${to ?: txt(R.string.question_mark)}",
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -492,21 +494,21 @@ private fun RecordsPage(recap: YearRecap) {
         }
         Spacer(Modifier.height(24.dp))
     }
-    LabeledValue("移動した回数", "${YearRecapText.count(recap.total.tripCount)}回")
-    LabeledValue("滞在した回数", "${YearRecapText.count(recap.total.visitCount)}回")
-    LabeledValue("移動していた時間", YearRecapText.hours(recap.total.movingMs))
+    LabeledValue(txt(R.string.trips_4), txt(R.string.scan_count, YearRecapText.count(recap.total.tripCount)))
+    LabeledValue(txt(R.string.stays_2), txt(R.string.scan_count, YearRecapText.count(recap.total.visitCount)))
+    LabeledValue(txt(R.string.time_traveling), YearRecapText.hours(recap.total.movingMs))
 }
 
 @Composable
 private fun SummaryPage(recap: YearRecap) {
     val context = LocalContext.current
-    PageTitle(Icons.Default.AutoAwesome, "${recap.year}年のまとめ")
-    LabeledValue("移動した距離", "${YearRecapText.km(recap.total.distanceMeters)} km")
-    YearRecapText.comparison(recap.total.distanceMeters)?.let { LabeledValue("くらべると", it) }
-    LabeledValue("訪れた場所", "${YearRecapText.count(recap.visitedPlaces)} か所")
-    LabeledValue("初めて訪れた場所", "${YearRecapText.count(recap.newPlaces.size)} か所")
-    if (recap.onFootMeters > 0) LabeledValue("歩いた・走った距離", "${YearRecapText.km(recap.onFootMeters)} km")
-    LabeledValue("記録した日", "${YearRecapText.count(recap.recordedDays)}日")
+    PageTitle(Icons.Default.AutoAwesome, txt(R.string.in_review, recap.year))
+    LabeledValue(txt(R.string.distance_traveled_3), "${YearRecapText.km(recap.total.distanceMeters)} km")
+    YearRecapText.comparison(recap.total.distanceMeters)?.let { LabeledValue(txt(R.string.in_comparison), it) }
+    LabeledValue(txt(R.string.places_visited_4), txtCount(R.plurals.places_4, recap.visitedPlaces, YearRecapText.count(recap.visitedPlaces)))
+    LabeledValue(txt(R.string.places_visited_for_the_first_time), txtCount(R.plurals.places_4, recap.newPlaces.size, YearRecapText.count(recap.newPlaces.size)))
+    if (recap.onFootMeters > 0) LabeledValue(txt(R.string.distance_on_foot), "${YearRecapText.km(recap.onFootMeters)} km")
+    LabeledValue(txt(R.string.days_recorded), txtCount(R.plurals.days_2, recap.recordedDays, YearRecapText.count(recap.recordedDays)))
     Spacer(Modifier.height(24.dp))
     Button(
         onClick = {
@@ -514,18 +516,18 @@ private fun SummaryPage(recap: YearRecap) {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, YearRecapText.shareText(recap))
             }
-            context.startActivity(Intent.createChooser(send, "${recap.year}年のまとめを共有"))
+            context.startActivity(Intent.createChooser(send, txt(R.string.share_in_review, recap.year)))
         },
         modifier = Modifier.fillMaxWidth(),
         contentPadding = ButtonDefaults.ButtonWithIconContentPadding
     ) {
         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-        Text("数字を共有")
+        Text(txt(R.string.share_the_numbers))
     }
     Spacer(Modifier.height(8.dp))
     Text(
-        "共有するのは距離・場所の数・記録した日数だけです。場所の名前や住所は含めません。",
+        txt(R.string.only_distances_the_number_of_places_and),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

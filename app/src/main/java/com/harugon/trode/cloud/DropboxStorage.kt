@@ -13,7 +13,9 @@ import com.dropbox.core.v2.files.ListFolderErrorException
 import com.dropbox.core.v2.files.UploadSessionCursor
 import com.dropbox.core.v2.files.WriteMode
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.R
 import com.harugon.trode.backup.MonthlyFormat.toHex
+import com.harugon.trode.i18n.txt
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -82,11 +84,11 @@ class SdkDropboxStorage(credential: DbxCredential) : DropboxStorage {
         fun describe(e: Throwable): DropboxFailure = when (e) {
             is DropboxFailure -> e
             is InvalidAccessTokenException ->
-                DropboxFailure("Dropbox との接続が無効になりました。もう一度つないでください", reconnect = true, cause = e)
-            is NetworkIOException -> DropboxFailure("Dropbox に接続できませんでした", transient = true, cause = e)
-            is RetryException -> DropboxFailure("Dropbox が混み合っています。あとで送り直します", transient = true, cause = e)
-            is DbxException -> DropboxFailure("Dropbox でエラーになりました（${e.message ?: e.javaClass.simpleName}）", cause = e)
-            is IOException -> DropboxFailure("送れませんでした（${e.message ?: e.javaClass.simpleName}）", transient = true, cause = e)
+                DropboxFailure(txt(R.string.the_dropbox_connection_is_no_longer), reconnect = true, cause = e)
+            is NetworkIOException -> DropboxFailure(txt(R.string.couldnt_connect_to_dropbox), transient = true, cause = e)
+            is RetryException -> DropboxFailure(txt(R.string.dropbox_is_busy_trode_will_send_it_later), transient = true, cause = e)
+            is DbxException -> DropboxFailure(txt(R.string.dropbox_returned_an_error, e.message ?: e.javaClass.simpleName), cause = e)
+            is IOException -> DropboxFailure(txt(R.string.couldnt_send, e.message ?: e.javaClass.simpleName), transient = true, cause = e)
             else -> DropboxFailure(e.message ?: e.javaClass.simpleName, cause = e)
         }
     }
@@ -107,7 +109,7 @@ class SdkDropboxStorage(credential: DbxCredential) : DropboxStorage {
             uploadInChunks(path, file, size)
         }
         if (sent.contentHash != null && sent.contentHash != dropboxContentHash(file)) {
-            throw DropboxFailure("送ったファイルが途中で変わりました。あとで送り直します", transient = true)
+            throw DropboxFailure(txt(R.string.the_file_changed_while_it_was_being_sent), transient = true)
         }
     }
 

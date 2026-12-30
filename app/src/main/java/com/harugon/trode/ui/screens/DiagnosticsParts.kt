@@ -19,7 +19,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
 import com.harugon.trode.diagnostics.EventLine
+import com.harugon.trode.i18n.txt
 
 /**
  * 名前と値の行（名前を左、値を右。診断の数字を、文に埋めずに拾えるようにする）
@@ -68,11 +70,11 @@ internal fun DiagnosticsMessage(text: String) {
 
 /** 長い説明は、開いたときだけ出す（先に数字が見えるようにする） */
 @Composable
-internal fun DiagnosticsHelp(text: String, label: String = "見方") {
+internal fun DiagnosticsHelp(text: String, label: String = txt(R.string.how_to_read_this)) {
     var open by rememberSaveable { mutableStateOf(false) }
     Column {
         TextButton(onClick = { open = !open }, modifier = Modifier.padding(horizontal = 4.dp)) {
-            Text(if (open) "${label}を閉じる" else "${label}を開く")
+            Text(if (open) txt(R.string.close_2, label) else txt(R.string.open, label))
         }
         if (open) {
             Text(
@@ -109,8 +111,8 @@ internal fun EventLineRow(line: EventLine, time: (Long) -> String) {
             modifier = Modifier.widthIn(min = 60.dp).padding(top = 2.dp)
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(line.title + if (line.count > 1) " ${line.count}回" else "", style = MaterialTheme.typography.bodyMedium)
-            val note = if (line.count > 1) "${time(line.start)} から" else line.detail
+            Text(line.title + if (line.count > 1) txt(R.string.times_suffix, line.count) else "", style = MaterialTheme.typography.bodyMedium)
+            val note = if (line.count > 1) txt(R.string.from, time(line.start)) else line.detail
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

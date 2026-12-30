@@ -40,6 +40,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.inZone
 import com.harugon.trode.ui.ProfilePoint
@@ -94,8 +96,8 @@ fun TripProfileChart(
     val min = values.min()
     val max = values.max()
     val spoken = buildString {
-        append("$title。${format(min)}から${format(max)}")
-        average?.let { append("、平均${format(it)}") }
+        append(txt(R.string.from_to, title, format(min), format(max)))
+        average?.let { append(txt(R.string.average_2, format(it))) }
     }
     val scale = ChartScale.forValues(values, floorAtZero, average)
     val grid = MaterialTheme.colorScheme.outlineVariant
@@ -107,7 +109,7 @@ fun TripProfileChart(
     val averageStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
     val zone = LocalAppClock.current.zone()
     val timeFormat = remember(zone) { SimpleDateFormat("H:mm", Locale.getDefault()).inZone(zone) }
-    val spokenTimeFormat = remember(zone) { SimpleDateFormat("H時m分", Locale.getDefault()).inZone(zone) }
+    val spokenTimeFormat = remember(zone) { SimpleDateFormat(txt(R.string.h_mm), Locale.getDefault()).inZone(zone) }
 
     // 選んでいる時刻と、その時刻の値（このグラフの線がない時刻なら null）
     val selected = cursor?.time
@@ -124,7 +126,7 @@ fun TripProfileChart(
         modifier = modifier.fillMaxWidth().clearAndSetSemantics {
             contentDescription = spoken
             if (cursor != null) {
-                selected?.let { stateDescription = "${spokenTimeFormat.format(Date(it))}、$selectedText" }
+                selected?.let { stateDescription = txt(R.string.name_and_summary, spokenTimeFormat.format(Date(it)), selectedText) }
                 customActions = listOfNotNull(
                     CustomAccessibilityAction(ACTION_NEXT) { step(forward = true) },
                     CustomAccessibilityAction(ACTION_PREVIOUS) { step(forward = false) },
@@ -272,11 +274,11 @@ private val CHART_BOTTOM_LABEL = 18.dp
 private val CLEAR_TAP_RADIUS = 24.dp
 
 /** 選んだ時刻にこのグラフの線がないとき（高度が分からない時刻など） */
-private const val NO_VALUE = "記録なし"
+private val NO_VALUE: String get() = txt(R.string.no_records)
 
-internal const val ACTION_NEXT = "後の時刻を選ぶ"
-internal const val ACTION_PREVIOUS = "前の時刻を選ぶ"
-internal const val ACTION_CLEAR = "時刻の選択を解除"
+internal val ACTION_NEXT: String get() = txt(R.string.choose_a_later_time)
+internal val ACTION_PREVIOUS: String get() = txt(R.string.choose_an_earlier_time)
+internal val ACTION_CLEAR: String get() = txt(R.string.clear_the_selected_time)
 
 /**
  * グラフで選んだ時刻の扱い（Compose に依存しない）

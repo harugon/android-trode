@@ -4,7 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.time.today
 import com.harugon.trode.timeline.GapSegment
@@ -28,29 +31,34 @@ import javax.inject.Inject
 /**
  * エクスポートの出力形式
  */
-enum class ExportFormat(val displayName: String, val extension: String, val mimeType: String, val description: String) {
+enum class ExportFormat(@param:StringRes private val displayNameRes: Int, val extension: String, val mimeType: String, @param:StringRes private val descriptionRes: Int) {
     GPX(
-        "GPX形式", "gpx", "application/gpx+xml",
-        "推奨: 滞在は地点、移動は移動手段ごとの経路として出力します。Google Earthや他の地図アプリで開けます。"
+        R.string.gpx, "gpx", "application/gpx+xml",
+        R.string.recommended_stays_are_exported_as_points
     ),
     CSV(
-        "CSV形式", "csv", "text/csv",
-        "1行が1つの滞在・移動です。Excelやスプレッドシートで集計・分析できます。"
+        R.string.csv, "csv", "text/csv",
+        R.string.one_row_per_stay_or_trip_good_for
     ),
     JSON(
-        "JSON形式", "json", "application/json",
-        "開発者向け: 場所の一覧と、経路の点まで含めたタイムライン全体を構造化して出力します。"
-    )
+        R.string.json, "json", "application/json",
+        R.string.for_developers_exports_the_list_of
+    );
+
+    val displayName: String get() = txt(displayNameRes)
+    val description: String get() = txt(descriptionRes)
 }
 
 /**
  * エクスポートの期間
  */
-enum class ExportRange(val displayName: String, val days: Int?) {
-    TODAY("今日", 1),
-    LAST_7_DAYS("過去7日間", 7),
-    LAST_30_DAYS("過去30日間", 30),
-    ALL("全期間", null)
+enum class ExportRange(@param:StringRes private val displayNameRes: Int, val days: Int?) {
+    TODAY(R.string.today, 1),
+    LAST_7_DAYS(R.string.last_7_days, 7),
+    LAST_30_DAYS(R.string.last_30_days, 30),
+    ALL(R.string.all_time, null);
+
+    val displayName: String get() = txt(displayNameRes)
 }
 
 /**

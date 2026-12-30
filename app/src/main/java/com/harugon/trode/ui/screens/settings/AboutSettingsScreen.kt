@@ -12,6 +12,9 @@ import androidx.compose.material.icons.filled.Train
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalUriHandler
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.R
+import com.harugon.trode.i18n.isJapaneseText
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.ui.components.LocalMapSettings
 import com.harugon.trode.update.AppUpdates
@@ -45,94 +48,104 @@ internal fun AboutSettingsScreen(
             SettingsCard {
                 SettingsInfoItem(
                     icon = Icons.Default.Info,
-                    title = "バージョン",
+                    title = txt(R.string.version),
                     value = BuildConfig.VERSION_NAME
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Code,
-                    title = "ソースコード",
-                    subtitle = "GitHub で開く",
+                    title = txt(R.string.source_code),
+                    subtitle = txt(R.string.open_on_github),
                     onClick = { uriHandler.openUri("https://github.com/harugon/android-trode") },
                     showChevron = false
                 )
             }
         }
         if (updatesAvailable) {
-            item { SettingsSectionHeader("アップデート") }
+            item { SettingsSectionHeader(txt(R.string.update)) }
             item { AppUpdates.SettingsContent() }
         }
-        item { SettingsSectionHeader("地図・施設データの出典") }
+        item { SettingsSectionHeader(txt(R.string.map_and_venue_data_sources)) }
         item {
             SettingsCard {
                 SettingsClickableItem(
                     icon = Icons.Default.Map,
-                    title = "地図・施設データ",
-                    subtitle = "地図: ${appliedMap.credit} ／ 施設名: ${PoiSource.OPEN_STREET_MAP.credit}",
+                    title = txt(R.string.map_and_venue_data),
+                    subtitle = txt(R.string.map_venue_names, appliedMap.credit, PoiSource.OPEN_STREET_MAP.credit),
                     onClick = { uriHandler.openUri(PoiSource.OPEN_STREET_MAP.creditUrl) },
                     showChevron = false
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Storefront,
-                    title = "施設データ（OpenPOI API）",
-                    subtitle = "${PoiSource.OPEN_POI.credit}（Overture Maps・国土数値情報など。出典とライセンスの一覧）",
+                    title = txt(R.string.venue_data_openpoi_api),
+                    subtitle = txt(R.string.overture_maps_national_land_numerical, PoiSource.OPEN_POI.credit),
                     onClick = { uriHandler.openUri(PoiSource.OPEN_POI.creditUrl) },
                     showChevron = false
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Storefront,
-                    title = "施設データ（Wikipedia）",
-                    subtitle = "${PoiSource.WIKIPEDIA.credit}（編集画面でランドマークを探すときに使う記事の題名と座標）",
+                    title = txt(R.string.venue_data_wikipedia),
+                    subtitle = txt(R.string.article_titles_and_coordinates_used_to, PoiSource.WIKIPEDIA.credit),
                     onClick = { uriHandler.openUri(PoiSource.WIKIPEDIA.creditUrl) },
                     showChevron = false
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Storefront,
-                    title = "施設データ（FSQ OS Places）",
-                    subtitle = "${PoiSource.FSQ_OS_PLACES.credit}（端末の中で使う）",
+                    title = txt(R.string.venue_data_fsq_os_places),
+                    subtitle = txt(R.string.used_on_this_device, PoiSource.FSQ_OS_PLACES.credit),
                     onClick = { uriHandler.openUri(PoiSource.FSQ_OS_PLACES.creditUrl) },
                     showChevron = false
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Map,
-                    title = "市区町村の境界（国土数値情報）",
-                    subtitle = "国土交通省「国土数値情報（行政区域データ）」を加工（端末の中で使う）",
+                    title = txt(R.string.municipality_borders_in_japan_national),
+                    subtitle = txt(R.string.based_on_mlit_national_land_numerical_2),
                     onClick = { uriHandler.openUri("https://nlftp.mlit.go.jp/ksj/") },
                     showChevron = false
                 )
                 SettingsDivider()
                 SettingsClickableItem(
+                    icon = Icons.Default.Map,
+                    title = txt(R.string.country_borders_natural_earth),
+                    subtitle = txt(R.string.made_with_natural_earth_public_domain),
+                    onClick = { uriHandler.openUri("https://www.naturalearthdata.com") },
+                    showChevron = false
+                )
+                SettingsDivider()
+                SettingsClickableItem(
                     icon = Icons.Default.Train,
-                    title = "鉄道の線路と駅（国土数値情報）",
-                    subtitle = "国土交通省「国土数値情報（鉄道データ）」（CC BY 4.0）を加工（端末の中で使う）",
+                    title = txt(R.string.railways_and_stations_in_japan_national),
+                    subtitle = txt(R.string.based_on_mlit_national_land_numerical_3),
                     onClick = { uriHandler.openUri("https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html") },
                     showChevron = false
                 )
             }
         }
-        item { SettingsSectionHeader("履歴に聞く") }
-        item {
-            SettingsCard {
-                SettingsClickableItem(
-                    icon = Icons.Default.AutoAwesome,
-                    title = "Gemini Nano（ML Kit）",
-                    subtitle = "質問の文を読む、端末の中のAI。Googleの利用規約",
-                    onClick = { uriHandler.openUri("https://developers.google.com/ml-kit/genai-terms") },
-                    showChevron = false
-                )
+        if (isJapaneseText()) {
+            item { SettingsSectionHeader(txt(R.string.ask_your_history)) }
+            item {
+                SettingsCard {
+                    SettingsClickableItem(
+                        icon = Icons.Default.AutoAwesome,
+                        title = txt(R.string.gemini_nano_ml_kit),
+                        subtitle = txt(R.string.on_device_ai_that_reads_your_questions),
+                        onClick = { uriHandler.openUri("https://developers.google.com/ml-kit/genai-terms") },
+                        showChevron = false
+                    )
+                }
             }
         }
-        item { SettingsSectionHeader("書体") }
+        item { SettingsSectionHeader(txt(R.string.font)) }
         item {
             SettingsCard {
                 SettingsClickableItem(
                     icon = Icons.Default.TextFields,
-                    title = "大きな数字の書体（Google Sans Flex）",
-                    subtitle = "SIL Open Font License 1.1（数字と英字だけを切り出して同梱）",
+                    title = txt(R.string.font_for_large_numbers_google_sans_flex),
+                    subtitle = txt(R.string.sil_open_font_license_1_1_only_numbers),
                     onClick = { uriHandler.openUri("https://openfontlicense.org") },
                     showChevron = false
                 )

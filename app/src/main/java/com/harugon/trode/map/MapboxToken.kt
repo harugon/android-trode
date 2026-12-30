@@ -1,5 +1,7 @@
 package com.harugon.trode.map
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -39,11 +41,11 @@ object MapboxToken {
     fun formatProblem(token: String): String? {
         val trimmed = token.trim()
         return when {
-            trimmed.isEmpty() -> "トークンを入力してください"
+            trimmed.isEmpty() -> txt(R.string.enter_a_token)
             trimmed.startsWith("sk.") ->
-                "シークレットトークン（sk.）は使えません。公開トークン（pk.）を入力してください"
-            !trimmed.startsWith("pk.") -> "Mapbox の公開トークン（pk. で始まる）を入力してください"
-            trimmed.any { it.isWhitespace() } -> "トークンに空白が含まれています"
+                txt(R.string.secret_tokens_sk_cant_be_used_enter_a)
+            !trimmed.startsWith("pk.") -> txt(R.string.enter_a_mapbox_public_token_starts_with)
+            trimmed.any { it.isWhitespace() } -> txt(R.string.the_token_contains_spaces)
             else -> null
         }
     }
@@ -53,7 +55,7 @@ object MapboxToken {
      */
     suspend fun verify(token: String): MapboxTokenCheck {
         formatProblem(token)?.let { return MapboxTokenCheck.Rejected(it) }
-        val uri = MapStyle.MAPBOX_STREETS.styleUri(token) ?: return MapboxTokenCheck.Rejected("トークンを入力してください")
+        val uri = MapStyle.MAPBOX_STREETS.styleUri(token) ?: return MapboxTokenCheck.Rejected(txt(R.string.enter_a_token))
         return withContext(Dispatchers.IO) {
             var connection: HttpURLConnection? = null
             try {
@@ -63,9 +65,9 @@ object MapboxToken {
                 }
                 when (connection.responseCode) {
                     HttpURLConnection.HTTP_OK -> MapboxTokenCheck.Valid
-                    HttpURLConnection.HTTP_UNAUTHORIZED -> MapboxTokenCheck.Rejected("トークンが無効です。Mapbox のアカウント画面で確認してください")
+                    HttpURLConnection.HTTP_UNAUTHORIZED -> MapboxTokenCheck.Rejected(txt(R.string.the_token_isnt_valid_check_it_on_your))
                     HttpURLConnection.HTTP_FORBIDDEN ->
-                        MapboxTokenCheck.Rejected("このトークンでは地図を読めません（URL の制限やスコープを確認してください）")
+                        MapboxTokenCheck.Rejected(txt(R.string.this_token_cant_load_the_map_check_its))
                     else -> MapboxTokenCheck.Unreachable
                 }
             } catch (e: IOException) {

@@ -3,6 +3,7 @@ package com.harugon.trode.ui.screens
 import android.Manifest
 import android.app.Application
 import android.os.Build
+import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.onboarding.OnboardingStore
 import com.harugon.trode.onboarding.SetupStep
+import com.harugon.trode.region.RegionFixture
 import com.harugon.trode.service.RecordingPermissions
 import com.harugon.trode.service.ServiceStateManager
 import com.harugon.trode.time.FakeClock
@@ -32,12 +34,15 @@ import java.time.LocalDateTime
 class RecordingFlowUiTest {
     @get:Rule val compose = createComposeRule()
 
+    /** 施設名の取得をオフにして、施設データの手順を出さない */
+    private val regions = RegionFixture(ApplicationProvider.getApplicationContext(), lookup = false)
+
     @Test
     fun おおよその位置と身体活動を許可した後も記録せず案内を終えられる() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val store = OnboardingStore(app)
         val manager = ServiceStateManager(app, TrackerStateStore(app), FakeClock.at(LocalDateTime.of(2026, 1, 1, 12, 0)))
-        val vm = OnboardingViewModel(app, store, manager)
+        val vm = OnboardingViewModel(app, store, manager, regions.advisor, regions.packs)
         var finished = false
         compose.setContent { TrodeTheme(false) { OnboardingScreen({ finished = true }, vm) } }
         compose.onNodeWithText("次へ").assertDoesNotExist()
@@ -93,7 +98,7 @@ class RecordingFlowUiTest {
     fun 常に許可を求める前に説明する() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val manager = ServiceStateManager(app, TrackerStateStore(app), FakeClock.at(LocalDateTime.of(2026, 1, 1, 12, 0)))
-        val vm = OnboardingViewModel(app, OnboardingStore(app), manager)
+        val vm = OnboardingViewModel(app, OnboardingStore(app), manager, regions.advisor, regions.packs)
         compose.setContent { TrodeTheme(false) { OnboardingScreen({}, vm) } }
         compose.runOnIdle { vm.goTo(SetupStep.BACKGROUND) }
         compose.onNodeWithText(RecordingPermissions.LOCATION_DISCLOSURE).assertExists()
@@ -102,7 +107,7 @@ class RecordingFlowUiTest {
 
     private fun onboarding(app: Application): OnboardingViewModel {
         val manager = ServiceStateManager(app, TrackerStateStore(app), FakeClock.at(LocalDateTime.of(2026, 1, 1, 12, 0)))
-        return OnboardingViewModel(app, OnboardingStore(app), manager)
+        return OnboardingViewModel(app, OnboardingStore(app), manager, regions.advisor, regions.packs)
     }
 
     @Test
@@ -144,5 +149,28 @@ class RecordingFlowUiTest {
         compose.setContent { TrodeTheme(false) { TimelineLoadFailed(refreshing.value) { refreshing.value = true } } }
         compose.onNodeWithText("もう一度読み込む").performClick()
         compose.onNodeWithText("読み込み中…").assertIsNotEnabled()
+    }
+
+    @Test
+    fun 記録を始める前に施設データを勧め_待たずに先へ進める() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val regions = RegionFixture(app)
+        val manager = ServiceStateManager(app, TrackerStateStore(app), FakeClock.at(LocalDateTime.of(2026, 1, 1, 12, 0)))
+        val vm = OnboardingViewModel(app, OnboardingStore(app), manager, regions.advisor, regions.packs)
+        compose.setContent { TrodeTheme(false) { OnboardingScreen({}, vm) } }
+        compose.waitUntil(10_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            vm.region.value != null
+        }
+        compose.runOnIdle { vm.goTo(SetupStep.BATTERY) }
+        compose.onNodeWithText("あとで").performClick()
+        compose.onNodeWithText("ダウンロードは 147MB です。", substring = true).assertExists()
+        assertTrue("選ぶまで受け取らない", regions.source.requests.isEmpty())
+        compose.onNodeWithText("ダウンロード").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("jp" to false), regions.source.requests)
+            assertEquals(SetupStep.START, vm.step.value)
+            assertTrue(vm.state.value.isDone(SetupStep.REGION))
+        }
     }
 }

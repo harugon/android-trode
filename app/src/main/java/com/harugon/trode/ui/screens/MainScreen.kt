@@ -1,6 +1,9 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.R
 import com.harugon.trode.diagnostics.QualityKind
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.theme.AppMotion
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -519,7 +522,7 @@ fun MainScreen(
                     dayNote?.takeIf { timelineItemsDate == shownDate }?.let { note ->
                         item(key = "header:note") {
                             NoteCard(
-                                title = "この日のメモ",
+                                title = txt(R.string.note_for_this_day),
                                 note = note,
                                 onEdit = { viewModel.editDayNote() },
                                 onAddTag = { viewModel.editDayNote(addTag = true) },
@@ -848,17 +851,17 @@ internal fun StatusBarScrim(height: androidx.compose.ui.unit.Dp, modifier: Modif
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FocusedItemChip(item: TimelineItem, onClear: () -> Unit, modifier: Modifier = Modifier) {
-    val time = java.text.SimpleDateFormat("H:mm", java.util.Locale.JAPANESE).inZone(LocalAppClock.current.zone())
+    val time = java.text.SimpleDateFormat("H:mm", textLocale()).inZone(LocalAppClock.current.zone())
     InputChip(
         selected = true,
         onClick = onClear,
         label = {
             Text(
-                "${detailTitle(item)} ${time.format(java.util.Date(item.startTime))}〜${time.format(java.util.Date(item.endTime))} を表示中",
+                txt(R.string.showing_2, detailTitle(item), time.format(java.util.Date(item.startTime)), time.format(java.util.Date(item.endTime))),
                 maxLines = 1
             )
         },
-        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "詳細を閉じて全部を表示", modifier = Modifier.size(18.dp)) },
+        trailingIcon = { Icon(Icons.Default.Close, contentDescription = txt(R.string.close_the_details_and_show_everything), modifier = Modifier.size(18.dp)) },
         modifier = modifier.padding(8.dp)
     )
 }

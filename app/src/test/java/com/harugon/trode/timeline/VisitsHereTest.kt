@@ -152,4 +152,12 @@ class VisitsHereTest {
         assertEquals("横須賀線で2回通過", PassNames.summary(listOf(yokosuka, yokosuka)))
         assertEquals("横須賀線ほかで2回通過", PassNames.summary(listOf(yokosuka, car)))
     }
+
+    @Test
+    fun 日付変更線を越える移動は反対側の子午線を通過しない() {
+        val movement = path("2026-06-07T09:00:00", 10, 0.0 to 179.999, 0.0 to -179.999)
+        assertTrue(VisitsHere.crosses(movement, HereArea(0.0, 180.0, 50.0)))
+        assertTrue(VisitsHere.crosses(movement, HereArea(0.0, -180.0, 50.0)))
+        assertFalse(VisitsHere.crosses(movement, HereArea(0.0, 0.0, 50.0)))
+    }
 }

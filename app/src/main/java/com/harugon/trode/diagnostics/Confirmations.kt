@@ -1,6 +1,8 @@
 package com.harugon.trode.diagnostics
 
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ConfirmationEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.TimelineEntry
 import com.harugon.trode.timeline.TripSegment
 import com.harugon.trode.timeline.VisitSegment
@@ -107,9 +109,9 @@ object Confirmations {
         val target = of(issue)
         val mark = marks.filter { answered(it) == target.target && !matches(it, target) && overlaps(it, target) }.maxByOrNull { it.createdAt } ?: return null
         return when {
-            mark.placeId != null && mark.placeId != target.placeId -> "滞在先"
-            mark.mode != target.mode -> "移動手段"
-            else -> "時間帯"
+            mark.placeId != null && mark.placeId != target.placeId -> txt(R.string.place_stayed)
+            mark.mode != target.mode -> txt(R.string.travel_mode)
+            else -> txt(R.string.time_range)
         }
     }
 

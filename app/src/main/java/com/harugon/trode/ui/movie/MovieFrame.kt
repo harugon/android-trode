@@ -13,11 +13,11 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import java.util.Locale
 
-internal suspend fun loadMap(context: Context, track: MovieTrack, style: MapStyle): Bitmap = withTimeout(30_000) {
+internal suspend fun loadMap(context: Context, track: MovieTrack): Bitmap = withTimeout(30_000) {
     MapLibre.getInstance(context)
     val options = MapSnapshotter.Options(SIZE, SIZE)
         .withPixelRatio(1f)
-        .withStyleBuilder(Style.Builder().fromUri(style.styleUriBase))
+        .withStyleBuilder(Style.Builder().fromUri(MapStyle.DEFAULT_WORLD.styleUriBase))
         .withCameraPosition(CameraPosition.Builder()
             .target(LatLng(track.latitude, track.longitude)).zoom(track.zoom).build())
         .withLogo(false).withAttribution(false)
@@ -31,9 +31,8 @@ internal suspend fun loadMap(context: Context, track: MovieTrack, style: MapStyl
 }
 
 // Each preview / encoder owns its trail. A backwards seek rebuilds just the visible prefix.
-internal class MovieFrame(private val track: MovieTrack, private val map: Bitmap, style: MapStyle) {
-    private val credit = if (style == MapStyle.GSI_PALE) "地理院タイル（国土地理院）を加工して作成"
-        else "OpenFreeMap © OpenMapTiles © OpenStreetMap contributors"
+internal class MovieFrame(private val track: MovieTrack, private val map: Bitmap) {
+    private val credit = "OpenFreeMap © OpenMapTiles © OpenStreetMap contributors"
     private val trail = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
     private val history = Canvas(trail)
     private var painted = 0

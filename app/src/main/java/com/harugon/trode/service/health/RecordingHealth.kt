@@ -1,5 +1,9 @@
 package com.harugon.trode.service.health
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+
 /**
  * 記録を止める・弱める端末の設定
  *
@@ -8,51 +12,50 @@ package com.harugon.trode.service.health
  * @property title 警告の見出し
  * @property detail 何が起きるかと直し方
  */
-enum class HealthIssue(val title: String, val detail: String) {
+enum class HealthIssue(@param:StringRes private val titleRes: Int, @param:StringRes private val detailRes: Int) {
     PERMISSION_MISSING(
-        "記録に必要な権限がありません",
-        "権限 →「位置情報」と「身体活動」を許可してください。許可されるまで何も記録されません。"
+        R.string.permissions_needed_for_recording_are,
+        R.string.in_permissions_allow_location_and
     ),
     LOCATION_OFF(
-        "位置情報がオフです",
-        "端末の位置情報をオンにしてください。オフの間は何も記録されません。"
+        R.string.location_is_off,
+        R.string.turn_on_location_on_your_device_nothing
     ),
     SAVE_FAILED(
-        "記録を保存できていません",
-        "端末の空き容量を確かめ、写真・動画や使わないアプリを減らしてください。空きが戻ると、待っている記録から順に保存します。" +
-                "それまでに端末を再起動すると、待っている記録は失われます。"
+        R.string.cant_save_records,
+        R.string.check_the_free_space_on_your_device_and
     ),
     STORAGE_LOW(
-        "端末の空き容量が残りわずかです",
-        "空きがなくなると、記録を保存できなくなります。写真・動画や使わないアプリを減らしてください。"
+        R.string.your_device_is_almost_out_of_space,
+        R.string.when_space_runs_out_records_can_no
     ),
     BACKGROUND_LOCATION(
-        "位置情報が「常に許可」になっていません",
-        "権限 → 位置情報 →「常に許可」を選んでください。" +
-                "端末の再起動後（Galaxy の自動再起動を含む）に記録を自動で再開するために必要です。"
+        R.string.location_isnt_set_to_allow_all_the_time,
+        R.string.in_permissions_location_choose_allow_all
     ),
     BACKGROUND_RESTRICTED(
-        "バッテリーの使用が「制限」されています",
-        "バッテリー →「制限なし」を選んでください。制限中はバックグラウンドで記録できません。"
+        R.string.battery_use_is_set_to_restricted,
+        R.string.in_battery_choose_unrestricted_recording
     ),
     STANDBY_RESTRICTED(
-        "使っていないアプリとして制限されています",
-        "バッテリー →「制限なし」を選んでください。アプリを開かない日が続くと、システムが記録を止めることがあります。"
+        R.string.the_app_is_restricted_as_an_unused_app,
+        R.string.in_battery_choose_unrestricted_if_you
     ),
     BATTERY_OPTIMIZATION(
-        "バッテリー最適化の対象になっています",
-        "最適化の対象から外してください。対象のままだと、しばらくすると記録が止まることがあります。"
+        R.string.battery_optimization_is_on_for_this_app,
+        R.string.exclude_this_app_from_battery
     ),
     LOCATION_POWER_SAVE(
-        "省電力モードで、画面オフ中の位置情報が制限されています",
-        "画面を消している間の移動が記録されません。省電力モードをオフにするか、位置情報を制限しない設定にしてください。"
+        R.string.battery_saver_limits_location_while_the,
+        R.string.movement_while_the_screen_is_off_isnt
     ),
     SAMSUNG_SLEEP(
-        "Galaxy のスリープ設定を確認してください",
-        "設定 → バッテリー → バックグラウンド使用の制限 で、このアプリが「スリープ中のアプリ」" +
-                "「ディープスリープ中のアプリ」に入っていないか確認し、「スリープしないアプリ」に追加してください。" +
-                "この設定はアプリから確認できないため、記録が途切れたときにお知らせします。"
-    )
+        R.string.check_the_sleep_settings_on_your_galaxy,
+        R.string.in_settings_battery_background_usage
+    );
+
+    val title: String get() = txt(titleRes)
+    val detail: String get() = txt(detailRes)
 }
 
 /**

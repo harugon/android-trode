@@ -58,6 +58,10 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.TimeRange
 import com.harugon.trode.timeline.VisitEdits
@@ -66,7 +70,6 @@ import com.harugon.trode.ui.track.drawTrack
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -75,7 +78,7 @@ import kotlin.math.roundToInt
 
 private const val MINUTE_MS = 60_000L
 private val clockFormat = DateTimeFormatter.ofPattern("H:mm")
-private val dateFormat = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPANESE)
+private val dateFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
 
 internal fun clockText(time: Long, zone: ZoneId): String = clockFormat.format(Instant.ofEpochMilli(time).atZone(zone))
 internal fun dateText(time: Long, zone: ZoneId): String = dateFormat.format(Instant.ofEpochMilli(time).atZone(zone))
@@ -130,7 +133,7 @@ internal fun TimeField(
     StatsCard(modifier) {
         Column(
             Modifier.fillMaxWidth()
-                .then(if (fixed == null) Modifier.clickable(onClickLabel = "${label}の時刻を入力", role = Role.Button, onClick = onPick) else Modifier)
+                .then(if (fixed == null) Modifier.clickable(onClickLabel = txt(R.string.enter_time, label), role = Role.Button, onClick = onPick) else Modifier)
                 .semantics(mergeDescendants = true) { error?.let { error(it) } }
                 .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
         ) {
@@ -141,7 +144,7 @@ internal fun TimeField(
                 color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
             )
             Text(
-                if (fixed == null) dateText(time, zone) else "移動を始めると決まります",
+                if (fixed == null) dateText(time, zone) else txt(R.string.decided_when_you_start_moving),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -173,7 +176,7 @@ private fun StepButton(minutes: Int, label: String, time: Long, allowed: TimeRan
         enabled = if (minutes < 0) moved >= allowed.start else moved <= allowed.end,
         shapes = IconButtonDefaults.shapes()
     ) {
-        Icon(if (minutes < 0) Icons.Default.Remove else Icons.Default.Add, if (minutes < 0) "${label}を1分早くする" else "${label}を1分遅くする")
+        Icon(if (minutes < 0) Icons.Default.Remove else Icons.Default.Add, if (minutes < 0) txt(R.string.make_1_minute_earlier, label) else txt(R.string.make_1_minute_later, label))
     }
 }
 
@@ -188,9 +191,9 @@ internal fun ClockDialog(label: String, time: Long, onDismiss: () -> Unit, onPic
     var typing by rememberSaveable { mutableStateOf(false) }
     TimePickerDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${label}の時刻", Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.labelLarge) },
-        confirmButton = { TextButton(onClick = { onPick(state.hour, state.minute) }) { Text("決定") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
+        title = { Text(txt(R.string.time, label), Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.labelLarge) },
+        confirmButton = { TextButton(onClick = { onPick(state.hour, state.minute) }) { Text(txt(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(txt(R.string.cancel_2)) } },
         modeToggleButton = if (short) null else {
             {
                 TimePickerDialogDefaults.DisplayModeToggle(
@@ -238,10 +241,10 @@ internal fun TimeAxisSlider(
     }
     // 読み上げでは「何番目の目盛り」ではなく時刻で伝え、1分ずつ動かす操作を付ける
     val nudges = thumbs.flatMapIndexed { i, time ->
-        listOf(-1 to "1分早くする", 1 to "1分遅くする").mapNotNull { (minutes, label) ->
+        listOf(-1 to txt(R.string.n1_minute_earlier), 1 to txt(R.string.n1_minute_later)).mapNotNull { (minutes, label) ->
             val moved = floorMinute(time) + minutes * MINUTE_MS
             if (moved !in allowed.start..allowed.end) null
-            else CustomAccessibilityAction("${names[i]}を$label") { onChange(thumbs.toMutableList().also { it[i] = moved }); true }
+            else CustomAccessibilityAction(txt(R.string.chosen_name_label, names[i], label)) { onChange(thumbs.toMutableList().also { it[i] = moved }); true }
         }
     }
     StatsCard {
@@ -249,7 +252,7 @@ internal fun TimeAxisSlider(
             AxisStrip(axis, items, settled)
             Box(
                 Modifier.clearAndSetSemantics {
-                    contentDescription = "時間軸"
+                    contentDescription = txt(R.string.time_axis)
                     stateDescription = description
                     customActions = nudges
                 }

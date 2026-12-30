@@ -1,8 +1,8 @@
 package com.harugon.trode.ui.movie
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import android.content.Context
-import com.harugon.trode.map.MapSettingsStore
-import com.harugon.trode.map.MapStyle
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -20,7 +20,7 @@ import javax.inject.Inject
 
 internal data class MovieState(
     val first: LocalDate, val last: LocalDate,
-    val message: String = "経路を読み込み中…",
+    val message: String = txt(R.string.movie_loading),
     val loading: Boolean = true,
     val track: MovieTrack? = null, val map: Bitmap? = null,
     val exporting: Float? = null, val saved: Uri? = null
@@ -31,13 +31,10 @@ internal class MovieViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: HeatmapRepository,
     private val timeline: TimelineRepository,
-    settings: MapSettingsStore,
     clock: AppClock
 ) : ViewModel() {
     private val zone = clock.zone()
     val today = clock.today(zone)
-    val style = if (settings.settings.value.effective == MapStyle.OPENFREEMAP_LIBERTY)
-        MapStyle.OPENFREEMAP_LIBERTY else MapStyle.GSI_PALE
     val state = MutableStateFlow(MovieState(today.minusDays(6), today))
     private var loading: Job? = null
     private var export: Job? = null
@@ -55,20 +52,20 @@ internal class MovieViewModel @Inject constructor(
                     val earliest = timeline.firstRecordedDate(zone) ?: return@withContext null
                     val days = repository.loadRange(maxOf(earliest, first), minOf(last, timeline.today(zone)), zone) { n, total ->
                         ensureActive()
-                        this@launch.launch { state.value = initial.copy(message = "経路を読み込み中… $n / $total 日") }
+                        this@launch.launch { state.value = initial.copy(message = txt(R.string.movie_progress, n, total)) }
                     }
                     MovieTrack.build(days.flatMap { it.paths }, zone)
                 }
                 if (track == null) {
-                    state.value = initial.copy(message = "この期間には描ける移動経路がありません", loading = false)
+                    state.value = initial.copy(message = txt(R.string.movie_empty), loading = false)
                     return@launch
                 }
-                state.value = initial.copy(message = "地図を準備中…")
-                val map = loadMap(context, track, style)
+                state.value = initial.copy(message = txt(R.string.movie_map))
+                val map = loadMap(context, track)
                 state.value = initial.copy(track = track, map = map, loading = false, message = "")
             } catch (e: Exception) {
                 ensureActive()
-                state.value = initial.copy(loading = false, message = "経路または地図を読み込めません。通信状態を確認してください")
+                state.value = initial.copy(loading = false, message = txt(R.string.movie_failed))
             }
         }
     }
@@ -81,15 +78,15 @@ internal class MovieViewModel @Inject constructor(
         export = viewModelScope.launch {
             state.value = s.copy(exporting = 0f)
             try {
-                val uri = saveMovie(context.contentResolver, MovieFrame(track, map, style), seconds, "Trode_${s.first}_${s.last}") {
+                val uri = saveMovie(context.contentResolver, MovieFrame(track, map), seconds, "Trode_${s.first}_${s.last}") {
                     state.value = s.copy(exporting = it)
                 }
-                state.value = s.copy(saved = uri, message = "Movies/Trode に保存しました")
+                state.value = s.copy(saved = uri, message = txt(R.string.movie_saved))
             } catch (e: CancellationException) {
-                state.value = s.copy(message = "書き出しを中止しました")
+                state.value = s.copy(message = txt(R.string.movie_canceled))
                 throw e
             } catch (e: Exception) {
-                state.value = s.copy(message = "書き出せませんでした。空き容量をご確認ください")
+                state.value = s.copy(message = txt(R.string.movie_error))
             }
         }
     }

@@ -20,8 +20,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
 import com.harugon.trode.export.ExportFormat
 import com.harugon.trode.export.ExportRange
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.AdaptiveLayout
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -40,12 +42,12 @@ fun ExportScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("データをエクスポート") },
+                title = { Text(txt(R.string.export_data)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "戻る"
+                            contentDescription = txt(R.string.back)
                         )
                     }
                 }
@@ -81,8 +83,7 @@ fun ExportScreen(
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(
-                        text = "タイムラインと同じ判定（滞在・移動・記録なし）で書き出します。" +
-                                "保存先にGoogle Driveなども選択できます。",
+                        text = txt(R.string.exports_the_same_results_as_the_timeline),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -91,7 +92,7 @@ fun ExportScreen(
 
             // セクション：フォーマット選択
             Text(
-                text = "出力形式を選択",
+                text = txt(R.string.choose_a_format),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
@@ -117,7 +118,7 @@ fun ExportScreen(
 
             // セクション：期間選択
             Text(
-                text = "期間を選択",
+                text = txt(R.string.choose_a_period),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
@@ -167,7 +168,7 @@ fun ExportScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isExporting) selectedFormat.displayName + "・" + selectedRange.displayName + "\n書き出し中…" else "${selectedFormat.displayName}で書き出し",
+                    text = if (isExporting) selectedFormat.displayName + txt(R.string.dot_separator) + selectedRange.displayName + txt(R.string.exporting) else txt(R.string.export_as, selectedFormat.displayName),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleMedium
                 )

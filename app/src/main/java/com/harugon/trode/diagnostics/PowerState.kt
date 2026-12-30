@@ -2,6 +2,8 @@ package com.harugon.trode.diagnostics
 
 import android.app.usage.UsageStatsManager
 import android.os.PowerManager
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 
 /**
  * 記録に関わる、端末の電池まわりの状態（記録が途切れた理由の手がかり）
@@ -27,18 +29,18 @@ data class PowerState(
     val problems: List<String>
         get() = listOfNotNull(
             if (powerSave && locationPowerSaveMode != PowerManager.LOCATION_MODE_NO_CHANGE) {
-                "省電力モードで、${PowerLabels.locationMode(locationPowerSaveMode)}"
+                txt(R.string.battery_saver_is_on, PowerLabels.locationMode(locationPowerSaveMode))
             } else {
                 null
             },
-            if (PowerLabels.isRestrictive(standbyBucket)) "システムがアプリを制限（${PowerLabels.bucket(standbyBucket)}）" else null
+            if (PowerLabels.isRestrictive(standbyBucket)) txt(R.string.the_system_is_restricting_the_app, PowerLabels.bucket(standbyBucket)) else null
         )
 
     /** 出来事の一覧に出す説明 */
     fun describe(): String = listOf(
-        "アプリの制限: ${PowerLabels.bucket(standbyBucket)}",
-        "省電力モード: " + if (powerSave) "オン（位置情報: ${PowerLabels.locationMode(locationPowerSaveMode)}）" else "オフ"
-    ).joinToString("・")
+        txt(R.string.app_restriction, PowerLabels.bucket(standbyBucket)),
+        txt(R.string.battery_saver) + if (powerSave) txt(R.string.on_location, PowerLabels.locationMode(locationPowerSaveMode)) else txt(R.string.off)
+    ).joinToString(txt(R.string.dot_separator))
 
     companion object {
         /** [encode] で残した形を読む（読めなければ null） */
@@ -67,14 +69,14 @@ object PowerLabels {
     private const val STANDBY_BUCKET_EXEMPTED = 5
 
     fun bucket(bucket: Int?): String = when (bucket) {
-        null -> "不明"
-        STANDBY_BUCKET_EXEMPTED -> "対象外（制限なし）"
-        UsageStatsManager.STANDBY_BUCKET_ACTIVE -> "使用中（制限なし）"
-        UsageStatsManager.STANDBY_BUCKET_WORKING_SET -> "よく使う（制限は弱い）"
-        UsageStatsManager.STANDBY_BUCKET_FREQUENT -> "ときどき使う（少し制限）"
-        UsageStatsManager.STANDBY_BUCKET_RARE -> "まれに使う（強く制限）"
-        UsageStatsManager.STANDBY_BUCKET_RESTRICTED -> "制限（ほぼ動けない）"
-        else -> "その他（$bucket）"
+        null -> txt(R.string.unknown)
+        STANDBY_BUCKET_EXEMPTED -> txt(R.string.exempt_no_restrictions)
+        UsageStatsManager.STANDBY_BUCKET_ACTIVE -> txt(R.string.active_no_restrictions)
+        UsageStatsManager.STANDBY_BUCKET_WORKING_SET -> txt(R.string.working_set_light_restrictions)
+        UsageStatsManager.STANDBY_BUCKET_FREQUENT -> txt(R.string.frequent_some_restrictions)
+        UsageStatsManager.STANDBY_BUCKET_RARE -> txt(R.string.rare_strong_restrictions)
+        UsageStatsManager.STANDBY_BUCKET_RESTRICTED -> txt(R.string.restricted_can_barely_run)
+        else -> txt(R.string.other_2, bucket)
     }
 
     /**
@@ -86,12 +88,12 @@ object PowerLabels {
         bucket == UsageStatsManager.STANDBY_BUCKET_RARE || bucket == UsageStatsManager.STANDBY_BUCKET_RESTRICTED
 
     fun locationMode(mode: Int): String = when (mode) {
-        PowerManager.LOCATION_MODE_NO_CHANGE -> "変えない"
-        PowerManager.LOCATION_MODE_GPS_DISABLED_WHEN_SCREEN_OFF -> "画面が消えている間はGPSを止める"
-        PowerManager.LOCATION_MODE_ALL_DISABLED_WHEN_SCREEN_OFF -> "画面が消えている間は位置情報を止める"
-        PowerManager.LOCATION_MODE_FOREGROUND_ONLY -> "画面に出ているアプリだけが位置情報を使える"
-        PowerManager.LOCATION_MODE_THROTTLE_REQUESTS_WHEN_SCREEN_OFF -> "画面が消えている間は位置の取得を間引く"
-        else -> "その他（$mode）"
+        PowerManager.LOCATION_MODE_NO_CHANGE -> txt(R.string.no_change)
+        PowerManager.LOCATION_MODE_GPS_DISABLED_WHEN_SCREEN_OFF -> txt(R.string.gps_stops_while_the_screen_is_off)
+        PowerManager.LOCATION_MODE_ALL_DISABLED_WHEN_SCREEN_OFF -> txt(R.string.location_stops_while_the_screen_is_off)
+        PowerManager.LOCATION_MODE_FOREGROUND_ONLY -> txt(R.string.only_the_app_on_screen_can_use_location)
+        PowerManager.LOCATION_MODE_THROTTLE_REQUESTS_WHEN_SCREEN_OFF -> txt(R.string.location_is_throttled_while_the_screen)
+        else -> txt(R.string.other_2, mode)
     }
 
     /** 端末のスリープ（Doze）の出来事の detail */

@@ -131,7 +131,7 @@ object TripProfiles {
         val a = points[low]
         val b = points[high]
         val f = (time - a.fixTime).toDouble() / (b.fixTime - a.fixTime)
-        return TripPosition(a.latitude + (b.latitude - a.latitude) * f, a.longitude + (b.longitude - a.longitude) * f)
+        return TripPosition(a.latitude + (b.latitude - a.latitude) * f, GeoMath.interpolateLongitude(a.longitude, b.longitude, f))
     }
 
     /** 時刻の間が [MAX_GAP_MS] より空いたところで分ける */

@@ -12,12 +12,12 @@ import javax.inject.Singleton
 @Singleton
 class ShopDensity @Inject constructor(private val store: FsqPlacesStore) {
     /** 数えた結果（店の位置は変わらないので、タイムラインを計算し直すたびには数えない） */
-    private val counted = ConcurrentHashMap<Triple<Double, Double, FsqDataInfo?>, Boolean>()
+    private val counted = ConcurrentHashMap<Triple<Double, Double, Any>, Boolean>()
 
     /** 店のまわり [RADIUS_M] メートル以内に、飲食店・小売店が [MIN_SHOPS] 件以上あるか */
     suspend fun isCrowded(latitude: Double, longitude: Double): Boolean {
         if (!store.isAvailable) return false
-        val key = Triple(latitude, longitude, store.info.value)
+        val key = Triple(latitude, longitude, store.dataKey)
         counted[key]?.let { return it }
         val rows = store.queryNearby(latitude, longitude, RADIUS_M) ?: return false
         return isCrowded(rows, latitude, longitude).also { counted[key] = it }

@@ -1,7 +1,7 @@
-# main に入るたびに、署名した APK を GitHub Releases へ置く。
+# release ブランチに入るたびに、署名した APK を GitHub Releases へ置く。main に入れただけでは配信しない。
 # 同じリリースに update.json と SHA256SUMS.txt も添え、アプリ内の自動アップデートが読めるようにする。
 # 続けて、アプリ内更新を抜いた Google Play 用の AAB も作り、この実行の Artifacts（play-aab）に置く。
-# Google Play の設定があれば、その AAB を内部テストに公開する。
+# Google Play の設定があれば、その AAB をクローズド テストに公開する。
 # 必要な Secrets は docs/release.md にある。
 #
 # 使う Secrets（Settings → Secrets and variables → Actions）:
@@ -10,13 +10,13 @@
 #   GOOGLE_SERVICES_JSON    google-services.json の中身（利用状況の計測とクラッシュの送信）
 # 任意（登録しなければ、その機能がアプリに入らないだけ）:
 #   Secrets の OPEN_PLACES_API_KEY、
-#   Variables の DROPBOX_APP_KEY・TRODE_SUPPORT_EMAIL・TRODE_UPDATE_BASE_URL・FSQ_JP_SHA256、
-#   内部テストへの公開に使う PLAY_WORKLOAD_IDENTITY_PROVIDER・PLAY_SERVICE_ACCOUNT（docs/store.md）
+#   Variables の DROPBOX_APP_KEY・TRODE_SUPPORT_EMAIL・TRODE_UPDATE_BASE_URL、
+#   クローズド テストへの公開に使う PLAY_WORKLOAD_IDENTITY_PROVIDER・PLAY_SERVICE_ACCOUNT（docs/store.md）
 name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [release]
   workflow_dispatch:
 
 permissions:
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   distribute:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
     outputs:
       name: ${{ steps.version.outputs.name }}
@@ -60,7 +60,7 @@ jobs:
           echo "asset=${lines[2]}" >> "$GITHUB_OUTPUT"
 
       - name: 単体テスト
-        run: ./gradlew :app:testDebugUnitTest :updater:testDebugUnitTest --console=plain
+        run: ./gradlew -I gradle/mirror.init.gradle.kts :app:testDebugUnitTest :updater:testDebugUnitTest --console=plain
 
       - name: 秘密の値を用意する
         env:
@@ -82,18 +82,6 @@ jobs:
           printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           printf '%s' "$TRODE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           python3 .github/ci/distribute_meta.py app-id --google-services app/google-services.json >/dev/null
-
-      # 大きなデータは Git に置かず、ダイジェストを固定したファイルを同梱する（データは fsq.yml で用意する）
-      - name: FSQ OS Places の日本版を用意する
-        if: vars.FSQ_JP_SHA256 != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DIGEST: ${{ vars.FSQ_JP_SHA256 }}
-        run: |
-          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
-          dir=app/src/release/assets/fsq
-          gh release download "fsq-jp-$DIGEST" --pattern jp.fsqp --dir "$dir"
-          echo "$DIGEST  $dir/jp.fsqp" | sha256sum --check -
 
       # ビルドした時刻から決めた番号が前回のリリース以下なら（同じ1時間に2回入ったときなど）、前回の次の番号にする。
       # アプリ内の自動アップデートは、番号が大きいときだけ更新を出す
@@ -122,7 +110,7 @@ jobs:
           VERSION_CODE: ${{ steps.code.outputs.code }}
         run: |
           # 秘密の値を設定のキャッシュに残さない
-          ./gradlew :app:assembleRelease --no-configuration-cache --console=plain -Ptrode.versionName="$VERSION_NAME" \
+          ./gradlew -I gradle/mirror.init.gradle.kts :app:assembleRelease --no-configuration-cache --console=plain -Ptrode.versionName="$VERSION_NAME" \
             -Ptrode.versionCode="$VERSION_CODE"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/${{ steps.version.outputs.asset }}"
@@ -135,7 +123,12 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           range="$BEFORE..$GITHUB_SHA"
-          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || range="-1"
+          # 手で動かしたときと、release ブランチを作ったときは、前の位置が分からない。前回の配信のタグからにする
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            last=$(git describe --tags --match 'v0.1.*' --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)
+            range="${last:+$last..$GITHUB_SHA}"
+            range="${range:--1}"
+          fi
           git log --no-merges --format='- %s' $range | head -c 4000 > "$RUNNER_TEMP/notes.txt"
 
       - name: update.json と SHA256SUMS.txt を作る
@@ -201,6 +194,11 @@ jobs:
 
       # Google Play は、Play 以外の方法で自分を更新するアプリを認めていないため、アプリ内更新を抜いて作り直す。
       # 版の名前と番号は APK と同じ。GitHub Releases には置かない
+      # 地域データ（施設データ）は AAB の Asset Pack に入れる。大きいので Git には置かず、一覧（regions.json）で
+      # ハッシュを固定したものを、fsq.yml が置いたプレリリースから取る。APK には入れない（アプリの中から取りに行く）
+      - name: 地域データを用意する
+        run: python3 tools/fsq/fetch_regions.py
+
       - name: Google Play 用の AAB を作る
         env:
           TRODE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
@@ -214,11 +212,11 @@ jobs:
           VERSION_CODE: ${{ steps.code.outputs.code }}
         run: |
           set -euo pipefail
-          ./gradlew :app:bundleRelease --no-configuration-cache --console=plain -Ptrode.updater=false \
+          ./gradlew -I gradle/mirror.init.gradle.kts :app:bundleRelease --no-configuration-cache --console=plain -Ptrode.updater=false -Ptrode.play=true \
             -Ptrode.versionName="$VERSION_NAME" -Ptrode.versionCode="$VERSION_CODE"
           aab="dist/Trode-$VERSION_NAME-play.aab"
           cp app/build/outputs/bundle/release/app-release.aab "$aab"
-          python3 .github/ci/check_play.py "$aab"
+          python3 .github/ci/check_play.py --regions app/src/main/assets/regions.json "$aab"
           # 署名の行がなければ止める（署名のない AAB は Play Console が受け付けない）
           result=$(jarsigner -verify "$aab")
           [[ "$result" == *"jar verified"* ]] || { echo "::error::The AAB is not signed"; exit 1; }
@@ -237,7 +235,7 @@ jobs:
         run: rm -f app/google-services.json "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP"/Trode-0.1.*.apk
 
   # GitHub Releases に置いたあとの別のジョブなので、ここで失敗しても配信は終わっている。失敗したらこのジョブだけやり直せる
-  play-internal:
+  play-closed:
     needs: distribute
     if: vars.PLAY_WORKLOAD_IDENTITY_PROVIDER != '' && vars.PLAY_SERVICE_ACCOUNT != ''
     runs-on: ubuntu-latest
@@ -269,7 +267,7 @@ jobs:
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher
           create_credentials_file: false
 
-      - name: 内部テストに公開する
+      - name: クローズド テストに公開する
         env:
           GH_TOKEN: ${{ github.token }}
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}

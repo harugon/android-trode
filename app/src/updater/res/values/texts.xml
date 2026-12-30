@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 画面の文。足し方は docs/internals.md の「画面の文と言語」 -->
+<resources>
+    <!-- updater/ui/screens/settings/UpdateSettingsCard.kt -->
+    <string name="automatic_updates_arent_available">Automatic updates aren\'t available</string>
+    <string name="debug_builds_dont_update_automatically">Debug builds don\'t update automatically. To receive updates, install the APK (Release build) from GitHub Releases.</string>
+    <string name="new_version">New version: %1$s (%2$s)</string>
+    <string name="last_checked">"Last checked: "</string>
+    <string name="not_checked_yet">Not checked yet</string>
+    <string name="update_now">Update now</string>
+    <string name="check_for_updates">Check for updates</string>
+    <string name="automatic_updates">Automatic updates</string>
+    <string name="downloads_and_installs_new_versions_in">Downloads and installs new versions in the background</string>
+    <string name="check_when_the_app_opens">Check when the app opens</string>
+    <string name="download_only_on_wi_fi">Download only on Wi-Fi</string>
+    <string name="on_metered_connections_such_as_mobile">On metered connections such as mobile data, only checks for updates</string>
+    <string name="install_without_asking">Install without asking</string>
+    <string name="when_android_allows_it_installs_updates">When Android allows it, installs updates without a confirmation screen</string>
+    <string name="access_token_optional">Access token (optional)</string>
+    <string name="registered_tap_to_replace_or_delete_it">Registered. Tap to replace or delete it</string>
+    <string name="not_registered_enter_one_only_if">Not registered. Enter one only if distribution is restricted</string>
+    <string name="allow_installing_updates">Allow installing updates</string>
+    <string name="turn_on_allow_from_this_source_so_that">Turn on \"Allow from this source\" so that this app can install its own new versions</string>
+    <string name="allow_notifications_2">Allow notifications</string>
+    <string name="tells_you_when_an_update_is_ready_or">Tells you when an update is ready or needs confirmation</string>
+    <string name="update_history">Update history</string>
+    <string name="update_history_row">"%1$s  %2$s (%3$s)  %4$s"</string>
+    <string name="token">Token</string>
+    <string name="delete_token">Delete token</string>
+    <string name="up_to_date_version_code">Up to date (version code %1$s)</string>
+    <string name="checking_for_updates">Checking for updates…</string>
+    <string name="this_device_cant_receive_updates_right">This device can\'t receive updates right now</string>
+    <string name="downloading_3">Downloading…</string>
+    <string name="checking_the_downloaded_file">Checking the downloaded file…</string>
+    <string name="ready_to_install">Ready to install</string>
+    <string name="installing">Installing…</string>
+    <string name="waiting_for_you_to_confirm_the">Waiting for you to confirm the installation</string>
+    <string name="updated">Updated</string>
+    <string name="couldnt_connect_to_the_update_server">Couldn\'t connect to the update server. Check your connection</string>
+    <string name="the_update_server_returned_an_error_try">The update server returned an error. Try again in a while</string>
+    <string name="the_access_token_wasnt_accepted_register">The access token wasn\'t accepted. Register a token from the distributor</string>
+    <string name="not_enough_free_space_to_download_the">Not enough free space to download the update</string>
+    <string name="the_downloaded_file_didnt_pass_the_check">The downloaded file didn\'t pass the check and was deleted</string>
+    <string name="couldnt_install_the_update">Couldn\'t install the update</string>
+    <string name="this_app_doesnt_have_permission_to">This app doesn\'t have permission to install updates</string>
+    <string name="the_update_failed">The update failed</string>
+</resources>

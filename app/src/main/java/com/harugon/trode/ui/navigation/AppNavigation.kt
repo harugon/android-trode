@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.navigation
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,8 +55,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import com.harugon.trode.R
 import com.harugon.trode.analytics.AnalyticsEvent
 import com.harugon.trode.analytics.LocalAnalytics
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.LocalWindowLayout
 import com.harugon.trode.ui.theme.AppNavTransitions
 import com.harugon.trode.ui.WindowLayout
@@ -94,30 +97,32 @@ import com.harugon.trode.ui.YearRecapViewModel
  */
 sealed class Screen(
     val route: String,
-    val title: String,
+    @param:StringRes private val titleRes: Int,
     val icon: ImageVector? = null
 ) {
+    val title: String get() = txt(titleRes)
+
     data object Timeline : Screen(
         route = "timeline",
-        title = "タイムライン",
+        titleRes = R.string.timeline,
         icon = Icons.Default.Timeline
     )
 
     data object Places : Screen(
         route = "places",
-        title = "場所",
+        titleRes = R.string.places,
         icon = Icons.Default.Place
     )
 
     data object Stats : Screen(
         route = "stats",
-        title = "統計",
+        titleRes = R.string.stats,
         icon = Icons.Default.BarChart
     )
 
     data object Settings : Screen(
         route = "settings",
-        title = "設定",
+        titleRes = R.string.settings,
         icon = Icons.Default.Settings
     )
 }
@@ -354,7 +359,7 @@ internal fun AdaptiveAppScaffold(
                                         icon = { screen.icon?.let { Icon(imageVector = it, contentDescription = null) } },
                                         label = {
                                             val compact = LocalDensity.current.fontScale >= 1.3f
-                                            Text(if (compact && screen == Screen.Timeline) "履歴" else screen.title)
+                                            Text(if (compact && screen == Screen.Timeline) txt(R.string.history) else screen.title)
                                         },
                                         selected = isSelected(screen),
                                         onClick = { onSelect(screen) },

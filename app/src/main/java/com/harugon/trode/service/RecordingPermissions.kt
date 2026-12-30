@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 
 /**
  * 記録（フォアグラウンドサービス）を動かすのに欠かせない権限
@@ -20,8 +22,7 @@ object RecordingPermissions {
      * Google Play は、「位置情報」という言葉・バックグラウンドで使うこと（「閉じているときや使っていないときも」）・使う機能の3つを、
      * 許可の画面の直前に書くことを求めている。言い換えるときも、この3つを残す
      */
-    const val LOCATION_DISCLOSURE =
-        "Trode は、通った道と滞在した場所を自動で記録するために、アプリを閉じているときや使っていないときも、位置情報を取得します。"
+    val LOCATION_DISCLOSURE: String get() = txt(R.string.trode_collects_location_data_even_when)
 
     /** 足りない権限（空なら記録を始められる） */
     fun missing(context: Context): List<String> = buildList {

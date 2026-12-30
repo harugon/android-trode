@@ -1,6 +1,9 @@
 package com.harugon.trode.timeline
 
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ExternalPlaceRef
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.photos.WikidataRef
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -184,75 +187,77 @@ object OverpassPoi {
     fun typeLabel(type: String): String {
         TYPE_LABELS[type]?.let { return it }
         return when (type.substringBefore('=')) {
-            "shop" -> "お店"
-            "office" -> "オフィス"
-            "healthcare" -> "医療機関"
-            "tourism" -> "観光"
-            "leisure" -> "レジャー"
-            else -> "施設"
+            "shop" -> txt(R.string.shop)
+            "office" -> txt(R.string.office)
+            "healthcare" -> txt(R.string.medical_facility)
+            "tourism" -> txt(R.string.sightseeing)
+            "leisure" -> txt(R.string.leisure)
+            else -> txt(R.string.venue)
         }
     }
 
-    private val TYPE_LABELS = mapOf(
-        "amenity=cafe" to "カフェ",
-        "amenity=restaurant" to "飲食店",
-        "amenity=fast_food" to "ファストフード",
-        "amenity=food_court" to "フードコート",
-        "amenity=bar" to "バー",
-        "amenity=pub" to "居酒屋・パブ",
-        "amenity=school" to "学校",
-        "amenity=kindergarten" to "幼稚園・保育園",
-        "amenity=university" to "大学",
-        "amenity=college" to "専門学校",
-        "amenity=library" to "図書館",
-        "amenity=hospital" to "病院",
-        "amenity=clinic" to "クリニック",
-        "amenity=doctors" to "診療所",
-        "amenity=dentist" to "歯科",
-        "amenity=pharmacy" to "薬局",
-        "amenity=bank" to "銀行",
-        "amenity=post_office" to "郵便局",
-        "amenity=townhall" to "役所",
-        "amenity=police" to "警察",
-        "amenity=place_of_worship" to "寺社・教会",
-        "amenity=cinema" to "映画館",
-        "amenity=theatre" to "劇場",
-        "amenity=fuel" to "ガソリンスタンド",
-        "amenity=community_centre" to "公民館",
-        "amenity=childcare" to "保育園・幼稚園",
-        "amenity=veterinary" to "動物病院",
-        "amenity=public_bath" to "銭湯・温泉",
-        "amenity=car_wash" to "洗車場",
-        "shop=car_repair" to "車の修理",
-        "shop=laundry" to "コインランドリー",
-        "shop=dry_cleaning" to "クリーニング",
-        "shop=convenience" to "コンビニ",
-        "shop=supermarket" to "スーパー",
-        "shop=department_store" to "百貨店",
-        "shop=mall" to "ショッピングモール",
-        "shop=bakery" to "パン屋",
-        "shop=books" to "書店",
-        "shop=clothes" to "衣料品店",
-        "shop=hairdresser" to "美容室・理容室",
-        "shop=chemist" to "ドラッグストア",
-        "shop=electronics" to "家電量販店",
-        "tourism=hotel" to "ホテル",
-        "tourism=museum" to "博物館・美術館",
-        "tourism=gallery" to "ギャラリー",
-        "tourism=attraction" to "観光地",
-        "tourism=zoo" to "動物園",
-        "tourism=theme_park" to "テーマパーク",
-        "leisure=park" to "公園",
-        "leisure=garden" to "庭園",
-        "leisure=fitness_centre" to "ジム",
-        "leisure=sports_centre" to "スポーツ施設",
-        "leisure=stadium" to "スタジアム",
-        "leisure=bowling_alley" to "ボウリング場",
-        "leisure=sauna" to "サウナ",
-        "tourism=camp_site" to "キャンプ場",
-        "railway=station" to "駅",
-        "public_transport=station" to "駅"
-    )
+    private val TYPE_LABELS by localized {
+        mapOf(
+            "amenity=cafe" to txt(R.string.cafe),
+            "amenity=restaurant" to txt(R.string.restaurant),
+            "amenity=fast_food" to txt(R.string.fast_food),
+            "amenity=food_court" to txt(R.string.food_court),
+            "amenity=bar" to txt(R.string.bar),
+            "amenity=pub" to txt(R.string.pub_2),
+            "amenity=school" to txt(R.string.school),
+            "amenity=kindergarten" to txt(R.string.kindergarten_or_nursery),
+            "amenity=university" to txt(R.string.university),
+            "amenity=college" to txt(R.string.college),
+            "amenity=library" to txt(R.string.library),
+            "amenity=hospital" to txt(R.string.hospital),
+            "amenity=clinic" to txt(R.string.clinic_2),
+            "amenity=doctors" to txt(R.string.clinic),
+            "amenity=dentist" to txt(R.string.dentist),
+            "amenity=pharmacy" to txt(R.string.pharmacy),
+            "amenity=bank" to txt(R.string.bank),
+            "amenity=post_office" to txt(R.string.post_office),
+            "amenity=townhall" to txt(R.string.government_office),
+            "amenity=police" to txt(R.string.police),
+            "amenity=place_of_worship" to txt(R.string.place_of_worship_2),
+            "amenity=cinema" to txt(R.string.movie_theater),
+            "amenity=theatre" to txt(R.string.theater),
+            "amenity=fuel" to txt(R.string.gas_station),
+            "amenity=community_centre" to txt(R.string.community_center),
+            "amenity=childcare" to txt(R.string.nursery_or_kindergarten),
+            "amenity=veterinary" to txt(R.string.vet),
+            "amenity=public_bath" to txt(R.string.public_bath_2),
+            "amenity=car_wash" to txt(R.string.car_wash),
+            "shop=car_repair" to txt(R.string.car_repair),
+            "shop=laundry" to txt(R.string.laundromat),
+            "shop=dry_cleaning" to txt(R.string.dry_cleaner),
+            "shop=convenience" to txt(R.string.convenience_store),
+            "shop=supermarket" to txt(R.string.supermarket),
+            "shop=department_store" to txt(R.string.department_store),
+            "shop=mall" to txt(R.string.shopping_mall),
+            "shop=bakery" to txt(R.string.bakery),
+            "shop=books" to txt(R.string.bookstore),
+            "shop=clothes" to txt(R.string.clothing_store),
+            "shop=hairdresser" to txt(R.string.hairdresser),
+            "shop=chemist" to txt(R.string.drugstore),
+            "shop=electronics" to txt(R.string.electronics_store),
+            "tourism=hotel" to txt(R.string.hotel),
+            "tourism=museum" to txt(R.string.museum),
+            "tourism=gallery" to txt(R.string.gallery),
+            "tourism=attraction" to txt(R.string.attraction),
+            "tourism=zoo" to txt(R.string.zoo),
+            "tourism=theme_park" to txt(R.string.theme_park),
+            "leisure=park" to txt(R.string.park),
+            "leisure=garden" to txt(R.string.garden),
+            "leisure=fitness_centre" to txt(R.string.gym),
+            "leisure=sports_centre" to txt(R.string.sports_facility),
+            "leisure=stadium" to txt(R.string.stadium),
+            "leisure=bowling_alley" to txt(R.string.bowling_alley),
+            "leisure=sauna" to txt(R.string.sauna),
+            "tourism=camp_site" to txt(R.string.campground),
+            "railway=station" to txt(R.string.station),
+            "public_transport=station" to txt(R.string.station)
+        )
+    }
 
     /** 例: 東京 → 東京駅（すでに「駅」で終わる名前や日本語以外の名前はそのまま） */
     private fun stationName(name: String): String =

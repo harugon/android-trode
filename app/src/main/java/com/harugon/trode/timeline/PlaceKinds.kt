@@ -1,6 +1,10 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.txt
 import java.text.Normalizer
 
 /**
@@ -8,16 +12,18 @@ import java.text.Normalizer
  *
  * 表示と集計（場所タブのアイコン・統計の「場所の種類」）だけに使い、判定や保存には使わない。
  */
-enum class PlaceKind(val label: String) {
-    FOOD("飲食"),
-    SHOPPING("買い物"),
-    TRANSIT("駅・交通"),
-    LEARNING("学び"),
-    MEDICAL("医療"),
-    SPORTS("運動"),
-    OUTING("公園・観光"),
-    LODGING("宿泊"),
-    PUBLIC("暮らし・公共")
+enum class PlaceKind(@param:StringRes private val labelRes: Int) {
+    FOOD(R.string.food_and_drink),
+    SHOPPING(R.string.shopping),
+    TRANSIT(R.string.transit),
+    LEARNING(R.string.learning),
+    MEDICAL(R.string.medical),
+    SPORTS(R.string.exercise),
+    OUTING(R.string.parks_and_sights),
+    LODGING(R.string.lodging_2),
+    PUBLIC(R.string.daily_life_and_public);
+
+    val label: String get() = txt(labelRes)
 }
 
 /**
@@ -112,46 +118,48 @@ object PlaceKinds {
      *
      * 日本語の名前は、終わりの言葉が施設の種類になる（「大学病院」は病院）。「公園前の店」のような途中の言葉では決めない。
      */
-    private val OWN_NAMES: List<OwnName> = listOf(
-        OwnName("(?:歯科|歯医者|デンタル)(?:医院|クリニック|診療所|オフィス)?", "歯科", PlaceKind.MEDICAL),
-        OwnName("眼科(?:医院|クリニック)?", "眼科", PlaceKind.MEDICAL),
-        OwnName("(?:皮膚科|皮フ科)(?:医院|クリニック)?", "皮膚科", PlaceKind.MEDICAL),
-        OwnName("耳鼻(?:咽喉)?科(?:医院|クリニック)?", "耳鼻科", PlaceKind.MEDICAL),
-        OwnName("小児科(?:医院|クリニック)?", "小児科", PlaceKind.MEDICAL),
-        OwnName("整形外科(?:医院|クリニック)?", "整形外科", PlaceKind.MEDICAL),
-        OwnName("内科(?:医院|クリニック)?", "内科", PlaceKind.MEDICAL),
-        OwnName("動物病院|動物医療センター|ペットクリニック", "動物病院", PlaceKind.MEDICAL),
-        OwnName("病院|医院|クリニック|診療所", null, PlaceKind.MEDICAL),
-        OwnName("薬局", "薬局", PlaceKind.MEDICAL),
-        OwnName("カフェ|喫茶店?|珈琲店?|コーヒー店?", "カフェ", PlaceKind.FOOD),
-        OwnName("居酒屋|酒場", "居酒屋", PlaceKind.FOOD),
-        OwnName("ラーメン屋?|らーめん", "ラーメン", PlaceKind.FOOD),
-        OwnName("寿司屋?|鮨", "寿司", PlaceKind.FOOD),
-        OwnName("焼肉屋?", "焼肉", PlaceKind.FOOD),
-        OwnName("パン屋|ベーカリー", "パン屋", PlaceKind.FOOD),
-        OwnName("食堂|レストラン|料理店|定食屋", "飲食店", PlaceKind.FOOD),
-        OwnName("ドラッグストア", "ドラッグストア", PlaceKind.SHOPPING),
-        OwnName("スーパー(?:マーケット)?", "スーパー", PlaceKind.SHOPPING),
-        OwnName("コンビニ", "コンビニ", PlaceKind.SHOPPING),
-        OwnName("書店|本屋", "書店", PlaceKind.SHOPPING),
-        OwnName("百貨店|デパート", "百貨店", PlaceKind.SHOPPING),
-        OwnName("美容院|美容室|理容室|理髪店|床屋", "美容院・理髪店", PlaceKind.SHOPPING),
-        OwnName("図書館", "図書館", PlaceKind.LEARNING),
-        OwnName("保育園|幼稚園|こども園", "保育園・幼稚園", PlaceKind.LEARNING),
-        OwnName("小学校|中学校|高校|高等学校", "学校", PlaceKind.LEARNING),
-        OwnName("大学", "大学", PlaceKind.LEARNING),
-        OwnName("ジム", "ジム", PlaceKind.SPORTS),
-        OwnName("体育館", "体育館", PlaceKind.SPORTS),
-        OwnName("公園", "公園", PlaceKind.OUTING),
-        OwnName("美術館|博物館", "美術館・博物館", PlaceKind.OUTING),
-        OwnName("動物園|水族館|映画館|遊園地", null, PlaceKind.OUTING),
-        OwnName("ホテル|旅館", "ホテル・旅館", PlaceKind.LODGING),
-        OwnName("空港", "空港", PlaceKind.TRANSIT),
-        OwnName("駅", "駅", PlaceKind.TRANSIT),
-        OwnName("郵便局", "郵便局", PlaceKind.PUBLIC),
-        OwnName("銀行", "銀行", PlaceKind.PUBLIC),
-        OwnName("市役所|区役所|役場", "役所", PlaceKind.PUBLIC)
-    )
+    private val OWN_NAMES: List<OwnName> by localized {
+        listOf(
+            OwnName("(?:歯科|歯医者|デンタル)(?:医院|クリニック|診療所|オフィス)?", txt(R.string.dentist), PlaceKind.MEDICAL),
+            OwnName("眼科(?:医院|クリニック)?", txt(R.string.eye_clinic), PlaceKind.MEDICAL),
+            OwnName("(?:皮膚科|皮フ科)(?:医院|クリニック)?", txt(R.string.dermatologist), PlaceKind.MEDICAL),
+            OwnName("耳鼻(?:咽喉)?科(?:医院|クリニック)?", txt(R.string.ent_clinic), PlaceKind.MEDICAL),
+            OwnName("小児科(?:医院|クリニック)?", txt(R.string.pediatrician), PlaceKind.MEDICAL),
+            OwnName("整形外科(?:医院|クリニック)?", txt(R.string.orthopedic_clinic), PlaceKind.MEDICAL),
+            OwnName("内科(?:医院|クリニック)?", txt(R.string.internal_medicine), PlaceKind.MEDICAL),
+            OwnName("動物病院|動物医療センター|ペットクリニック", txt(R.string.vet), PlaceKind.MEDICAL),
+            OwnName("病院|医院|クリニック|診療所", null, PlaceKind.MEDICAL),
+            OwnName("薬局", txt(R.string.pharmacy), PlaceKind.MEDICAL),
+            OwnName("カフェ|喫茶店?|珈琲店?|コーヒー店?", txt(R.string.cafe), PlaceKind.FOOD),
+            OwnName("居酒屋|酒場", txt(R.string.izakaya), PlaceKind.FOOD),
+            OwnName("ラーメン屋?|らーめん", txt(R.string.ramen), PlaceKind.FOOD),
+            OwnName("寿司屋?|鮨", txt(R.string.sushi), PlaceKind.FOOD),
+            OwnName("焼肉屋?", txt(R.string.bbq_2), PlaceKind.FOOD),
+            OwnName("パン屋|ベーカリー", txt(R.string.bakery), PlaceKind.FOOD),
+            OwnName("食堂|レストラン|料理店|定食屋", txt(R.string.restaurant), PlaceKind.FOOD),
+            OwnName("ドラッグストア", txt(R.string.drugstore), PlaceKind.SHOPPING),
+            OwnName("スーパー(?:マーケット)?", txt(R.string.supermarket), PlaceKind.SHOPPING),
+            OwnName("コンビニ", txt(R.string.convenience_store), PlaceKind.SHOPPING),
+            OwnName("書店|本屋", txt(R.string.bookstore), PlaceKind.SHOPPING),
+            OwnName("百貨店|デパート", txt(R.string.department_store), PlaceKind.SHOPPING),
+            OwnName("美容院|美容室|理容室|理髪店|床屋", txt(R.string.hair_salon_or_barber), PlaceKind.SHOPPING),
+            OwnName("図書館", txt(R.string.library), PlaceKind.LEARNING),
+            OwnName("保育園|幼稚園|こども園", txt(R.string.nursery_or_kindergarten), PlaceKind.LEARNING),
+            OwnName("小学校|中学校|高校|高等学校", txt(R.string.school), PlaceKind.LEARNING),
+            OwnName("大学", txt(R.string.university), PlaceKind.LEARNING),
+            OwnName("ジム", txt(R.string.gym), PlaceKind.SPORTS),
+            OwnName("体育館", txt(R.string.gymnasium), PlaceKind.SPORTS),
+            OwnName("公園", txt(R.string.park), PlaceKind.OUTING),
+            OwnName("美術館|博物館", txt(R.string.museum_2), PlaceKind.OUTING),
+            OwnName("動物園|水族館|映画館|遊園地", null, PlaceKind.OUTING),
+            OwnName("ホテル|旅館", txt(R.string.hotel_or_inn), PlaceKind.LODGING),
+            OwnName("空港", txt(R.string.airport), PlaceKind.TRANSIT),
+            OwnName("駅", txt(R.string.station), PlaceKind.TRANSIT),
+            OwnName("郵便局", txt(R.string.post_office), PlaceKind.PUBLIC),
+            OwnName("銀行", txt(R.string.bank), PlaceKind.PUBLIC),
+            OwnName("市役所|区役所|役場", txt(R.string.government_office), PlaceKind.PUBLIC)
+        )
+    }
 
     /** 施設の種類の文字列から（分からなければ null） */
     fun ofType(type: String?): PlaceKind? {

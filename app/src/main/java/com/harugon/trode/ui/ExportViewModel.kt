@@ -3,11 +3,13 @@ package com.harugon.trode.ui
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.R
 import com.harugon.trode.export.ExportFormat
 import com.harugon.trode.export.ExportRange
 import com.harugon.trode.export.ExportResult
 import com.harugon.trode.export.ExportSummary
 import com.harugon.trode.export.TimelineExportManager
+import com.harugon.trode.i18n.txt
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,10 +49,10 @@ class ExportViewModel @Inject constructor(
 
     private fun stateOf(result: ExportResult): ExportUiState = when (result) {
         is ExportResult.Success -> ExportUiState.Success(result.summary)
-        ExportResult.NoRecords -> ExportUiState.Error("記録がありません")
-        ExportResult.NothingInRange -> ExportUiState.Error("この期間の滞在・移動の記録がありません")
-        ExportResult.CannotOpenDestination -> ExportUiState.Error("出力先を開けませんでした")
-        is ExportResult.Failed -> ExportUiState.Error(result.message ?: "不明なエラー")
+        ExportResult.NoRecords -> ExportUiState.Error(txt(R.string.there_are_no_records))
+        ExportResult.NothingInRange -> ExportUiState.Error(txt(R.string.there_are_no_stays_or_trips_in_this))
+        ExportResult.CannotOpenDestination -> ExportUiState.Error(txt(R.string.couldnt_open_the_output_file))
+        is ExportResult.Failed -> ExportUiState.Error(result.message ?: txt(R.string.unknown_error))
     }
 
     fun resetState() {

@@ -33,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.TripCorrection
 import com.harugon.trode.timeline.VehicleKind
@@ -47,7 +49,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
     val label: String
         get() = when {
             vehicleKind != null -> vehicleKind.label
-            mode == MovementMode.VEHICLE -> "${mode.label}（どちらか自動で見分ける）"
+            mode == MovementMode.VEHICLE -> txt(R.string.tell_apart_automatically, mode.label)
             else -> mode.label
         }
 
@@ -113,11 +115,11 @@ fun TripModeDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Route, contentDescription = null) },
-        title = { Text("移動手段を直す") },
+        title = { Text(txt(R.string.edit_travel_mode)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (onCorrect != null) {
-                    FilledTonalButton(onClick = onCorrect, modifier = Modifier.fillMaxWidth()) { Text("「${item.tripTitle}」で合っている") }
+                    FilledTonalButton(onClick = onCorrect, modifier = Modifier.fillMaxWidth()) { Text(txt(R.string.is_correct, item.tripTitle)) }
                 }
                 TripModeChoice.all.forEach { choice ->
                     Row(
@@ -133,11 +135,11 @@ fun TripModeDialog(
                 }
                 Text(
                     text = if (isCorrected) {
-                        "手で直した手段です。「自動判定に戻す」で速度と行動認識・地図による判定に戻せます"
+                        txt(R.string.you_chose_this_mode_set_back_to)
                     } else if (item.vehicleEstimate != null) {
-                        "いまは同じ区間の移動から「${item.tripTitle}」と推定しています。直した手段はこの移動の時間帯に保存され、同じ区間の次の推定にも使います"
+                        txt(R.string.this_is_estimated_as_from_trips_on_the, item.tripTitle)
                     } else {
-                        "直した手段はこの移動の時間帯に保存され、タイムラインを計算し直しても残ります"
+                        txt(R.string.the_mode_you_choose_is_saved_for_the)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline
@@ -149,21 +151,21 @@ fun TripModeDialog(
                     TextButton(onClick = onRelookup, contentPadding = PaddingValues(0.dp)) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("電車か車かと経由を地図で調べ直す")
+                        Text(txt(R.string.check_car_or_train_and_the_route_on_the))
                     }
                 }
                 if (onRestoreStay != null) {
                     TextButton(onClick = onRestoreStay, contentPadding = PaddingValues(0.dp)) {
                         Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("滞在に戻す（自動判定）")
+                        Text(txt(R.string.turn_back_into_a_stay_automatic))
                     }
                 }
                 if (onMakeStay != null) {
                     TextButton(onClick = onMakeStay, contentPadding = PaddingValues(0.dp)) {
                         Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("移動ではなかった（前後の滞在と結合）")
+                        Text(txt(R.string.this_wasnt_a_trip_join_with_the_stays))
                     }
                 }
             }
@@ -173,15 +175,15 @@ fun TripModeDialog(
                 onClick = { selected?.let(onSelect) },
                 enabled = selected != null && (selected != current || !isCorrected)
             ) {
-                Text("保存")
+                Text(txt(R.string.save))
             }
         },
         dismissButton = {
             Row {
                 if (isCorrected) {
-                    TextButton(onClick = { onSelect(null) }) { Text("自動判定に戻す") }
+                    TextButton(onClick = { onSelect(null) }) { Text(txt(R.string.set_back_to_automatic_3)) }
                 }
-                TextButton(onClick = onDismiss) { Text("キャンセル") }
+                TextButton(onClick = onDismiss) { Text(txt(R.string.cancel_2)) }
             }
         }
     )

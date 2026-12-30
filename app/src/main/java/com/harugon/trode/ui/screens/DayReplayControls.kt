@@ -58,6 +58,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.times
+import com.harugon.trode.R
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.inZone
 import com.harugon.trode.ui.DayReplay
@@ -70,7 +74,6 @@ import com.harugon.trode.ui.replay.ReplayStatsFrame
 import kotlin.math.roundToInt
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * 再生している間、フレームごとに時刻を進める
@@ -132,7 +135,7 @@ fun DayReplayControls(
     onSpeedChange: (ReplaySpeed) -> Unit = { state.speed = it }
 ) {
     val zone = LocalAppClock.current.zone()
-    val timeFormat = remember(zone) { SimpleDateFormat("H:mm", Locale.JAPANESE).inZone(zone) }
+    val timeFormat = remember(zone) { SimpleDateFormat("H:mm", textLocale()).inZone(zone) }
     val frame = state.frame(replay)
     val progress = frame?.let { (replay.progressOf(it.time) / replay.totalPlayMs).toFloat() } ?: 0f
     val finished = frame != null && !state.playing && frame.time >= replay.endTime
@@ -171,9 +174,9 @@ fun DayReplayControls(
                             else -> Icons.Default.PlayArrow
                         },
                         contentDescription = when {
-                            state.playing -> "一時停止"
-                            finished -> "最初から再生"
-                            else -> "再生"
+                            state.playing -> txt(R.string.pause)
+                            finished -> txt(R.string.play_from_the_start)
+                            else -> txt(R.string.play)
                         }
                     )
                 }
@@ -203,8 +206,8 @@ fun DayReplayControls(
                         onClick = { speedMenu = true },
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.semantics {
-                            contentDescription = "再生の速さ"
-                            stateDescription = "移動を${state.speed.label}で再生"
+                            contentDescription = txt(R.string.playback_speed_2)
+                            stateDescription = txt(R.string.play_trips_at, state.speed.label)
                         }
                     ) {
                         Text(state.speed.label)
@@ -218,7 +221,7 @@ fun DayReplayControls(
                                     onSpeedChange(speed)
                                 },
                                 leadingIcon = {
-                                    if (speed == state.speed) Icon(Icons.Default.Check, contentDescription = "選択中")
+                                    if (speed == state.speed) Icon(Icons.Default.Check, contentDescription = txt(R.string.selected_text))
                                     else Spacer(Modifier.size(24.dp))
                                 }
                             )
@@ -228,7 +231,7 @@ fun DayReplayControls(
                 // 再生専用画面では閉じるボタンを見出しに置くので、カードには出さない
                 if (onClose != null) {
                     IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Close, contentDescription = "リプレイを閉じる", modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Close, contentDescription = txt(R.string.close_replay), modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -249,8 +252,8 @@ fun DayReplayControls(
                     .fillMaxWidth()
                     .padding(end = CARD_PADDING - CARD_PADDING_END)
                     .semantics {
-                        contentDescription = "再生の位置"
-                        frame?.let { stateDescription = "${timeFormat.format(Date(it.time))}・${replayLabel(it.item)}" }
+                        contentDescription = txt(R.string.playback_position)
+                        frame?.let { stateDescription = txt(R.string.pack_and_size, timeFormat.format(Date(it.time)), replayLabel(it.item)) }
                     }
             )
             Row(
@@ -260,7 +263,7 @@ fun DayReplayControls(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(timeFormat.format(Date(replay.startTime)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("滞在は早送り", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(txt(R.string.fast_forward_stays), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(timeFormat.format(Date(replay.endTime)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -289,9 +292,9 @@ private val PRESSED_CORNER = 12.dp
 
 /** 今の区間の説明（滞在先の名前・移動の手段・記録なし。距離は下の数字の行に出す） */
 internal fun replayLabel(item: TimelineItem): String = when (item.kind) {
-    TimelineItem.Kind.VISIT -> item.placeName ?: "滞在"
-    TimelineItem.Kind.TRIP -> "${item.tripTitle}で移動中"
-    TimelineItem.Kind.GAP -> "記録なし"
+    TimelineItem.Kind.VISIT -> item.placeName ?: txt(R.string.stay_3)
+    TimelineItem.Kind.TRIP -> txt(R.string.traveling_by, item.tripTitle)
+    TimelineItem.Kind.GAP -> txt(R.string.no_records)
 }
 
 /**
@@ -350,25 +353,25 @@ private const val NO_STAT = "—"
 /** 区間の種類ごとの3つの枠（左: 今の様子、中: この区間、右: この日の累計） */
 internal fun replayStatCells(stats: ReplayStatsFrame, kind: TimelineItem.Kind): List<ReplayStatCell> {
     val now = when (kind) {
-        TimelineItem.Kind.TRIP -> ReplayStatCell(stats.speedKmh?.let { "${it.roundToInt()} km/h" } ?: NO_STAT, "速さ")
+        TimelineItem.Kind.TRIP -> ReplayStatCell(stats.speedKmh?.let { "${it.roundToInt()} km/h" } ?: NO_STAT, txt(R.string.speed))
         TimelineItem.Kind.VISIT -> ReplayStatCell(
-            UiFormats.duration(stats.visitElapsedMs ?: 0L, underMinute = "0分"),
-            "滞在 ${UiFormats.duration(stats.visitTotalMs ?: 0L)}中"
+            UiFormats.duration(stats.visitElapsedMs ?: 0L, underMinute = txt(R.string.n0_min)),
+            txt(R.string.of_at_places, UiFormats.duration(stats.visitTotalMs ?: 0L))
         )
-        TimelineItem.Kind.GAP -> ReplayStatCell(NO_STAT, "速さ")
+        TimelineItem.Kind.GAP -> ReplayStatCell(NO_STAT, txt(R.string.speed))
     }
     val section = when (kind) {
-        TimelineItem.Kind.TRIP -> distanceCell("移動", stats.tripDoneMeters ?: 0.0, stats.tripTotalMeters ?: 0.0)
+        TimelineItem.Kind.TRIP -> distanceCell(txt(R.string.trip_2), stats.tripDoneMeters ?: 0.0, stats.tripTotalMeters ?: 0.0)
         // タイムラインの「訪問 2か所」は場所の数。ここは同じ場所に戻っても数えるので、「か所」とは書かない
-        TimelineItem.Kind.VISIT -> ReplayStatCell(stats.visitIndex?.let { "${it}番目" } ?: NO_STAT, "滞在 全${stats.visitCount}回")
-        TimelineItem.Kind.GAP -> ReplayStatCell(NO_STAT, "移動")
+        TimelineItem.Kind.VISIT -> ReplayStatCell(stats.visitIndex?.let { txt(R.string.no, it) } ?: NO_STAT, txtCount(R.plurals.of_stays, stats.visitCount, stats.visitCount))
+        TimelineItem.Kind.GAP -> ReplayStatCell(NO_STAT, txt(R.string.trip_2))
     }
     // 過去の日を再生していても読み違えないよう「今日」とは書かない
-    return listOf(now, section, distanceCell("この日", stats.dayDoneMeters, stats.dayTotalMeters))
+    return listOf(now, section, distanceCell(txt(R.string.this_day), stats.dayDoneMeters, stats.dayTotalMeters))
 }
 
 private fun distanceCell(name: String, done: Double, total: Double) =
-    ReplayStatCell(doneDistance(done, total), "$name ${UiFormats.distance(total)}中")
+    ReplayStatCell(doneDistance(done, total), txt(R.string.of, name, UiFormats.distance(total)))
 
 /**
  * 進んだ距離（例: 3.4km のうちの 1.2km、800m のうちの 350m）
@@ -377,7 +380,7 @@ private fun distanceCell(name: String, done: Double, total: Double) =
  */
 internal fun doneDistance(done: Double, total: Double): String {
     val shown = done.coerceIn(0.0, total)
-    return if (total < 1000) "${shown.toInt()}m" else String.format(Locale.US, "%.1fkm", shown / 1000)
+    return if (total < 1000) UiFormats.meters(shown.toInt()) else UiFormats.kilometers(shown / 1000)
 }
 
 /** 枠を1つの項目として、値と説明を続けて読む（数字のない枠は読まない） */

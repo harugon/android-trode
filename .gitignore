@@ -21,5 +21,5 @@ google-services.json
 server/data/
 __pycache__/
 
-# 配布版の APK 用の施設データはビルド時に用意する
-/app/src/release/assets/fsq/*.fsqp
+# Google Play に出す AAB に入れる地域データは、ビルドのときに用意する（tools/fsq/fetch_regions.py）
+/regions/*/

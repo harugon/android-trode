@@ -1,9 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 画面の文は texts.xml に置く。ここには、マニフェストとウィジェットの設定から参照するものを置く -->
 <resources>
-    <string name="app_name">Trode</string>
-    <string name="widget_status_description">記録の状態・今いる場所・今日の移動を表示します</string>
-    <string name="widget_route_description">今日の移動を線、滞在した場所を点で描いた図を表示します（地図は出しません）</string>
+    <string name="app_name" translatable="false">Trode</string>
+    <!-- 画面の文の言語（i18n/Texts.kt で、日付や曜日の書き方を選ぶのに使う） -->
+    <string name="text_language">en</string>
+    <string name="widget_status_label">Recording status</string>
+    <string name="widget_route_label">Today\'s route</string>
+    <string name="widget_status_description">Shows the recording status, where you are and today\'s trips</string>
+    <string name="widget_route_description">Draws today\'s trips as lines and the places you stayed as dots (without a map)</string>
     <!-- ウィジェットの静的なプレビュー（架空の内容） -->
-    <string name="widget_preview_status">記録中</string>
-    <string name="widget_preview_headline">カフェに滞在中</string>
-    <string name="widget_preview_today">2.5km\n3か所</string>
+    <string name="widget_preview_status">Recording</string>
+    <string name="widget_preview_headline">At a cafe</string>
+    <string name="widget_preview_today">2.5 km\n3 places</string>
 </resources>

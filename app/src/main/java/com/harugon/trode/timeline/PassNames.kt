@@ -1,8 +1,10 @@
 package com.harugon.trode.timeline
 
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ImportedSegmentEntity
 import com.harugon.trode.data.local.TripRouteEntity
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
+import com.harugon.trode.i18n.txt
 
 /**
  * 通過した移動の手段（表示の名前とアイコンに使う）
@@ -37,7 +39,7 @@ class PassNames(
         val estimated = if (known == null && source == null) estimates[pass.start]?.kind else null
         // 通った路線が1つに決まる電車だけ、路線の名前を出す（乗り換えのある移動は、どの路線で通ったか分からない）
         val line = route?.takeIf { it.kind == VehicleKind.TRAIN }?.names?.singleOrNull()
-        val title = line ?: type?.detail?.label ?: known?.label ?: estimated?.let { "${it.label}（推定）" } ?: "乗り物"
+        val title = line ?: type?.detail?.label ?: known?.label ?: estimated?.let { txt(R.string.estimated, it.label) } ?: txt(R.string.vehicle)
         return PassName(title, pass.mode, known ?: estimated, type?.detail)
     }
 
@@ -45,8 +47,8 @@ class PassNames(
         /** 1日の通過を1行で表す（例: 横須賀線で通過・車で2回通過・横須賀線ほかで3回通過） */
         fun summary(names: List<PassName>): String {
             val titles = names.map { it.title }.distinct()
-            val how = titles.first() + if (titles.size > 1) "ほか" else ""
-            return if (names.size == 1) "${how}で通過" else "${how}で${names.size}回通過"
+            val how = titles.first() + if (titles.size > 1) txt(R.string.and_others_2) else ""
+            return if (names.size == 1) txt(R.string.passed_by, how) else txt(R.string.passed_times_by, how, names.size)
         }
     }
 }

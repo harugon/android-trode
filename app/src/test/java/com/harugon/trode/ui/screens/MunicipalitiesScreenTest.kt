@@ -27,6 +27,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.harugon.trode.region.countryName
+import com.harugon.trode.timeline.CountryMap
+import com.harugon.trode.ui.WorldPaint
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,11 +37,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
+import java.util.Locale
 
 /** 市区町村: 達成率・新しく塗った一覧・都道府県と全国の行き来と、地図の形 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w360dp-h760dp-xhdpi")
+@Config(sdk = [35], qualifiers = "ja-rJP-w360dp-h760dp-xhdpi")
 class MunicipalitiesScreenTest {
     @get:Rule val compose = createComposeRule()
 
@@ -105,6 +109,63 @@ class MunicipalitiesScreenTest {
         state.value = state.value.copy(progress = null, failed = true)
         compose.onNodeWithText("もう一度試す").performClick()
         assertEquals(1, retried)
+    }
+
+    private val world by lazy { CountryMap.load().paintable { countryName(it, Locale.JAPANESE) } }
+    private val japan = CountryMap.codeOf("JP")
+    private val singapore = CountryMap.codeOf("SG")
+    private val trips = listOf(
+        event(singapore, MunicipalityLevel.SLEPT, LocalDate.of(2020, 10, 2)),
+        event(CountryMap.codeOf("US"), MunicipalityLevel.STAYED, LocalDate.of(2019, 10, 2)),
+        event(japan, MunicipalityLevel.SLEPT, LocalDate.of(2018, 1, 1))
+    )
+    private val worldPaint by lazy { WorldPaint(world, MunicipalityRecords(trips.associate { it.code to it.level }, trips)) }
+
+    @Test
+    fun 日本の外の記録があれば国を塗り日本の市区町村と行き来できる() {
+        val state = mutableStateOf(MunicipalitiesUiState(map, records, 14, world = worldPaint, showWorld = true))
+        val selected = mutableListOf<Int?>()
+        var worlds = 0
+        compose.setContent {
+            TrodeTheme(darkTheme = false) {
+                MunicipalitiesContent(state.value, { selected += it }, {}, {}, Modifier.fillMaxSize(), onShowWorld = { worlds++ })
+            }
+        }
+        compose.onNodeWithContentDescription("訪れた国と地域 3").assertIsDisplayed()
+        compose.onNodeWithContentDescription("泊まった 2、立ち寄った 1、通過した 0").assertIsDisplayed()
+        compose.onNodeWithText("シンガポール").assertExists()
+        compose.onNodeWithText("Natural Earth を加工").assertIsDisplayed()
+        compose.onNodeWithText("日本の市区町村").performClick()
+        assertEquals(listOf<Int?>(null), selected)
+        state.value = state.value.copy(prefecture = null, showWorld = false)
+        compose.onNodeWithContentDescription("全国。1741市区町村のうち3を塗りました").assertIsDisplayed()
+        compose.onNodeWithText("世界を見る").performClick()
+        assertEquals(1, worlds)
+    }
+
+    @Test
+    fun 日本の記録だけなら世界の地図へ切り替えるボタンを出さない() {
+        compose.setContent {
+            TrodeTheme(darkTheme = false) { MunicipalitiesContent(MunicipalitiesUiState(map, records, null), {}, {}, {}, Modifier.fillMaxSize()) }
+        }
+        compose.onNodeWithText("世界を見る").assertDoesNotExist()
+    }
+
+    @Test
+    fun 日本の記録がなければ日本の市区町村へ切り替えるボタンを出さない() {
+        val state = MunicipalitiesUiState(map, MunicipalityRecords(), 13, world = worldPaint, showWorld = true, japan = false)
+        compose.setContent { TrodeTheme(darkTheme = false) { MunicipalitiesContent(state, {}, {}, {}, Modifier.fillMaxSize()) } }
+        compose.onNodeWithText("日本の市区町村").assertDoesNotExist()
+    }
+
+    @Test
+    fun 世界の地図の位置から国を引ける() {
+        val shapes = MunicipalityShapes.build(world, null, frame, world = true)
+        assertTrue(frame.contains(shapes.shapes.first { it.municipality.code == japan }.label))
+        // ごく小さな国は、画面の1点に入らないことがある
+        shapes.shapes.filter { it.labelRadius > 1f }.forEach { assertEquals(it.municipality.name, shapes.at(it.label)?.name) }
+        assertTrue(shapes.extent.width in 900f..1100f)
+        assertTrue(shapes.extent.height.isFinite())
     }
 
     private val frame = Rect(0f, 0f, 1000f, 800f)

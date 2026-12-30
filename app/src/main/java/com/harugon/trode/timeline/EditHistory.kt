@@ -1,5 +1,7 @@
 package com.harugon.trode.timeline
 
+import androidx.annotation.StringRes
+import com.harugon.trode.R
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
 import com.harugon.trode.data.local.EditHistoryEntity
 import com.harugon.trode.data.local.ExternalPlaceRef
@@ -8,6 +10,9 @@ import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PhotoOverrideEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.VisitCorrectionEntity
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -22,15 +27,17 @@ import kotlin.math.min
  *
  * label は履歴の画面に出す見出し。区別には enum そのものを使う。
  */
-enum class EditKind(val label: String) {
-    EDIT_PLACE("場所の名前・種別"),
-    CORRECT_MODE("移動手段の修正"),
-    CORRECT_VISIT("滞在の修正"),
-    EDIT_PHOTOS("写真の紐付け"),
-    EDIT_NOTE("メモ・タグ"),
+enum class EditKind(@param:StringRes private val labelRes: Int) {
+    EDIT_PLACE(R.string.place_name_or_type),
+    CORRECT_MODE(R.string.travel_mode_edit),
+    CORRECT_VISIT(R.string.stay_edit),
+    EDIT_PHOTOS(R.string.photo_assignment),
+    EDIT_NOTE(R.string.notes_and_tags),
 
     /** 記録の削除（取り消せない。後から、削除した範囲に関わる編集を取り消さないための印） */
-    DELETE_RECORDS("記録の削除");
+    DELETE_RECORDS(R.string.deleted_records);
+
+    val label: String get() = txt(labelRes)
 
     /** 取り消せる編集か */
     val undoable: Boolean get() = this != DELETE_RECORDS
@@ -332,19 +339,19 @@ object EditHistory {
      * @param later [edit] より後の、取り消していない編集
      */
     fun check(edit: EditHistoryEntity, later: List<EditHistoryEntity>): UndoCheck {
-        if (edit.undoneAt != null) return UndoCheck.Blocked("すでに取り消しています")
-        val payload = decode(edit) ?: return UndoCheck.Blocked("この編集は取り消せません")
+        if (edit.undoneAt != null) return UndoCheck.Blocked(txt(R.string.already_undone))
+        val payload = decode(edit) ?: return UndoCheck.Blocked(txt(R.string.this_edit_cant_be_undone))
         if (payload is EditPayload.DeleteRecords) {
-            return UndoCheck.Blocked("記録の削除は取り消せません（バックアップがあれば、バックアップから戻せます）")
+            return UndoCheck.Blocked(txt(R.string.deleting_records_cant_be_undone_if_you))
         }
         val conflict = later.firstOrNull { other ->
             val otherPayload = decode(other) ?: return@firstOrNull false
             conflicts(payload, otherPayload)
         } ?: return UndoCheck.Ok
         return if (conflict.kind == EditKind.DELETE_RECORDS.name) {
-            UndoCheck.Blocked("その後に、この編集に関わる記録を削除したため取り消せません（${conflict.summary}）", conflict.editId)
+            UndoCheck.Blocked(txt(R.string.cant_undo_because_records_related_to, conflict.summary), conflict.editId)
         } else {
-            UndoCheck.Blocked("後の編集（${conflict.summary}）が同じものを直しています。先にそちらを取り消してください", conflict.editId)
+            UndoCheck.Blocked(txt(R.string.a_later_edit_changed_the_same_thing_undo, conflict.summary), conflict.editId)
         }
     }
 
@@ -386,7 +393,7 @@ object EditHistory {
         }
     }
 
-    private val dateTime = DateTimeFormatter.ofPattern("M/d H:mm")
+    private val dateTime by localized { DateTimeFormatter.ofPattern(txt(R.string.date_format_mmm_d_h_mm), textLocale()) }
     private val time = DateTimeFormatter.ofPattern("H:mm")
 
     /** 履歴の説明に使う時間帯（例: 10/22 9:00〜9:30。日をまたぐときは終わりにも日付を付ける） */
@@ -394,7 +401,7 @@ object EditHistory {
         val s = Instant.ofEpochMilli(start).atZone(zone)
         val e = Instant.ofEpochMilli(end).atZone(zone)
         val endText = if (s.toLocalDate() == e.toLocalDate()) time.format(e) else dateTime.format(e)
-        return "${dateTime.format(s)}〜$endText"
+        return txt(R.string.time_range_2, dateTime.format(s), endText)
     }
 
     /**

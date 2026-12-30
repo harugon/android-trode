@@ -37,7 +37,7 @@ import java.time.LocalDateTime
  * 1日のリプレイの再生専用画面に重ねるもの: 閉じる・日付・見せ方の切り替え・追尾に戻る・「⋯」の再生オプション・隠れる高さ
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(qualifiers = "ja-rJP-w411dp-h891dp-xxhdpi")
 class ReplayMapContentUiTest {
 
     @get:Rule
@@ -284,7 +284,7 @@ class ReplayMapContentUiTest {
     // 文字の幅を本物のフォントで測る（既定の描き方では文字の幅が正しく出ず、日付が入りきるかを確かめられない）
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w320dp-h640dp-xxhdpi")
+    @Config(qualifiers = "ja-rJP-w320dp-h640dp-xxhdpi")
     fun `狭い画面でも見出しを1行に収める`() {
         show(started())
         val close = compose.onNodeWithContentDescription("リプレイを閉じる").fetchSemanticsNode().boundsInRoot

@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.harugon.trode.BuildConfig
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.service.RecordingPermissions
 import com.harugon.trode.service.WarningType
 import android.content.ActivityNotFoundException
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,6 +69,11 @@ import com.harugon.trode.analytics.AnalyticsEvent.StepResult
 import com.harugon.trode.analytics.LocalAnalytics
 import com.harugon.trode.onboarding.SetupStep
 import com.harugon.trode.ui.OnboardingViewModel
+import com.harugon.trode.ui.components.RegionChoiceFields
+import com.harugon.trode.ui.components.regionSuggestionAction
+import com.harugon.trode.ui.components.regionSuggestionBody
+import com.harugon.trode.ui.components.regionSuggestionTitle
+import com.harugon.trode.ui.components.rememberRegionChoice
 
 /**
  * 初回の案内（記録を安定して続けるための権限と端末の設定を、1つずつ説明しながら許可してもらう）
@@ -88,6 +96,8 @@ fun OnboardingScreen(
     var denied by rememberSaveable { mutableStateOf(false) }
     // 端末の設定を開いた手順。戻ってきても済みと確かめられないときに、同じボタンだけを出し続けず、先へ進めるようにする
     var opened by rememberSaveable { mutableStateOf<SetupStep?>(null) }
+    val region by viewModel.region.collectAsStateWithLifecycle()
+    val regionChoice = rememberRegionChoice(region, viewModel.isMetered)
     val warning by viewModel.locationWarning.collectAsStateWithLifecycle()
     if (showPrivacy) {
         BackHandler { showPrivacy = false }
@@ -166,75 +176,74 @@ fun OnboardingScreen(
                 when (step) {
                     SetupStep.WELCOME -> StepBody(
                         Icons.Default.Shield,
-                        "きょうの踏み跡を、自動で。",
-                        "Trode は、通った道といた場所を自動で記録し、1日の地図とタイムラインにします。記録はいつでも停止・削除できます。\n\n" +
-                                "記録は端末に保存します。地図や住所などの取得で外部と通信します。" +
-                                "設定に応じて、経路の判定、" +
-                                (if (BuildConfig.DROPBOX_APP_KEY.isNotEmpty()) "Dropbox への保存、" else "") +
-                                "Webhook 送信も行います。",
+                        txt(R.string.your_footprints_recorded_for_you),
+                        txt(R.string.trode_automatically_records_the_routes) +
+                                (if (BuildConfig.DROPBOX_APP_KEY.isNotEmpty()) txt(R.string.saves_to_dropbox) else "") +
+                                txt(R.string.and_sends_webhooks),
                         done = false
                     )
                     SetupStep.LOCATION -> StepBody(
                         Icons.Default.LocationOn,
-                        "位置情報と身体活動の許可",
-                        "どこにいたか（位置情報）と、歩く・乗り物に乗るなどの動き（身体活動）を記録に使います。" +
-                                "記録には両方の許可が必要です。\n\nおおよその位置でも記録できます。正確な位置を許可すると、滞在場所や経路がより詳しくなります。",
+                        txt(R.string.allow_location_and_physical_activity_2),
+                        txt(R.string.trode_records_where_you_are_location_and),
                         done = state.isDone(SetupStep.LOCATION),
                         notice = RecordingPermissions.LOCATION_DISCLOSURE
                     )
                     SetupStep.NOTIFICATIONS -> StepBody(
                         Icons.Default.Notifications,
-                        "通知の許可",
-                        "記録中であることを通知欄に表示し、記録が途切れそうなときにお知らせします。" +
-                                "許可しなくても記録はできますが、止まったときに気づけません。",
+                        txt(R.string.allow_notifications),
+                        txt(R.string.shows_in_the_notification_area_that),
                         done = state.isDone(SetupStep.NOTIFICATIONS)
                     )
                     SetupStep.BACKGROUND -> StepBody(
                         Icons.Default.MyLocation,
-                        "位置情報を「常に許可」",
-                        "端末を再起動したあと（自動の再起動を含む）、アプリを開かなくても記録を再開するために必要です。\n\n" +
-                                "次の画面で「常に許可」を選んでください。",
+                        txt(R.string.allow_location_all_the_time),
+                        txt(R.string.this_is_needed_to_resume_recording_after),
                         done = state.isDone(SetupStep.BACKGROUND),
                         notice = RecordingPermissions.LOCATION_DISCLOSURE
                     )
                     SetupStep.BATTERY -> StepBody(
                         Icons.Default.BatteryChargingFull,
-                        "バッテリーの制限をなくす",
+                        txt(R.string.remove_battery_restrictions),
                         // 2つの設定があるので、残っているほうだけを案内する（同じ画面に戻って見えないように）
                         if (state.ignoringBatteryOptimizations && state.backgroundRestricted) {
-                            "最適化の対象からは外れています。あと1つ、アプリ情報の「バッテリー」が「制限」になっているので、" +
-                                    "「制限なし」にしてください。\n\n"
+                            txt(R.string.battery_optimization_is_already_off_one)
                         } else {
-                            "バッテリーの最適化の対象のままだと、しばらくするとシステムが記録を止めることがあります。" +
-                                    "「許可」を選んで、このアプリを最適化の対象から外してください。\n\n"
+                            txt(R.string.while_battery_optimization_is_on_for)
                         } +
-                                "記録中の電池の減り方は、設定 → 記録の確認と診断 で確認できます。",
+                                txt(R.string.you_can_see_how_much_battery_recording),
                         done = state.isDone(SetupStep.BATTERY)
                     )
                     SetupStep.MAKER -> StepBody(
                         Icons.Default.PhoneAndroid,
-                        "Galaxy のスリープ設定",
-                        "Galaxy では、使っていないアプリを自動で「スリープ」にして記録を止めることがあります。\n\n" +
-                                "設定 → バッテリー → バックグラウンド使用の制限 で、このアプリが「スリープ中のアプリ」" +
-                                "「ディープスリープ中のアプリ」に入っていないか確認し、「スリープしないアプリ」に追加してください。" +
-                                if (state.makerConfirmed) "" else "\n\nこの設定はアプリから確認できません。済んだら「設定した」を押してください。",
+                        txt(R.string.sleep_settings_on_galaxy),
+                        txt(R.string.galaxy_devices_may_automatically_put) +
+                                if (state.makerConfirmed) "" else txt(R.string.the_app_cant_check_this_setting_tap_done),
                         done = state.isDone(SetupStep.MAKER)
                     )
+                    SetupStep.REGION -> {
+                        StepBody(
+                            Icons.Default.Storefront,
+                            regionSuggestionTitle(region),
+                            regionSuggestionBody(region),
+                            done = state.isDone(SetupStep.REGION)
+                        )
+                        if (!state.isDone(SetupStep.REGION)) RegionChoiceFields(regionChoice)
+                    }
                     SetupStep.START -> StepBody(
                         Icons.Default.PlayCircle,
-                        if (state.recording) "記録を始めました" else "記録を始める",
+                        if (state.recording) txt(R.string.recording_started) else txt(R.string.start_recording),
                         if (state.recording) {
-                            "準備ができました。タイムラインは、しばらく動いたり滞在したりすると表示されます。\n\n" +
-                                    "記録が途切れたときは、タイムラインに理由と一緒に表示します。"
+                            txt(R.string.everything_is_ready_the_timeline_appears)
                         } else {
-                            "記録はあとからでも、タイムラインの画面や設定から始められます。"
+                            txt(R.string.you_can_also_start_recording_later_from)
                         },
                         done = state.recording
                     )
                 }
 
                 if (step == SetupStep.WELCOME) {
-                    TextButton(onClick = { showPrivacy = true }) { Text("送信する情報を確認") }
+                    TextButton(onClick = { showPrivacy = true }) { Text(txt(R.string.see_what_is_sent)) }
                 } else {
                     if (step == SetupStep.START && !state.recording) {
                         warning?.takeIf { it.type == WarningType.SERVICE_START_FAILED }?.let {
@@ -243,18 +252,18 @@ fun OnboardingScreen(
                     }
                     val unconfirmed = step == SetupStep.BACKGROUND || (step == SetupStep.BATTERY && !state.ignoringBatteryOptimizations)
                     if (unconfirmed && opened == step && !state.isDone(step)) {
-                        Text("まだ設定が確認できません。あとから、設定 → 記録とセンサー で変えられるので、このまま次へ進めます。")
+                        Text(txt(R.string.the_setting_cant_be_confirmed_yet_you))
                     }
                     if (step == SetupStep.LOCATION && denied && !state.isDone(step)) {
-                        Text("許可されていない項目は、端末の設定で変更できます。")
+                        Text(txt(R.string.you_can_change_permissions_that_arent))
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         steps.filter { it != SetupStep.WELCOME }.forEach { s ->
                             val done = state.isDone(s)
                             val status = when {
-                                done -> "完了"
-                                s == step -> "設定中"
-                                else -> "未完了"
+                                done -> txt(R.string.done)
+                                s == step -> txt(R.string.set_up)
+                                else -> txt(R.string.not_done)
                             }
                             Row(
                                 modifier = Modifier.semantics(mergeDescendants = true) { stateDescription = status },
@@ -268,7 +277,7 @@ fun OnboardingScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    s.label + if (s.required) "（必須）" else if (s != SetupStep.START) "（任意）" else "",
+                                    s.label + if (s.required) txt(R.string.required) else if (s != SetupStep.START) txt(R.string.optional) else "",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = if (s == step) FontWeight.Bold else FontWeight.Normal
                                 )
@@ -281,58 +290,66 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.height(16.dp))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (step == SetupStep.START && !state.recording && state.isDone(SetupStep.LOCATION)) {
-                    TextButton(onClick = ::finish) { Text("記録せずに進む") }
+                    TextButton(onClick = ::finish) { Text(txt(R.string.continue_without_recording)) }
                 } else if (step == SetupStep.LOCATION && !state.isDone(step)) {
                     TextButton(onClick = {
                         track(Step.LOCATION, StepResult.SKIPPED)
                         viewModel.goTo(SetupStep.START)
-                    }) { Text("あとで") }
+                    }) { Text(txt(R.string.later_2)) }
                 } else if (step != SetupStep.WELCOME && step != SetupStep.START && !state.isDone(step)) {
-                    TextButton(onClick = ::advance) { Text(if (opened == step && step != SetupStep.MAKER) "次へ" else "あとで") }
+                    TextButton(onClick = {
+                        if (step == SetupStep.REGION) viewModel.declineRegion()
+                        advance()
+                    }) { Text(if (opened == step && step != SetupStep.MAKER) txt(R.string.next) else txt(R.string.later_2)) }
                 }
                 if (step != SetupStep.START && state.isDone(step)) {
                     // 端末ごとの設定は、答えたあとも開き直せるようにする
-                    if (step == SetupStep.MAKER) TextButton(onClick = { open(viewModel.settingsIntent()) }) { Text("設定を開く") }
-                    Button(onClick = ::advance) { Text("次へ") }
+                    if (step == SetupStep.MAKER) TextButton(onClick = { open(viewModel.settingsIntent()) }) { Text(txt(R.string.open_settings)) }
+                    Button(onClick = ::advance) { Text(txt(R.string.next)) }
                 }
                 when (step) {
-                    SetupStep.WELCOME -> Button(onClick = ::advance) { Text("はじめる") }
+                    SetupStep.WELCOME -> Button(onClick = ::advance) { Text(txt(R.string.get_started)) }
                     SetupStep.LOCATION -> if (!state.isDone(step)) Button(onClick = {
                         if (denied) open(viewModel.appDetailsIntent())
                         else foregroundLauncher.launch(RecordingPermissions.requestForMissing(context))
-                    }) { Text(if (denied) "端末の設定を開く" else "許可する") }
+                    }) { Text(if (denied) txt(R.string.open_device_settings) else txt(R.string.allow_2)) }
                     SetupStep.NOTIFICATIONS -> if (!state.isDone(step)) Button(onClick = {
                         singleLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }) { Text("許可する") }
+                    }) { Text(txt(R.string.allow_2)) }
                     SetupStep.BACKGROUND -> if (!state.isDone(step)) Button(onClick = {
                         if (state.locationGranted) singleLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                         else open(viewModel.appDetailsIntent())
-                    }) { Text(if (opened == step) "もう一度設定する" else "設定する") }
+                    }) { Text(if (opened == step) txt(R.string.set_up_again) else txt(R.string.set_up_2)) }
                     SetupStep.BATTERY -> if (!state.isDone(step)) Button(onClick = {
                         open(if (!state.ignoringBatteryOptimizations) viewModel.batteryIntent() else viewModel.appDetailsIntent())
                     }) {
                         Text(when {
-                            state.ignoringBatteryOptimizations -> "アプリ情報を開く"
-                            opened == step -> "もう一度設定する"
-                            else -> "設定する"
+                            state.ignoringBatteryOptimizations -> txt(R.string.open_app_info)
+                            opened == step -> txt(R.string.set_up_again)
+                            else -> txt(R.string.set_up_2)
                         })
                     }
                     // 済んだかを確かめられないので、開いたあとは「設定した」と答えて進んでもらう
                     SetupStep.MAKER -> if (!state.isDone(step)) {
                         if (opened == step) {
-                            TextButton(onClick = { open(viewModel.settingsIntent()) }) { Text("設定を開く") }
-                            Button(onClick = { viewModel.confirmMaker(); advance() }) { Text("設定した") }
+                            TextButton(onClick = { open(viewModel.settingsIntent()) }) { Text(txt(R.string.open_settings)) }
+                            Button(onClick = { viewModel.confirmMaker(); advance() }) { Text(txt(R.string.done_2)) }
                         } else {
-                            TextButton(onClick = { viewModel.confirmMaker(); advance() }) { Text("設定した") }
-                            Button(onClick = { open(viewModel.settingsIntent()) }) { Text("設定を開く") }
+                            TextButton(onClick = { viewModel.confirmMaker(); advance() }) { Text(txt(R.string.done_2)) }
+                            Button(onClick = { open(viewModel.settingsIntent()) }) { Text(txt(R.string.open_settings)) }
                         }
                     }
+                    // 裏で受け取るので、待たずに先へ進む
+                    SetupStep.REGION -> if (!state.isDone(step)) Button(enabled = regionChoice.canAccept, onClick = {
+                        viewModel.acceptRegion(regionChoice.chosen, regionChoice.allowMetered)
+                        advance()
+                    }) { Text(regionSuggestionAction(region)) }
                     SetupStep.START -> if (!state.recording && state.isDone(SetupStep.LOCATION)) {
                         Button(onClick = {
                             if (viewModel.startRecording()) track(Step.START, StepResult.DONE)
-                        }) { Text("記録を始める") }
+                        }) { Text(txt(R.string.start_recording)) }
                     } else {
-                        Button(onClick = ::finish) { Text(if (state.recording) "タイムラインへ" else "あとで始める") }
+                        Button(onClick = ::finish) { Text(if (state.recording) txt(R.string.go_to_timeline) else txt(R.string.start_later)) }
                     }
                 }
             }
@@ -347,6 +364,7 @@ private fun stepOf(step: SetupStep): Step = when (step) {
     SetupStep.BACKGROUND -> Step.BACKGROUND
     SetupStep.BATTERY -> Step.BATTERY
     SetupStep.MAKER -> Step.MAKER
+    SetupStep.REGION -> Step.REGION
     SetupStep.START -> Step.START
 }
 
@@ -384,7 +402,7 @@ private fun StepBody(icon: ImageVector, title: String, body: String, done: Boole
         }
         Text(body, style = MaterialTheme.typography.bodyLarge)
         if (done) {
-            Text("設定済みです", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Text(txt(R.string.already_set_up), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         }
     }
 }

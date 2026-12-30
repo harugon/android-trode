@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.navigation.AppDestination
 import com.harugon.trode.ui.navigation.AppLinks
 
@@ -39,23 +40,23 @@ object TrackingNotificationTexts {
         val showFix = (status == RecordingStatus.LOCATION_DELAYED || status == RecordingStatus.LOCATION_STALE) &&
                 snapshot.lastFixAt > 0L
         val text = when (status) {
-            RecordingStatus.RECORDING -> "位置情報と行動をバックグラウンドで記録しています"
-            RecordingStatus.WAITING_FIRST_FIX -> "記録を始めました。位置が届くのを待っています"
+            RecordingStatus.RECORDING -> txt(R.string.recording_your_location_and_activity_in)
+            RecordingStatus.WAITING_FIRST_FIX -> txt(R.string.recording_started_waiting_for_a_location)
             RecordingStatus.LOCATION_DELAYED ->
-                if (showFix) "最後に位置が届いた時刻です。屋内や地下では一時的に届かないことがあります"
-                else "位置が届いていません。屋内や地下では一時的に届かないことがあります"
+                if (showFix) txt(R.string.the_time_of_the_last_location_it_may_be)
+                else txt(R.string.no_location_is_being_received_it_may_be)
             RecordingStatus.LOCATION_STALE ->
-                if (showFix) "この時刻から位置が届いていません。タップして記録の状態を確認してください"
-                else "位置が届いていません。タップして記録の状態を確認してください"
-            RecordingStatus.SAVE_FAILED -> "端末の空き容量を確かめてください。空きが戻るまで、記録は一時的にアプリの中で待っています"
-            RecordingStatus.LOCATION_OFF -> "端末の位置情報をオンにすると記録を続けます"
-            RecordingStatus.NO_PERMISSION -> "記録に必要な権限を許可してください"
-            RecordingStatus.NEEDS_RECOVERY -> "タップして記録の状態を確認してください"
-            RecordingStatus.STOPPED -> "記録を止めています"
+                if (showFix) txt(R.string.no_location_since_this_time_tap_to_check)
+                else txt(R.string.no_location_is_being_received_tap_to)
+            RecordingStatus.SAVE_FAILED -> txt(R.string.check_the_free_space_on_your_device_2)
+            RecordingStatus.LOCATION_OFF -> txt(R.string.turn_on_device_location_to_continue)
+            RecordingStatus.NO_PERMISSION -> txt(R.string.allow_the_permissions_needed_for)
+            RecordingStatus.NEEDS_RECOVERY -> txt(R.string.tap_to_check_the_recording_status)
+            RecordingStatus.STOPPED -> txt(R.string.recording_is_off)
         }
         return TrackingNotificationContent(
             status = status,
-            title = if (status == RecordingStatus.RECORDING) "Trode 記録中" else status.label,
+            title = if (status == RecordingStatus.RECORDING) txt(R.string.trode_is_recording) else status.label,
             text = text,
             lastFixAt = if (showFix) snapshot.lastFixAt else 0L
         )
@@ -80,8 +81,8 @@ object TrackingNotification {
 
     /** 記録中の通知のチャンネル（警告の通知とは分け、ユーザーが別々にオン・オフできるようにする） */
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL_ID, "位置情報の記録", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "バックグラウンドで位置情報と行動を記録しています"
+        val channel = NotificationChannel(CHANNEL_ID, txt(R.string.location_recording), NotificationManager.IMPORTANCE_LOW).apply {
+            description = txt(R.string.recording_location_and_activity_in_the)
         }
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
     }
@@ -97,7 +98,7 @@ object TrackingNotification {
         // ロック画面では、状態の見出しだけを出す（本文・ボタンは出さない）
         val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_trode)
-            .setContentTitle(if (problem) content.title else "位置情報を記録しています")
+            .setContentTitle(if (problem) content.title else txt(R.string.recording_location))
             .build()
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(content.title)
@@ -112,17 +113,17 @@ object TrackingNotification {
             .setContentIntent(open)
             .addAction(
                 android.R.drawable.ic_menu_agenda,
-                "タイムライン",
+                txt(R.string.timeline),
                 AppLinks.pendingIntent(context, AppDestination.TIMELINE, REQUEST_TIMELINE)
             )
             .addAction(
                 android.R.drawable.ic_menu_preferences,
-                "記録の設定",
+                txt(R.string.recording_settings),
                 AppLinks.pendingIntent(context, AppDestination.RECORDING_SETTINGS, REQUEST_RECORDING_SETTINGS)
             )
             .setShowWhen(content.lastFixAt > 0L)
             .setWhen(if (content.lastFixAt > 0L) content.lastFixAt else 0L)
-            .setSubText(if (content.lastFixAt > 0L) "最終測位" else null)
+            .setSubText(if (content.lastFixAt > 0L) txt(R.string.last_fix) else null)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             // 内容が変わっても音・振動を鳴らし直さない

@@ -121,7 +121,7 @@ internal object StaleFixes {
     /** [origin] の進む向きに測った、[p] までの距離（後ろなら負。向きが分からなければ 0） */
     private fun metersAhead(origin: LocationEntity, p: LocationEntity): Double {
         val bearing = Math.toRadians((origin.bearing ?: return 0.0).toDouble())
-        val east = (p.longitude - origin.longitude) * METERS_PER_DEGREE * cos(Math.toRadians(origin.latitude))
+        val east = GeoMath.longitudeDelta(origin.longitude, p.longitude) * METERS_PER_DEGREE * cos(Math.toRadians(origin.latitude))
         val north = (p.latitude - origin.latitude) * METERS_PER_DEGREE
         return east * sin(bearing) + north * cos(bearing)
     }

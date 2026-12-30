@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.room.withTransaction
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ActivityDao
 import com.harugon.trode.data.local.AppDatabase
 import com.harugon.trode.data.local.DiagnosticsDao
@@ -31,6 +32,8 @@ import com.harugon.trode.data.local.TimelineDayEntity
 import com.harugon.trode.data.local.TimelineSnapshotDao
 import com.harugon.trode.data.local.VisitCorrectionEntity
 import com.harugon.trode.data.local.VisitEntity
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.importer.ImportedRecord
 import com.harugon.trode.importer.ImportedRecords
 import com.harugon.trode.photos.CityImageFetcher
@@ -431,7 +434,7 @@ class TimelineMaterializer @Inject constructor(
         val label = correction.vehicleKind?.label ?: mode?.label
         record(
             EditKind.CORRECT_MODE,
-            "$time　${beforeLabel ?: "移動"} → ${label ?: "自動判定"}",
+            "$time　${beforeLabel ?: txt(R.string.trip_2)} → ${label ?: txt(R.string.automatic)}",
             EditPayload.CorrectMode(
                 range = TimeRange(startTime, endTime),
                 before = before.map {
@@ -622,7 +625,7 @@ class TimelineMaterializer @Inject constructor(
         val dao = db.noteDao()
         val now = clock.millis()
         if (note.target == NoteEntity.PLACE) {
-            checkNotNull(note.placeId?.let { placeDao.getPlace(it) }) { "場所が削除されています" }
+            checkNotNull(note.placeId?.let { placeDao.getPlace(it) }) { txt(R.string.the_place_has_been_deleted) }
         }
         val before = (if (note.noteId != 0L) dao.get(note.noteId) else null) ?: when (note.target) {
             NoteEntity.DAY -> note.localDate?.let { dao.getForDay(it) }
@@ -642,7 +645,7 @@ class TimelineMaterializer @Inject constructor(
         } else {
             after.copy(noteId = dao.save(after))
         }
-        fun quote(n: NoteEntity?) = n?.let { "「${Notes.excerpt(it)}」" } ?: "なし"
+        fun quote(n: NoteEntity?) = n?.let { txt(R.string.quoted, Notes.excerpt(it)) } ?: txt(R.string.none)
         record(
             EditKind.EDIT_NOTE,
             "${noteLabel(saved ?: before!!)}　${quote(before)} → ${quote(saved)}",
@@ -653,8 +656,8 @@ class TimelineMaterializer @Inject constructor(
 
     /** 履歴の説明に使う、メモの付け先（例: 12/23 13:13〜14:26 市立中央図書館） */
     private fun noteLabel(note: NoteEntity): String = when (note.target) {
-        NoteEntity.DAY -> "${note.localDate?.let(LocalDate::ofEpochDay)?.let { "${it.monthValue}/${it.dayOfMonth}" }.orEmpty()} の日のメモ"
-        NoteEntity.PLACE -> "場所「${note.label ?: PlaceEntity.UNKNOWN_PLACE_NAME}」のメモ"
+        NoteEntity.DAY -> txt(R.string.note_for, note.localDate?.let(LocalDate::ofEpochDay)?.let { "${it.monthValue}/${it.dayOfMonth}" }.orEmpty())
+        NoteEntity.PLACE -> txt(R.string.note_for_2, note.label ?: PlaceEntity.UNKNOWN_PLACE_NAME)
         else -> listOfNotNull(EditHistory.timeRangeLabel(note.startTime ?: 0, note.endTime ?: 0, clock.zone()), note.label).joinToString(" ")
     }
 
@@ -679,13 +682,13 @@ class TimelineMaterializer @Inject constructor(
         var touched = emptyList<TimeRange>()
         var places = false
         val result = write {
-            val edit = editHistoryDao.get(editId) ?: return@write UndoResult.Blocked("編集の記録が見つかりません")
+            val edit = editHistoryDao.get(editId) ?: return@write UndoResult.Blocked(txt(R.string.the_edit_record_wasnt_found))
             val check = EditHistory.check(edit, editHistoryDao.getActiveAfter(editId))
             if (check is UndoCheck.Blocked) return@write UndoResult.Blocked(check.reason, check.conflictId)
             val now = clock.millis()
             when (val payload = EditHistory.decode(edit)) {
                 is EditPayload.EditPlace -> {
-                    val place = placeDao.getPlace(payload.placeId) ?: return@write UndoResult.Blocked("場所が削除されています")
+                    val place = placeDao.getPlace(payload.placeId) ?: return@write UndoResult.Blocked(txt(R.string.the_place_has_been_deleted))
                     // 後から変えた項目は残す（取り消すのはこの編集で変えたところだけ）
                     val nameKept = place.name == payload.afterName && place.externalPlace == payload.afterExternal
                     val name = if (nameKept) payload.beforeName else place.name
@@ -702,7 +705,7 @@ class TimelineMaterializer @Inject constructor(
                         }
                         if (assignments.count { it == PlaceEntity.CATEGORY_HOME } > 1 ||
                             assignments.count { it == PlaceEntity.CATEGORY_WORK } > 1) {
-                            return@write UndoResult.Blocked("自宅または職場の新しい指定を先に取り消してください")
+                            return@write UndoResult.Blocked(txt(R.string.undo_the_newer_home_or_work_setting))
                         }
                     }
                     updateNameAndCategory(payload.placeId, name, category, external, now)
@@ -760,12 +763,12 @@ class TimelineMaterializer @Inject constructor(
                         db.noteDao().delete(payload.noteId)
                     } else {
                         if (before.target == NoteEntity.PLACE && before.placeId?.let { placeDao.getPlace(it) } == null) {
-                            return@write UndoResult.Blocked("場所が削除されています")
+                            return@write UndoResult.Blocked(txt(R.string.the_place_has_been_deleted))
                         }
                         db.noteDao().save(before.toEntity())
                     }
                 }
-                is EditPayload.DeleteRecords, null -> return@write UndoResult.Blocked("この編集は取り消せません")
+                is EditPayload.DeleteRecords, null -> return@write UndoResult.Blocked(txt(R.string.this_edit_cant_be_undone))
             }
             editHistoryDao.markUndone(editId, now)
             UndoResult.Done(edit.summary)
@@ -828,7 +831,7 @@ class TimelineMaterializer @Inject constructor(
             forgetNoteEdits(deletion)
             record(
                 EditKind.DELETE_RECORDS,
-                "${EditHistory.timeRangeLabel(startTime, endTime, clock.zone())} の記録を削除した",
+                txt(R.string.deleted_records_for, EditHistory.timeRangeLabel(startTime, endTime, clock.zone())),
                 deletion,
                 now
             )
@@ -859,7 +862,7 @@ class TimelineMaterializer @Inject constructor(
             forgetNoteEdits(deletion)
             record(
                 EditKind.DELETE_RECORDS,
-                "「$name」にいた時間の記録と場所を削除した（${ranges.size}回）",
+                txt(R.string.deleted_the_place_and_the_records_of, name, ranges.size),
                 deletion,
                 clock.millis()
             )
@@ -1074,7 +1077,7 @@ class TimelineMaterializer @Inject constructor(
             if (days.isNotEmpty()) {
                 record(
                     EditKind.DELETE_RECORDS,
-                    "Google タイムラインから取り込んだ${days.size}日分を削除した",
+                    txtCount(R.plurals.deleted_days_imported_from_google, days.size, days.size),
                     EditPayload.DeleteRecords(mergeRanges(days)),
                     clock.millis()
                 )
@@ -1168,10 +1171,10 @@ class TimelineMaterializer @Inject constructor(
             record(
                 EditKind.EDIT_PLACE,
                 when {
-                    place.displayName != renamed.displayName -> "「${place.displayName}」を「${renamed.displayName}」にした"
-                    autoPoi?.dismissed == true -> "「${place.displayName}」で自動の施設名を使わないようにした"
-                    autoPoi != null -> "「${place.displayName}」で自動の施設名を再び使うようにした"
-                    else -> "「${place.displayName}」の種別を変えた"
+                    place.displayName != renamed.displayName -> txt(R.string.renamed_to, place.displayName, renamed.displayName)
+                    autoPoi?.dismissed == true -> txt(R.string.stopped_using_the_automatic_venue_name, place.displayName)
+                    autoPoi != null -> txt(R.string.started_using_the_automatic_venue_name, place.displayName)
+                    else -> txt(R.string.changed_the_type_of, place.displayName)
                 },
                 EditPayload.EditPlace(
                     placeId, place.name, place.category, newName, category, cleared,
@@ -1239,11 +1242,11 @@ class TimelineMaterializer @Inject constructor(
 
     private suspend fun changeCategory(place: PlaceEntity, category: String, now: Long): Long {
         val cleared = clearExclusiveCategory(category, place.placeId, now)
-        val label = if (category == PlaceEntity.CATEGORY_NONE) "自動判定" else PlaceEntity.categoryLabel(category) ?: "その他"
+        val label = if (category == PlaceEntity.CATEGORY_NONE) txt(R.string.automatic) else PlaceEntity.categoryLabel(category) ?: txt(R.string.other)
         placeDao.updateCategory(place.placeId, category, now)
         return record(
             EditKind.EDIT_PLACE,
-            "「${place.displayName}」を${label}にした",
+            txt(R.string.set_to, place.displayName, label),
             EditPayload.EditPlace(
                 place.placeId, place.name, place.category, place.name, category, cleared,
                 beforeExternal = place.externalPlace, afterExternal = place.externalPlace
@@ -1542,4 +1545,4 @@ class TimelineMaterializer @Inject constructor(
 }
 
 /** 取り込みの途中で記録が削除されたので、続きを書かなかった（[TimelineMaterializer.importDays]） */
-class RecordsDeletedException : IllegalStateException("取り込みの途中で記録が削除されました")
+class RecordsDeletedException : IllegalStateException(txt(R.string.records_were_deleted_during_the_import))

@@ -1,10 +1,12 @@
 package com.harugon.trode.timeline
 
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ImportedSegmentEntity
 import com.harugon.trode.data.local.RailDecisionEntity
 import com.harugon.trode.data.local.RailDecisionEntity.Answer
 import com.harugon.trode.data.local.TripRouteEntity
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
+import com.harugon.trode.i18n.txt
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -157,7 +159,7 @@ data class RailCheck(
      * @param matched 地図との照合の名前。並んで走る路線が混ざることがあるので、決めきれないとき・「正しくない」とされた路線のときは出さない
      */
     fun via(matched: String?): String? = when {
-        current != null -> "$current 経由"
+        current != null -> txt(R.string.via, current)
         wrong || wrongBefore || removed || choices.size >= 2 -> null
         else -> matched
     }
@@ -166,9 +168,9 @@ data class RailCheck(
         /** [rival] は、並んで走るほかの路線でいちばんありそうなものの名前（なければ null） */
         private fun reasons(ride: RailRide, rival: String?, learning: RailLearning): List<String> = when {
             // 前の答えで選び方が変わったかもしれないので、ほかの路線より合うとは言い切らない
-            learning.prior(RailOption(ride.legs)) > 0 -> listOf("前に近い区間で、この路線と答えた", "通った道がこの路線に沿っている")
-            rival != null -> listOf("並んで走る「$rival」より、通った道と停まった駅に合う")
-            else -> listOf("通った道がこの路線に沿っている")
+            learning.prior(RailOption(ride.legs)) > 0 -> listOf(txt(R.string.you_chose_this_line_for_a_nearby_section), txt(R.string.the_path_you_took_follows_this_line))
+            rival != null -> listOf(txt(R.string.fits_your_path_and_stops_better_than, rival))
+            else -> listOf(txt(R.string.the_path_you_took_follows_this_line))
         }
 
         fun of(network: RailNetwork, m: RailTripMatch, learning: RailLearning): RailCheck {
@@ -446,7 +448,7 @@ object RailRides {
             when {
                 short.count { it == short[i] } == 1 -> short[i]
                 long.count { it == long[i] } == 1 -> long[i]
-                else -> "${short[i]}（${span(options[i].legs)}）"
+                else -> txt(R.string.label_with_description, short[i], span(options[i].legs))
             }
         }
     }

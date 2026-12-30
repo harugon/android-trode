@@ -1,5 +1,8 @@
 package com.harugon.trode.timeline
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.txt
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -98,26 +101,28 @@ object OpenPoiApi {
     /**
      * 施設の種類の表示名（例: openpoi:cafe → カフェ）
      */
-    fun typeLabel(type: String): String = TYPE_LABELS[type.removePrefix(TYPE_PREFIX)] ?: "施設"
+    fun typeLabel(type: String): String = TYPE_LABELS[type.removePrefix(TYPE_PREFIX)] ?: txt(R.string.venue)
 
-    private val TYPE_LABELS = mapOf(
-        "restaurant" to "飲食店",
-        "cafe" to "カフェ",
-        "fast_food" to "ファストフード",
-        "bakery" to "パン屋",
-        "bar_izakaya" to "居酒屋・バー",
-        "grocery" to "食料品店",
-        "convenience_store" to "コンビニ",
-        "retail_other" to "お店",
-        "lodging" to "宿泊施設",
-        "tourism" to "観光",
-        "medical" to "医療機関",
-        "education" to "学校",
-        "public_facility" to "公共施設",
-        "finance" to "金融機関",
-        "service_other" to "サービス",
-        "station" to "駅"
-    )
+    private val TYPE_LABELS by localized {
+        mapOf(
+            "restaurant" to txt(R.string.restaurant),
+            "cafe" to txt(R.string.cafe),
+            "fast_food" to txt(R.string.fast_food),
+            "bakery" to txt(R.string.bakery),
+            "bar_izakaya" to txt(R.string.bar_2),
+            "grocery" to txt(R.string.grocery_store),
+            "convenience_store" to txt(R.string.convenience_store),
+            "retail_other" to txt(R.string.shop),
+            "lodging" to txt(R.string.lodging),
+            "tourism" to txt(R.string.sightseeing),
+            "medical" to txt(R.string.medical_facility),
+            "education" to txt(R.string.school),
+            "public_facility" to txt(R.string.public_facility),
+            "finance" to txt(R.string.bank_2),
+            "service_other" to txt(R.string.service),
+            "station" to txt(R.string.station)
+        )
+    }
 
     /**
      * 施設を後から見分ける手がかり（例: jff/35.681236,139.767124）

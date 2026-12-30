@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.timeline.GeoMath
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
@@ -379,7 +380,7 @@ internal class ReplayRoutes(items: List<TimelineItem>, colors: ActivityColors) {
         /** 2点の間の、時刻 [time] の位置（推定の区間かどうかは [a] から引き継ぐ） */
         private fun between(a: RoutePoint, b: RoutePoint, time: Long): RoutePoint {
             val f = if (b.time == a.time) 0.0 else ((time - a.time).toDouble() / (b.time - a.time)).coerceIn(0.0, 1.0)
-            return RoutePoint(a.latitude + (b.latitude - a.latitude) * f, a.longitude + (b.longitude - a.longitude) * f, time, a.gapAfter)
+            return RoutePoint(a.latitude + (b.latitude - a.latitude) * f, GeoMath.interpolateLongitude(a.longitude, b.longitude, f), time, a.gapAfter)
         }
 
         /** [time] より後の最初の点の番号 */

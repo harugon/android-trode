@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.util.Log
 import androidx.compose.runtime.Composable
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.produceState
@@ -217,7 +219,7 @@ fun RouteWidgetBody(content: WidgetContent, sketch: RouteSketch, onClick: Action
         Box(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) {
             if (sketch.isEmpty || imageWidth < MIN_IMAGE_DP || imageHeight < MIN_IMAGE_DP) {
                 Text(
-                    if (sketch.isEmpty) "今日の移動はまだありません" else content.headline,
+                    if (sketch.isEmpty) txt(R.string.no_trips_yet_today) else content.headline,
                     style = TextStyle(fontSize = WidgetLayouts.DETAIL_SP.sp, color = GlanceTheme.colors.onSurfaceVariant),
                     maxLines = 2
                 )
@@ -226,7 +228,7 @@ fun RouteWidgetBody(content: WidgetContent, sketch: RouteSketch, onClick: Action
                     provider = ImageProvider(
                         RouteSketchRenderer.render(sketch, imageWidth, imageHeight, context.resources.displayMetrics.density, night)
                     ),
-                    contentDescription = "今日の経路の図（移動 ${content.distance}・${content.places}）",
+                    contentDescription = txt(R.string.drawing_of_todays_route_traveled, content.distance, content.places),
                     modifier = GlanceModifier.fillMaxSize(),
                     contentScale = ContentScale.Fit
                 )
@@ -242,7 +244,7 @@ private const val MIN_IMAGE_DP = 40f
 @Composable
 private fun DaySummaryLine(content: WidgetContent) {
     Text(
-        "${content.distance} ・ ${content.places}",
+        txt(R.string.range_and_duration, content.distance, content.places),
         style = TextStyle(fontSize = WidgetLayouts.STATUS_SP.sp, fontWeight = FontWeight.Medium, color = GlanceTheme.colors.onSurface),
         maxLines = 1
     )

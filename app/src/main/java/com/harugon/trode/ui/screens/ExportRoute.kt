@@ -13,12 +13,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.*
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
 import com.harugon.trode.analytics.AnalyticsEvent.Feature
 import com.harugon.trode.analytics.AnalyticsEvent.FeatureUse
 import com.harugon.trode.analytics.AnalyticsEvent.UseResult
 import com.harugon.trode.analytics.LocalAnalytics
 import com.harugon.trode.export.ExportFormat
 import com.harugon.trode.export.ExportRange
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.inZone
 import com.harugon.trode.ui.ExportUiState
@@ -65,7 +67,7 @@ fun ExportRoute(
         viewModel.resetState()
         val timeStamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).inZone(clock.zone()).format(Date(clock.millis()))
         val fileName = "Trode_$timeStamp." + request.format.extension
-        exportLabel = request.format.displayName + "・" + request.range.displayName
+        exportLabel = request.format.displayName + txt(R.string.dot_separator) + request.range.displayName
         createDocumentLauncher.launch(CreateTypedDocument.Request(fileName, request.format.mimeType))
     }
 
@@ -78,16 +80,16 @@ fun ExportRoute(
         }
         AlertDialog(
             onDismissRequest = close,
-            title = { Text(if (success) "書き出しました" else "書き出せませんでした") },
+            title = { Text(if (success) txt(R.string.exported) else txt(R.string.couldnt_export)) },
             text = {
                 when (result) {
                     is ExportUiState.Success -> with(result.summary) {
-                        Text("$exportLabel\n${days}日分・滞在${visits}件・移動${trips}件")
+                        Text(txt(R.string.days_stays_trips, exportLabel, days, visits, trips))
                     }
                     is ExportUiState.Error -> Text(result.message)
                 }
             },
-            confirmButton = { TextButton(onClick = close) { Text(if (success) "完了" else "条件に戻る") } }
+            confirmButton = { TextButton(onClick = close) { Text(if (success) txt(R.string.done) else txt(R.string.back_to_options)) } }
         )
     }
 

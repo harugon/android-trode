@@ -3,7 +3,6 @@ package com.harugon.trode.ui.movie
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import com.harugon.trode.map.MapStyle
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.MovementPath
 import org.junit.Assert.assertEquals
@@ -23,7 +22,7 @@ class MovieFrameTest {
         val map = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
         val output = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
-        val frame = MovieFrame(track, map, MapStyle.GSI_PALE)
+        val frame = MovieFrame(track, map)
         frame.draw(canvas, 1f)
         assertNotEquals(Color.WHITE, output.getPixel(300, 360))
         assertNotEquals(Color.WHITE, output.getPixel(500, 360))
@@ -32,7 +31,7 @@ class MovieFrameTest {
         assertEquals(Color.WHITE, output.getPixel(300, 360))
         assertEquals(Color.WHITE, output.getPixel(500, 360))
         val direct = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-        MovieFrame(track, map, MapStyle.GSI_PALE).draw(Canvas(direct), 0.25f)
+        MovieFrame(track, map).draw(Canvas(direct), 0.25f)
         org.junit.Assert.assertTrue(output.sameAs(direct))
     }
 }

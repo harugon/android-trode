@@ -4,11 +4,13 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
+import com.harugon.trode.R
 import com.harugon.trode.data.local.ImportedSegmentDao
 import com.harugon.trode.data.local.ImportedSummary
 import com.harugon.trode.data.local.LocationDao
 import com.harugon.trode.data.local.PlaceDao
 import com.harugon.trode.data.local.TimelineSnapshotDao
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.timeline.ImportedCount
 import com.harugon.trode.timeline.PlaceGeocoder
@@ -145,7 +147,7 @@ class TimelineImporter @Inject constructor(
         job = applicationScope.launch {
             _state.value = try {
                 val parsed = withContext(Dispatchers.IO) {
-                    val input = context.contentResolver.openInputStream(uri) ?: throw IOException("開けませんでした")
+                    val input = context.contentResolver.openInputStream(uri) ?: throw IOException(txt(R.string.couldnt_open_it))
                     var shown = 0
                     input.use { stream ->
                         GoogleTimelineParser.parse(stream) { bytes ->
@@ -167,11 +169,11 @@ class TimelineImporter @Inject constructor(
             } catch (e: UnsupportedTimelineException) {
                 ImportState.Failed(e.reason.message)
             } catch (e: IOException) {
-                ImportState.Failed("ファイルを読めませんでした（${e.message ?: e.javaClass.simpleName}）")
+                ImportState.Failed(txt(R.string.couldnt_read_the_file, e.message ?: e.javaClass.simpleName))
             } catch (e: SecurityException) {
-                ImportState.Failed("ファイルを開く許可がありません。もう一度選んでください")
+                ImportState.Failed(txt(R.string.no_permission_to_open_the_file_choose_it))
             } catch (e: OutOfMemoryError) {
-                ImportState.Failed("ファイルが大きすぎて読めませんでした")
+                ImportState.Failed(txt(R.string.the_file_is_too_large_to_read))
             } catch (e: Exception) {
                 Log.w(TAG, "ファイルを読めませんでした", e)
                 ImportState.Failed("ファイルを読めませんでした（${e.message ?: e.javaClass.simpleName}）")
@@ -197,14 +199,14 @@ class TimelineImporter @Inject constructor(
         val preview = (_state.value as? ImportState.Preview)?.preview ?: return
         // このあとに記録が削除されたら、続きを取り込まない（消した記録を元に戻さない）
         val deletions = materializer.deletionCount()
-        _state.value = ImportState.Importing("記録を保存しています", 0f)
+        _state.value = ImportState.Importing(txt(R.string.saving_records), 0f)
         job = applicationScope.launch {
             _state.value = try {
                 withContext(Dispatchers.Default) { save(source, preview, nameOffline && preview.canNameOffline, deletions) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: RecordsDeletedException) {
-                ImportState.Failed("取り込みの途中で記録を削除したため、続きの取り込みをやめました。必要なら、もう一度ファイルを選んで取り込んでください")
+                ImportState.Failed(txt(R.string.the_import_was_stopped_because_records))
             } catch (e: Exception) {
                 Log.e(TAG, "取り込みに失敗", e)
                 // 途中まで保存した日は残る。もう一度取り込めば続きから置き換わり、削除もできる
@@ -223,7 +225,7 @@ class TimelineImporter @Inject constructor(
         try {
             dates.chunked(DAYS_PER_BATCH).forEachIndexed { i, batch ->
                 count += materializer.importDays(source, batch, importedAt, deletions)
-                _state.value = ImportState.Importing("記録を保存しています", share * minOf(1f, (i + 1f) * DAYS_PER_BATCH / dates.size))
+                _state.value = ImportState.Importing(txt(R.string.saving_records), share * minOf(1f, (i + 1f) * DAYS_PER_BATCH / dates.size))
             }
         } catch (e: RecordsDeletedException) {
             // 一部の期間・場所だけを削除したときは、それまでに取り込んだ日が残っている
@@ -235,7 +237,7 @@ class TimelineImporter @Inject constructor(
         val named = if (!nameOffline) 0 else {
             val homes = segmentDao.getPlaceIdsOfTypes(HOME_TYPES).toSet()
             placePoiNamer.nameImportedPlaces(homes) { done, total ->
-                _state.value = ImportState.Importing("場所に名前を付けています", share + (1 - share) * done / maxOf(1, total))
+                _state.value = ImportState.Importing(txt(R.string.naming_places), share + (1 - share) * done / maxOf(1, total))
             }
         }
         continueMaintenance()
@@ -334,9 +336,9 @@ class TimelineImporter @Inject constructor(
                 if (!cursor.moveToFirst()) return@use null
                 val name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let(cursor::getString)
                 val size = cursor.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong)
-                ImportFile(name ?: "選んだファイル", size)
+                ImportFile(name ?: txt(R.string.selected_file), size)
             }
         }.getOrNull()
-        return found ?: ImportFile(uri.lastPathSegment?.substringAfterLast('/') ?: "選んだファイル", null)
+        return found ?: ImportFile(uri.lastPathSegment?.substringAfterLast('/') ?: txt(R.string.selected_file), null)
     }
 }

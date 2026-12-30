@@ -1,8 +1,11 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.timeline.YearRecap
 import java.text.NumberFormat
-import java.util.Locale
 
 /**
  * 年間のまとめに出す文言（数字の書き方・身近なものとの比べ方・共有する文）
@@ -20,7 +23,7 @@ object YearRecapText {
     /** km の数字（100 km 以上は整数、それより短ければ小数1桁。3桁ごとに区切る） */
     fun km(meters: Double): String {
         val km = meters / 1000
-        val format = NumberFormat.getNumberInstance(Locale.JAPAN).apply {
+        val format = NumberFormat.getNumberInstance(textLocale()).apply {
             maximumFractionDigits = if (km >= 100) 0 else 1
             minimumFractionDigits = 0
         }
@@ -30,11 +33,18 @@ object YearRecapText {
     /** 時間（1時間以上は「◯時間」、それより短ければ「◯分」） */
     fun hours(ms: Long): String {
         val minutes = ms / 60_000
-        return if (minutes >= 60) "${NumberFormat.getNumberInstance(Locale.JAPAN).format(minutes / 60)}時間" else "${minutes}分"
+        return if (minutes >= 60) txt(R.string.h, NumberFormat.getNumberInstance(textLocale()).format(minutes / 60)) else txt(R.string.min, minutes)
+    }
+
+    /** [hours] を、大きく出す数字と、小さく添える単位に分けたもの */
+    fun hoursWithUnit(ms: Long): Pair<String, String> {
+        val minutes = ms / 60_000
+        return if (minutes >= 60) NumberFormat.getNumberInstance(textLocale()).format(minutes / 60) to txt(R.string.unit_hours)
+        else "$minutes" to txt(R.string.unit_minutes)
     }
 
     /** 回数・か所などの数（3桁ごとに区切る） */
-    fun count(n: Int): String = NumberFormat.getNumberInstance(Locale.JAPAN).format(n)
+    fun count(n: Int): String = NumberFormat.getNumberInstance(textLocale()).format(n)
 
     /** 1回の移動の長さ（「2時間15分」「45分」。1時間ちょうどなら「1時間」） */
     fun duration(ms: Long): String {
@@ -42,9 +52,9 @@ object YearRecapText {
         val h = minutes / 60
         val m = minutes % 60
         return when {
-            h == 0L -> "${m}分"
-            m == 0L -> "${h}時間"
-            else -> "${h}時間${m}分"
+            h == 0L -> txt(R.string.min, m)
+            m == 0L -> txt(R.string.h, h)
+            else -> txt(R.string.h_min, h, m)
         }
     }
 
@@ -56,9 +66,9 @@ object YearRecapText {
     fun comparison(meters: Double): String? {
         val laps = meters / YearRecap.EARTH_CIRCUMFERENCE_M
         return when {
-            laps >= 0.1 -> "地球 ${oneDecimal(laps)} 周分"
-            meters >= TOKYO_OSAKA_M -> "東京〜新大阪 ${oneDecimal(meters / TOKYO_OSAKA_M)} 回分"
-            meters >= MARATHON_M -> "フルマラソン ${oneDecimal(meters / MARATHON_M)} 回分"
+            laps >= 0.1 -> txt(R.string.times_around_the_earth, oneDecimal(laps))
+            meters >= TOKYO_OSAKA_M -> txt(R.string.trips_between_tokyo_and_shin_osaka, oneDecimal(meters / TOKYO_OSAKA_M))
+            meters >= MARATHON_M -> txt(R.string.marathons, oneDecimal(meters / MARATHON_M))
             else -> null
         }
     }
@@ -67,15 +77,15 @@ object YearRecapText {
      * 共有する文（距離・場所の数・記録した日数だけ。場所の名前・住所は入れない）
      */
     fun shareText(recap: YearRecap): String = buildString {
-        append("${recap.year}年は ${km(recap.total.distanceMeters)} km 移動しました")
-        comparison(recap.total.distanceMeters)?.let { append("（$it）") }
-        append("。\n")
-        append("訪れた場所 ${count(recap.visitedPlaces)} か所")
-        if (recap.newPlaces.isNotEmpty()) append("、そのうち初めて訪れた場所 ${count(recap.newPlaces.size)} か所")
-        append("。\n")
-        if (recap.onFootMeters >= 1000) append("歩いた・走った距離 ${km(recap.onFootMeters)} km。\n")
-        append("（${recap.recordedDays}日分の記録から）")
+        append(txt(R.string.in_you_traveled_km, recap.year, km(recap.total.distanceMeters)))
+        comparison(recap.total.distanceMeters)?.let { append(txt(R.string.in_parentheses, it)) }
+        append(txt(R.string.sentence_end_newline))
+        append(txtCount(R.plurals.places_visited, recap.visitedPlaces, count(recap.visitedPlaces)))
+        if (recap.newPlaces.isNotEmpty()) append(txt(R.string.of_them_for_the_first_time, count(recap.newPlaces.size)))
+        append(txt(R.string.sentence_end_newline))
+        if (recap.onFootMeters >= 1000) append(txt(R.string.km_on_foot, km(recap.onFootMeters)))
+        append(txtCount(R.plurals.from_recorded_days, recap.recordedDays, recap.recordedDays))
     }
 
-    private fun oneDecimal(value: Double): String = String.format(Locale.JAPAN, "%.1f", value)
+    private fun oneDecimal(value: Double): String = String.format(textLocale(), "%.1f", value)
 }

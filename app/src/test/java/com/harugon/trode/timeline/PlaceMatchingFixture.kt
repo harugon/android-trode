@@ -24,5 +24,5 @@ fun wifiTrial(clock: AppClock): WifiTrialStore {
     return WifiTrialStore(Room.inMemoryDatabaseBuilder(context, WifiTrialDatabase::class.java).allowMainThreadQueries().build(), clock)
 }
 
-/** テスト用: 端末内の施設データ（同梱か、取り込んだもの）で、自動の施設名を決める */
+/** テスト用: 端末内の施設データで、自動の施設名を決める */
 fun facilityChooser(store: FsqPlacesStore = FsqPlacesStore(ApplicationProvider.getApplicationContext())) = FacilityChooser(ShopDensity(store))

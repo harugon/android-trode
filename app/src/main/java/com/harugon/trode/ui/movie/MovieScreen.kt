@@ -1,8 +1,11 @@
 package com.harugon.trode.ui.movie
 
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import android.app.DatePickerDialog
 import android.content.Intent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,8 +46,8 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
         playing = false
     }
     Scaffold(topBar = {
-        TopAppBar(title = { Text("旅のムービー") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "戻る") }
+        TopAppBar(title = { Text(txt(R.string.movie_title)) }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, txt(R.string.back)) }
         })
     }) { padding ->
         Column(
@@ -52,9 +55,9 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((name, start) in listOf("今日" to today, "7日間" to today.minusDays(6),
-                    "今月" to today.withDayOfMonth(1), "今年" to today.withDayOfYear(1))) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((name, start) in listOf(txt(R.string.today) to today, txt(R.string.movie_week) to today.minusDays(6),
+                    txt(R.string.this_month) to today.withDayOfMonth(1), txt(R.string.this_year) to today.withDayOfYear(1))) {
                     FilterChip(state.first == start && state.last == today,
                         { model.load(start, today) }, { Text(name) }, enabled = enabled)
                 }
@@ -68,7 +71,7 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
                 OutlinedButton(enabled = enabled, onClick = {
                     pick(state.first) { model.load(it, maxOf(it, state.last)) }
                 }) { Text(state.first.toString()) }
-                Text(" 〜 ")
+                Text(" – ")
                 OutlinedButton(enabled = enabled, onClick = {
                     pick(state.last) { model.load(minOf(state.first, it), it) }
                 }) { Text(state.last.toString()) }
@@ -79,10 +82,10 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
                 Spacer(Modifier.height(40.dp))
                 if (state.loading) CircularProgressIndicator()
                 Text(state.message)
-                if (!state.loading) TextButton({ model.load(state.first, state.last) }) { Text("再読み込み") }
+                if (!state.loading) TextButton({ model.load(state.first, state.last) }) { Text(txt(R.string.reload)) }
                 return@Column
             }
-            val frame = remember(track, map) { MovieFrame(track, map, model.style) }
+            val frame = remember(track, map) { MovieFrame(track, map) }
             Canvas(Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))) {
                 val canvas = drawContext.canvas.nativeCanvas
                 canvas.save()
@@ -94,24 +97,24 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
                 FilledTonalButton(enabled = enabled, onClick = {
                     if (fraction >= 1f) fraction = 0f
                     playing = !playing
-                }) { Text(if (playing) "停止" else "再生") }
+                }) { Text(if (playing) txt(R.string.pause) else txt(R.string.play)) }
                 Slider(fraction, { playing = false; fraction = it }, Modifier.weight(1f), enabled = enabled)
-                Text("${(fraction * seconds).toInt()} / ${seconds}秒")
+                Text(txt(R.string.movie_time, (fraction * seconds).toInt(), seconds))
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("長さ")
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(txt(R.string.movie_duration))
                 for (n in listOf(5, 15, 30, 60)) {
-                    FilterChip(seconds == n, { seconds = n }, { Text("${n}秒") }, enabled = enabled)
+                    FilterChip(seconds == n, { seconds = n }, { Text(txt(R.string.movie_seconds, n)) }, enabled = enabled)
                 }
             }
             val progress = state.exporting
             if (progress == null) {
                 Button(onClick = { playing = false; confirm = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("MP4に書き出す")
+                    Text(txt(R.string.movie_export))
                 }
             } else {
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                TextButton(model::cancel) { Text("書き出しを中止（${(100 * progress).toInt()}%）") }
+                TextButton(model::cancel) { Text(txt(R.string.movie_stop, (100 * progress).toInt())) }
             }
             if (state.message.isNotEmpty()) Text(state.message)
             state.saved?.let { uri ->
@@ -121,18 +124,18 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
                         putExtra(Intent.EXTRA_STREAM, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    context.startActivity(Intent.createChooser(send, "動画を共有"))
-                }) { Text("保存した動画を共有") }
+                    context.startActivity(Intent.createChooser(send, txt(R.string.movie_share)))
+                }) { Text(txt(R.string.movie_share_saved)) }
             }
-            Text("実測経路のみ表示します。地図は「${model.style.label}」を使用します。", style = MaterialTheme.typography.bodySmall)
+            Text(txt(R.string.movie_info), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(20.dp))
         }
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
-        title = { Text("動画を保存しますか？") },
-        text = { Text("自宅や職場を含む経路と日付がそのまま映ります。共有前に内容をご確認ください。\n\n720 × 720 ・ ${seconds}秒 ・ 音声なし") },
-        confirmButton = { TextButton({ confirm = false; model.save(seconds) }) { Text("保存") } },
-        dismissButton = { TextButton({ confirm = false }) { Text("キャンセル") } }
+        title = { Text(txt(R.string.movie_confirm)) },
+        text = { Text(txt(R.string.movie_warning, seconds)) },
+        confirmButton = { TextButton({ confirm = false; model.save(seconds) }) { Text(txt(R.string.save)) } },
+        dismissButton = { TextButton({ confirm = false }) { Text(txt(R.string.cancel)) } }
     )
 }

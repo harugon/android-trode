@@ -171,4 +171,14 @@ class ReplayCameraPolicyTest {
         assertEquals(ReplayViewMode.NAVIGATION, ReplayViewMode.fromKey("unknown"))
         assertEquals(listOf("overview", "follow_2d", "navigation", "cinematic"), ReplayViewMode.entries.map { it.key })
     }
+
+    @Test
+    fun `日付変更線の全体表示は世界一周せず経路を囲む`() {
+        val bounds = ReplayBounds.of(listOf(35.0, 35.001), listOf(179.999, -179.999))!!
+        assertTrue(bounds.east - bounds.west < 0.003)
+        val pose = ReplayCameraPolicy.overviewPose(bounds, ReplayViewport(400.0, 800.0), 19.0)!!
+        assertTrue(kotlin.math.abs(pose.longitude) > 179.99)
+        assertTrue(pose.zoom > 12.0)
+    }
+
 }

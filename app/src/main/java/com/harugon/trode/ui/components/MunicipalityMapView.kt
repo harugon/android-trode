@@ -56,9 +56,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.timeline.Municipality
 import com.harugon.trode.timeline.MunicipalityLevel
 import com.harugon.trode.timeline.MunicipalityMap
@@ -127,6 +130,7 @@ internal data class MunicipalityColors(
  * 名前は、その市区町村の中に収まる広さがあるときだけ、広い順に重ならないように出す（拡大すると増える）。
  * 初めは離島を除いた範囲に寄せ、縮めると離島まで見える。
  *
+ * @param world [map] は国の境界（世界の地図。小さくて見えない国は、塗った色の丸で示す）
  * @param prefecture 描く都道府県（全国なら null。全国では都道府県の境だけを引き、名前は出さない）
  * @param bottomInset 下端がシートに隠れる高さ
  * @param selected 縁を強調する市区町村
@@ -142,13 +146,14 @@ internal fun MunicipalityMapView(
     topInset: Dp = 0.dp,
     bottomInset: Dp = 0.dp,
     selected: Int? = null,
+    world: Boolean = false,
     onSelect: (Municipality?) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme.let { remember(it) { MunicipalityColors.of(it) } }
-    val description = remember(map, prefecture, records) {
+    val description = if (world) txt(R.string.world_map_of_countries_and_regions, records.levels.size) else remember(map, prefecture, records) {
         val targets = map.of(prefecture).filter { it.counted }
-        val name = prefecture?.let(map::prefectureName) ?: "全国"
-        "${name}の${MunicipalityMap.unit(prefecture)}の塗り分け。${targets.size}のうち${targets.count { it.code in records.levels }}を塗りました"
+        val name = prefecture?.let(map::prefectureName) ?: txt(R.string.all_japan)
+        txt(R.string.map_of_in_of_colored_in, name, MunicipalityMap.unit(prefecture), targets.size, targets.count { it.code in records.levels })
     }
     BoxWithConstraints(modifier.clipToBounds()) {
         val density = LocalDensity.current
@@ -156,11 +161,12 @@ internal fun MunicipalityMapView(
         val frame = with(density) {
             Rect(edge, edge + topInset.toPx(), maxOf(edge + 1, maxWidth.toPx() - edge), maxOf(edge + topInset.toPx() + 1, maxHeight.toPx() - bottomInset.toPx() - edge))
         }
-        val shapes by produceState<MunicipalityShapes?>(null, map, prefecture, frame) {
-            value = withContext(Dispatchers.Default) { MunicipalityShapes.build(map, prefecture, frame) }
+        val shapes by produceState<MunicipalityShapes?>(null, map, prefecture, frame, world) {
+            value = withContext(Dispatchers.Default) { MunicipalityShapes.build(map, prefecture, frame, world) }
         }
-        val viewport = remember(prefecture) { MunicipalityViewport(if (prefecture == null) 12f else 8f) }
+        val viewport = remember(prefecture, world) { MunicipalityViewport(if (world) 40f else if (prefecture == null) 12f else 8f) }
         val currentShapes by rememberUpdatedState(shapes)
+        val currentRecords by rememberUpdatedState(records)
         val currentOnSelect by rememberUpdatedState(onSelect)
         val currentBottomInset by rememberUpdatedState(with(density) { bottomInset.toPx() })
         val measurer = rememberTextMeasurer(cacheSize = 256)
@@ -176,7 +182,14 @@ internal fun MunicipalityMapView(
                     detectTransformGestures { centroid, pan, zoom, _ -> currentShapes?.let { viewport.transform(centroid, pan, zoom, Size(size.width.toFloat(), size.height.toFloat() - currentBottomInset), it.extent) } }
                 }
                 .pointerInput(viewport) {
-                    detectTapGestures { tap -> currentShapes?.let { currentOnSelect(it.at(viewport.toContent(tap))) } }
+                    detectTapGestures { tap ->
+                        currentShapes?.let { shown ->
+                            // 丸で示した小さな国は、指で正確には押せないので、近くを押しても選べるようにする
+                            val dot = if (world) dots(shown, viewport, currentRecords).minByOrNull { (viewport.toScreen(it.label) - tap).getDistance() }
+                                ?.takeIf { (viewport.toScreen(it.label) - tap).getDistance() <= DOT_TOUCH.toPx() } else null
+                            currentOnSelect(dot?.municipality ?: shown.at(viewport.toContent(tap)))
+                        }
+                    }
                 }
         ) {
             drawRect(colors.sea)
@@ -190,9 +203,11 @@ internal fun MunicipalityMapView(
                 fills.forEach { (level, path) ->
                     drawPath(path, colors.of(level))
                     // 全国では境を引かないので、塗りの継ぎ目に海の色が透けないよう、同じ色で縁をふさぐ
-                    if (shown.prefecture == null) drawPath(path, colors.of(level), style = Stroke(line * 0.6f, join = StrokeJoin.Round))
+                    if (shown.prefecture == null && !world) drawPath(path, colors.of(level), style = Stroke(line * 0.6f, join = StrokeJoin.Round))
                 }
-                if (shown.prefecture == null) {
+                if (world) {
+                    drawPath(shown.borders, colors.border, style = Stroke(line * 0.6f, join = StrokeJoin.Round))
+                } else if (shown.prefecture == null) {
                     // 市区町村の境は、見分けられる広さに拡大してから引く
                     if (viewport.scale >= NATION_DETAIL_SCALE) drawPath(shown.borders, colors.border, style = Stroke(line * 0.4f, join = StrokeJoin.Round))
                     drawPath(shown.prefectureBorders, colors.border, style = Stroke(line * 0.8f, join = StrokeJoin.Round))
@@ -202,7 +217,12 @@ internal fun MunicipalityMapView(
                 selected?.let { code -> shown.shapes.firstOrNull { it.municipality.code == code } }
                     ?.let { drawPath(it.path, selectedColor, style = Stroke(line * 2.5f, join = StrokeJoin.Round)) }
             }
-            if (shown.prefecture != null || viewport.scale >= NATION_LABEL_SCALE) {
+            if (world) dots(shown, viewport, records).forEach {
+                val center = viewport.toScreen(it.label)
+                drawCircle(colors.border, DOT_RADIUS.toPx() + 1.dp.toPx(), center)
+                drawCircle(colors.of(records.levels[it.municipality.code]), DOT_RADIUS.toPx(), center)
+            }
+            if (world || shown.prefecture != null || viewport.scale >= NATION_LABEL_SCALE) {
                 drawLabels(shown, viewport, measurer, labelStyle) { code -> colors.label(records.levels[code]) }
             }
         }
@@ -219,11 +239,11 @@ internal fun MunicipalityMapView(
                 colors = mapControlButtonColors(),
                 elevation = mapControlButtonElevation(),
                 contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.ExtraSmallContainerHeight, hasStartIcon = true),
-                modifier = Modifier.heightIn(min = MAP_CONTROL_HEIGHT).semantics { contentDescription = "全体表示" }
+                modifier = Modifier.heightIn(min = MAP_CONTROL_HEIGHT).semantics { contentDescription = txt(R.string.show_all) }
             ) {
                 Icon(Icons.Default.ZoomOutMap, contentDescription = null, modifier = Modifier.size(ButtonDefaults.ExtraSmallIconSize))
                 Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(ButtonDefaults.ExtraSmallContainerHeight)))
-                Text("全体", style = MaterialTheme.typography.labelLarge)
+                Text(txt(R.string.all_2), style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -232,6 +252,14 @@ internal fun MunicipalityMapView(
 /** 全国の地図で、市区町村の境・名前を出し始める拡大率 */
 private const val NATION_DETAIL_SCALE = 3f
 private const val NATION_LABEL_SCALE = 5f
+
+/** 塗った国のうち、いまの拡大率では小さくて見えないもの（丸で示す） */
+private fun Density.dots(shapes: MunicipalityShapes, viewport: MunicipalityViewport, records: MunicipalityRecords): List<MunicipalityShapes.Shape> =
+    shapes.shapes.filter { it.municipality.code in records.levels && it.labelRadius * viewport.scale < DOT_LIMIT.toPx() }
+
+private val DOT_RADIUS = 4.dp
+private val DOT_LIMIT = 2.dp
+private val DOT_TOUCH = 20.dp
 
 /** 名前を、市区町村の中に収まるものだけ、広い順に重ならないように書く */
 private fun DrawScope.drawLabels(

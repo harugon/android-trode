@@ -53,6 +53,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.components.ReadableLazyColumn
 
 // 設定画面で共通に使う部品（Material 3 の ListItem・Switch・TopAppBar・Scaffold をもとにする）。
@@ -88,7 +90,7 @@ fun SettingsScaffold(
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back))
                         }
                     }
                 },
@@ -343,7 +345,7 @@ fun <T> OptionPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("閉じる") }
+            TextButton(onClick = onDismiss) { Text(txt(R.string.close)) }
         }
     )
 }

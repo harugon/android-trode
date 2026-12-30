@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.Priority
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.map.MapLanguage
 import com.harugon.trode.map.MapSettings
 import com.harugon.trode.map.MapSettingsStore
@@ -22,8 +24,7 @@ import com.harugon.trode.widget.WidgetSettingsStore
 import com.harugon.trode.service.ServiceStateManager
 import com.harugon.trode.timeline.FrequentPlace
 import com.harugon.trode.timeline.HomeWorkPlaces
-import com.harugon.trode.timeline.FsqDataInfo
-import com.harugon.trode.timeline.FsqImportResult
+import com.harugon.trode.region.RegionPacks
 import com.harugon.trode.timeline.FsqPlacesStore
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.timeline.TimelineMaintenanceWorker
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -77,6 +79,7 @@ class SettingsViewModel @Inject constructor(
     private val recordingStatusUpdater: RecordingStatusUpdater,
     private val tripRouteNamer: TripRouteNamer,
     private val fsqPlacesStore: FsqPlacesStore,
+    private val regionPacks: RegionPacks,
     private val clock: AppClock
 ) : ViewModel() {
 
@@ -86,7 +89,7 @@ class SettingsViewModel @Inject constructor(
     fun setShowWidgetPlaceNames(show: Boolean) {
         widgetSettingsStore.setShowPlaceNames(show)
         // 置いてあるウィジェットにすぐ反映する
-        recordingStatusUpdater.onStatusChecked(force = true, reason = "ウィジェットの設定")
+        recordingStatusUpdater.onStatusChecked(force = true, reason = txt(R.string.widget_settings))
     }
 
 
@@ -120,7 +123,7 @@ class SettingsViewModel @Inject constructor(
 
     /** これまでに残した Wi-Fi の記録をすべて消す */
     fun deleteWifiRecords() {
-        viewModelScope.launch { _messages.emit(if (runCatching { wifiTrialStore.deleteAll() }.isSuccess) "Wi-Fi の記録を消しました" else "Wi-Fi の記録を消せませんでした") }
+        viewModelScope.launch { _messages.emit(if (runCatching { wifiTrialStore.deleteAll() }.isSuccess) txt(R.string.deleted_the_wi_fi_records) else txt(R.string.couldnt_delete_the_wi_fi_records)) }
     }
 
     companion object {
@@ -151,7 +154,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             timelineRepository.rebuildFinalizedDays()
             TimelineMaintenanceWorker.runSoon(context)
-            _messages.tryEmit("確定した日を今の設定で作り直しています。日数が多いと時間がかかります")
+            _messages.tryEmit(txt(R.string.rebuilding_finished_days_with_the))
         }
     }
 
@@ -169,7 +172,7 @@ class SettingsViewModel @Inject constructor(
     fun clearTripRoutes() {
         viewModelScope.launch {
             tripRouteNamer.clearAll()
-            _messages.tryEmit("調べた電車か車かと経由を消しました")
+            _messages.tryEmit(txt(R.string.deleted_the_train_or_car_results_and_the))
         }
     }
 
@@ -178,43 +181,15 @@ class SettingsViewModel @Inject constructor(
 
     fun setPoiSource(source: PoiSource) = timelineSettingsStore.setPoiSource(source)
 
-    /** 同梱または取り込んだ FSQ OS Places のデータ（どちらもなければ null） */
-    val fsqData: StateFlow<FsqDataInfo?> = fsqPlacesStore.info
+    /** 座標を送ることに同意しているか（していなければ、説明してから [setPoiSource] を呼ぶ） */
+    fun isPoiSourceAllowed(source: PoiSource): Boolean = timelineSettingsStore.isAllowed(source)
 
-    private val _isImportingFsq = MutableStateFlow(false)
+    /** 施設データのない国の場所を OpenStreetMap で調べるか（切り替えは 設定 → 地域データ） */
+    val osmFallback: StateFlow<Boolean> = timelineSettingsStore.osmFallback
 
-    /** FSQ OS Places のデータを取り込み中か */
-    val isImportingFsq: StateFlow<Boolean> = _isImportingFsq.asStateFlow()
-
-    /** 選んだファイルを FSQ OS Places のデータとして取り込む（前のデータと入れ替える） */
-    fun importFsqData(uri: Uri) {
-        if (_isImportingFsq.value) return
-        _isImportingFsq.value = true
-        viewModelScope.launch {
-            try {
-                when (val result = fsqPlacesStore.import(uri)) {
-                    is FsqImportResult.Imported -> {
-                        // 取り込む前に見つからなかった場所を、FSQ OS Places を選んでいれば調べ直す
-                        if (timelineSettingsStore.poiSource.value == PoiSource.FSQ_OS_PLACES) {
-                            timelineSettingsStore.markPoiSourceChanged()
-                        }
-                        _messages.tryEmit("FSQ OS Places のデータを取り込みました（${result.info.rowCount}件）")
-                    }
-                    is FsqImportResult.Invalid -> _messages.tryEmit("取り込めませんでした: ${result.reason}")
-                }
-            } finally {
-                _isImportingFsq.value = false
-            }
-        }
-    }
-
-    /** 取り込んだ FSQ OS Places のデータを消す */
-    fun deleteFsqData() {
-        viewModelScope.launch {
-            fsqPlacesStore.delete()
-            _messages.tryEmit("FSQ OS Places のデータを削除しました")
-        }
-    }
+    /** 端末の中で施設名を調べるデータがあるか（地域データか、自分で取り込んだもの） */
+    val regionDataInstalled: StateFlow<Boolean> = combine(regionPacks.states, fsqPlacesStore.manual) { _, _ -> fsqPlacesStore.isAvailable }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, fsqPlacesStore.isAvailable)
 
     /** 地図のスタイルと Mapbox のアクセストークン */
     val mapSettings: StateFlow<MapSettings> = mapSettingsStore.settings
@@ -239,23 +214,23 @@ class SettingsViewModel @Inject constructor(
                 is MapboxTokenCheck.Rejected -> MapboxTokenEdit.Error(check.reason)
                 MapboxTokenCheck.Valid -> {
                     mapSettingsStore.setMapboxToken(token)
-                    _messages.tryEmit("Mapbox のアクセストークンを保存しました")
+                    _messages.tryEmit(txt(R.string.saved_the_mapbox_access_token))
                     MapboxTokenEdit.Saved
                 }
                 MapboxTokenCheck.Unreachable -> {
                     mapSettingsStore.setMapboxToken(token)
-                    _messages.tryEmit("トークンを保存しました（通信できず、使えるかは確かめられませんでした）")
+                    _messages.tryEmit(txt(R.string.saved_the_token_couldnt_connect_so_it))
                     MapboxTokenEdit.Saved
                 }
             }
         }
     }
 
-    /** トークンを消す（Mapbox の地図を選んでいた場合は国土地理院で表示する） */
+    /** トークンを消す（Mapbox の地図を選んでいた場合は初期値の地図で表示する） */
     fun clearMapboxToken() {
         mapSettingsStore.setMapboxToken(null)
         _mapboxTokenEdit.value = MapboxTokenEdit.Saved
-        _messages.tryEmit("Mapbox のアクセストークンを削除しました")
+        _messages.tryEmit(txt(R.string.deleted_the_mapbox_access_token))
     }
 
     /** ダイアログを開き直したときに前の結果を残さない */
@@ -341,14 +316,14 @@ class SettingsViewModel @Inject constructor(
                     fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).await()
                 }
                 if (location == null) {
-                    _messages.tryEmit("現在地を取得できませんでした。屋外や窓際で再度お試しください")
+                    _messages.tryEmit(txt(R.string.couldnt_get_your_location_try_again))
                     return@launch
                 }
                 timelineRepository.setCategoryAtLocation(location.latitude, location.longitude, category)
-                val accuracy = if (location.hasAccuracy()) "（精度 約${location.accuracy.toInt()}m）" else ""
-                _messages.tryEmit("現在地を${label}に設定しました$accuracy")
+                val accuracy = if (location.hasAccuracy()) txt(R.string.accuracy_about_m, location.accuracy.toInt()) else ""
+                _messages.tryEmit(txt(R.string.set_your_current_location_as, label, accuracy))
             } catch (e: SecurityException) {
-                _messages.tryEmit("位置情報の権限がないため現在地を取得できません")
+                _messages.tryEmit(txt(R.string.cant_get_your_location_because_the))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

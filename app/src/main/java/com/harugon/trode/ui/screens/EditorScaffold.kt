@@ -68,6 +68,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.ui.VisitSave
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import com.harugon.trode.ui.components.ReadableLazyColumn
@@ -165,7 +167,7 @@ internal fun EditorScaffold(
         val details: (@Composable () -> Unit)? = subtitle?.let { { Text(it, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis) } }
         val icon: @Composable () -> Unit = {
             IconButton(onClick = close, enabled = !saving) {
-                if (nested) Icon(Icons.AutoMirrored.Filled.ArrowBack, "前の画面に戻る") else Icon(Icons.Default.Close, "閉じる")
+                if (nested) Icon(Icons.AutoMirrored.Filled.ArrowBack, txt(R.string.back_to_the_previous_screen)) else Icon(Icons.Default.Close, txt(R.string.close))
             }
         }
         Scaffold(
@@ -203,15 +205,15 @@ internal fun EditorScaffold(
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { Text("変更を破棄しますか？") },
-            text = { Text("この画面で変えた内容は、まだ保存していません。") },
+            title = { Text(txt(R.string.discard_changes)) },
+            text = { Text(txt(R.string.your_changes_on_this_screen_havent_been)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDiscard = false
                     onClose()
-                }) { Text("破棄") }
+                }) { Text(txt(R.string.discard)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("編集を続ける") } }
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(txt(R.string.keep_editing)) } }
         )
     }
 }
@@ -230,7 +232,7 @@ private fun EditorBottomBar(save: VisitSave, onReload: () -> Unit, action: Edito
     ) {
         val problem = when (save) {
             is VisitSave.Failed -> save.message
-            VisitSave.Stale -> "開いている間に、この時間の記録が変わりました。読み直して、内容を確かめてください"
+            VisitSave.Stale -> txt(R.string.the_records_for_this_time_changed_while)
             else -> null
         }
         AnimatedVisibility(problem != null) {
@@ -260,8 +262,8 @@ private fun EditorBottomBar(save: VisitSave, onReload: () -> Unit, action: Edito
             if (saving) AppLoadingIndicator(Modifier.size(32.dp).padding(end = 8.dp))
             Text(
                 when {
-                    saving -> "保存しています…"
-                    stale -> "最新の内容を読み直す"
+                    saving -> txt(R.string.saving)
+                    stale -> txt(R.string.load_the_latest)
                     else -> action?.label.orEmpty()
                 },
                 style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center

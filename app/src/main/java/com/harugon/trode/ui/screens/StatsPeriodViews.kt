@@ -40,7 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.R
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.monthText
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.today
 import com.harugon.trode.timeline.PeriodSummary
@@ -50,9 +55,9 @@ import com.harugon.trode.ui.UiFormats
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
-private val monthDay = DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPANESE)
+private val shortDate by localized { DateTimeFormatter.ofPattern(txt(R.string.date_format_mmm_d), textLocale()) }
+private val monthDay by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
 
 /**
  * 日・週・月・年の切り替え（Material 3 Expressive のつながったボタンの組）
@@ -88,19 +93,19 @@ fun StatsPeriodSelector(selected: StatsPeriod, onSelect: (StatsPeriod) -> Unit) 
 
 /** 期間の見出し（例: 2026年12月8日(火)、2026年 12月7日(月)〜12月13日(日)、2026年12月、2026年） */
 internal fun periodTitle(period: StatsPeriod, first: LocalDate, last: LocalDate): String = when (period) {
-    StatsPeriod.DAY -> DateTimeFormatter.ofPattern("yyyy年M月d日(E)", Locale.JAPANESE).format(first)
-    StatsPeriod.WEEK -> "${first.year}年 ${monthDay.format(first)}〜${monthDay.format(last)}"
-    StatsPeriod.MONTH -> "${first.year}年${first.monthValue}月"
-    StatsPeriod.YEAR -> "${first.year}年"
+    StatsPeriod.DAY -> DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d_yyyy), textLocale()).format(first)
+    StatsPeriod.WEEK -> txt(R.string.week_range, first.year, monthDay.format(first), monthDay.format(last))
+    StatsPeriod.MONTH -> txt(R.string.year_month, first.year, monthText(first.monthValue))
+    StatsPeriod.YEAR -> txt(R.string.year_number, first.year)
 }
 
 /** 今日を含む期間の呼び方（「今日に戻る」などのボタン） */
 internal val StatsPeriod.currentLabel: String
     get() = when (this) {
-        StatsPeriod.DAY -> "今日"
-        StatsPeriod.WEEK -> "今週"
-        StatsPeriod.MONTH -> "今月"
-        StatsPeriod.YEAR -> "今年"
+        StatsPeriod.DAY -> txt(R.string.today)
+        StatsPeriod.WEEK -> txt(R.string.this_week)
+        StatsPeriod.MONTH -> txt(R.string.this_month)
+        StatsPeriod.YEAR -> txt(R.string.this_year)
     }
 
 /**
@@ -124,9 +129,9 @@ fun StatsPeriodHeader(
     val large = LocalDensity.current.fontScale > 1.25f
     val stacked = large || period == StatsPeriod.WEEK
     val title = if (period == StatsPeriod.WEEK && first.year == last.year) {
-        first.year.toString() + "年　" + first.monthValue + "/" + first.dayOfMonth + " 〜 " + last.monthValue + "/" + last.dayOfMonth
+        txt(if (large) R.string.week_heading_two_lines else R.string.week_heading, first.year, shortDate.format(first), shortDate.format(last))
     } else if (period == StatsPeriod.WEEK) {
-        first.toString() + "\n〜 " + last.toString()
+        first.toString() + txt(R.string.newline_range_separator) + last.toString()
     } else periodTitle(period, first, last)
 
     @Composable
@@ -136,7 +141,7 @@ fun StatsPeriodHeader(
                 Text(period.currentLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             Text(
-                text = if (large) title.replace("年　", "年\n") else title,
+                text = title,
                 style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -146,14 +151,14 @@ fun StatsPeriodHeader(
         if (stacked) Heading(Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onShift(-1) }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "前の" + period.label)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = txt(R.string.previous) + period.label)
             }
             if (!stacked) Heading(Modifier.weight(1f))
             if (!isCurrent && onCurrent != null) {
                 TextButton(onClick = onCurrent) { Text(period.currentLabel) }
             }
             IconButton(onClick = { onShift(1) }, enabled = !isCurrent) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "次の" + period.label)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = txt(R.string.next_2) + period.label)
             }
         }
     }
@@ -169,7 +174,7 @@ fun PeriodDistanceChart(summary: PeriodSummary) {
     StatsCard {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                "移動距離（記録のあった日 ${summary.recordedDays}日）",
+                txt(R.string.distance_traveled_days_with_records, summary.recordedDays),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -225,7 +230,7 @@ fun PeriodDistanceChart(summary: PeriodSummary) {
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        "いちばん動いた${bestBucketUnit(summary)}: ${it.label}（${UiFormats.distance(it.summary.distanceMeters)}）",
+                        txt(R.string.most_active, bestBucketUnit(summary), it.label, UiFormats.distance(it.summary.distanceMeters)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -242,7 +247,7 @@ fun PeriodDistanceChart(summary: PeriodSummary) {
 fun PeriodPlacesCard(summary: PeriodSummary, onOpenPlace: (Long) -> Unit) {
     StatsCard {
         if (summary.places.isEmpty()) {
-            StatsEmpty(icon = Icons.Default.LocationOff, text = "この期間の滞在の記録はありません")
+            StatsEmpty(icon = Icons.Default.LocationOff, text = txt(R.string.no_stays_in_this_period))
             return@StatsCard
         }
         val longest = summary.places.maxOf { it.durationMs }.coerceAtLeast(1L)
@@ -264,4 +269,4 @@ fun PeriodPlacesCard(summary: PeriodSummary, onOpenPlace: (Long) -> Unit) {
 
 /** グラフの棒1本の単位（年は月ごと、週・月は日ごと） */
 internal fun bestBucketUnit(summary: PeriodSummary): String =
-    if (ChronoUnit.DAYS.between(summary.first, summary.last) > 31) "月" else "日"
+    if (ChronoUnit.DAYS.between(summary.first, summary.last) > 31) txt(R.string.unit_month) else txt(R.string.unit_day)

@@ -58,7 +58,7 @@ import java.time.ZoneId
 
 /** 履歴に聞く: 答え・条件の札・断り・入力 */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w400dp-h900dp")
+@Config(qualifiers = "ja-rJP-w400dp-h900dp")
 class AskScreenUiTest {
 
     @get:Rule

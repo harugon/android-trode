@@ -141,7 +141,7 @@ object MotionPolicy {
      */
     fun anchorOf(points: List<Pair<Double, Double>>): Pair<Double, Double>? {
         if (points.isEmpty()) return null
-        return GeoMath.median(points.map { it.first }) to GeoMath.median(points.map { it.second })
+        return GeoMath.median(points.map { it.first }) to GeoMath.medianLongitude(points.map { it.second })
     }
 }
 

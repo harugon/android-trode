@@ -12,7 +12,7 @@
 | フィーチャー グラフィック（1024×500） | `images/featureGraphic.png` |
 | 携帯電話のスクリーンショット（すすめられている大きさは 1080×1920 以上の 9:16） | 置かない。下の「スクリーンショット」で撮る |
 
-カテゴリは「旅行＆地域」、連絡先と、プライバシーポリシーの URL（`docs/privacy-policy.md` を公開したページ）は Play Console で入れる。
+カテゴリは「旅行＆地域」、連絡先と、プライバシーポリシーの URL（`docs/privacy-policy.md` を公開したページ。英語は `docs/privacy-policy.en.md`）は Play Console で入れる。
 
 スクリーンショットは2〜8枚。自宅・職場など、生活の場所が分かる記録は写さない。地図を写したものには、OpenStreetMap などの出典を入れる。
 
@@ -51,15 +51,17 @@ GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュ�
 
 Google Play は、Play 以外の方法で自分を更新するアプリを認めていない。更新の処理か権限が AAB に残っていると、`.github/ci/check_play.py` が見つけてビルドを止める。
 
-### 内部テストへの自動の公開
+### クローズド テストへの自動の公開
 
-下の準備をすると、main に入るたびに、`release.yml` の `play-internal` が同じ AAB を内部テストに公開する（`.github/ci/play_upload.py`）。リリースノートは GitHub Releases と同じ文の、先頭500文字まで。準備していなければ、このジョブは動かない。
+下の準備をすると、`release` ブランチに入るたびに、`release.yml` の `play-closed` が同じ AAB をクローズド テスト（`alpha` のトラック）に公開する（`.github/ci/play_upload.py`）。リリースノートは GitHub Releases と同じ文の、先頭500文字まで。準備していなければ、このジョブは動かない。
 
 - GitHub Releases に置いたあとに動くので、失敗しても APK の配信は終わっている。直してから、失敗したジョブだけをやり直せる
 - アプリをまだ一度も公開していない（Play Console で「下書き」の）間は、下書きのリリースになる。公開のボタンは Play Console で押す
-- Play Console で審査中の変更があるときは、審査を取り消さずに失敗にする
+- クローズド テストのリリースは、テスターに届く前に Google が審査する
+- Play Console で審査中の変更があるときは、審査を取り消さずに失敗にする。審査が終わってから、失敗したジョブだけをやり直す
+- Play Console で保存しただけで、まだ審査に送っていない変更があると、一緒に審査に送られることがある
 
-準備は1回だけ。鍵のファイルは作らず、このリポジトリの main の実行だけがログインできるようにする。
+準備は1回だけ。鍵のファイルは作らず、このリポジトリの `release` ブランチの実行だけがログインできるようにする。
 
 1. Play Console で、最初の AAB を手で上げる（API は、1つも上がっていないアプリには使えない）。
 2. [Cloud Shell](https://shell.cloud.google.com/) で次を実行する。最後に出る2つの値を使う。
@@ -74,7 +76,7 @@ gcloud iam workload-identity-pools create github --project="$PROJECT" --location
 gcloud iam workload-identity-pools providers create-oidc trode --project="$PROJECT" --location=global \
   --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com \
   --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
-  --attribute-condition="assertion.repository_id == '1512376546' && assertion.ref == 'refs/heads/main'"
+  --attribute-condition="assertion.repository_id == '1512376546' && assertion.ref == 'refs/heads/release'"
 gcloud iam service-accounts add-iam-policy-binding "$ACCOUNT" --project="$PROJECT" --role=roles/iam.workloadIdentityUser \
   --member="principalSet://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/github/attribute.repository_id/1512376546"
 echo "PLAY_SERVICE_ACCOUNT=$ACCOUNT"
@@ -84,10 +86,30 @@ echo "PLAY_WORKLOAD_IDENTITY_PROVIDER=projects/$NUMBER/locations/global/workload
 3. Play Console の「ユーザーと権限」で、`PLAY_SERVICE_ACCOUNT` のアドレスを招待する。アプリの権限で Trode だけを選び、テスト版のトラックに公開する権限を付ける（製品版の権限は付けない）。
 4. GitHub の Settings → Secrets and variables → Actions → **Variables** に、2つの値を同じ名前で入れる。
 
-### 手元で作るとき
+#### ログインを許すブランチを替える
+
+前に `main` で設定してあるときは、作り直さずに、許すブランチだけを `release` に替える。`release` ブランチを作る前に済ませる（[release.md](release.md) の「最初の配信」）。
 
 ```bash
-./gradlew :app:bundleRelease -Ptrode.updater=false
+gcloud iam workload-identity-pools providers update-oidc trode --project=trode-ec9ef --location=global \
+  --workload-identity-pool=github \
+  --attribute-condition="assertion.repository_id == '1512376546' && assertion.ref == 'refs/heads/release'"
+```
+
+替わったかは、次で確かめる。`refs/heads/release` と出ればよい。
+
+```bash
+gcloud iam workload-identity-pools providers describe trode --project=trode-ec9ef --location=global \
+  --workload-identity-pool=github --format='value(attributeCondition)'
+```
+
+### 手元で作るとき
+
+地域データのパックを取ってから、`trode.play` を付けて作る（付けないと、パックが入らない）。
+
+```bash
+python3 tools/fsq/fetch_regions.py
+./gradlew :app:bundleRelease -Ptrode.updater=false -Ptrode.play=true
 ```
 
 Play App Signing の鍵が GitHub Releases の APK と違うと、互いに上書きで更新できない。同じ鍵にするなら、最初に Play Console で「自分の鍵を使う」を選ぶ。

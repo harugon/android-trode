@@ -38,4 +38,13 @@ class SetupStateTest {
     fun `記録を始めたら最後の手順の後はない`() {
         assertNull(SetupState(recording = true).next(SetupStep.START))
     }
+
+    @Test
+    fun `施設データは勧めるものがあるときだけ、記録を始める前に案内する`() {
+        assertFalse(SetupStep.REGION in SetupState().steps)
+        val state = SetupState(regionSuggested = true, ignoringBatteryOptimizations = true)
+        assertEquals(SetupStep.REGION, state.next(SetupStep.BACKGROUND))
+        assertEquals(SetupStep.START, state.next(SetupStep.REGION))
+        assertTrue(state.copy(regionAccepted = true).isDone(SetupStep.REGION))
+    }
 }

@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.map.MapLanguage
 import com.harugon.trode.photos.DevicePhotos
 import com.harugon.trode.ui.PhotoAccess
@@ -43,8 +45,8 @@ internal fun DisplaySettingsScreen(
     var showThemeDialog by rememberSaveable { mutableStateOf(section == SettingsSection.THEME) }
     if (showThemeDialog) {
         OptionPickerDialog(
-            title = "画面の明るさ",
-            description = "ダークにすると、タイムラインの色も暗い背景に合わせます",
+            title = txt(R.string.light_or_dark),
+            description = txt(R.string.in_dark_mode_timeline_colors_also_match),
             options = ThemeMode.entries.map { it to it.label },
             selected = appearance.themeMode,
             onSelect = {
@@ -58,8 +60,8 @@ internal fun DisplaySettingsScreen(
     var showLanguageDialog by rememberSaveable { mutableStateOf(section == SettingsSection.MAP_LANGUAGE) }
     if (showLanguageDialog) {
         OptionPickerDialog(
-            title = "地図の表示言語",
-            description = "Mapbox と OpenFreeMap の地名に使います。翻訳がない場合は現地語で表示します。国土地理院は日本語のままです。",
+            title = txt(R.string.map_language),
+            description = txt(R.string.used_for_place_names_on_mapbox_and),
             options = MapLanguage.entries.map { it to it.label },
             selected = appliedMap.language,
             onSelect = {
@@ -89,12 +91,12 @@ internal fun DisplaySettingsScreen(
         SettingsCategory.DISPLAY.title, onBack, snackbarHostState,
         listState = rememberLazyListState(if (section == SettingsSection.PHOTOS) 4 else 0)
     ) {
-        item { SettingsSectionHeader("画面") }
+        item { SettingsSectionHeader(txt(R.string.screen)) }
         item {
             SettingsCard {
                 SettingsClickableItem(
                     icon = Icons.Default.DarkMode,
-                    title = "画面の明るさ",
+                    title = txt(R.string.light_or_dark),
                     subtitle = appearance.themeMode.label,
                     onClick = { showThemeDialog = true },
                     showChevron = false
@@ -102,8 +104,8 @@ internal fun DisplaySettingsScreen(
                 SettingsDivider()
                 SettingsToggleItem(
                     icon = Icons.Default.Palette,
-                    title = "壁紙の色を使う",
-                    subtitle = "ボタンや見出し、滞在の色を端末の壁紙に合わせます（オフのときは Trode の色）",
+                    title = txt(R.string.use_wallpaper_colors),
+                    subtitle = txt(R.string.matches_buttons_headings_and_the_color),
                     checked = appearance.dynamicColor,
                     onCheckedChange = viewModel::setDynamicColor
                 )
@@ -111,19 +113,19 @@ internal fun DisplaySettingsScreen(
         }
 
         // 地図（背景のスタイル。メインの地図・移動のカードの地図の両方に使う）
-        item { SettingsSectionHeader("地図") }
+        item { SettingsSectionHeader(txt(R.string.map)) }
         item {
             SettingsCard {
                 SettingsClickableItem(
                     icon = Icons.Default.Layers,
-                    title = "地図のスタイル",
-                    subtitle = appliedMap.summary + "・Mapbox の設定",
+                    title = txt(R.string.map_style),
+                    subtitle = appliedMap.summary + txt(R.string.mapbox_settings),
                     onClick = onOpenMapStyle
                 )
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Language,
-                    title = "地図の表示言語",
+                    title = txt(R.string.map_language),
                     subtitle = appliedMap.language.label,
                     onClick = { showLanguageDialog = true },
                     showChevron = false
@@ -132,17 +134,17 @@ internal fun DisplaySettingsScreen(
         }
 
         // 写真（撮影時刻でタイムラインに付ける）
-        item { SettingsSectionHeader("写真") }
+        item { SettingsSectionHeader(txt(R.string.photos)) }
         item {
             SettingsCard {
                 SettingsToggleItem(
                     icon = Icons.Default.PhotoLibrary,
-                    title = "写真をタイムラインに表示",
+                    title = txt(R.string.show_photos_in_the_timeline),
                     subtitle = when {
-                        !photosEnabled -> "その時間に撮った写真を、滞在・移動に並べます（写真の位置情報は使いません）"
+                        !photosEnabled -> txt(R.string.shows_photos_with_the_stays_and_trips)
                         photoAccess == PhotoAccess.PARTIAL ->
-                            "選んだ写真だけ許可されています。ほかの写真も出すには、アプリの権限で「すべて許可」にしてください"
-                        else -> "その時間に撮った写真を、滞在・移動に並べています。写真をタップすると外せます"
+                            txt(R.string.only_the_photos_you_selected_are_allowed)
+                        else -> txt(R.string.photos_are_shown_with_the_stays_and)
                     },
                     checked = photosEnabled,
                     onCheckedChange = { enabled ->

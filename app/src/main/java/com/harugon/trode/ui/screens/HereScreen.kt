@@ -50,6 +50,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.localized
+import com.harugon.trode.i18n.monthText
+import com.harugon.trode.i18n.textLocale
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.today
 import com.harugon.trode.timeline.HereDay
@@ -78,7 +83,6 @@ import com.harugon.trode.ui.theme.LocalActivityColors
 import org.maplibre.android.geometry.LatLng
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * ここにいつ来た？（地図を長押しした円の中に来た日を、新しい順に並べる）
@@ -131,7 +135,7 @@ internal fun HereContent(
             contentColor = MaterialTheme.colorScheme.onSurface,
             elevation = mapControlFabElevation(),
             modifier = Modifier.align(Alignment.TopStart).padding(top = statusBar).padding(8.dp).size(MAP_CONTROL_HEIGHT)
-        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") }
+        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = txt(R.string.back)) }
     }
 
     if (LocalWindowLayout.current?.useTwoPane == true) {
@@ -206,7 +210,7 @@ private fun HereList(
         item(key = "header") {
             Column {
                 Text(
-                    "ここに来たのは ${rows.size}回",
+                    txt(R.string.times_here, rows.size),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() }
@@ -233,17 +237,17 @@ private fun HereList(
                     FilterChip(
                         selected = state.staysOnly,
                         onClick = { onStaysOnly(!state.staysOnly) },
-                        label = { Text("滞在だけ") },
+                        label = { Text(txt(R.string.stays_only)) },
                         leadingIcon = { Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
                     )
                 }
             }
         }
         if (state.progress != null || state.failed) item(key = "progress") {
-            PassProgress(state.progress, state.failed, "通過した日を調べられませんでした", onRetry)
+            PassProgress(state.progress, state.failed, txt(R.string.couldnt_check_the_days_you_passed), onRetry)
         }
         if (rows.isEmpty() && state.progress == null) item(key = "empty") {
-            StatsEmpty(Icons.Default.LocationSearching, "この円の中に来た記録はありません。円を広げるか、地図の別の場所を長押ししてください")
+            StatsEmpty(Icons.Default.LocationSearching, txt(R.string.you_havent_been_inside_this_circle_make))
         }
         items(rows, key = { it.day.date.toString() }) { row ->
             HereDayRow(row, onOpenDay)
@@ -257,12 +261,12 @@ private fun summary(state: HereUiState, today: LocalDate): String? {
     val first = state.rows?.lastOrNull()?.day?.date
     return listOfNotNull(
         state.label,
-        first?.let { if (it.year == today.year) "はじめては${it.monthValue}月${it.dayOfMonth}日" else "はじめては${it.year}年" },
-        state.passCount.takeIf { it > 0 }?.let { "うち通過${it}回" }
-    ).joinToString("・").ifEmpty { null }
+        first?.let { if (it.year == today.year) txt(R.string.first_time, monthText(it.monthValue), it.dayOfMonth) else txt(R.string.first_time_2, it.year) },
+        state.passCount.takeIf { it > 0 }?.let { txt(R.string.of_them_passing_by, it) }
+    ).joinToString(txt(R.string.dot_separator)).ifEmpty { null }
 }
 
-private val hereDate = DateTimeFormatter.ofPattern("yyyy年M月d日(E)", Locale.JAPANESE)
+private val hereDate by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d_yyyy), textLocale()) }
 
 @Composable
 private fun HereDayRow(row: HereRow, onOpen: (HereDay) -> Unit) {
@@ -271,7 +275,7 @@ private fun HereDayRow(row: HereRow, onOpen: (HereDay) -> Unit) {
     val style = if (day.isStay) placeStyle(PlaceLook.of(day.places.first()), colors) else row.passNames.first().let { vehicleStyle(it.mode, it.vehicleKind, it.detail, colors) }
     Row(
         Modifier.fillMaxWidth()
-            .clickable(onClickLabel = "この日を開く") { onOpen(day) }
+            .clickable(onClickLabel = txt(R.string.open_this_day)) { onOpen(day) }
             .heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -280,7 +284,7 @@ private fun HereDayRow(row: HereRow, onOpen: (HereDay) -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(day.date.format(hereDate), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(
-                if (day.isStay) day.places.let { it.first().displayName + if (it.size > 1) "ほか${it.size - 1}か所" else "" }
+                if (day.isStay) day.places.let { it.first().displayName + if (it.size > 1) txt(R.string.more, it.size - 1) else "" }
                 else PassNames.summary(row.passNames),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -288,7 +292,7 @@ private fun HereDayRow(row: HereRow, onOpen: (HereDay) -> Unit) {
                 overflow = TextOverflow.Ellipsis
             )
         }
-        TintedLabel(if (day.isStay) UiFormats.duration(day.stayMs) else "通過", style.color, style.contentColor())
+        TintedLabel(if (day.isStay) UiFormats.duration(day.stayMs) else txt(R.string.passed_by_2), style.color, style.contentColor())
     }
 }
 

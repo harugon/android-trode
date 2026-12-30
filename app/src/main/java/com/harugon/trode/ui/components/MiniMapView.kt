@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.components
 
+import com.harugon.trode.timeline.GeoMath
 import android.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,11 +40,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.map.MapStyle
 import androidx.core.view.doOnLayout
 import com.harugon.trode.ui.replay.ReplayBounds
 import com.harugon.trode.ui.replay.ReplayCameraPolicy
+import com.harugon.trode.ui.replay.ReplayViewport
+import com.harugon.trode.ui.replay.ReplayInsets
 import com.harugon.trode.ui.replay.ReplayCinemaPlacesFrame
 import com.harugon.trode.ui.replay.ReplayRouteStyle
 import com.harugon.trode.ui.replay.ReplayViewMode
@@ -248,11 +253,11 @@ fun MiniMapView(
                     contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.ExtraSmallContainerHeight, hasStartIcon = true),
                     modifier = Modifier
                         .heightIn(min = MAP_CONTROL_HEIGHT)
-                        .semantics { contentDescription = "全体表示" }
+                        .semantics { contentDescription = txt(R.string.show_all) }
                 ) {
                     Icon(imageVector = Icons.Default.ZoomOutMap, contentDescription = null, modifier = Modifier.size(ButtonDefaults.ExtraSmallIconSize))
                     Spacer(modifier = Modifier.width(ButtonDefaults.iconSpacingFor(ButtonDefaults.ExtraSmallContainerHeight)))
-                    Text(text = "全体", style = MaterialTheme.typography.labelLarge)
+                    Text(text = txt(R.string.all_2), style = MaterialTheme.typography.labelLarge)
                 }
             }
 
@@ -283,7 +288,7 @@ fun MiniMapView(
                 ) {
                     Icon(
                         imageVector = if (isFullscreen) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
-                        contentDescription = if (isFullscreen) "全画面を閉じる" else "全画面",
+                        contentDescription = if (isFullscreen) txt(R.string.exit_full_screen) else txt(R.string.full_screen),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -345,7 +350,7 @@ private fun MapPlaceholder(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "タップして地図を表示 (${locationCount}地点)",
+            text = txt(R.string.tap_to_show_the_map_points, locationCount),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -500,7 +505,7 @@ private fun ActualMapView(
 
                         // 初めて読み込んだとき・全体に追従しているときだけ寄せる（スタイルを変えても、見ている範囲は保つ）。
                         // リプレイ中はカメラをリプレイに任せる
-                        if (currentFollowAll && !replaying()) setupCamera(mapLibreMap, currentPoints, mapSettings.effective.maxZoom, currentCameraPadding, mode == MapContentMode.OVERLAY, mapView.width, mapView.height)
+                        if (currentFollowAll && !replaying()) setupCamera(mapLibreMap, currentPoints, mapSettings.effective.maxZoom, currentCameraPadding, mode == MapContentMode.OVERLAY, mapView.width, mapView.height, density.density)
                     } catch (e: RuntimeException) { android.util.Log.w("MiniMapView", "地図を描けませんでした", e) }
                 }
             } catch (e: RuntimeException) { android.util.Log.w("MiniMapView", "地図を読み込めませんでした", e) }
@@ -543,9 +548,9 @@ private fun ActualMapView(
             if (fitRequest != lastFitRequest) {
                 // 「全体表示」を押した: 動かして戻す
                 lastFitRequest = fitRequest
-                if (latLngPoints.isNotEmpty()) focusCamera(map, latLngPoints, mapSettings.effective.maxZoom, cameraPadding, mapView.width, mapView.height)
+                if (latLngPoints.isNotEmpty()) focusCamera(map, latLngPoints, mapSettings.effective.maxZoom, cameraPadding, mapView.width, mapView.height, density.density)
             } else {
-                setupCamera(map, latLngPoints, mapSettings.effective.maxZoom, cameraPadding, mode == MapContentMode.OVERLAY, mapView.width, mapView.height)
+                setupCamera(map, latLngPoints, mapSettings.effective.maxZoom, cameraPadding, mode == MapContentMode.OVERLAY, mapView.width, mapView.height, density.density)
             }
         }
     }
@@ -771,7 +776,7 @@ private fun ActualMapView(
                         try {
                             map.setMinZoomPreference(MIN_FIT_ZOOM)
                             controller.restore(map, followAllNow) { m ->
-                                setupCamera(m, currentPoints, currentMapSettings.effective.maxZoom, currentCameraPadding, false, mapView.width, mapView.height)
+                                setupCamera(m, currentPoints, currentMapSettings.effective.maxZoom, currentCameraPadding, false, mapView.width, mapView.height, density.density)
                             }
                         } catch (e: RuntimeException) {
                             android.util.Log.w("MiniMapView", "リプレイの前のカメラに戻せませんでした", e)
@@ -802,7 +807,7 @@ private fun ActualMapView(
     LaunchedEffect(mapHandle, focus) {
         val points = focus?.points?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
         currentOnCameraMovedByUser()
-        withCurrentMap mapCallback@ { map -> if (!mapHandle.disposed) focusCamera(map, points, mapSettings.effective.maxZoom, cameraPadding, mapView.width, mapView.height) }
+        withCurrentMap mapCallback@ { map -> if (!mapHandle.disposed) focusCamera(map, points, mapSettings.effective.maxZoom, cameraPadding, mapView.width, mapView.height, density.density) }
     }
 
     // ユーザーが地図を動かしたら、全体への追従をやめる（記録が増えても見ている範囲を保つ）
@@ -1003,11 +1008,9 @@ private fun currentLocationFeatures(location: LatLng?): FeatureCollection = Feat
 
 /** 経路の線の GeoJSON（2点以上あるときだけ） */
 private fun routeLineFeatures(points: List<LatLng>): FeatureCollection = FeatureCollection.fromFeatures(
-    listOfNotNull(
-        points.takeIf { it.size >= 2 }?.let { list ->
-            Feature.fromGeometry(LineString.fromLngLats(list.map { Point.fromLngLat(it.longitude, it.latitude) }))
-        }
-    )
+    GeoMath.splitAtDateline(points.map { it.latitude to it.longitude }).map { part ->
+        Feature.fromGeometry(LineString.fromLngLats(part.map { (lat, lon) -> Point.fromLngLat(lon, lat) }))
+    }
 )
 
 /** 経路の開始・終了地点の GeoJSON（終了は2点以上あるときだけ） */
@@ -1402,13 +1405,15 @@ private fun drawReplayRoutes(style: Style, progress: ReplayRouteProgress, look: 
 
 /** 色分けした経路の GeoJSON（2点以上ある経路だけ） */
 private fun routeFeatures(routes: List<MapRoute>): FeatureCollection = FeatureCollection.fromFeatures(
-    routes.filter { it.points.size >= 2 }.map { route ->
-        Feature.fromGeometry(
-            LineString.fromLngLats(route.points.map { Point.fromLngLat(it.longitude, it.latitude) })
-        ).apply {
-            addStringProperty("color", route.colorHex)
-            addBooleanProperty(ROUTE_INFERRED_PROPERTY, route.isInferred)
-            addStringProperty(ROUTE_TRACK_PROPERTY, route.track.name)
+    routes.flatMap { route ->
+        GeoMath.splitAtDateline(route.points.map { it.latitude to it.longitude }).map { part ->
+            Feature.fromGeometry(
+                LineString.fromLngLats(part.map { (lat, lon) -> Point.fromLngLat(lon, lat) })
+            ).apply {
+                addStringProperty("color", route.colorHex)
+                addBooleanProperty(ROUTE_INFERRED_PROPERTY, route.isInferred)
+                addStringProperty(ROUTE_TRACK_PROPERTY, route.track.name)
+            }
         }
     }
 )
@@ -1724,7 +1729,7 @@ private fun addMarkersToMap(style: Style, points: List<LatLng>) {
  * @param maxZoom スタイルで拡大できる上限（MapStyle.maxZoom）
  * @param wide 何年分もの線をまとめて出すので、全国や海外まで引けるようにする
  */
-private fun setupCamera(map: MapLibreMap, points: List<LatLng>, maxZoom: Double, padding: IntArray, wide: Boolean, width: Int, height: Int) {
+private fun setupCamera(map: MapLibreMap, points: List<LatLng>, maxZoom: Double, padding: IntArray, wide: Boolean, width: Int, height: Int, density: Float) {
     val valid = points.filter { it.latitude.isFinite() && it.longitude.isFinite() && it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 }
     if (valid.isEmpty() || !maxZoom.isFinite() || width <= 0 || height <= 0 || padding.size < 4) return
     try {
@@ -1734,12 +1739,15 @@ private fun setupCamera(map: MapLibreMap, points: List<LatLng>, maxZoom: Double,
         val fit = distinct.size > 1 && distinct.minOf { it.latitude } < distinct.maxOf { it.latitude } &&
             distinct.minOf { it.longitude } < distinct.maxOf { it.longitude } &&
             padding.all { it >= 0 } && padding[0].toLong() + padding[2] < width && padding[1].toLong() + padding[3] < height
-        if (fit) {
+        val wrapped = datelineCamera(valid, maxZoom, padding, width, height, density)
+        if (wrapped != null) {
+            map.moveCamera(wrapped)
+        } else if (fit) {
             val builder = LatLngBounds.Builder()
             distinct.forEach { builder.include(it) }
             map.moveCamera(CameraUpdateFactory.newLatLngBounds(builder.build(), padding[0], padding[1], padding[2], padding[3]))
         } else {
-            map.cameraPosition = CameraPosition.Builder().target(LatLng(valid.map { it.latitude }.average(), valid.map { it.longitude }.average()))
+            map.cameraPosition = CameraPosition.Builder().target(LatLng(valid.map { it.latitude }.average(), GeoMath.meanLongitude(valid.map { it.longitude })))
                 .zoom(14.0.coerceAtMost(maxZoom)).build()
         }
     } catch (e: RuntimeException) {
@@ -1803,24 +1811,38 @@ private fun addBackgroundLayer(style: Style) {
 /**
  * 指定した地点が収まるよう、地図を動かして寄せる
  */
-private fun focusCamera(map: MapLibreMap, points: List<LatLng>, maxZoom: Double, padding: IntArray, width: Int, height: Int) {
+private fun focusCamera(map: MapLibreMap, points: List<LatLng>, maxZoom: Double, padding: IntArray, width: Int, height: Int, density: Float) {
     val valid = points.filter { it.latitude.isFinite() && it.longitude.isFinite() && it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0 }.distinct()
     if (valid.isEmpty() || !maxZoom.isFinite() || width <= 0 || height <= 0 || padding.size < 4) return
     try {
         val fit = valid.size > 1 && valid.minOf { it.latitude } < valid.maxOf { it.latitude } &&
             valid.minOf { it.longitude } < valid.maxOf { it.longitude } && padding.all { it >= 0 } &&
             padding[0].toLong() + padding[2] < width && padding[1].toLong() + padding[3] < height
-        val update = if (fit) {
+        val update = datelineCamera(valid, maxZoom, padding, width, height, density) ?: if (fit) {
             val bounds = LatLngBounds.Builder().apply { valid.forEach { include(it) } }.build()
             CameraUpdateFactory.newLatLngBounds(bounds, padding[0], padding[1], padding[2], padding[3])
         } else {
-            val center = LatLng(valid.map { it.latitude }.average(), valid.map { it.longitude }.average())
+            val center = LatLng(valid.map { it.latitude }.average(), GeoMath.meanLongitude(valid.map { it.longitude }))
             CameraUpdateFactory.newLatLngZoom(center, 15.0.coerceAtMost(maxZoom))
         }
         map.animateCamera(update, FOCUS_DURATION_MS)
     } catch (e: RuntimeException) {
         android.util.Log.w("MiniMapView", "地図の範囲に寄せられませんでした", e)
     }
+}
+
+/** 日付変更線だけは通常の min/max の地図範囲に任せず、リプレイと同じ経度の円弧で収める。 */
+private fun datelineCamera(points: List<LatLng>, maxZoom: Double, padding: IntArray, width: Int, height: Int, density: Float): org.maplibre.android.camera.CameraUpdate? {
+    val bounds = ReplayBounds.of(points.map { it.latitude }, points.map { it.longitude }) ?: return null
+    val rawSpan = points.maxOf { it.longitude } - points.minOf { it.longitude }
+    if (rawSpan <= 180.0 || bounds.east - bounds.west >= rawSpan || density <= 0f) return null
+    val insets = ReplayInsets(
+        top = padding[1].toDouble() / density, bottom = padding[3].toDouble() / density,
+        start = padding[0].toDouble() / density, end = padding[2].toDouble() / density
+    )
+    val pose = ReplayCameraPolicy.overviewPose(bounds, ReplayViewport(width.toDouble() / density, height.toDouble() / density, insets), maxZoom)
+        ?: return null
+    return CameraUpdateFactory.newLatLngZoom(LatLng(pose.latitude, pose.longitude), pose.zoom)
 }
 
 private const val FOCUS_DURATION_MS = 400
