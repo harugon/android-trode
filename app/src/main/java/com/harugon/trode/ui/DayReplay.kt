@@ -1,5 +1,6 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.ui.replay.ReplayPacing
 
 /**
@@ -242,7 +243,7 @@ class DayReplay private constructor(private val steps: List<Step>) {
                 val lng = item.centerLongitude
                 if (lat != null && lng != null) ReplayPosition(lat, lng)
                 else item.locations.takeIf { it.isNotEmpty() }?.let { points ->
-                    ReplayPosition(points.map { it.latitude }.average(), points.map { it.longitude }.average())
+                    ReplayPosition(points.map { it.latitude }.average(), GeoMath.meanLongitude(points.map { it.longitude }))
                 }
             }
             TimelineItem.Kind.GAP -> null

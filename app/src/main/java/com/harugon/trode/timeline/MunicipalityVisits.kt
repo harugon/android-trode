@@ -146,7 +146,7 @@ object MunicipalityVisits {
             val steps = ceil(length / STEP_METERS).toInt()
             for (s in 0 until steps) {
                 val t = (s + 0.5) / steps
-                val code = map.at(lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t)?.code ?: continue
+                val code = map.at(lat1 + (lat2 - lat1) * t, GeoMath.interpolateLongitude(lon1, lon2, t))?.code ?: continue
                 meters[code] = (meters[code] ?: 0.0) + length / steps
             }
         }

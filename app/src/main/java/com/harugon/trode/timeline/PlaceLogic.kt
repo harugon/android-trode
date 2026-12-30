@@ -471,10 +471,10 @@ object PlaceRefiner {
             val w = min(v.endTime - v.startTime, MAX_VISIT_WEIGHT_MS).toDouble()
             sumW += w
             sumLat += v.latitude * w
-            sumLon += v.longitude * w
+            sumLon += GeoMath.unwrapLongitude(place.longitude, v.longitude) * w
         }
         val lat = sumLat / sumW
-        val lon = sumLon / sumW
+        val lon = GeoMath.normalizeLongitude(sumLon / sumW)
         return if (GeoMath.distance(place.latitude, place.longitude, lat, lon) >= MIN_MOVE_M) lat to lon else null
     }
 }

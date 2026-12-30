@@ -456,10 +456,13 @@ object TripRoutes {
         // 経度1度の長さは高緯度ほど短いので、範囲の中で一番緯度の高いところに合わせる
         val maxAbsLat = maxOf(kotlin.math.abs(minLat), kotlin.math.abs(maxLat)).coerceAtMost(85.0)
         val marginLon = QUERY_BBOX_MARGIN_M / (M_PER_DEG_LAT * cos(Math.toRadians(maxAbsLat)))
+        val span = GeoMath.longitudeSpan(samples.map { it.longitude })
+        val ranges = GeoMath.longitudeRanges(span.start - marginLon, span.endInclusive + marginLon)
+        // Overpass の bbox は西端 > 東端で日付変更線をまたぐ範囲を表す。
         val bbox = String.format(
             Locale.US, "%.5f,%.5f,%.5f,%.5f",
-            minLat - marginLat, samples.minOf { it.longitude } - marginLon,
-            maxLat + marginLat, samples.maxOf { it.longitude } + marginLon
+            (minLat - marginLat).coerceAtLeast(-90.0), ranges.first().start,
+            (maxLat + marginLat).coerceAtMost(90.0), ranges.last().endInclusive
         )
         return buildString {
             append("[out:json][timeout:").append(QUERY_TIMEOUT_S).append("][maxsize:").append(QUERY_MAX_SIZE_BYTES)
@@ -984,7 +987,7 @@ object TripRoutes {
         val (lat0, lon0) = point
         val mPerDegLat = M_PER_DEG_LAT
         val mPerDegLon = M_PER_DEG_LAT * cos(Math.toRadians(lat0))
-        fun project(p: Pair<Double, Double>) = (p.second - lon0) * mPerDegLon to (p.first - lat0) * mPerDegLat
+        fun project(p: Pair<Double, Double>) = GeoMath.longitudeDelta(lon0, p.second) * mPerDegLon to (p.first - lat0) * mPerDegLat
         if (line.size == 1) {
             val (x, y) = project(line[0])
             return Closest(sqrt(x * x + y * y), null)
@@ -994,8 +997,8 @@ object TripRoutes {
         var bestDy = 0.0
         for ((a, b) in line.zipWithNext()) {
             val (ax, ay) = project(a)
-            val (bx, by) = project(b)
-            val dx = bx - ax
+            val (_, by) = project(b)
+            val dx = GeoMath.longitudeDelta(a.second, b.second) * mPerDegLon
             val dy = by - ay
             val lengthSq = dx * dx + dy * dy
             val t = if (lengthSq == 0.0) 0.0 else ((-ax) * dx + (-ay) * dy) / lengthSq

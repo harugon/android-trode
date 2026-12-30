@@ -249,7 +249,7 @@ object RailPathMatcher {
             val f = if (span <= 0.0) 0.0 else ((s - cumulative[k - 1]) / span).coerceIn(0.0, 1.0)
             val (lat0, lon0) = line[k - 1]
             val (lat1, lon1) = line[k]
-            return lat0 + (lat1 - lat0) * f to lon0 + (lon1 - lon0) * f
+            return lat0 + (lat1 - lat0) * f to GeoMath.interpolateLongitude(lon0, lon1, f)
         }
         // 途中の曲がり目（両端は前後の候補なので除く）と、候補のなかった点を、線に沿った距離の順に並べる
         val vertices = (1 until line.lastIndex).map { k -> cumulative[k] to null as LocationEntity? }
@@ -351,19 +351,22 @@ object RailPathMatcher {
             val mPerDegLon = M_PER_DEG_LAT * cos(Math.toRadians(lat0))
             val marginLat = CANDIDATE_RADIUS_M / M_PER_DEG_LAT
             val marginLon = CANDIDATE_RADIUS_M / mPerDegLon
+            val ranges = GeoMath.longitudeRanges(lon0 - marginLon, lon0 + marginLon)
             val sigma = (p.accuracy?.toDouble() ?: SIGMA_MAX_M).coerceIn(SIGMA_MIN_M, SIGMA_MAX_M)
             val bestByWay = HashMap<Int, Candidate>()
             for (e in edgeFrom.indices) {
                 if (edgeMaxLat[e] < lat0 - marginLat || edgeMinLat[e] > lat0 + marginLat ||
-                    edgeMaxLon[e] < lon0 - marginLon || edgeMinLon[e] > lon0 + marginLon
+                    (edgeMaxLon[e] - edgeMinLon[e] <= 180.0 && ranges.none {
+                        edgeMaxLon[e] >= it.start && edgeMinLon[e] <= it.endInclusive
+                    })
                 ) continue
                 val aLat = nodeLat[edgeFrom[e]]
                 val aLon = nodeLon[edgeFrom[e]]
                 val bLat = nodeLat[edgeTo[e]]
                 val bLon = nodeLon[edgeTo[e]]
-                val ax = (aLon - lon0) * mPerDegLon
+                val ax = GeoMath.longitudeDelta(lon0, aLon) * mPerDegLon
                 val ay = (aLat - lat0) * M_PER_DEG_LAT
-                val dx = (bLon - aLon) * mPerDegLon
+                val dx = GeoMath.longitudeDelta(aLon, bLon) * mPerDegLon
                 val dy = (bLat - aLat) * M_PER_DEG_LAT
                 val lengthSq = dx * dx + dy * dy
                 val t = if (lengthSq == 0.0) 0.0 else ((-ax * dx - ay * dy) / lengthSq).coerceIn(0.0, 1.0)
@@ -380,7 +383,7 @@ object RailPathMatcher {
                         edge = e,
                         fraction = t,
                         latitude = aLat + (bLat - aLat) * t,
-                        longitude = aLon + (bLon - aLon) * t,
+                        longitude = GeoMath.interpolateLongitude(aLon, bLon, t),
                         distance = d,
                         logEmission = -0.5 * z * z
                     )

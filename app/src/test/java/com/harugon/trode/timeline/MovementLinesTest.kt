@@ -80,6 +80,9 @@ class MovementLinesTest {
         val lines = MovementLines.lines(listOf(day(trip.copy(
             points = listOf(point(0, 179.999), point(30_000, -179.999))
         ))), HeatFilter.ALL)
-        assertTrue(lines.isEmpty)
+        assertEquals(2, lines.paths.size)
+        assertEquals(1, lines.days)
+        assertEquals(180.0, lines.paths[0].longitude(lines.paths[0].size - 1), 0.0)
+        assertEquals(-180.0, lines.paths[1].longitude(0), 0.0)
     }
 }

@@ -216,13 +216,14 @@ class StillAddressGeocoder @Inject constructor(
         val medianLat = goodLocations.map { it.latitude }.sorted().let {
             it[it.size / 2]
         }
-        val medianLon = goodLocations.map { it.longitude }.sorted().let {
+        val originLon = goodLocations.first().longitude
+        val medianLon = goodLocations.map { GeoMath.unwrapLongitude(originLon, it.longitude) }.sorted().let {
             it[it.size / 2]
         }
 
         return goodLocations.minByOrNull { loc ->
             val dLat = loc.latitude - medianLat
-            val dLon = loc.longitude - medianLon
+            val dLon = GeoMath.longitudeDelta(medianLon, loc.longitude)
             dLat * dLat + dLon * dLon
         } ?: fallback
     }

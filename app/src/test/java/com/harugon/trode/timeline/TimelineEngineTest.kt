@@ -853,4 +853,20 @@ class TimelineEngineTest {
         val train = trips.first { it.mode == MovementMode.VEHICLE }
         assertTrue(trips.describe(), train.startTime <= gapStart && train.endTime >= trainEnd - minute)
     }
+
+    @Test
+    fun `日付変更線の両側にぶれる静止点は一つの滞在になる`() {
+        val points = (0..12).map { i ->
+            LocationEntity(
+                fixTime = i * 60_000L, receivedAt = i * 60_000L, savedAt = i * 60_000L,
+                latitude = 0.1, longitude = if (i % 2 == 0) 179.99998 else -179.99998,
+                accuracy = 10f, speed = 0f, provider = LocationEntity.PROVIDER_GPS
+            )
+        }
+        val stay = TimelineEngine.detectStays(points).single()
+        assertEquals(0, stay.startIdx)
+        assertEquals(points.lastIndex, stay.endIdx)
+        assertTrue(GeoMath.distance(stay.lat, stay.lon, 0.1, 180.0) < 3.0)
+    }
+
 }

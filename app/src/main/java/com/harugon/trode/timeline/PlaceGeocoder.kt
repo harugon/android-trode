@@ -120,10 +120,12 @@ class PlaceGeocoder @Inject constructor(
 
     /** 記録中に取得済みの住所が近くにあれば、それを付ける（通信しない） */
     private suspend fun reuseCached(place: PlaceEntity): Boolean {
-        val cached = eventGeocodeDao.getGeocodesInBox(
-            place.latitude - BOX_DEGREES, place.latitude + BOX_DEGREES,
-            place.longitude - BOX_DEGREES, place.longitude + BOX_DEGREES
-        ).minByOrNull { GeoMath.distance(place.latitude, place.longitude, it.latitude, it.longitude) }
+        val cached = GeoMath.longitudeRanges(place.longitude - BOX_DEGREES, place.longitude + BOX_DEGREES).flatMap { range ->
+            eventGeocodeDao.getGeocodesInBox(
+                place.latitude - BOX_DEGREES, place.latitude + BOX_DEGREES,
+                range.start, range.endInclusive
+            )
+        }.minByOrNull { GeoMath.distance(place.latitude, place.longitude, it.latitude, it.longitude) }
             ?.takeIf { GeoMath.distance(place.latitude, place.longitude, it.latitude, it.longitude) <= CACHE_REUSE_DISTANCE_M }
             ?: return false
         placeDao.updateAddress(

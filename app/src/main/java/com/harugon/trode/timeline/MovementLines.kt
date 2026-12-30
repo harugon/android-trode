@@ -1,7 +1,6 @@
 package com.harugon.trode.timeline
 
 import com.harugon.trode.data.local.LocationEntity
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 
@@ -93,10 +92,13 @@ object MovementLines {
             var run = mutableListOf<DoubleArray>()
             fun flush() {
                 if (run.size >= 2) {
-                    val kept = simplify(run, DAY_TOLERANCE_METERS)
-                    paths += MovementPath(
-                        trip.mode, DoubleArray(kept.size * 2) { kept[it / 2][it % 2] }, trip.startTime, trip.endTime, airborne
-                    )
+                    // 日付変更線で両側に境界点を補い、描ける線は捨てない。
+                    for (part in GeoMath.splitAtDateline(run.map { it[1] to it[0] })) {
+                        val kept = simplify(part.map { doubleArrayOf(it.second, it.first) }, DAY_TOLERANCE_METERS)
+                        paths += MovementPath(
+                            trip.mode, DoubleArray(kept.size * 2) { kept[it / 2][it % 2] }, trip.startTime, trip.endTime, airborne
+                        )
+                    }
                 }
                 run = mutableListOf()
             }
@@ -109,8 +111,7 @@ object MovementLines {
                 val end = minOf(b.fixTime, trip.endTime)
                 if (end <= start) { flush(); continue }
                 val distance = GeoMath.distance(a.latitude, a.longitude, b.latitude, b.longitude)
-                // 日付変更線をまたぐ線は、地球を一周させずにそこで切る。
-                if (!distance.isFinite() || distance > MAX_STEP_METERS || abs(b.longitude - a.longitude) > 180) { flush(); continue }
+                if (!distance.isFinite() || distance > MAX_STEP_METERS) { flush(); continue }
                 val from = at(a, b, start)
                 val to = at(a, b, end)
                 val last = run.lastOrNull()
@@ -160,7 +161,7 @@ object MovementLines {
         if (time == a.fixTime) return doubleArrayOf(a.longitude, a.latitude)
         if (time == b.fixTime) return doubleArrayOf(b.longitude, b.latitude)
         val t = (time - a.fixTime).toDouble() / (b.fixTime - a.fixTime)
-        return doubleArrayOf(a.longitude + (b.longitude - a.longitude) * t, a.latitude + (b.latitude - a.latitude) * t)
+        return doubleArrayOf(GeoMath.interpolateLongitude(a.longitude, b.longitude, t), a.latitude + (b.latitude - a.latitude) * t)
     }
 
     /** Douglas-Peucker。経度・緯度を、その線の緯度で近似したメートルに直して比べる。 */

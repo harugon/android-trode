@@ -68,6 +68,15 @@ object FsqOsPlaces {
         return BoundingBox(latitude - dLat, latitude + dLat, longitude - dLng, longitude + dLng)
     }
 
+    /** 日付変更線をまたぐ検索は、両側の経度範囲を別々に引く。 */
+    fun boundingBoxes(latitude: Double, longitude: Double, radiusM: Double): List<BoundingBox> {
+        val box = boundingBox(latitude, longitude, radiusM)
+        return GeoMath.longitudeRanges(box.minLng, box.maxLng).map {
+            box.copy(minLat = box.minLat.coerceAtLeast(-90.0), maxLat = box.maxLat.coerceAtMost(90.0),
+                minLng = it.start, maxLng = it.endInclusive)
+        }
+    }
+
     /**
      * 四角の中の行を、円の中の候補（近い順）に変換する
      *

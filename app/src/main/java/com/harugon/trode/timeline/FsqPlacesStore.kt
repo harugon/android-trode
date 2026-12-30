@@ -77,7 +77,7 @@ class FsqPlacesStore @Inject constructor(@ApplicationContext private val context
             mutex.withLock {
                 if (_info.value?.bundled == true) {
                     return@withLock try {
-                        bundle.query(FsqOsPlaces.boundingBox(latitude, longitude, radiusM))
+                        FsqOsPlaces.boundingBoxes(latitude, longitude, radiusM).flatMap(bundle::query).distinctBy { it.fsqPlaceId }
                     } catch (e: IOException) {
                         Log.w(TAG, "同梱の FSQ OS Places を読めません", e)
                         null
@@ -85,22 +85,23 @@ class FsqPlacesStore @Inject constructor(@ApplicationContext private val context
                 }
                 val database = openLocked() ?: return@withLock null
                 try {
-                    val box = FsqOsPlaces.boundingBox(latitude, longitude, radiusM)
-                    database.rawQuery(FsqOsPlaces.NEARBY_SQL, box.args).use { c ->
-                        buildList {
-                            while (c.moveToNext()) {
-                                add(
-                                    FsqOsPlaces.Row(
-                                        fsqPlaceId = c.getString(0) ?: continue,
-                                        name = c.getString(1) ?: continue,
-                                        latitude = c.getDouble(2),
-                                        longitude = c.getDouble(3),
-                                        category = if (c.isNull(4)) null else c.getString(4)
+                    FsqOsPlaces.boundingBoxes(latitude, longitude, radiusM).flatMap { box ->
+                        database.rawQuery(FsqOsPlaces.NEARBY_SQL, box.args).use { c ->
+                            buildList {
+                                while (c.moveToNext()) {
+                                    add(
+                                        FsqOsPlaces.Row(
+                                            fsqPlaceId = c.getString(0) ?: continue,
+                                            name = c.getString(1) ?: continue,
+                                            latitude = c.getDouble(2),
+                                            longitude = c.getDouble(3),
+                                            category = if (c.isNull(4)) null else c.getString(4)
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
-                    }
+                    }.distinctBy { it.fsqPlaceId }
                 } catch (e: SQLiteException) {
                     Log.w(TAG, "FSQ OS Places の検索に失敗: ${e.message}")
                     null

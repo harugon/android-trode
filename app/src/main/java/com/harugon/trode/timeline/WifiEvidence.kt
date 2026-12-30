@@ -120,7 +120,7 @@ class WifiEvidence internal constructor(private val spans: List<Span>) {
             }
             if (stays.size < MIN_VISITS) return null
             val latitude = GeoMath.median(stays.map { it.first.latitude })
-            val longitude = GeoMath.median(stays.map { it.first.longitude })
+            val longitude = GeoMath.medianLongitude(stays.map { it.first.longitude })
             val near = stays.filter { (v, _) -> GeoMath.distance(latitude, longitude, v.latitude, v.longitude) <= HELD_M }
             if (near.size < MIN_VISITS || near.sumOf { it.second } < stays.sumOf { it.second } * MIN_SHARE) return null
             return Anchor(latitude, longitude, isCertain = near.size == stays.size)

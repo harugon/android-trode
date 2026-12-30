@@ -417,7 +417,7 @@ object VisitCorrections {
     private fun center(points: List<LocationEntity>): Pair<Double, Double>? {
         val good = points.filter { (it.accuracy ?: 0f) <= CENTER_MAX_ACCURACY_M }.ifEmpty { points }
         if (good.isEmpty()) return null
-        return good.sumOf { it.latitude } / good.size to good.sumOf { it.longitude } / good.size
+        return good.sumOf { it.latitude } / good.size to GeoMath.meanLongitude(good.map { it.longitude })
     }
 
     /** 中心から点までの距離の80パーセンタイル（点の広がり） */
