@@ -1,4 +1,4 @@
-# main に入るたびに、署名した APK を GitHub Releases へ置く。
+# release ブランチに入るたびに、署名した APK を GitHub Releases へ置く。main に入れただけでは配信しない。
 # 同じリリースに update.json と SHA256SUMS.txt も添え、アプリ内の自動アップデートが読めるようにする。
 # 続けて、アプリ内更新を抜いた Google Play 用の AAB も作り、この実行の Artifacts（play-aab）に置く。
 # Google Play の設定があれば、その AAB をクローズド テストに公開する。
@@ -16,7 +16,7 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [release]
   workflow_dispatch:
 
 permissions:
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   distribute:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
     outputs:
       name: ${{ steps.version.outputs.name }}
@@ -135,7 +135,12 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           range="$BEFORE..$GITHUB_SHA"
-          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || range="-1"
+          # 手で動かしたときと、release ブランチを作ったときは、前の位置が分からない。前回の配信のタグからにする
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            last=$(git describe --tags --match 'v0.1.*' --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)
+            range="${last:+$last..$GITHUB_SHA}"
+            range="${range:--1}"
+          fi
           git log --no-merges --format='- %s' $range | head -c 4000 > "$RUNNER_TEMP/notes.txt"
 
       - name: update.json と SHA256SUMS.txt を作る

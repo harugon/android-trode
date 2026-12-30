@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""main への配信で使う版の名前と、Firebase のアプリ ID を取り出す。
+"""release ブランチからの配信で使う版の名前と、Firebase のアプリ ID を取り出す。
 
 使い方:
   distribute_meta.py version --run 12

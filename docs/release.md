@@ -1,6 +1,6 @@
 # 配信
 
-main に入ると、GitHub Actions（`.github/workflows/release.yml`）がテストと署名を行い、署名済み APK を GitHub Releases に置く。同じリリースに `update.json` と `SHA256SUMS.txt` も添える。配信先の URL（`TRODE_UPDATE_BASE_URL`）を渡して作った配布版では、起動時と設定 → アプリについて → アップデートから、新しい版を入れられる。URL を渡さないビルドには、この自動アップデートは処理も権限も入らない。
+`release` ブランチに入ると、GitHub Actions（`.github/workflows/release.yml`）がテストと署名を行い、署名済み APK を GitHub Releases に置く。同じリリースに `update.json` と `SHA256SUMS.txt` も添える。配信先の URL（`TRODE_UPDATE_BASE_URL`）を渡して作った配布版では、起動時と設定 → アプリについて → アップデートから、新しい版を入れられる。URL を渡さないビルドには、この自動アップデートは処理も権限も入らない。
 
 同じ実行で、アプリ内更新を抜いた Google Play 用の AAB も作り、Artifacts（`play-aab`）に置く。準備をしてあれば、Google Play のクローズド テストにも公開する。どちらも [store.md](store.md) にある。
 
@@ -11,6 +11,20 @@ main に入ると、GitHub Actions（`.github/workflows/release.yml`）がテス
 同じ実行をやり直すと、実行番号は変わらない。そのときは新しいリリースを作らず、同じタグの APK・`update.json`・`SHA256SUMS.txt` を差し替える（版の番号は、このときも前回より大きくする）。差し替えたあとも、3つの中身は互いに一致する。GitHub Releases に上げるのはこれらだけで、署名鍵、パスワード、`google-services.json` は上げない。
 
 `update.json` には、パッケージ名・版の番号・APK の名前と大きさ・SHA-256・署名の証明書などが入る。`SHA256SUMS.txt` は `sha256sum` の形式で、APK と `update.json` の行を持つ。
+
+## ブランチ
+
+| ブランチ | 役割 | 入れたときに動くもの |
+|---|---|---|
+| `main` | 開発の本流。プルリクエストはここに入れる | テスト（`ci.yml`）だけ。配信はしない |
+| `release` | 配信した内容 | GitHub Releases と Google Play への配信（`release.yml`） |
+
+配信するときは、[main から release へのプルリクエスト](https://github.com/harugon/android-trode/compare/release...main)を作って入れる。
+
+- 「Create a merge commit」で入れる。Squash や Rebase で入れると、2つのブランチの履歴がずれ、次のときに食い違いが出る
+- `release` に直接コミットしない。急ぎの修正も main に入れてから、release に入れる
+- Google Play の審査中は入れない。Play へのアップロードだけが失敗する（[store.md](store.md)）
+- 同じ内容でもう一度配信するときは、Actions の Release を `release` ブランチで手で動かす
 
 ## 初期設定（最初の1回）
 
