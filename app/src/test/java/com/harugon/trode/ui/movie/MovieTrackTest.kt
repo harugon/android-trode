@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.movie
 
+import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.MovementPath
 import java.time.ZoneOffset
@@ -49,5 +50,32 @@ class MovieTrackTest {
         assertTrue(track.lines[1] > track.lines[3])
         assertEquals(139.0, track.longitude, 0.00001)
         assertEquals(35.05, track.latitude, 0.001)
+    }
+    @Test fun maskingSplitsCrossingEvenWhenBothEndpointsAreOutside() {
+        val home = PlaceEntity(latitude = 0.0, longitude = 0.0, radiusMeters = 20.0, createdAt = 0, updatedAt = 0)
+        val line = path(0, -0.03, 0.0, -0.01, 0.0, 0.01, 0.0, 0.03, 0.0)
+        val split = visiblePaths(listOf(line), listOf(home), 500)
+        assertEquals(2, split.size)
+        assertEquals(-0.01, split.first().longitude(1), 0.0)
+        assertEquals(0.01, split.last().longitude(0), 0.0)
+        assertEquals(4447.8, MovieTrack.build(split, ZoneOffset.UTC)!!.ends.last(), 0.2)
+        assertTrue(visiblePaths(listOf(line), listOf(home), 2000).isEmpty())
+        assertSame(line, visiblePaths(listOf(line), listOf(home), 0).single())
+        val crossing = path(0, -179.99, 0.0, -179.999, 0.0)
+        assertTrue(visiblePaths(listOf(crossing), listOf(home.copy(longitude = 179.999)), 500).isEmpty())
+    }
+
+    @Test fun regionsCountDistinctVisibleDaysAndFramesFitEveryFormat() {
+        val paths = listOf(0L, 60000L, 86400000L).map { path(it, 139.0, 35.0, 139.3, 35.2) }
+        for (format in MovieFormat.entries) {
+            val track = MovieTrack.build(paths, ZoneOffset.UTC, format) { _, _ -> MovieArea("A", "B") }!!
+            assertEquals(2, track.days)
+            assertEquals(mapOf("B" to 2), track.regions)
+            assertTrue(track.lines.indices.all { i ->
+                if (i % 2 == 0) track.lines[i] in 0f..format.width.toFloat()
+                else track.lines[i] in 120f..(format.height - 120f)
+            })
+            assertEquals(1080, minOf(format.videoWidth, format.videoHeight))
+        }
     }
 }

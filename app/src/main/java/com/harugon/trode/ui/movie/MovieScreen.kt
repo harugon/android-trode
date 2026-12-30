@@ -31,6 +31,8 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val today = model.today
+    val options = state.options
+    val format = options.format
     val enabled = state.exporting == null
     var seconds by rememberSaveable { mutableIntStateOf(15) }
     var confirm by remember { mutableStateOf(false) }
@@ -83,13 +85,14 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
                 if (state.loading) CircularProgressIndicator()
                 Text(state.message)
                 if (!state.loading) TextButton({ model.load(state.first, state.last) }) { Text(txt(R.string.reload)) }
+                if (!state.loading) MovieSettings(options, enabled, model::configure)
                 return@Column
             }
-            val frame = remember(track, map) { MovieFrame(track, map) }
-            Canvas(Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))) {
+            val frame = remember(track, map, options) { MovieFrame(track, map, options) }
+            Canvas(Modifier.widthIn(max = if (format == MovieFormat.TALL) 256.dp else 640.dp).fillMaxWidth().aspectRatio(format.width.toFloat() / format.height).clip(RoundedCornerShape(20.dp))) {
                 val canvas = drawContext.canvas.nativeCanvas
                 canvas.save()
-                canvas.scale(size.width / SIZE, size.height / SIZE)
+                canvas.scale(size.width / format.width, size.height / format.height)
                 frame.draw(canvas, fraction)
                 canvas.restore()
             }
@@ -103,9 +106,14 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(txt(R.string.movie_duration))
-                for (n in listOf(5, 15, 30, 60)) {
+                for (n in listOf(5, 15, 30, 60, 90, 120)) {
                     FilterChip(seconds == n, { seconds = n }, { Text(txt(R.string.movie_seconds, n)) }, enabled = enabled)
                 }
+            }
+            Text(state.privacy, style = MaterialTheme.typography.bodyMedium)
+            MovieSettings(options, enabled) {
+                playing = false
+                model.configure(it)
             }
             val progress = state.exporting
             if (progress == null) {
@@ -127,15 +135,58 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
                     context.startActivity(Intent.createChooser(send, txt(R.string.movie_share)))
                 }) { Text(txt(R.string.movie_share_saved)) }
             }
-            Text(txt(R.string.movie_info), style = MaterialTheme.typography.bodySmall)
+            Text(txt(if (options.style == MovieMap.ATLAS) R.string.movie_atlas_info else R.string.movie_info), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(20.dp))
         }
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text(txt(R.string.movie_confirm)) },
-        text = { Text(txt(R.string.movie_warning, seconds)) },
+        text = { Text(state.privacy + "\n\n" + txt(R.string.movie_warning, format.videoWidth, format.videoHeight, seconds)) },
         confirmButton = { TextButton({ confirm = false; model.save(seconds) }) { Text(txt(R.string.save)) } },
         dismissButton = { TextButton({ confirm = false }) { Text(txt(R.string.cancel)) } }
     )
+}
+
+@Composable
+private fun MovieSettings(o: MovieOptions, enabled: Boolean, change: (MovieOptions) -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(txt(R.string.movie_settings), style = MaterialTheme.typography.titleMedium)
+            Choices(R.string.movie_format, MovieFormat.entries.map { it.ratio }, o.format.ordinal, enabled) {
+                change(o.copy(format = MovieFormat.entries[it]))
+            }
+            Choices(R.string.movie_theme, listOf(txt(R.string.dark), txt(R.string.light), txt(R.string.movie_color), txt(R.string.movie_atlas)), o.style.ordinal, enabled) {
+                change(o.copy(style = MovieMap.entries[it]))
+            }
+            Choices(R.string.movie_camera, listOf(txt(R.string.movie_auto), txt(R.string.movie_follow), txt(R.string.movie_overview)), o.camera.ordinal, enabled) {
+                change(o.copy(camera = CameraMode.entries[it]))
+            }
+            Choices(R.string.movie_trail, listOf(txt(R.string.travel_mode), txt(R.string.month), txt(R.string.movie_pink)), o.color.ordinal, enabled) {
+                change(o.copy(color = TrailColor.entries[it]))
+            }
+            val radii = listOf(0, 500, 1000, 2000)
+            Choices(R.string.movie_mask, listOf(txt(R.string.movie_off), "500 m", "1 km", "2 km"), radii.indexOf(o.radius), enabled) {
+                change(o.copy(radius = radii[it]))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(txt(R.string.movie_work), Modifier.weight(1f))
+                Switch(o.hideWork && o.radius > 0, { change(o.copy(hideWork = it)) }, enabled = enabled && o.radius > 0)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(txt(R.string.movie_ending), Modifier.weight(1f))
+                Switch(o.ending, { change(o.copy(ending = it)) }, enabled = enabled)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Choices(title: Int, labels: List<String>, selected: Int, enabled: Boolean, pick: (Int) -> Unit) {
+    Text(txt(title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { i, label ->
+            FilterChip(selected == i, { pick(i) }, { Text(label) }, enabled = enabled)
+        }
+    }
 }

@@ -35,9 +35,11 @@ internal suspend fun saveMovie(
 }
 
 private suspend fun encode(fd: FileDescriptor, frame: MovieFrame, count: Int, progress: (Float) -> Unit) {
-    val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, SIZE, SIZE).apply {
+    val width = frame.format.videoWidth
+    val height = frame.format.videoHeight
+    val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
         setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-        setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+        setInteger(MediaFormat.KEY_BIT_RATE, 8_000_000)
         setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
         setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT601_NTSC)
@@ -49,9 +51,9 @@ private suspend fun encode(fd: FileDescriptor, frame: MovieFrame, count: Int, pr
         codec.start()
         val muxer = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         try {
-            val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            val pixels = IntArray(SIZE * SIZE)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap).apply { scale(1.5f, 1.5f) }
+            val pixels = IntArray(width * height)
             val info = MediaCodec.BufferInfo()
             var track = -1
             var next = 0
@@ -67,9 +69,9 @@ private suspend fun encode(fd: FileDescriptor, frame: MovieFrame, count: Int, pr
                         codec.queueInputBuffer(input, 0, 0, time, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                     } else {
                         frame.draw(canvas, next.toFloat() / (count - 1))
-                        bitmap.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
+                        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
                         writeYuv(pixels, checkNotNull(codec.getInputImage(input)))
-                        codec.queueInputBuffer(input, 0, SIZE * SIZE * 3 / 2, time, 0)
+                        codec.queueInputBuffer(input, 0, width * height * 3 / 2, time, 0)
                         progress((next + 1f) / count)
                     }
                     next++
@@ -107,9 +109,9 @@ private fun writeYuv(pixels: IntArray, image: Image) {
     val vStride = v.rowStride
     val du = u.pixelStride
     val dv = v.pixelStride
-    for (row in 0 until SIZE) {
-        for (col in 0 until SIZE) {
-            val pixel = pixels[row * SIZE + col]
+    for (row in 0 until image.height) {
+        for (col in 0 until image.width) {
+            val pixel = pixels[row * image.width + col]
             val r = pixel shr 16 and 255
             val g = pixel shr 8 and 255
             val b = pixel and 255

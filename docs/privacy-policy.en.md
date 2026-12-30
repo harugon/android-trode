@@ -32,7 +32,7 @@ These are saved only on your device and aren't sent out, except for "What is sen
 
 ## What is sent out
 
-- Trip movies always request map tiles from OpenFreeMap for the displayed area. Routes and videos are processed on your device.
+- Unless you select the offline atlas, trip movies request map tiles from OpenFreeMap for the displayed area. Routes and videos are processed on your device.
 - Showing maps: the map of the area shown is loaded from the Geospatial Information Authority of Japan (OpenFreeMap if you started using the app outside Japan), or from OpenFreeMap or Mapbox if you chose them in settings (the access token you set is also sent to Mapbox)
 - Addresses: addresses of places you stayed are looked up with Android's geocoder (a Google service). For places that were only imported, addresses are looked up only when you tap "Look up address" on the import screen or in the place details
 - Getting location and physical activity: uses location and activity recognition in Google Play services

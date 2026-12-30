@@ -2,28 +2,40 @@ package com.harugon.trode.ui.movie
 
 import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.timeline.MovementPath
+import com.harugon.trode.timeline.MovementMode
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.*
 
 internal const val SIZE = 720
 
+internal data class MovieArea(val name: String, val region: String)
+internal data class MovieLeg(val date: String, val mode: MovementMode, val area: MovieArea?)
+
 // Web Mercator, north up, 512 logical pixels per tile at pixel ratio 1.
 internal class MovieTrack private constructor(
-    val lines: FloatArray, val ends: DoubleArray, val dates: List<String>,
+    val lines: FloatArray, val ends: DoubleArray, val legs: List<MovieLeg>,
+    val format: MovieFormat, val regions: Map<String, Int>,
     val latitude: Double, val longitude: Double, val zoom: Double
 ) {
+    val dates get() = legs.map { it.date }
+    val days = legs.mapTo(mutableSetOf()) { it.date }.size
     fun segment(meters: Double): Int {
         val index = ends.binarySearch(meters)
         return (if (index >= 0) index else index.inv()).coerceAtMost(ends.lastIndex)
     }
 
     companion object {
-        fun build(paths: List<MovementPath>, zone: ZoneId): MovieTrack? {
+        fun build(paths: List<MovementPath>, zone: ZoneId,
+                  format: MovieFormat = MovieFormat.SQUARE,
+                  locate: (Double, Double) -> MovieArea? = { _, _ -> null }): MovieTrack? {
             val sorted = paths.sortedBy { it.startTime }
             val count = sorted.sumOf { (it.size - 1).coerceAtLeast(0) }
             val ends = DoubleArray(count)
-            val dates = ArrayList<String>(count)
+            val legs = ArrayList<MovieLeg>(count)
+            val regions = mutableMapOf<String, MutableSet<String>>()
+            val width = format.width
+            val height = format.height
             val lines = FloatArray(count * 4)
             var west = 1.0
             var east = 0.0
@@ -50,26 +62,35 @@ internal class MovieTrack private constructor(
             val center = (west + east) * 180 - 180
             fun offsetX(lon: Double) = GeoMath.longitudeDelta(center, lon) / 360
             val cy = (north + south) / 2
-            val zoom = log2(0.74 * SIZE / (512 * max(east - west, south - north))).coerceIn(0.0, 16.0)
+            val zoom = log2(min(0.74 * width / (east - west), (height - 248.0) / (south - north)) / 512).coerceIn(0.0, 16.0)
             val scale = 512 * 2.0.pow(zoom)
             var meters = 0.0
+            var nextLookup = 0.0
+            val interval = max(250.0, count / 4.0)
             for (path in sorted) {
+                var leg: MovieLeg? = null
                 val date = Instant.ofEpochMilli(path.startTime).atZone(zone).toLocalDate().toString()
                 for (i in 1 until path.size) {
                     val step = GeoMath.distance(path.latitude(i-1), path.longitude(i-1), path.latitude(i), path.longitude(i))
                     if (step <= 0 || !step.isFinite()) continue
-                    val offset = dates.size * 4
+                    if (leg == null || meters >= nextLookup) {
+                        val area = if (path.airborne) null else locate(path.latitude(i-1), path.longitude(i-1))
+                        if (area != null) regions.getOrPut(area.region) { mutableSetOf() }.add(date)
+                        leg = MovieLeg(date, path.mode, area)
+                        nextLookup = meters + interval
+                    }
+                    val offset = legs.size * 4
                     for (j in 0..1) {
-                        lines[offset + j*2] = (SIZE/2 + offsetX(path.longitude(i-1+j)) * scale).toFloat()
-                        lines[offset + j*2+1] = (SIZE/2 + (y(path.latitude(i-1+j)) - cy) * scale).toFloat()
+                        lines[offset + j*2] = (width/2 + offsetX(path.longitude(i-1+j)) * scale).toFloat()
+                        lines[offset + j*2+1] = (height/2 + (y(path.latitude(i-1+j)) - cy) * scale).toFloat()
                     }
                     meters += step
-                    ends[dates.size] = meters
-                    dates.add(date)
+                    ends[legs.size] = meters
+                    legs.add(leg)
                 }
             }
-            if (dates.isEmpty()) return null
-            return MovieTrack(lines, ends.copyOf(dates.size), dates,
+            if (legs.isEmpty()) return null
+            return MovieTrack(lines, ends.copyOf(legs.size), legs, format, regions.mapValues { it.value.size },
                 Math.toDegrees(atan(sinh(PI * (1 - 2 * cy)))), GeoMath.normalizeLongitude(center), zoom)
         }
     }

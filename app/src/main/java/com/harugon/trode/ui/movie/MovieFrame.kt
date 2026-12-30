@@ -8,18 +8,20 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.Style
 import org.maplibre.android.snapshotter.MapSnapshotter
-import com.harugon.trode.map.MapStyle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+import kotlin.math.*
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import java.util.Locale
 
-internal suspend fun loadMap(context: Context, track: MovieTrack): Bitmap = withTimeout(30_000) {
+internal suspend fun loadMap(context: Context, track: MovieTrack, style: MovieMap): Bitmap = withTimeout(30_000) {
     MapLibre.getInstance(context)
-    val options = MapSnapshotter.Options(SIZE, SIZE)
+    val options = MapSnapshotter.Options(track.format.videoWidth, track.format.videoHeight)
         .withPixelRatio(1f)
-        .withStyleBuilder(Style.Builder().fromUri(MapStyle.DEFAULT_WORLD.styleUriBase))
+        .withStyleBuilder(Style.Builder().fromUri(style.url))
         .withCameraPosition(CameraPosition.Builder()
-            .target(LatLng(track.latitude, track.longitude)).zoom(track.zoom).build())
+            .target(LatLng(track.latitude, track.longitude)).zoom(track.zoom + log2(1.5)).build())
         .withLogo(false).withAttribution(false)
     suspendCancellableCoroutine { continuation ->
         val snapshot = MapSnapshotter(context, options)
@@ -31,53 +33,150 @@ internal suspend fun loadMap(context: Context, track: MovieTrack): Bitmap = with
 }
 
 // Each preview / encoder owns its trail. A backwards seek rebuilds just the visible prefix.
-internal class MovieFrame(private val track: MovieTrack, private val map: Bitmap) {
-    private val credit = "OpenFreeMap © OpenMapTiles © OpenStreetMap contributors"
-    private val trail = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-    private val history = Canvas(trail)
+internal class MovieFrame(
+    private val track: MovieTrack, private val map: Bitmap, private val options: MovieOptions
+) {
+    val format = track.format
+    private val w = format.width.toFloat()
+    private val h = format.height.toFloat()
+    private val bounds = RectF(0f, 0f, w, h)
+    private val trail = Bitmap.createBitmap(format.videoWidth, format.videoHeight, Bitmap.Config.ARGB_8888)
+    private val history = Canvas(trail).apply { scale(1.5f, 1.5f) }
     private var painted = 0
-    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xffe00068.toInt()
-        strokeWidth = 5f
-        strokeCap = Paint.Cap.ROUND
-    }
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val filter = Paint(Paint.FILTER_BITMAP_FLAG)
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
-    private val bounds = Rect(0, 0, SIZE, SIZE)
+    private val colors = if (options.style == MovieMap.DARK || options.style == MovieMap.ATLAS)
+        intArrayOf(0xffff558e.toInt(), 0xffffb44c.toInt(), 0xff42ecc5.toInt(), 0xff5ecaff.toInt())
+    else intArrayOf(0xffd60056.toInt(), 0xffc04a00.toInt(), 0xff007858.toInt(), 0xff1452cc.toInt())
+    private val months = IntArray(12) {
+        Color.HSVToColor(floatArrayOf((335f + it * 30) % 360, 0.82f, if (options.style == MovieMap.DARK || options.style == MovieMap.ATLAS) 1f else 0.72f))
+    }
+    private val ranks = track.regions.entries.sortedByDescending { it.value }.take(4)
+    private val credit = if (options.style == MovieMap.ATLAS) "Natural Earth   ·   MLIT Japan N03 (modified, CC BY 4.0)"
+        else "OpenFreeMap © OpenMapTiles © OpenStreetMap contributors   ·   MLIT Japan N03 (modified, CC BY 4.0)"
+    private fun color(index: Int): Int {
+        val leg = track.legs[index]
+        return when (options.color) {
+            TrailColor.MODE -> colors[leg.mode.ordinal]
+            TrailColor.MONTH -> months[leg.date.substring(5, 7).toInt() - 1]
+            TrailColor.PINK -> colors[0]
+        }
+    }
+
+    private fun text(canvas: Canvas, value: String, x: Float, y: Float, size: Float,
+                     maxWidth: Float, right: Boolean = false, color: Int = Color.WHITE) {
+        label.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
+        label.textSize = size
+        label.color = color
+        val width = label.measureText(value)
+        if (width > maxWidth) label.textSize *= maxWidth / width
+        canvas.drawText(value, x, y, label)
+    }
+
+    private fun smooth(v: Float): Float {
+        val t = v.coerceIn(0f, 1f)
+        return t * t * (3 - 2*t)
+    }
+
+    private fun point(distance: Double, index: Int, axis: Int): Float {
+        val start = if (index == 0) 0.0 else track.ends[index-1]
+        val t = ((distance - start) / (track.ends[index] - start)).toFloat()
+        val i = index * 4 + axis
+        return track.lines[i] + (track.lines[i+2] - track.lines[i]) * t
+    }
+
+    // Sample in distance space so the camera is deterministic on seeks and export.
+    private fun camera(canvas: Canvas, t: Float, x: Float, y: Float): Float {
+        if (options.camera == CameraMode.OVERVIEW) return 1f
+        var sx = 0f
+        var sy = 0f
+        for (i in -5..5) {
+            val d = track.ends.last() * (t + i * 0.004f).coerceIn(0f, 1f)
+            val index = track.segment(d)
+            sx += point(d, index, 0) * (6 - abs(i))
+            sy += point(d, index, 1) * (6 - abs(i))
+        }
+        val zoom = if (options.camera == CameraMode.FOLLOW) 2.5f
+            else 1f + 1.1f * smooth(t / 0.14f) * smooth((1f - t) / 0.17f)
+        fun offset(center: Float, cursor: Float, size: Float): Float {
+            val margin = (size / 2 - 120) / zoom
+            val focus = (center / 36).coerceIn(cursor - margin, cursor + margin)
+            return (size / 2 - focus * zoom).coerceIn(size * (1 - zoom), 0f)
+        }
+        canvas.translate(offset(sx, x, w), offset(sy, y, h))
+        canvas.scale(zoom, zoom)
+        return zoom
+    }
 
     fun draw(canvas: Canvas, fraction: Float) {
-        val meters = track.ends.last() * fraction.coerceIn(0f, 1f)
+        val t = (fraction / if (options.ending) 0.84f else 1f).coerceIn(0f, 1f)
+        val meters = track.ends.last() * t
         val index = track.segment(meters)
+        val leg = track.legs[index]
         if (index < painted) {
             trail.eraseColor(Color.TRANSPARENT)
             painted = 0
         }
-        val lines = track.lines
-        if (index > painted) {
-            history.drawLines(lines, painted * 4, (index - painted) * 4, ink)
-            painted = index
+        while (painted < index) {
+            val start = painted
+            val tint = color(start)
+            do { painted++ } while (painted < index && color(painted) == tint)
+            ink.color = tint
+            ink.strokeWidth = 4.5f
+            history.drawLines(track.lines, start * 4, (painted-start) * 4, ink)
         }
-        canvas.drawBitmap(map, null, bounds, null)
-        canvas.drawBitmap(trail, null, bounds, null)
-        val start = if (index == 0) 0.0 else track.ends[index - 1]
-        val t = ((meters - start) / (track.ends[index] - start)).toFloat()
-        val k = index * 4
-        val x = lines[k] + (lines[k+2] - lines[k]) * t
-        val y = lines[k+1] + (lines[k+3] - lines[k+1]) * t
-        canvas.drawLine(lines[k], lines[k+1], x, y, ink)
-        label.color = Color.WHITE
-        canvas.drawCircle(x, y, 13f, label)
-        canvas.drawCircle(x, y, 9f, ink)
-        label.color = 0xe6191821.toInt()
-        canvas.drawRoundRect(20f, 20f, 700f, 80f, 22f, 22f, label)
-        canvas.drawRoundRect(12f, 677f, 708f, 712f, 12f, 12f, label)
-        label.color = Color.WHITE
-        label.textSize = 30f
-        label.textAlign = Paint.Align.LEFT
-        canvas.drawText(track.dates[index], 42f, 61f, label)
-        label.textAlign = Paint.Align.RIGHT
-        canvas.drawText(String.format(Locale.ROOT, "%.2f km", meters / 1000), 676f, 61f, label)
-        label.textAlign = Paint.Align.CENTER
-        label.textSize = 18f
-        canvas.drawText("Trode   ·   $credit", 360f, 701f, label)
+        val x = point(meters, index, 0)
+        val y = point(meters, index, 1)
+        val tint = color(index)
+        canvas.save()
+        val zoom = camera(canvas, t, x, y)
+        canvas.drawBitmap(map, null, bounds, filter)
+        canvas.drawBitmap(trail, null, bounds, filter)
+        ink.color = tint
+        ink.strokeWidth = 4.5f
+        canvas.drawLine(track.lines[index*4], track.lines[index*4+1], x, y, ink)
+        ink.alpha = 68
+        canvas.drawCircle(x, y, (22f + 5f * sin(fraction * 75f)) / zoom, ink)
+        ink.color = Color.WHITE
+        canvas.drawCircle(x, y, 12f / zoom, ink)
+        ink.color = tint
+        canvas.drawCircle(x, y, 8f / zoom, ink)
+        canvas.restore()
+
+        val panel = 0xe5101421.toInt()
+        ink.color = panel
+        canvas.drawRoundRect(24f, 24f, w-24, 106f, 22f, 22f, ink)
+        ink.color = tint
+        canvas.drawCircle(51f, 51f, 7f, ink)
+        text(canvas, leg.date, 69f, 59f, 24f, 180f)
+        text(canvas, leg.area?.name ?: "Trode", 44f, 91f, 26f, w-345)
+        text(canvas, leg.mode.label, w-45, 54f, 21f, 225f, true, 0xffc5cfdf.toInt())
+        text(canvas, String.format(Locale.ROOT, "%,.2f km", meters / 1000), w-45, 91f, 32f, 265f, true)
+        ink.color = panel
+        canvas.drawRoundRect(24f, h-65, w-24, h-16, 15f, 15f, ink)
+        ink.color = 0xff505665.toInt()
+        canvas.drawLine(44f, h-54, w-44, h-54, ink)
+        ink.color = tint
+        canvas.drawLine(44f, h-54, 44 + (w-88)*t, h-54, ink)
+        text(canvas, credit, 44f, h-29, 17f, w-88)
+        if (options.ending && fraction > 0.84f) {
+            val fade = smooth((fraction - 0.84f) / 0.04f)
+            val left = w/2 - 288
+            val top = h/2 - 62 - ranks.size * 24 + 26*(1-fade)
+            canvas.saveLayerAlpha(left, top, left+576, top+124+ranks.size*48, (255*fade).toInt())
+            ink.color = 0xf5101421.toInt()
+            canvas.drawRoundRect(left, top, left+576, top+124+ranks.size*48, 30f, 30f, ink)
+            text(canvas, txt(R.string.movie_summary, track.days, track.regions.size), left+32, top+50, 31f, 512f)
+            text(canvas, track.legs.first().date + "   –   " + leg.date, left+32, top+88, 21f, 512f, color = 0xffbfc6da.toInt())
+            ranks.forEachIndexed { i, region ->
+                val baseline = top + 135 + i*48
+                text(canvas, region.key, left+32, baseline, 24f, 285f)
+                ink.color = colors[i]
+                canvas.drawLine(left+330, baseline-9, left+330+125f*region.value/ranks.first().value, baseline-9, ink)
+                text(canvas, txt(R.string.movie_days, region.value), left+544, baseline, 20f, 78f, true)
+            }
+            canvas.restore()
+        }
     }
 }

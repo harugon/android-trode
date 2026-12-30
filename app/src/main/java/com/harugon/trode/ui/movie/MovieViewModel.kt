@@ -2,6 +2,11 @@ package com.harugon.trode.ui.movie
 
 import com.harugon.trode.R
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.data.local.PlaceDao
+import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.region.countryName
+import com.harugon.trode.timeline.MunicipalityRepository
+import com.harugon.trode.timeline.CountryFinder
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -20,6 +25,8 @@ import javax.inject.Inject
 
 internal data class MovieState(
     val first: LocalDate, val last: LocalDate,
+    val options: MovieOptions = MovieOptions(),
+    val privacy: String = "",
     val message: String = txt(R.string.movie_loading),
     val loading: Boolean = true,
     val track: MovieTrack? = null, val map: Bitmap? = null,
@@ -31,6 +38,9 @@ internal class MovieViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: HeatmapRepository,
     private val timeline: TimelineRepository,
+    private val places: PlaceDao,
+    private val boundaries: MunicipalityRepository,
+    private val countries: CountryFinder,
     clock: AppClock
 ) : ViewModel() {
     private val zone = clock.zone()
@@ -41,27 +51,62 @@ internal class MovieViewModel @Inject constructor(
 
     init { load(state.value.first, today) }
 
-    fun load(first: LocalDate, last: LocalDate) {
+    fun configure(options: MovieOptions) {
+        val s = state.value
+        if (s.exporting != null || options == s.options) return
+        val previous = s.options
+        if (options.copy(camera = previous.camera, color = previous.color, ending = previous.ending) == previous && !s.loading) {
+            state.value = s.copy(options = options, saved = null, message = if (s.track != null) "" else s.message)
+        } else load(s.first, s.last, options)
+    }
+
+    fun load(first: LocalDate, last: LocalDate, options: MovieOptions = state.value.options) {
         if (first > last || state.value.exporting != null) return
         loading?.cancel()
-        val initial = MovieState(first, last)
+        var initial = MovieState(first, last, options)
         state.value = initial
         loading = viewModelScope.launch {
             try {
+                val hiddenPlaces = if (options.radius == 0) emptyList() else places.getPlaces().filter {
+                    it.effectiveCategory == PlaceEntity.CATEGORY_HOME ||
+                        (options.hideWork && it.effectiveCategory == PlaceEntity.CATEGORY_WORK)
+                }
+                val missing = buildList {
+                    if (options.radius > 0 && hiddenPlaces.none { it.effectiveCategory == PlaceEntity.CATEGORY_HOME }) add(txt(R.string.home))
+                    if (options.radius > 0 && options.hideWork && hiddenPlaces.none { it.effectiveCategory == PlaceEntity.CATEGORY_WORK }) add(txt(R.string.work))
+                }
+                initial = initial.copy(privacy = when {
+                    options.radius == 0 -> txt(R.string.movie_unmasked)
+                    missing.isNotEmpty() -> txt(R.string.movie_missing, missing.joinToString(" / "))
+                    else -> txt(R.string.movie_hidden, hiddenPlaces.size, options.radius)
+                })
                 val track = withContext(Dispatchers.Default) {
                     val earliest = timeline.firstRecordedDate(zone) ?: return@withContext null
                     val days = repository.loadRange(maxOf(earliest, first), minOf(last, timeline.today(zone)), zone) { n, total ->
                         ensureActive()
                         this@launch.launch { state.value = initial.copy(message = txt(R.string.movie_progress, n, total)) }
                     }
-                    MovieTrack.build(days.flatMap { it.paths }, zone)
+                    val visible = visiblePaths(days.flatMap { it.paths }, hiddenPlaces, options.radius)
+                    ensureActive()
+                    val japan = boundaries.map()
+                    val labels = mutableMapOf<String, MovieArea>()
+                    MovieTrack.build(visible, zone, options.format) { lat, lon ->
+                        val city = japan.at(lat, lon)
+                        if (city != null) labels.getOrPut(city.code.toString()) {
+                            MovieArea(city.name, japan.prefectureName(city.prefecture))
+                        } else countries.at(lat, lon)?.let { code ->
+                            labels.getOrPut(code) { countryName(code).let { MovieArea(it, it) } }
+                        }
+                    }
                 }
                 if (track == null) {
                     state.value = initial.copy(message = txt(R.string.movie_empty), loading = false)
                     return@launch
                 }
                 state.value = initial.copy(message = txt(R.string.movie_map))
-                val map = loadMap(context, track)
+                val map = if (options.style == MovieMap.ATLAS) withContext(Dispatchers.Default) {
+                    movieAtlas(track, boundaries.world(), boundaries.map())
+                } else loadMap(context, track, options.style)
                 state.value = initial.copy(track = track, map = map, loading = false, message = "")
             } catch (e: Exception) {
                 ensureActive()
@@ -78,7 +123,7 @@ internal class MovieViewModel @Inject constructor(
         export = viewModelScope.launch {
             state.value = s.copy(exporting = 0f)
             try {
-                val uri = saveMovie(context.contentResolver, MovieFrame(track, map), seconds, "Trode_${s.first}_${s.last}") {
+                val uri = saveMovie(context.contentResolver, MovieFrame(track, map, s.options), seconds, "Trode_${s.first}_${s.last}") {
                     state.value = s.copy(exporting = it)
                 }
                 state.value = s.copy(saved = uri, message = txt(R.string.movie_saved))
