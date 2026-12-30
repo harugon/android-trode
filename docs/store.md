@@ -114,6 +114,8 @@ python3 tools/fsq/fetch_regions.py
 ./gradlew :app:bundleRelease -Ptrode.updater=false -Ptrode.play=true
 ```
 
+ビルドの中で署名すると、全部のパックを一度にメモリへ読むので、メモリ不足（`signReleaseBundle` の失敗）になる。`release.storeFile` を渡さずに作り、`release.yml` と同じように `jarsigner` で署名する。
+
 Play App Signing の鍵が GitHub Releases の APK と違うと、互いに上書きで更新できない。同じ鍵にするなら、最初に Play Console で「自分の鍵を使う」を選ぶ。
 
 ## 権限の申告に使う文

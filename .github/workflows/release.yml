@@ -213,7 +213,7 @@ jobs:
       - name: Google Play 用の AAB を作る
         if: github.ref == 'refs/heads/release'
         env:
-          TRODE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          KEYSTORE: ${{ runner.temp }}/release.jks
           TRODE_KEYSTORE_PASSWORD: ${{ secrets.TRODE_KEYSTORE_PASSWORD }}
           TRODE_KEY_ALIAS: ${{ secrets.TRODE_KEY_ALIAS }}
           TRODE_KEY_PASSWORD: ${{ secrets.TRODE_KEY_PASSWORD }}
@@ -224,12 +224,17 @@ jobs:
           VERSION_CODE: ${{ steps.code.outputs.code }}
         run: |
           set -euo pipefail
+          # ビルドの中の署名は、全部のパックを一度にメモリへ読むので、数GBの AAB では足りずに落ちる。
+          # 鍵の場所（TRODE_KEYSTORE_FILE）を渡さずに署名なしで作り、順に読む jarsigner で署名する
           ./gradlew -I gradle/mirror.init.gradle.kts :app:bundleRelease --no-configuration-cache --console=plain -Ptrode.updater=false -Ptrode.play=true \
             -Ptrode.versionName="$VERSION_NAME" -Ptrode.versionCode="$VERSION_CODE"
           mkdir -p dist
           cp "$RUNNER_TEMP/notes.txt" dist/notes.txt
           aab="dist/Trode-$VERSION_NAME-play.aab"
-          mv app/build/outputs/bundle/release/app-release.aab "$aab"
+          jarsigner -keystore "$KEYSTORE" -storepass:env TRODE_KEYSTORE_PASSWORD -keypass:env TRODE_KEY_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 \
+            -signedjar "$aab" app/build/outputs/bundle/release/app-release.aab "$TRODE_KEY_ALIAS"
+          rm app/build/outputs/bundle/release/app-release.aab
           python3 .github/ci/check_play.py --regions app/src/main/assets/regions.json "$aab"
           # 署名の行がなければ止める（署名のない AAB は Play Console が受け付けない）
           result=$(jarsigner -verify "$aab")
