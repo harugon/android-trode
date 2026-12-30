@@ -1,6 +1,9 @@
 package com.harugon.trode.i18n
 
+import android.app.LocaleManager
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
@@ -45,8 +48,34 @@ object Texts {
         fun count(@PluralsRes id: Int, count: Int, args: Array<out Any?>): String
     }
 
-    private class ResourceSource(private val context: Context) : Source {
-        private val resources: Resources get() = context.resources
+    /**
+     * 「アプリの言語」（端末の設定で、アプリごとに選ぶ言語）を決めていれば、その言語の資源から取り出す。
+     *
+     * 決めた言語は、画面を閉じると [context] の資源からは消え、端末の言語に戻る。記録中の通知など、画面がない間に
+     * 作る文まで変わらないよう、決めた言語を自分で覚えておく（問い合わせはプロセスをまたぐので、変わりうるときだけする）。
+     */
+    private class ResourceSource(private val context: Context) : Source, ComponentCallbacks {
+        @Volatile
+        private var chosen: Resources? = chosenResources()
+
+        private val resources: Resources get() = chosen ?: context.resources
+
+        init {
+            context.registerComponentCallbacks(this)
+        }
+
+        private fun chosenResources(): Resources? {
+            val locales = context.getSystemService(LocaleManager::class.java)?.applicationLocales ?: return null
+            if (locales.isEmpty) return null
+            return context.createConfigurationContext(Configuration().apply { setLocales(locales) }).resources
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            chosen = chosenResources()
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = Unit
 
         override val version: Any get() = resources.configuration.locales
 
