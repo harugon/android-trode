@@ -317,7 +317,9 @@ class TimelineMaterializerTest {
         }
         try {
             val railways = RailwaysViewModel(androidx.lifecycle.SavedStateHandle(), repository, rails, heatmaps)
-            val towns = MunicipalitiesViewModel(androidx.lifecycle.SavedStateHandle(), MunicipalityRepository(clock), heatmaps, db.placeDao(), clock)
+            val countries = CountryFinder()
+            val towns = MunicipalitiesViewModel(androidx.lifecycle.SavedStateHandle(), MunicipalityRepository(clock, countries), heatmaps, db.placeDao(),
+                VisitedCountries(db.placeDao(), countries, com.harugon.trode.region.HomeCountry(context)), clock)
             collecting += scope.launch { railways.uiState.collect {} }
             collecting += scope.launch { towns.uiState.collect {} }
             val line = withTimeout(30_000) { railways.uiState.first { it.progress == null && it.records.lines.isNotEmpty() } }.records.lines.single()

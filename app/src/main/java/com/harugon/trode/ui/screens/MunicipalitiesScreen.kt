@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -67,6 +68,7 @@ import com.harugon.trode.timeline.MunicipalityRecords
 import com.harugon.trode.ui.LocalWindowLayout
 import com.harugon.trode.ui.MunicipalitiesUiState
 import com.harugon.trode.ui.MunicipalitiesViewModel
+import com.harugon.trode.ui.WorldPaint
 import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.AppLoadingIndicator
 import com.harugon.trode.ui.components.MapPaneScaffold
@@ -82,6 +84,9 @@ import java.util.Locale
 /**
  * 場所タブの「市区町村」（訪れた市区町村を、泊まった・立ち寄った・通過した の3段階で塗り分ける）
  *
+ * 日本の外の記録があれば、国を塗り分けた世界の地図を先に出し、日本の市区町村へ切り替えられる（日本の記録があるとき）。
+ * 日本の記録だけなら、国の地図は出さない。
+ *
  * 初めは、いちばん多く訪れた都道府県を出す。「全国を見る」で全国の地図と都道府県ごとの達成率に変わる。
  *
  * @param onOpenDay 塗った日を開いた（この画面の上に、その日を重ねる）
@@ -94,7 +99,7 @@ internal fun MunicipalitiesScreen(
     viewModel: MunicipalitiesViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    MunicipalitiesContent(state, viewModel::select, { viewModel.openEvent(it, onOpenDay) }, viewModel::retry, header = header)
+    MunicipalitiesContent(state, viewModel::select, { viewModel.openEvent(it, onOpenDay) }, viewModel::retry, onShowWorld = viewModel::selectWorld, header = header)
 }
 
 @Composable
@@ -104,39 +109,43 @@ internal fun MunicipalitiesContent(
     onOpenEvent: (MunicipalityEvent) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onShowWorld: () -> Unit = {},
     header: @Composable () -> Unit = {}
 ) {
     val twoPane = LocalWindowLayout.current?.useTwoPane == true
-    val map = state.map
+    val world = state.world?.takeIf { state.showWorld }
+    val map = world?.map ?: state.map
+    val records = world?.records ?: state.records
     // 地図でタップした市区町村（都道府県を変えたら選び直す）
-    var selected by rememberSaveable(state.prefecture) { mutableStateOf<Int?>(null) }
+    var selected by rememberSaveable(state.prefecture, world != null) { mutableStateOf<Int?>(null) }
 
     @Composable
     fun MapPanel(topInset: Dp, bottomInset: Dp, panel: Modifier) = Box(panel) {
         if (map == null) return@Box
         MunicipalityMapView(
             map = map,
-            prefecture = state.prefecture,
-            records = state.records,
+            prefecture = state.prefecture.takeIf { world == null },
+            records = records,
+            world = world != null,
             modifier = Modifier.fillMaxSize(),
             topInset = topInset,
             bottomInset = bottomInset,
             selected = selected,
             onSelect = { tapped ->
                 // 全国では市区町村が小さいので、まずその都道府県へ寄る
-                if (state.prefecture == null) tapped?.let { onSelectPrefecture(it.prefecture) }
+                if (world == null && state.prefecture == null) tapped?.let { onSelectPrefecture(it.prefecture) }
                 else selected = tapped?.code?.takeIf { it != selected }
             }
         )
         selected?.let { code ->
             SelectedMunicipality(
-                map, state.records, code, onOpenEvent,
+                map, records, code, onOpenEvent,
                 Modifier.align(Alignment.TopStart).padding(top = topInset).padding(8.dp)
             )
         }
         // 出典を示すことが利用の条件
         Text(
-            "国土数値情報（行政区域）を加工",
+            if (world != null) "Natural Earth を加工" else "国土数値情報（行政区域）を加工",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = bottomInset).padding(horizontal = 12.dp, vertical = 4.dp)
@@ -147,7 +156,8 @@ internal fun MunicipalitiesContent(
     fun Sheet(sheet: Modifier) {
         if (map == null) Box(sheet, contentAlignment = Alignment.TopCenter) {
             if (state.failed) PassProgress(null, true, LOAD_FAILED, onRetry) else AppLoadingIndicator(Modifier.padding(top = 48.dp))
-        } else MunicipalityList(map, state, onSelectPrefecture, onOpenEvent, onRetry, sheet)
+        } else if (world != null) CountryList(world, state, { onSelectPrefecture(null) }, onOpenEvent, onRetry, sheet)
+        else MunicipalityList(map, state, onSelectPrefecture, onShowWorld, onOpenEvent, onRetry, sheet)
     }
 
     if (twoPane) MapPaneScaffold(
@@ -170,6 +180,7 @@ internal fun MunicipalitiesContent(
 }
 
 private const val LOAD_FAILED = "通過した市区町村を調べられませんでした"
+private const val WORLD_LOAD_FAILED = "通過した所を調べられませんでした"
 
 /** 初めに並べる「新しく塗った」の数（続きは「すべて見る」で出す） */
 private const val PAINTED_LIMIT = 5
@@ -179,6 +190,7 @@ private fun MunicipalityList(
     map: MunicipalityMap,
     state: MunicipalitiesUiState,
     onSelectPrefecture: (Int?) -> Unit,
+    onShowWorld: () -> Unit,
     onOpenEvent: (MunicipalityEvent) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier
@@ -205,11 +217,8 @@ private fun MunicipalityList(
                             Text(" / %,d %s".format(Locale.ROOT, targets.size, unit), style = MaterialTheme.typography.titleMedium, modifier = Modifier.alignByBaseline())
                         }
                     }
-                    if (prefecture != null) AssistChip(
-                        onClick = { onSelectPrefecture(null) },
-                        label = { Text("全国を見る") },
-                        leadingIcon = { Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) }
-                    )
+                    if (prefecture != null) ScopeChip("全国を見る", Icons.Default.Map) { onSelectPrefecture(null) }
+                    else if (state.world != null) ScopeChip("世界を見る", Icons.Default.Public, onShowWorld)
                 }
                 LevelSummary(remember(records, targets) { LEVELS.map { it to records.count(targets, it) } })
             }
@@ -246,6 +255,56 @@ private fun MunicipalityList(
         }
     }
 }
+
+/** 塗った国と地域（全部で何か国かは数え方が分かれるので、訪れた数だけを出す） */
+@Composable
+private fun CountryList(
+    world: WorldPaint,
+    state: MunicipalitiesUiState,
+    onShowJapan: () -> Unit,
+    onOpenEvent: (MunicipalityEvent) -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier
+) {
+    val records = world.records
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    val today = LocalAppClock.current.today()
+    ReadableLazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
+        item(key = "summary") {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "訪れた国と地域 ${records.levels.size}" }) {
+                        Text("訪れた国と地域", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${records.levels.size}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                    }
+                    if (state.japan) ScopeChip("日本の市区町村", Icons.Default.Map, onShowJapan)
+                }
+                if (records.levels.isNotEmpty()) LevelSummary(
+                    remember(records) { LEVELS.filterNotNull().map { level -> level to records.levels.values.count { it == level } } }
+                )
+            }
+        }
+        if (state.progress != null || state.failed) item(key = "progress") { PassProgress(state.progress, state.failed, WORLD_LOAD_FAILED, onRetry) }
+        if (records.painted.isNotEmpty()) {
+            sectionTitle("新しく塗った国と地域")
+            items(if (showAll) records.painted else records.painted.take(PAINTED_LIMIT), key = { "${it.code}-${it.level}" }) { event ->
+                PaintedRow(world.map, event, today, showPrefecture = false, onOpen = { onOpenEvent(event) })
+            }
+            if (!showAll && records.painted.size > PAINTED_LIMIT) item(key = "all") {
+                TextButton(onClick = { showAll = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("すべて見る（${records.painted.size}件）") }
+            }
+        } else if (state.progress == null && !state.failed) item(key = "empty") {
+            StatsEmpty(Icons.Default.Public, "訪れた国が、ここから塗られていきます")
+        }
+    }
+}
+
+@Composable
+private fun ScopeChip(label: String, icon: ImageVector, onClick: () -> Unit) = AssistChip(
+    onClick = onClick,
+    label = { Text(label) },
+    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) }
+)
 
 /** 濃い順（最後は「まだ」） */
 private val LEVELS: List<MunicipalityLevel?> = MunicipalityLevel.entries.sortedDescending() + null

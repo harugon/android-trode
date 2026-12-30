@@ -16,7 +16,7 @@ import kotlin.math.ln
 import kotlin.math.tan
 
 /**
- * 画面の大きさに合わせて組み立てた市区町村の形
+ * 画面の大きさに合わせて組み立てた市区町村の形（国の塗り分けでは、国を1つの市区町村として扱う）
  *
  * 縦横の比が場所によらず正しいメルカトル図法で描く。境目の線は画面で見える細かさまで間引き、隣どうしで同じ線を使うので隙間はできない。
  *
@@ -75,18 +75,26 @@ internal class MunicipalityShapes private constructor(
         /** 線を間引くときの許容誤差（px）。拡大しても角張って見えない細かさにする */
         private const val TOLERANCE_PX = 0.3f
 
+        /** 世界の地図は大きく拡大するので、細かめに残す */
+        private const val WORLD_TOLERANCE_PX = 0.05f
+
         /** 地図を寄せる範囲で、つながっているとみなす隙間（約60km。0.55度） */
         private const val CLUSTER_GAP = 5_500
 
         /** 全国の範囲（択捉島から沖縄本島まで。それより南と西の島は、動かすと見える） */
         private val NATION = intArrayOf(1_276_000, 260_000, 1_461_000, 456_000)
 
+        /** 世界の範囲（極に近い所は、メルカトル図法では大きく伸びるので、動かすと見えるようにする） */
+        private val WORLD = intArrayOf(-1_800_000, -560_000, 1_800_000, 780_000)
+
         private fun mercatorX(value: Int): Double = Math.toRadians(value / SCALE)
         private fun mercatorY(value: Int): Double = ln(tan(PI / 4 + Math.toRadians(value / SCALE) / 2))
 
-        fun build(map: MunicipalityMap, prefecture: Int?, frame: Rect): MunicipalityShapes {
+        /** @param world [map] は国の境界（[prefecture] は null） */
+        fun build(map: MunicipalityMap, prefecture: Int?, frame: Rect, world: Boolean = false): MunicipalityShapes {
             val targets = map.of(prefecture)
-            val bounds = if (prefecture == null) NATION else mainBounds(targets)
+            val bounds = if (world) WORLD else if (prefecture == null) NATION else mainBounds(targets)
+            val tolerance = if (world) WORLD_TOLERANCE_PX else TOLERANCE_PX
             val left = mercatorX(bounds[0])
             val right = mercatorX(bounds[2])
             val bottom = mercatorY(bounds[1])
@@ -98,7 +106,7 @@ internal class MunicipalityShapes private constructor(
             )
             val projection = Projection(left, top, scale, origin)
             val lines = arrayOfNulls<FloatArray>(map.lines.size)
-            fun line(index: Int): FloatArray = lines[index] ?: project(map, index, projection).also { lines[index] = it }
+            fun line(index: Int): FloatArray = lines[index] ?: project(map, index, projection, tolerance).also { lines[index] = it }
 
             val shapes = targets.map { municipality ->
                 Shape(
@@ -192,7 +200,7 @@ internal class MunicipalityShapes private constructor(
         }
 
         /** 線を画面の座標にし、見えない細かさの曲がりを間引く（両端は残すので、つながりは変わらない） */
-        private fun project(map: MunicipalityMap, index: Int, projection: Projection): FloatArray {
+        private fun project(map: MunicipalityMap, index: Int, projection: Projection, tolerance: Float): FloatArray {
             val start = map.lines.start(index)
             val count = map.lines.end(index) - start
             val x = FloatArray(count) { projection.x(map.lines.x[start + it]) }
@@ -205,7 +213,7 @@ internal class MunicipalityShapes private constructor(
                 val dy = y[to] - y[from]
                 val length = dx * dx + dy * dy
                 var far = -1
-                var farthest = TOLERANCE_PX
+                var farthest = tolerance
                 for (i in from + 1 until to) {
                     // 輪になった線は両端が同じ点なので、その点からの距離で見る
                     val t = if (length == 0f) 0f else (((x[i] - x[from]) * dx + (y[i] - y[from]) * dy) / length).coerceIn(0f, 1f)

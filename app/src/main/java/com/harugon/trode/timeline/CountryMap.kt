@@ -19,7 +19,23 @@ class CountryMap internal constructor(internal val borders: MunicipalityMap) {
     /** 点のある国。海の上なら [COAST_M] 以内でいちばん近い国（港・橋・小さな島）。どちらもなければ null */
     fun at(latitude: Double, longitude: Double): String? = borders.near(latitude, longitude, COAST_M)?.name
 
+    /**
+     * 塗り分けに使う形（市区町村と同じ仕組みで塗れるように、国を1つの単位として並べる）
+     *
+     * 南極は、面が極まで続いていて地図に描けないので除く。
+     *
+     * @param name 符号から、画面に出す名前にする
+     */
+    fun paintable(name: (String) -> String): MunicipalityMap = MunicipalityMap(
+        borders.prefectures,
+        borders.municipalities.filter { it.name != ANTARCTICA }.map { Municipality(it.code, name(it.name), it.labelX, it.labelY, it.labelRadius, it.areas) },
+        borders.lines,
+        CELL
+    )
+
     companion object {
+        private const val ANTARCTICA = "AQ"
+
         const val JAPAN = "JP"
 
         /** 岸からこの距離までは、その国にいるとみなす（メートル。小さな島は間引いてある） */

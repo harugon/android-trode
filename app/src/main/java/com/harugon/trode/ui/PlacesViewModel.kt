@@ -21,6 +21,8 @@ import com.harugon.trode.timeline.PlaceListing
 import com.harugon.trode.timeline.PlaceSort
 import com.harugon.trode.timeline.PlacesPeriod
 import com.harugon.trode.timeline.TimelineRepository
+import com.harugon.trode.timeline.Visited
+import com.harugon.trode.timeline.VisitedCountries
 import com.harugon.trode.ui.components.MovementOverlay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -78,12 +80,19 @@ data class PlacesUiState(
     }
 }
 
-/** 場所タブで見るもの */
+/** 場所タブで見るもの（鉄道は日本だけなので、日本の記録がない人には出さない） */
 enum class PlacesMode(val label: String) {
     PLACES("場所"),
     LINES("移動の線"),
     RAILWAYS("鉄道"),
-    MUNICIPALITIES("市区町村")
+    MUNICIPALITIES("市区町村");
+
+    /** 切り替えのボタンに出す名前（日本の外の記録があれば、国の塗り分けが先に出る） */
+    fun label(visited: Visited): String = if (this == MUNICIPALITIES && visited.abroad) "訪れた国" else label
+
+    companion object {
+        fun available(visited: Visited): List<PlacesMode> = entries.filter { it != RAILWAYS || visited.japan }
+    }
 }
 
 /**
@@ -98,13 +107,18 @@ class PlacesViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val clock: AppClock,
     private val placeImages: PlaceImageFetcher,
-    private val cityImages: CityImageFetcher
+    private val cityImages: CityImageFetcher,
+    visitedCountries: VisitedCountries
 ) : ViewModel() {
 
     private val period = savedStateHandle.getStateFlow(KEY_PERIOD, PlacesPeriod.MONTH.name)
         .map { name -> PlacesPeriod.entries.firstOrNull { it.name == name } ?: PlacesPeriod.MONTH }
     private val retry = MutableStateFlow(0)
     private val heatFilter = savedStateHandle.getStateFlow("heat_filter", HeatFilter.ALL)
+
+    /** 記録のある国（日本だけの機能を出すかを決める） */
+    val visited: StateFlow<Visited> =
+        visitedCountries.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), visitedCountries.initial())
     val mode = savedStateHandle.getStateFlow(KEY_MODE, PlacesMode.PLACES)
 
     fun setMode(mode: PlacesMode) { savedStateHandle[KEY_MODE] = mode }

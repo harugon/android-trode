@@ -178,7 +178,10 @@ fun PlacesScreen(
     onOpenHere: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
     viewModel: PlacesViewModel = hiltViewModel()
 ) {
-    val mode by viewModel.mode.collectAsStateWithLifecycle()
+    val visited by viewModel.visited.collectAsStateWithLifecycle()
+    val modes = remember(visited) { PlacesMode.available(visited) }
+    val chosen by viewModel.mode.collectAsStateWithLifecycle()
+    val mode = chosen.takeIf { it in modes } ?: PlacesMode.PLACES
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     BackHandler(fullscreen) { fullscreen = false }
     val twoPane = LocalWindowLayout.current?.useTwoPane == true
@@ -186,7 +189,7 @@ fun PlacesScreen(
 
     @Composable
     fun ModeButtons(modifier: Modifier) {
-        ChoiceButtons(PlacesMode.entries.map { it.label }, mode.ordinal, { viewModel.setMode(PlacesMode.entries[it]) }, modifier)
+        ChoiceButtons(modes.map { it.label(visited) }, modes.indexOf(mode), { viewModel.setMode(modes[it]) }, modifier)
     }
 
     @Composable

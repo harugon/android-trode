@@ -543,6 +543,16 @@ SIMULATION_RENDER=1 ./gradlew :app:testDebugUnitTest --tests '*TimelineSimulatio
 - 境界は[国土数値情報（行政区域）](https://nlftp.mlit.go.jp/ksj/)を約70m の誤差で間引いて同梱しています（約0.5MB。作り方は [tools/municipalities](../tools/municipalities/README.md)）。
   判定も地図の表示も端末の中だけで行い、通信しません。間引いてあるので、境目のすぐ近くの場所は隣の市区町村になることがあります
 
+#### 国の塗り分け（日本の外の記録があるとき）
+
+日本の外で滞在した記録があると、切り替えの名前が **訪れた国** になり、国を同じ3段階で塗った世界の地図が先に出ます。日本の記録もあれば、日本の市区町村と行き来できます。
+日本の記録だけの人には出しません。逆に、日本の記録がない人には、日本だけの機能（鉄道・市区町村）を出しません（`VisitedCountries`）。
+
+- 境界は同梱の `country_borders.bin`（Natural Earth の日本の立場の版。作り方は [tools/countries](../tools/countries/README.md)）。市区町村と同じ形式なので、`CountryMap.paintable` で「1つの国 = 1つの市区町村」とみなして、塗り分け・描画・一覧を共有します
+- 国境は約500m の誤差で間引いてあるので、通過は1kmおきに見て、5km以上通った国だけを数えます
+- 南極は描けないので除きます。国の総数は数え方が分かれるので、訪れた数だけを出します
+- 日本の外の塗り分けは国までです。州や県も塗れるようにするときは、その国の境界を `MunicipalityMap` の形式で用意し、`MunicipalitiesUiState.japan` を「詳しい地図のある国」に広げます
+
 ### 鉄道（乗りつぶし）
 
 場所 → **鉄道** で、記録した移動から **乗った駅間を自動で塗り**、路線ごとの達成率を出します（`RailMatcher` / `RailRides` / `RailwaysScreen`）。
