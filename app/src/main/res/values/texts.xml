@@ -964,7 +964,10 @@
     <string name="marathons">%1$s marathons</string>
     <string name="in_you_traveled_km">In %1$s, you traveled %2$s km</string>
     <string name="sentence_end_newline">".\n"</string>
-    <string name="places_visited">%1$s places visited</string>
+    <plurals name="places_visited">
+        <item quantity="one">%1$s place visited</item>
+        <item quantity="other">%1$s places visited</item>
+    </plurals>
     <string name="of_them_for_the_first_time">, %1$s of them for the first time</string>
     <string name="km_on_foot">"%1$s km on foot.\n"</string>
     <plurals name="from_recorded_days">
@@ -1216,7 +1219,10 @@
     <string name="n0_min">0 min</string>
     <string name="of_at_places">of %1$s at places</string>
     <string name="no">No. %1$s</string>
-    <string name="of_stays">of %1$s stays</string>
+    <plurals name="of_stays">
+        <item quantity="one">of %1$s stay</item>
+        <item quantity="other">of %1$s stays</item>
+    </plurals>
     <string name="this_day">This day</string>
     <string name="of">%1$s of %2$s</string>
     <!-- ui/screens/DebugReportDialog.kt -->
@@ -1362,7 +1368,10 @@
     <string name="of_them_are_fast_enough_to_count_as">%1$s of them are fast enough to count as moving</string>
     <string name="no_positions_with_speed_accuracy_on_this">No positions with speed accuracy on this day</string>
     <string name="how_results_change_without_untrusted">How results change without untrusted speeds</string>
-    <string name="trips_2">%1$s trips</string>
+    <plurals name="trips_2">
+        <item quantity="one">%1$s trip</item>
+        <item quantity="other">%1$s trips</item>
+    </plurals>
     <string name="min_in_total">%1$s min in total</string>
     <string name="by_result_when_saved">By result when saved</string>
     <string name="speed_accuracy_is_the_range_that">Speed accuracy is the range that contains the true speed (speed ± accuracy) with a 68% probability. If the accuracy value is at least as large as the speed, the device might be standing still, so the speed isn\'t trusted. Some devices and location methods don\'t provide it.\n\nThe differences are recalculated with the current settings. The timeline you see isn\'t changed. Compare with the actual departure and arrival times to judge whether a difference is an improvement.</string>
@@ -1484,8 +1493,14 @@
     <string name="couldnt_load_the_routes">Couldn\'t load the routes</string>
     <string name="try_again">Try again</string>
     <string name="no_measured_routes_for_this_period_and">No measured routes for this period and travel mode</string>
-    <string name="routes_from_days_roads_you_use_often">Routes from %1$s days. Roads you use often look darker because the lines overlap</string>
-    <string name="days_3">%1$s days</string>
+    <plurals name="routes_from_days_roads_you_use_often">
+        <item quantity="one">Routes from %1$s day. Roads you use often look darker because the lines overlap</item>
+        <item quantity="other">Routes from %1$s days. Roads you use often look darker because the lines overlap</item>
+    </plurals>
+    <plurals name="days_3">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
     <string name="once">Once</string>
     <string name="often_used">Often used</string>
     <!-- ui/screens/HereScreen.kt -->
@@ -1503,7 +1518,10 @@
     <string name="delete_the_imported_records">Delete the imported records?</string>
     <string name="deletes_the_imported_days_of_stays_and">Deletes the %1$s imported days of stays and trips, and the edits and photo assignments on those days. Notes you wrote are kept. Days recorded with this app and places you named are also kept. To get them back, import the file again.</string>
     <string name="delete_2">Delete</string>
-    <string name="look_up_the_addresses_of_places">Look up the addresses of %1$s places?</string>
+    <plurals name="look_up_the_addresses_of_places">
+        <item quantity="one">Look up the address of %1$s place?</item>
+        <item quantity="other">Look up the addresses of %1$s places?</item>
+    </plurals>
     <string name="sends_the_coordinates_of_places_to_your">Sends the coordinates of places to your device\'s address search (Android\'s Geocoder, which is Google on many devices). They are looked up one by one in the background and shown as they are found.</string>
     <string name="look_up">Look up</string>
     <string name="import_timeline">Import timeline</string>
@@ -1514,7 +1532,10 @@
     <string name="reading_the_file">Reading the file</string>
     <string name="it_continues_even_if_you_leave_this">It continues even if you leave this screen. Don\'t close the app until it finishes</string>
     <string name="deleting_imported_records">Deleting imported records</string>
-    <string name="deleted_days">Deleted %1$s days</string>
+    <plurals name="deleted_days">
+        <item quantity="one">Deleted %1$s day</item>
+        <item quantity="other">Deleted %1$s days</item>
+    </plurals>
     <string name="days_recorded_with_this_app_are">Days recorded with this app are unchanged</string>
     <string name="couldnt_import_2">Couldn\'t import</string>
     <string name="change">Change</string>
@@ -1532,12 +1553,21 @@
     <string name="google_maps_timeline">Google Maps Timeline</string>
     <string name="days_by_year">"Days by year: "</string>
     <string name="days_4">%1$s: %2$s days</string>
-    <string name="imported_days">Imported %1$s days</string>
+    <plurals name="imported_days">
+        <item quantity="one">Imported %1$s day</item>
+        <item quantity="other">Imported %1$s days</item>
+    </plurals>
     <string name="stays_trips">Stays %1$s · Trips %2$s</string>
     <string name="named_places">" · Named places %1$s"</string>
-    <string name="days_with_trode_records_were_left_as">%1$s days with Trode records were left as they are</string>
+    <plurals name="days_with_trode_records_were_left_as">
+        <item quantity="one">%1$s day with Trode records was left as it is</item>
+        <item quantity="other">%1$s days with Trode records were left as they are</item>
+    </plurals>
     <string name="look_up_place_addresses">Look up place addresses</string>
-    <string name="places_have_no_name_or_address_sends">%1$s places have no name or address. Sends their coordinates to your device\'s address search</string>
+    <plurals name="places_have_no_name_or_address_sends">
+        <item quantity="one">%1$s place has no name or address. Sends its coordinates to your device\'s address search</item>
+        <item quantity="other">%1$s places have no name or address. Sends their coordinates to your device\'s address search</item>
+    </plurals>
     <string name="imported_records">Imported records</string>
     <string name="delete_imported_records">Delete imported records</string>
     <string name="deletes_only_what_was_imported_2">Deletes only what was imported</string>
@@ -1722,7 +1752,10 @@
     <string name="open_photo">Open photo</string>
     <string name="visits_by_month">Visits by month</string>
     <string name="visit_patterns">Visit patterns</string>
-    <string name="from_visits_so_far">From %1$s visits so far</string>
+    <plurals name="from_visits_so_far">
+        <item quantity="one">From %1$s visit so far</item>
+        <item quantity="other">From %1$s visits so far</item>
+    </plurals>
     <string name="visit_history">Visit history</string>
     <string name="looking_up">Looking up…</string>
     <string name="look_up_address">Look up address</string>
@@ -1749,7 +1782,10 @@
     <string name="weekday_visits">%1$s %2$s</string>
     <string name="time_of_day">Time of day</string>
     <string name="label_range_visits">%1$s %2$s: %3$s</string>
-    <string name="times_in_total">%1$s times · %2$s in total</string>
+    <plurals name="times_in_total">
+        <item quantity="one">%1$s time · %2$s in total</item>
+        <item quantity="other">%1$s times · %2$s in total</item>
+    </plurals>
     <string name="open_this_days_timeline">Open this day\'s timeline</string>
     <string name="date_range_duration">%1$s, %2$s, %3$s</string>
     <!-- ui/screens/PlaceEditScreen.kt -->
@@ -2267,7 +2303,10 @@
     <string name="page_of">Page %1$s of %2$s</string>
     <string name="open_visit_history_of_this_place">Open visit history of this place</string>
     <string name="your_year_of_travel">Your year of travel</string>
-    <string name="looking_back_on_days_of_records">Looking back on %1$s days of records</string>
+    <plurals name="looking_back_on_days_of_records">
+        <item quantity="one">Looking back on %1$s day of records</item>
+        <item quantity="other">Looking back on %1$s days of records</item>
+    </plurals>
     <string name="swipe_left_or_right">Swipe left or right</string>
     <string name="distance_traveled_3">Distance traveled</string>
     <string name="you_traveled_most_in_km">You traveled most in %1$s (%2$s km)</string>
@@ -2278,7 +2317,10 @@
     <string name="km_on_foot_2">%1$s km on foot</string>
     <string name="in_cars_and_trains">%1$s in cars and trains</string>
     <string name="places_visited_4">Places visited</string>
-    <string name="unit_places">places</string>
+    <plurals name="unit_places">
+        <item quantity="one">place</item>
+        <item quantity="other">places</item>
+    </plurals>
     <string name="of_them_for_the_first_time_2">%1$s of them for the first time</string>
     <string name="places_visited_for_the_first_time">Places visited for the first time</string>
     <string name="more_3">%1$s more</string>
@@ -2298,7 +2340,10 @@
     <string name="stays_2">Stays</string>
     <string name="time_traveling">Time traveling</string>
     <string name="in_comparison">In comparison</string>
-    <string name="places_4">%1$s places</string>
+    <plurals name="places_4">
+        <item quantity="one">%1$s place</item>
+        <item quantity="other">%1$s places</item>
+    </plurals>
     <string name="distance_on_foot">Distance on foot</string>
     <string name="days_recorded">Days recorded</string>
     <string name="share_in_review">Share %1$s in review</string>

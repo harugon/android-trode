@@ -5,6 +5,7 @@ import com.harugon.trode.i18n.localized
 import com.harugon.trode.i18n.monthText
 import com.harugon.trode.i18n.textLocale
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.photos.image
 import com.harugon.trode.ui.TimelineTarget
 import com.harugon.trode.ui.components.AppLoadingIndicator
@@ -333,7 +334,7 @@ fun PlaceDetailScreen(
                 if (h.visitCount >= TREND_MIN_VISITS) {
                     item(key = "trend") {
                         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatsSectionHeader(txt(R.string.visit_patterns), subtitle = txt(R.string.from_visits_so_far, h.visitCount))
+                            StatsSectionHeader(txt(R.string.visit_patterns), subtitle = txtCount(R.plurals.from_visits_so_far, h.visitCount, h.visitCount))
                             VisitTrendCard(h)
                         }
                     }
@@ -677,7 +678,7 @@ internal fun VisitMonthCard(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                txt(R.string.times_in_total, group.visits.size, UiFormats.duration(group.totalMs)),
+                txtCount(R.plurals.times_in_total, group.visits.size, group.visits.size, UiFormats.duration(group.totalMs)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

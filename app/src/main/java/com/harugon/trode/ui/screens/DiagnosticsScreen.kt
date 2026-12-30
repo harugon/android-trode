@@ -4,6 +4,7 @@ import com.harugon.trode.R
 import com.harugon.trode.i18n.localized
 import com.harugon.trode.i18n.textLocale
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.today
 import com.harugon.trode.ui.components.ReadableLazyColumn
@@ -639,7 +640,7 @@ private fun SpeedAccuracyCard(speed: SpeedDiagnostics?) {
         } else {
             DiagnosticsSubheader(txt(R.string.how_results_change_without_untrusted))
             val trips = comparison.current.filter { it.kind == SegmentOutline.Kind.TRIP }
-            DiagnosticsRow(txt(R.string.current_logic), txt(R.string.trips_2, trips.size), txt(R.string.min_in_total, trips.sumOf { it.durationMs } / 60_000))
+            DiagnosticsRow(txt(R.string.current_logic), txtCount(R.plurals.trips_2, trips.size, trips.size), txt(R.string.min_in_total, trips.sumOf { it.durationMs } / 60_000))
             comparison.variants.forEach { (rule, delta) -> TimelineDeltaBlock(rule, delta) }
         }
         DiagnosticsSubheader(txt(R.string.by_result_when_saved))

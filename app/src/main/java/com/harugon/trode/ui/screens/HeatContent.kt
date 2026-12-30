@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.harugon.trode.R
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.timeline.HeatFilter
 import com.harugon.trode.timeline.PlacesPeriod
 import com.harugon.trode.ui.HeatState
@@ -125,11 +126,11 @@ private fun Legend(days: Int) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = txt(R.string.routes_from_days_roads_you_use_often, days)
+                contentDescription = txtCount(R.plurals.routes_from_days_roads_you_use_often, days, days)
             },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(txt(R.string.days_3, days), style = MaterialTheme.typography.labelLarge)
+        Text(txtCount(R.plurals.days_3, days, days), style = MaterialTheme.typography.labelLarge)
         Text(txt(R.string.once), style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.weight(1f).height(4.dp).background(
             Brush.horizontalGradient(listOf(color.copy(alpha = 0.2f), color)), MaterialTheme.shapes.small

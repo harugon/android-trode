@@ -292,7 +292,7 @@ private fun IntroPage(recap: YearRecap) {
         Text("${recap.year}", style = MaterialTheme.typography.displayLargeEmphasized)
         Text(txt(R.string.your_year_of_travel), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
-        Caption(txt(R.string.looking_back_on_days_of_records, recap.recordedDays))
+        Caption(txtCount(R.plurals.looking_back_on_days_of_records, recap.recordedDays, recap.recordedDays))
         Spacer(Modifier.height(48.dp))
         Text(txt(R.string.swipe_left_or_right), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -417,7 +417,7 @@ private fun ModesPage(recap: YearRecap) {
 @Composable
 private fun PlacesPage(recap: YearRecap, onOpenPlace: (Long) -> Unit) {
     PageTitle(Icons.Default.EmojiEvents, txt(R.string.places_visited_4))
-    BigNumber(YearRecapText.count(recap.visitedPlaces), txt(R.string.unit_places))
+    BigNumber(YearRecapText.count(recap.visitedPlaces), txtCount(R.plurals.unit_places, recap.visitedPlaces))
     if (recap.newPlaces.isNotEmpty()) {
         Caption(txt(R.string.of_them_for_the_first_time_2, YearRecapText.count(recap.newPlaces.size)))
         Spacer(Modifier.height(16.dp))
@@ -505,8 +505,8 @@ private fun SummaryPage(recap: YearRecap) {
     PageTitle(Icons.Default.AutoAwesome, txt(R.string.in_review, recap.year))
     LabeledValue(txt(R.string.distance_traveled_3), "${YearRecapText.km(recap.total.distanceMeters)} km")
     YearRecapText.comparison(recap.total.distanceMeters)?.let { LabeledValue(txt(R.string.in_comparison), it) }
-    LabeledValue(txt(R.string.places_visited_4), txt(R.string.places_4, YearRecapText.count(recap.visitedPlaces)))
-    LabeledValue(txt(R.string.places_visited_for_the_first_time), txt(R.string.places_4, YearRecapText.count(recap.newPlaces.size)))
+    LabeledValue(txt(R.string.places_visited_4), txtCount(R.plurals.places_4, recap.visitedPlaces, YearRecapText.count(recap.visitedPlaces)))
+    LabeledValue(txt(R.string.places_visited_for_the_first_time), txtCount(R.plurals.places_4, recap.newPlaces.size, YearRecapText.count(recap.newPlaces.size)))
     if (recap.onFootMeters > 0) LabeledValue(txt(R.string.distance_on_foot), "${YearRecapText.km(recap.onFootMeters)} km")
     LabeledValue(txt(R.string.days_recorded), txtCount(R.plurals.days_2, recap.recordedDays, YearRecapText.count(recap.recordedDays)))
     Spacer(Modifier.height(24.dp))

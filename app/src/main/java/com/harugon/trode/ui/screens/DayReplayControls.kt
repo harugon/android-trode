@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.times
 import com.harugon.trode.R
 import com.harugon.trode.i18n.textLocale
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.i18n.txtCount
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.inZone
 import com.harugon.trode.ui.DayReplay
@@ -362,7 +363,7 @@ internal fun replayStatCells(stats: ReplayStatsFrame, kind: TimelineItem.Kind): 
     val section = when (kind) {
         TimelineItem.Kind.TRIP -> distanceCell(txt(R.string.trip_2), stats.tripDoneMeters ?: 0.0, stats.tripTotalMeters ?: 0.0)
         // タイムラインの「訪問 2か所」は場所の数。ここは同じ場所に戻っても数えるので、「か所」とは書かない
-        TimelineItem.Kind.VISIT -> ReplayStatCell(stats.visitIndex?.let { txt(R.string.no, it) } ?: NO_STAT, txt(R.string.of_stays, stats.visitCount))
+        TimelineItem.Kind.VISIT -> ReplayStatCell(stats.visitIndex?.let { txt(R.string.no, it) } ?: NO_STAT, txtCount(R.plurals.of_stays, stats.visitCount, stats.visitCount))
         TimelineItem.Kind.GAP -> ReplayStatCell(NO_STAT, txt(R.string.trip_2))
     }
     // 過去の日を再生していても読み違えないよう「今日」とは書かない

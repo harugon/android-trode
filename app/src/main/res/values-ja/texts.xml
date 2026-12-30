@@ -955,7 +955,9 @@
     <string name="marathons">フルマラソン %1$s 回分</string>
     <string name="in_you_traveled_km">%1$s年は %2$s km 移動しました</string>
     <string name="sentence_end_newline">"。\n"</string>
-    <string name="places_visited">訪れた場所 %1$s か所</string>
+    <plurals name="places_visited">
+        <item quantity="other">訪れた場所 %1$s か所</item>
+    </plurals>
     <string name="of_them_for_the_first_time">、そのうち初めて訪れた場所 %1$s か所</string>
     <string name="km_on_foot">"歩いた・走った距離 %1$s km。\n"</string>
     <plurals name="from_recorded_days">
@@ -1205,7 +1207,9 @@
     <string name="n0_min">0分</string>
     <string name="of_at_places">滞在 %1$s中</string>
     <string name="no">%1$s番目</string>
-    <string name="of_stays">滞在 全%1$s回</string>
+    <plurals name="of_stays">
+        <item quantity="other">滞在 全%1$s回</item>
+    </plurals>
     <string name="this_day">この日</string>
     <string name="of">%1$s %2$s中</string>
     <!-- ui/screens/DebugReportDialog.kt -->
@@ -1351,7 +1355,9 @@
     <string name="of_them_are_fast_enough_to_count_as">うち、動いているとみなされる速さ %1$s点</string>
     <string name="no_positions_with_speed_accuracy_on_this">この日は速度の精度が付いた位置がありません</string>
     <string name="how_results_change_without_untrusted">信用できない速度を外すと、判定はどう変わるか</string>
-    <string name="trips_2">移動 %1$s件</string>
+    <plurals name="trips_2">
+        <item quantity="other">移動 %1$s件</item>
+    </plurals>
     <string name="min_in_total">合計 %1$s分</string>
     <string name="by_result_when_saved">保存時の判定ごと</string>
     <string name="speed_accuracy_is_the_range_that">速度の精度は、真の速さが 速度±精度 に入る確率が68%の幅です。精度の値が速度以上なら、止まっていてもおかしくない速度なので、信用できないとみなします。記録した端末や測位の方法によっては付きません。\n\n判定の差は、今の設定で計算し直したものです。表示中のタイムラインは変えません。差が良い方向かは、実際の出発・到着の時刻と照らしてください。</string>
@@ -1473,8 +1479,12 @@
     <string name="couldnt_load_the_routes">移動経路を読み込めませんでした</string>
     <string name="try_again">もう一度試す</string>
     <string name="no_measured_routes_for_this_period_and">この期間・移動手段の実測経路はありません</string>
-    <string name="routes_from_days_roads_you_use_often">%1$s日分の移動の経路。何度も通った道ほど線が重なって濃く見えます</string>
-    <string name="days_3">%1$s日分</string>
+    <plurals name="routes_from_days_roads_you_use_often">
+        <item quantity="other">%1$s日分の移動の経路。何度も通った道ほど線が重なって濃く見えます</item>
+    </plurals>
+    <plurals name="days_3">
+        <item quantity="other">%1$s日分</item>
+    </plurals>
     <string name="once">1回</string>
     <string name="often_used">よく通る道</string>
     <!-- ui/screens/HereScreen.kt -->
@@ -1492,7 +1502,9 @@
     <string name="delete_the_imported_records">取り込んだ記録を削除しますか？</string>
     <string name="deletes_the_imported_days_of_stays_and">取り込んだ%1$s日分の滞在・移動と、その日の修正・写真の紐付けを削除します。書いたメモは残ります。このアプリで記録した日と、名前を付けた場所は残ります。元に戻すには、もう一度ファイルから取り込んでください。</string>
     <string name="delete_2">削除</string>
-    <string name="look_up_the_addresses_of_places">%1$sか所の住所を調べますか？</string>
+    <plurals name="look_up_the_addresses_of_places">
+        <item quantity="other">%1$sか所の住所を調べますか？</item>
+    </plurals>
     <string name="sends_the_coordinates_of_places_to_your">場所の座標を、端末の住所検索（Android の Geocoder。多くの端末では Google）へ送ります。裏で1か所ずつ調べ、分かったものから表示します。</string>
     <string name="look_up">調べる</string>
     <string name="import_timeline">タイムラインを取り込む</string>
@@ -1503,7 +1515,9 @@
     <string name="reading_the_file">ファイルを読んでいます</string>
     <string name="it_continues_even_if_you_leave_this">画面を閉じても続きます。終わるまでアプリを終了しないでください</string>
     <string name="deleting_imported_records">取り込んだ記録を削除しています</string>
-    <string name="deleted_days">%1$s日分を削除しました</string>
+    <plurals name="deleted_days">
+        <item quantity="other">%1$s日分を削除しました</item>
+    </plurals>
     <string name="days_recorded_with_this_app_are">このアプリで記録した日はそのままです</string>
     <string name="couldnt_import_2">取り込めませんでした</string>
     <string name="change">変更</string>
@@ -1521,12 +1535,18 @@
     <string name="google_maps_timeline">Google マップのタイムライン</string>
     <string name="days_by_year">"年ごとの日数: "</string>
     <string name="days_4">%1$s年 %2$s日</string>
-    <string name="imported_days">%1$s日分を取り込みました</string>
+    <plurals name="imported_days">
+        <item quantity="other">%1$s日分を取り込みました</item>
+    </plurals>
     <string name="stays_trips">滞在 %1$s・移動 %2$s</string>
     <string name="named_places">・名前の付いた場所 %1$s</string>
-    <string name="days_with_trode_records_were_left_as">Trode の記録がある%1$s日は、そのままにしました</string>
+    <plurals name="days_with_trode_records_were_left_as">
+        <item quantity="other">Trode の記録がある%1$s日は、そのままにしました</item>
+    </plurals>
     <string name="look_up_place_addresses">場所の住所を調べる</string>
-    <string name="places_have_no_name_or_address_sends">名前も住所もない場所が%1$sか所あります。座標を端末の住所検索へ送って調べます</string>
+    <plurals name="places_have_no_name_or_address_sends">
+        <item quantity="other">名前も住所もない場所が%1$sか所あります。座標を端末の住所検索へ送って調べます</item>
+    </plurals>
     <string name="imported_records">取り込んだ記録</string>
     <string name="delete_imported_records">取り込んだ記録を削除</string>
     <string name="deletes_only_what_was_imported_2">取り込んだ分だけを消します</string>
@@ -1711,7 +1731,9 @@
     <string name="open_photo">写真を開く</string>
     <string name="visits_by_month">月ごとの訪問</string>
     <string name="visit_patterns">訪れる傾向</string>
-    <string name="from_visits_so_far">これまでの%1$s回の訪問から</string>
+    <plurals name="from_visits_so_far">
+        <item quantity="other">これまでの%1$s回の訪問から</item>
+    </plurals>
     <string name="visit_history">訪問の記録</string>
     <string name="looking_up">調べています…</string>
     <string name="look_up_address">住所を調べる</string>
@@ -1738,7 +1760,9 @@
     <string name="weekday_visits">%1$s曜 %2$s回</string>
     <string name="time_of_day">来た時間帯</string>
     <string name="label_range_visits">%1$s %2$s %3$s回</string>
-    <string name="times_in_total">%1$s回・合計 %2$s</string>
+    <plurals name="times_in_total">
+        <item quantity="other">%1$s回・合計 %2$s</item>
+    </plurals>
     <string name="open_this_days_timeline">この日のタイムラインを開く</string>
     <string name="date_range_duration">%1$s、%2$s、%3$s</string>
     <!-- ui/screens/PlaceEditScreen.kt -->
@@ -2252,7 +2276,9 @@
     <string name="page_of">%1$s / %2$s ページ</string>
     <string name="open_visit_history_of_this_place">この場所の訪問履歴を開く</string>
     <string name="your_year_of_travel">あなたの1年の移動</string>
-    <string name="looking_back_on_days_of_records">%1$s日分の記録から振り返ります</string>
+    <plurals name="looking_back_on_days_of_records">
+        <item quantity="other">%1$s日分の記録から振り返ります</item>
+    </plurals>
     <string name="swipe_left_or_right">左右にめくって見てください</string>
     <string name="distance_traveled_3">移動した距離</string>
     <string name="you_traveled_most_in_km">いちばん移動したのは %1$s月（%2$s km）</string>
@@ -2263,7 +2289,9 @@
     <string name="km_on_foot_2">歩いた・走った距離は %1$s km</string>
     <string name="in_cars_and_trains">車・電車に乗っていた時間は %1$s</string>
     <string name="places_visited_4">訪れた場所</string>
-    <string name="unit_places">か所</string>
+    <plurals name="unit_places">
+        <item quantity="other">か所</item>
+    </plurals>
     <string name="of_them_for_the_first_time_2">そのうち %1$s か所は、初めて訪れた場所です</string>
     <string name="places_visited_for_the_first_time">初めて訪れた場所</string>
     <string name="more_3">ほか %1$s か所</string>
@@ -2283,7 +2311,9 @@
     <string name="stays_2">滞在した回数</string>
     <string name="time_traveling">移動していた時間</string>
     <string name="in_comparison">くらべると</string>
-    <string name="places_4">%1$s か所</string>
+    <plurals name="places_4">
+        <item quantity="other">%1$s か所</item>
+    </plurals>
     <string name="distance_on_foot">歩いた・走った距離</string>
     <string name="days_recorded">記録した日</string>
     <string name="share_in_review">%1$s年のまとめを共有</string>

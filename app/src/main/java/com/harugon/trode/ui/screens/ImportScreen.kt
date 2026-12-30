@@ -173,7 +173,7 @@ internal fun ImportContent(
         AlertDialog(
             onDismissRequest = { confirmAddresses = false },
             icon = { Icon(Icons.Default.LocationSearching, contentDescription = null) },
-            title = { Text(txt(R.string.look_up_the_addresses_of_places, count(unnamedPlaces))) },
+            title = { Text(txtCount(R.plurals.look_up_the_addresses_of_places, unnamedPlaces, count(unnamedPlaces))) },
             text = { Text(txt(R.string.sends_the_coordinates_of_places_to_your)) },
             confirmButton = { TextButton(onClick = { confirmAddresses = false; onLookUpAddresses() }) { Text(txt(R.string.look_up)) } },
             dismissButton = { TextButton(onClick = { confirmAddresses = false }) { Text(txt(R.string.cancel_2)) } }
@@ -223,7 +223,7 @@ internal fun ImportContent(
                 ImportState.Removing -> item { Progress(txt(R.string.deleting_imported_records), null) }
                 is ImportState.Done -> doneItems(state, unnamedPlaces) { confirmAddresses = true }
                 is ImportState.Removed -> item {
-                    Result(Icons.Default.CheckCircle, txt(R.string.deleted_days, count(state.days)), txt(R.string.days_recorded_with_this_app_are))
+                    Result(Icons.Default.CheckCircle, txtCount(R.plurals.deleted_days, state.days, count(state.days)), txt(R.string.days_recorded_with_this_app_are))
                 }
                 is ImportState.Failed -> item { Result(Icons.Default.ErrorOutline, txt(R.string.couldnt_import_2), state.message, isError = true) }
             }
@@ -465,12 +465,12 @@ private fun LazyListScope.doneItems(state: ImportState.Done, unnamedPlaces: Int,
     item {
         Result(
             Icons.Default.CheckCircle,
-            txt(R.string.imported_days, count(count.days)),
+            txtCount(R.plurals.imported_days, count.days, count(count.days)),
             txt(R.string.stays_trips, count(count.visits), count(count.trips)) +
                     if (state.namedPlaces > 0) txt(R.string.named_places, count(state.namedPlaces)) else ""
         )
     }
-    if (count.recordedDays > 0) item { Note(txt(R.string.days_with_trode_records_were_left_as, count(count.recordedDays))) }
+    if (count.recordedDays > 0) item { Note(txtCount(R.plurals.days_with_trode_records_were_left_as, count.recordedDays, count(count.recordedDays))) }
     if (unnamedPlaces > 0) item { AddressCard(unnamedPlaces, onLookUpAddresses) }
 }
 
@@ -480,7 +480,7 @@ private fun AddressCard(unnamedPlaces: Int, onClick: () -> Unit) {
         SettingsClickableItem(
             icon = Icons.Default.LocationSearching,
             title = txt(R.string.look_up_place_addresses),
-            subtitle = txt(R.string.places_have_no_name_or_address_sends, count(unnamedPlaces)),
+            subtitle = txtCount(R.plurals.places_have_no_name_or_address_sends, unnamedPlaces, count(unnamedPlaces)),
             showChevron = false,
             onClick = onClick
         )
@@ -504,7 +504,7 @@ private fun LazyListScope.importedItems(
         SettingsCard {
             SettingsInfoItem(
                 icon = Icons.Default.History,
-                title = txt(R.string.days_3, count(summary.days)),
+                title = txtCount(R.plurals.days_3, summary.days, count(summary.days)),
                 value = txt(R.string.date_range, month(date(summary.firstTime)), month(date(summary.lastTime))),
                 supporting = txt(R.string.stays_trips, count(summary.visits), count(summary.trips))
             )
@@ -513,7 +513,7 @@ private fun LazyListScope.importedItems(
                 SettingsClickableItem(
                     icon = Icons.Default.LocationSearching,
                     title = txt(R.string.look_up_place_addresses),
-                    subtitle = txt(R.string.places_have_no_name_or_address_sends, count(unnamedPlaces)),
+                    subtitle = txtCount(R.plurals.places_have_no_name_or_address_sends, unnamedPlaces, count(unnamedPlaces)),
                     showChevron = false,
                     onClick = onLookUpAddresses
                 )

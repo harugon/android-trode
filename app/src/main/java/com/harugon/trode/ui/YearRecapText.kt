@@ -80,7 +80,7 @@ object YearRecapText {
         append(txt(R.string.in_you_traveled_km, recap.year, km(recap.total.distanceMeters)))
         comparison(recap.total.distanceMeters)?.let { append(txt(R.string.in_parentheses, it)) }
         append(txt(R.string.sentence_end_newline))
-        append(txt(R.string.places_visited, count(recap.visitedPlaces)))
+        append(txtCount(R.plurals.places_visited, recap.visitedPlaces, count(recap.visitedPlaces)))
         if (recap.newPlaces.isNotEmpty()) append(txt(R.string.of_them_for_the_first_time, count(recap.newPlaces.size)))
         append(txt(R.string.sentence_end_newline))
         if (recap.onFootMeters >= 1000) append(txt(R.string.km_on_foot, km(recap.onFootMeters)))
