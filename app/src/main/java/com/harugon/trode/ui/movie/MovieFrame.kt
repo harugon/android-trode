@@ -16,19 +16,34 @@ import kotlin.coroutines.resumeWithException
 import java.util.Locale
 
 internal suspend fun loadMap(context: Context, track: MovieTrack, selection: MovieOptions): Bitmap = withTimeout(30_000) {
+    val slice = track.mapSlice()
     MapLibre.getInstance(context)
-    val options = MapSnapshotter.Options(track.format.videoWidth, track.format.videoHeight)
+    val options = MapSnapshotter.Options(track.format.videoWidth, slice.height)
         .withPixelRatio(1f)
         .withStyleBuilder(Style.Builder().fromUri(selection.custom?.styleUri(context) ?: selection.style.url))
         .withCameraPosition(CameraPosition.Builder()
-            .target(LatLng(track.latitude, track.longitude)).zoom(track.zoom + log2(1.5)).build())
+            .target(LatLng(slice.latitude, track.longitude)).zoom(track.zoom + log2(1.5)).build())
         .withLogo(false).withAttribution(false)
-    suspendCancellableCoroutine { continuation ->
+    val map = suspendCancellableCoroutine { continuation ->
         val snapshot = MapSnapshotter(context, options)
         continuation.invokeOnCancellation {
             android.os.Handler(context.mainLooper).post { snapshot.cancel() }
         }
         snapshot.start({ continuation.resume(it.bitmap) }, { continuation.resumeWithException(IllegalStateException(it)) })
+    }
+    fillOutsideWorld(map, slice, track.format.videoHeight)
+}
+
+/** 世界の上下の外は、地図の端の1行を引き伸ばして埋める */
+internal fun fillOutsideWorld(map: Bitmap, slice: MapSlice, height: Int): Bitmap {
+    if (slice.height == height) return map
+    val width = map.width
+    val bottom = slice.top + slice.height
+    return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+        val canvas = Canvas(it)
+        canvas.drawBitmap(map, 0f, slice.top.toFloat(), null)
+        canvas.drawBitmap(map, Rect(0, 0, width, 1), Rect(0, 0, width, slice.top), null)
+        canvas.drawBitmap(map, Rect(0, slice.height - 1, width, slice.height), Rect(0, bottom, width, height), null)
     }
 }
 
@@ -46,11 +61,12 @@ internal class MovieFrame(
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val filter = Paint(Paint.FILTER_BITMAP_FLAG)
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
-    private val colors = if (options.style == MovieMap.DARK || options.style == MovieMap.ATLAS)
+    private val dark = options.custom?.dark ?: (options.style == MovieMap.DARK || options.style == MovieMap.ATLAS)
+    private val colors = if (dark)
         intArrayOf(0xffff558e.toInt(), 0xffffb44c.toInt(), 0xff42ecc5.toInt(), 0xff5ecaff.toInt())
     else intArrayOf(0xffd60056.toInt(), 0xffc04a00.toInt(), 0xff007858.toInt(), 0xff1452cc.toInt())
     private val months = IntArray(12) {
-        Color.HSVToColor(floatArrayOf((335f + it * 30) % 360, 0.82f, if (options.style == MovieMap.DARK || options.style == MovieMap.ATLAS) 1f else 0.72f))
+        Color.HSVToColor(floatArrayOf((335f + it * 30) % 360, 0.82f, if (dark) 1f else 0.72f))
     }
     private val ranks = track.regions.entries.sortedByDescending { it.value }.take(4)
     private val credit = if (options.custom != null) options.custom.credit + "   ·   MLIT Japan N03 (modified, CC BY 4.0)"

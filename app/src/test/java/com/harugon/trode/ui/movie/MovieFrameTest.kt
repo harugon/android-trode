@@ -55,4 +55,15 @@ class MovieFrameTest {
             org.junit.Assert.assertTrue(check.sameAs(output))
         }
     }
+
+    @Test fun outsideTheWorldIsFilledFromTheEdgeOfTheMap() {
+        val map = Bitmap.createBitmap(10, 20, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.GREEN)
+            for (x in 0 until 10) { setPixel(x, 0, Color.BLUE); setPixel(x, 19, Color.WHITE) }
+        }
+        val filled = fillOutsideWorld(map, MapSlice(5, 20, 0.0), 40)
+        assertEquals(40, filled.height)
+        assertEquals(listOf(Color.BLUE, Color.BLUE, Color.GREEN, Color.WHITE, Color.WHITE), listOf(0, 5, 15, 24, 39).map { filled.getPixel(5, it) })
+        org.junit.Assert.assertSame(map, fillOutsideWorld(map, MapSlice(0, 20, 0.0), 20))
+    }
 }

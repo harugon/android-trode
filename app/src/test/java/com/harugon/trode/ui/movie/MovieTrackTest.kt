@@ -78,4 +78,22 @@ class MovieTrackTest {
             assertEquals(1080, minOf(format.videoWidth, format.videoHeight))
         }
     }
+
+    // 東京〜ロンドンを縦長にすると、画面が世界の上端の外まで広がる
+    @Test fun snapshotStaysInsideTheWorldAndLinesUpWithTheTrail() {
+        val far = listOf(path(0, 139.7, 35.7, 100.0, 50.0, 0.0, 51.5))
+        val tall = MovieTrack.build(far, ZoneOffset.UTC, MovieFormat.TALL)!!
+        val slice = tall.mapSlice()
+        val world = 512 * 1.5 * Math.pow(2.0, tall.zoom)
+        fun y(lat: Double) = (1 - kotlin.math.asinh(kotlin.math.tan(Math.toRadians(lat))) / Math.PI) / 2 * world
+        assertTrue(slice.top > 0)
+        assertTrue(y(slice.latitude) - slice.height / 2.0 >= -0.001)
+        assertTrue(y(slice.latitude) + slice.height / 2.0 <= world + 0.001)
+        // 切り出した地図の上での東京の位置が、軌跡の始点と重なる
+        assertEquals(tall.lines[1] * 1.5, slice.top + slice.height / 2.0 + y(35.7) - y(slice.latitude), 0.01)
+
+        val near = MovieTrack.build(listOf(path(0, 139.0, 35.0, 139.3, 35.2)), ZoneOffset.UTC, MovieFormat.TALL)!!
+        assertEquals(near.latitude, near.mapSlice().latitude, 0.0)
+        assertEquals(MovieFormat.TALL.videoHeight, near.mapSlice().height)
+    }
 }
