@@ -2795,4 +2795,19 @@
     <string name="cm_error">Could not save. Check the format, absolute HTTPS URLs, source layer and free space.</string>
     <string name="cm_active">Map: %1$s · %2$s</string>
     <string name="cm_sample">Use Trode Midnight template</string>
+    <string name="lookup_not_yet">Not looked up yet</string>
+    <string name="lookup_after_leaving">Trode looks it up automatically after you leave</string>
+    <string name="lookup_waiting">Trode looks it up automatically after %1$s %2$s</string>
+    <string name="lookup_soon">Trode will look it up automatically soon</string>
+    <string name="lookup_needs_data">Add venue data for this region and Trode looks it up automatically (Settings → Region data)</string>
+    <string name="lookup_undecided">Couldn\'t decide between nearby places</string>
+    <string name="lookup_nearby">Nearby: %1$s</string>
+    <string name="lookup_not_found">No venues found nearby</string>
+    <string name="lookup_choose_yourself">If you know the place, you can choose it yourself</string>
+    <string name="lookup_never">Not looked up automatically</string>
+    <string name="lookup_no_country_data">There is no venue data for this country</string>
+    <string name="lookup_maybe_home">You spent a long time here at night, so it may be your home</string>
+    <string name="lookup_imported">This place comes from imported records</string>
+    <string name="lookup_dismissed">“%1$s” is on for this place</string>
+    <string name="lookup_off">“%1$s” is off in Settings</string>
 </resources>

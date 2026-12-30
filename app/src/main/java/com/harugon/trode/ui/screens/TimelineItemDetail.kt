@@ -239,7 +239,7 @@ internal fun detailTitle(item: TimelineItem): String = when (item.kind) {
     TimelineItem.Kind.GAP -> txt(R.string.no_records)
 }
 
-private val dayFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
+internal val dayFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
 
 /** 見出しの日付と時刻（例: 10月3日(金) 17:34〜17:45・10分、続きのある滞在は 10月3日(金) 19:55〜翌日へ。長さは下の項目に出す） */
 internal fun detailSubtitle(start: Long, end: Long, live: Boolean, zone: ZoneId, continued: ContinuedStay? = null): String {

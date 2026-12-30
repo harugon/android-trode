@@ -57,6 +57,7 @@ import com.harugon.trode.timeline.RailNetwork
 import com.harugon.trode.timeline.RailOption
 import com.harugon.trode.timeline.RailPaths
 import com.harugon.trode.timeline.RailRepository
+import com.harugon.trode.timeline.PlaceLookup
 import com.harugon.trode.timeline.RailRides
 import com.harugon.trode.timeline.RailVerdict
 import com.harugon.trode.timeline.VehicleKinds
@@ -957,16 +958,28 @@ class MainViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val detailVisit: Flow<TimelineItem?> =
+        detail.map { (it as? TimelineDetail.Shown)?.item?.takeIf { item -> item.isVisit } }.distinctUntilChanged()
+
+    /** 詳細を開いている滞在の場所の名前が分からないとき、その場所と、施設名の調べ具合 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val detailPlaceLookup: Flow<Pair<Long, PlaceLookup?>?> = combine(
+        detailVisit.map { item -> item?.placeId?.takeIf { item.isPlaceUnknown } }, dayTimeline
+    ) { placeId, day -> placeId?.let { it to (it in PlacePoiNamer.leftPlaceIds(day?.entries.orEmpty())) } }
+        .distinctUntilChanged()
+        .flatMapLatest { target ->
+            target?.let { (placeId, hasLeft) -> timelineRepository.observePlaceLookup(placeId, hasLeft).map { placeId to it } } ?: flowOf(null)
+        }
+
     /** 詳細を開いている滞在の場所に付けた「合っている」「現在の候補ではない」（滞在を開いていなければ null） */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val detailPlaceCheck: StateFlow<PlaceCheck?> = combine(
-        detail.map { (it as? TimelineDetail.Shown)?.item?.takeIf { item -> item.isVisit } }.distinctUntilChanged(), confirmations
-    ) { item, marks -> item to marks }
-        .mapLatest { (item, marks) ->
+    val detailPlaceCheck: StateFlow<PlaceCheck?> = combine(detailVisit, confirmations, detailPlaceLookup) { item, marks, lookup -> Triple(item, marks, lookup) }
+        .mapLatest { (item, marks, lookup) ->
             item?.let {
                 val named = it.placeId != null && it.isPlaceNamed && timelineRepository.isNamedVisit(it.placeId, it.startTime, it.endTime)
                 val reasons = dayTimeline.value?.let { day -> quality.placeReasons(day.day, day.entries, it.startTime, clock.zone()) }.orEmpty()
                 PlaceCheck.of(it, marks, named, reasons) { id -> timelineRepository.getPlace(id)?.displayName }
+                    .copy(lookup = lookup?.takeIf { (placeId, _) -> placeId == it.placeId }?.second)
             }
         }
         .catch { e ->

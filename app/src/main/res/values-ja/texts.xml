@@ -2753,4 +2753,19 @@
     <string name="cm_error">保存できません。形式、HTTPSの絶対URL、レイヤー名、空き容量を確認してください。</string>
     <string name="cm_active">地図：%1$s ・ %2$s</string>
     <string name="cm_sample">Trode Midnight の例を入力</string>
+    <string name="lookup_not_yet">まだ調べていません</string>
+    <string name="lookup_after_leaving">この場所を離れると、自動で調べます</string>
+    <string name="lookup_waiting">%1$s %2$s 以降に、自動で調べます</string>
+    <string name="lookup_soon">まもなく、自動で調べます</string>
+    <string name="lookup_needs_data">この地域の施設データを入れると、自動で調べます（設定 → 地域データ）</string>
+    <string name="lookup_undecided">近くの候補から、1つに決められませんでした</string>
+    <string name="lookup_nearby">近くに%1$sがあります</string>
+    <string name="lookup_not_found">近くに施設が見つかりませんでした</string>
+    <string name="lookup_choose_yourself">場所が分かれば、自分で選べます</string>
+    <string name="lookup_never">自動では調べません</string>
+    <string name="lookup_no_country_data">この国の施設データは用意されていません</string>
+    <string name="lookup_maybe_home">夜に長く過ごした場所で、自宅かもしれないためです</string>
+    <string name="lookup_imported">取り込んだ記録の場所のためです</string>
+    <string name="lookup_dismissed">「%1$s」を選んでいます</string>
+    <string name="lookup_off">設定の「%1$s」がオフです</string>
 </resources>

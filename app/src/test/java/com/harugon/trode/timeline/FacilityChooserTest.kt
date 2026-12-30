@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -267,6 +268,52 @@ class FacilityChooserTest {
             assertTrue("夜に過ごした場所は調べたことにして、名前は付けない", night != null && night.poiName == null)
         }
     }
+
+    @Test
+    fun `まだ調べていないのか、決められないのか、調べないのかを見分ける`() = runBlocking {
+        val store = store("カフェ見本" to 8.0, "書店見本" to 12.0)
+        CommuteFixture().use { f ->
+            val dao = f.db.placeDao()
+            f.stayAtUnnamed()
+            val created = f.clock.millis() - 60 * 60_000L
+            suspend fun change(edit: (PlaceEntity) -> PlaceEntity) = dao.updatePlace(edit(dao.getPlace(3)!!))
+            change { it.copy(createdAt = created) }
+            f.settings.setPoiLookupEnabled(true)
+            val namer = PlacePoiNamer(context, dao, f.settings, f.scope, f.clock, OverpassClient(f.clock), store, facilityChooser(store))
+            suspend fun state(hasLeft: Boolean = false) = namer.observeLookup(3, hasLeft).first()
+
+            val waiting = PlaceLookup.Waiting(created + 24 * 60 * 60_000L)
+            assertEquals("自宅がまだ分からなければ、離れても1日待つ", waiting, state(hasLeft = true))
+            dao.updateAutoCategory(1, PlaceEntity.CATEGORY_HOME)
+            assertEquals(PlaceLookup.AfterLeaving, state())
+            assertEquals(PlaceLookup.Soon, state(hasLeft = true))
+            f.settings.setPoiSource(PoiSource.OPEN_POI)
+            assertEquals("外へ送る検索先では、離れても1日待つ", waiting, state(hasLeft = true))
+            f.settings.setPoiSource(PoiSource.FSQ_OS_PLACES)
+
+            dao.updatePoi(3, null, null, null, f.clock.millis() + 1)
+            assertEquals(PlaceLookup.NotFound, state())
+            dao.updatePoi(3, null, null, null, f.clock.millis() + 1, FacilityChooser.encode(listOf(facility("カフェ見本", 8.0), facility("書店見本", 12.0))))
+            assertEquals(PlaceLookup.Undecided(listOf("カフェ見本", "書店見本")), state())
+            f.settings.setPoiLookupEnabled(false)
+            assertEquals(PlaceLookup.Off, state())
+            f.settings.setPoiLookupEnabled(true)
+            change { it.copy(poiDismissedAt = 1) }
+            assertEquals(PlaceLookup.Dismissed, state())
+            change { it.copy(poiDismissedAt = null, importedAt = 1) }
+            assertEquals(PlaceLookup.Imported, state())
+            change { it.copy(importedAt = null, name = "行きつけ") }
+            assertNull("名前が分かっている", state())
+            change { it.copy(name = null) }
+            f.stayAtNight()
+            assertEquals(PlaceLookup.MaybeHome, state())
+        }
+    }
+
+    /** 場所 3 に夜の3時間の滞在を足す */
+    private suspend fun CommuteFixture.stayAtNight() = db.placeDao().insertVisits(
+        listOf(VisitEntity(placeId = 3, startTime = at(date(13), 1), endTime = at(date(13), 4), latitude = 36.0, longitude = 139.0))
+    )
 
     @Test
     fun `位置を外へ送る検索先では、離れた場所でも1日待つ`() = runBlocking {

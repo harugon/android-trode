@@ -12,6 +12,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -260,12 +263,10 @@ class PlacePoiNamer @Inject constructor(
     suspend fun sourceFor(latitude: Double, longitude: Double): PoiSource? {
         val chosen = settingsStore.poiSource.value
         if (chosen != PoiSource.FSQ_OS_PLACES) return chosen.takeIf(settingsStore::isAllowed)
-        return withContext(Dispatchers.Default) {
-            when (fsqPlacesStore.coverage(countries.at(latitude, longitude), latitude, longitude)) {
-                FsqCoverage.READY -> PoiSource.FSQ_OS_PLACES
-                FsqCoverage.NOT_INSTALLED -> null
-                FsqCoverage.NO_DATA -> PoiSource.OPEN_STREET_MAP.takeIf { settingsStore.osmFallback.value }
-            }
+        return when (coverageAt(latitude, longitude)) {
+            FsqCoverage.READY -> PoiSource.FSQ_OS_PLACES
+            FsqCoverage.NOT_INSTALLED -> null
+            FsqCoverage.NO_DATA -> PoiSource.OPEN_STREET_MAP.takeIf { settingsStore.osmFallback.value }
         }
     }
 
@@ -364,6 +365,45 @@ class PlacePoiNamer @Inject constructor(
             placeDao.updatePoiWikidata(placeId, best?.wikidata)
             Log.d(TAG, "施設名を取得: placeId=$placeId ${best?.name ?: if (held != null) "（決めきれず）" else "（見つからず）"}")
         }
+    }
+
+    /**
+     * 場所 [placeId] の施設名の調べ具合（名前の分かっている場所・消えた場所は null。読むだけで、問い合わせない）
+     *
+     * @param hasLeft もう離れたか（[leftPlaceIds]）
+     */
+    fun observeLookup(placeId: Long, hasLeft: Boolean): Flow<PlaceLookup?> =
+        combine(placeDao.observePlace(placeId), settingsStore.poiLookupEnabled, settingsStore.poiSource, settingsStore.osmFallback) { place, _, _, _ ->
+            place?.let { lookupOf(it, hasLeft) }
+        }.distinctUntilChanged()
+
+    /** [lookup] と同じ条件を、同じ順に見る */
+    private suspend fun lookupOf(place: PlaceEntity, hasLeft: Boolean): PlaceLookup? {
+        if (place.isIdentified) return null
+        if (place.poiDismissedAt != null) return PlaceLookup.Dismissed
+        if (place.importedAt != null) return PlaceLookup.Imported
+        if (!settingsStore.poiLookupEnabled.value) return PlaceLookup.Off
+        if (isHomeCandidate(placeDao.getVisitsForPlace(place.placeId), TimeZone.getTimeZone(clock.zone()))) return PlaceLookup.MaybeHome
+        val held = FacilityChooser.heldFacilities(place)
+        if (held.isNotEmpty()) return PlaceLookup.Undecided(held.map { it.name })
+
+        val now = clock.millis()
+        val sourceChangedAt = settingsStore.poiSourceChangedAt
+        if (!needsLookup(place, now, sourceChangedAt, skipsWait = true)) return PlaceLookup.NotFound
+        val source = sourceFor(place.latitude, place.longitude)
+            ?: return if (settingsStore.poiSource.value != PoiSource.FSQ_OS_PLACES) null
+            else if (coverageAt(place.latitude, place.longitude) == FsqCoverage.NOT_INSTALLED) PlaceLookup.NeedsRegionData
+            else PlaceLookup.NoCountryData
+        val canSkipWait = !source.sendsLocation && isHomeKnown()
+        return when {
+            needsLookup(place, now, sourceChangedAt, skipsWait = canSkipWait && hasLeft) -> PlaceLookup.Soon
+            canSkipWait -> PlaceLookup.AfterLeaving
+            else -> PlaceLookup.Waiting(place.createdAt + MIN_PLACE_AGE_MS)
+        }
+    }
+
+    private suspend fun coverageAt(latitude: Double, longitude: Double): FsqCoverage = withContext(Dispatchers.Default) {
+        fsqPlacesStore.coverage(countries.at(latitude, longitude), latitude, longitude)
     }
 
     /** 自宅が分かっているか（指定したか、推定できたか） */
