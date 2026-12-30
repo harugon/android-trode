@@ -52,20 +52,23 @@ python3 tools/fsq/compact_sqlite.py fsq_places_jp.sqlite --out fsq_places_jp_com
 
 アプリが直接読めるファイル（`.fsqp`）を、国や地域ごとに作ります。どの国をまとめるかは [regions.json](regions.json) です。
 
+- 世界を、1つが200MB未満で、なるべく細かくならないまとまりに分けています（近い国どうし）。国の並びは施設の多い順で、アプリでは先頭の4つを名前に出します。
+- アプリが国境のデータで判定する国は、必ずどれか1つに入れます。フランスの海外県やボネールのように、国境のデータでは本国に含まれる所は、本国と同じまとまりに入れます（`CountryMapTest` で確かめます）。
+
 ```sh
 pip install duckdb
 python3 tools/fsq/build_regions.py --parquet us.parquet --release 2026-12-17 --group us --out dist
 ```
 
 - 0.02度四方の区画ごとに zlib で圧縮し、区画の索引と分類表を先頭に置きます。アプリはファイルを直接マッピングし、問い合わせの周辺だけを展開します。
-- 1つが190MBを超える国は、施設の数がほぼ同じになる経度で分けます（`us-west`・`us-central`・`us-east`）。Google Play は、200MBを超えるパックをモバイル回線で受け取る前に確認を求めるためです。
+- 1つが190MBを超える国は、施設の数がほぼ同じになる経度で分けます（`id-west`・`id-east` など。4つ以上は `us-1` のような西からの番号）。Google Play は、200MBを超えるパックをモバイル回線で受け取る前に確認を求めるためです。
 - ID は小文字の16進24桁を12バイトで保存します。それ以外の形式の施設は除きます（全体の1%を超えたら形式が変わったとみなして止めます）。座標は小数点以下6桁に丸めます。
 - データを配布するときは、`app/src/main/assets/licenses/fsq/` の LICENSE と2つの NOTICE も一緒に渡します（アプリにも入っています）。
 
 ### GitHub Actions で更新する
 
 1. リポジトリの Settings → Secrets and variables → Actions → **Secrets** に、Places Portal のアクセストークンを `FSQ_ACCESS_TOKEN` として登録します。値は YAML や Variables に書きません。
-2. Actions → **FSQ 地域データの更新** → Run workflow で `main` を選びます。作り直すまとまりを空白区切りで指定できます（例: `us kr tw`。空なら全部）。
+2. Actions → **FSQ 地域データの更新** → Run workflow で `main` を選びます。作り直すまとまりを空白区切りで指定できます（例: `us east-asia oceania`。空なら全部）。
    [fsq.yml](../../.github/workflows/fsq.yml) は取得ステップだけにトークンを渡します。できたデータと配布文書、新しい一覧（`regions.json`）を、データ専用のプレリリース `fsq-<日付>-<実行番号>` に置きます。公開済みのアプリには影響しません。
 3. 実行結果の Summary に出たコマンドで `app/src/main/assets/regions.json` を置き換え、コミットします。次のリリースから、アプリの「地域データ」に出ます。
 
@@ -74,6 +77,8 @@ Google Play 用の AAB には [fetch_regions.py](fetch_regions.py) で一覧の�
 古い版のアプリは古い一覧のタグから受け取るので、使われている間は前のプレリリースを消さないでください。
 
 ## 4. SQLite を手動で取り込む場合
+
+取り込めるのは、APK を直接配る版（GitHub Releases か、自分でビルドしたもの）だけです。Google Play 版には出しません。
 
 標準版か軽量版のどちらか一方の SQLite を端末に送り（USB・クラウドドライブなど）、
 アプリの「設定 → 場所と移動 → FSQ OS Places のデータ」で選びます。

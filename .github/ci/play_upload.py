@@ -66,7 +66,7 @@ class Play:
             data = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
         try:
-            # 200MB 近いので、上げたあとの Google 側の処理も含めて長めに待つ
+            # 地域データの全部で数GBになるので、上げたあとの Google 側の処理も含めて長めに待つ
             with urllib.request.urlopen(urllib.request.Request(url, data, headers, method=method), timeout=900) as response:
                 return json.loads(response.read() or b"{}")
         except urllib.error.HTTPError as e:

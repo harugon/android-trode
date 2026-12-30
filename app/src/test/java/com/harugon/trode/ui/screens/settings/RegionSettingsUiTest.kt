@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import com.harugon.trode.region.RegionCatalog
 import com.harugon.trode.region.RegionFixture
 import com.harugon.trode.region.RegionStatus
 import com.harugon.trode.region.RegionDownload
@@ -28,11 +29,11 @@ import java.io.File
 @Config(qualifiers = "ja-rJP-w400dp-h1600dp")
 class RegionSettingsUiTest {
     @get:Rule val compose = createComposeRule()
-    private val regions = RegionFixture(ApplicationProvider.getApplicationContext())
+    private var regions = RegionFixture(ApplicationProvider.getApplicationContext())
 
-    private fun show() {
+    private fun show(manualImport: Boolean = true) {
         val vm = RegionViewModel(regions.packs, regions.advisor, regions.store, regions.settings)
-        compose.setContent { TrodeTheme(false) { RegionSettingsScreen({}, vm) } }
+        compose.setContent { TrodeTheme(false) { RegionSettingsScreen({}, vm, manualImport) } }
     }
 
     @Test
@@ -58,6 +59,17 @@ class RegionSettingsUiTest {
     }
 
     @Test
+    fun 国の多いパックは_入っている国をすべて見られる() {
+        val oceania = RegionFixture.JP.copy(id = "oceania", countries = listOf("AU", "NZ", "GU", "FJ", "NC", "TO"))
+        regions = RegionFixture(ApplicationProvider.getApplicationContext(), catalog = RegionCatalog(listOf(RegionFixture.JP, oceania)))
+        show()
+        compose.onNodeWithText("オーストラリア・ニュージーランド・グアム・フィジーなど").assertExists()
+        compose.onNodeWithText("トンガ", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("入っている国と地域をすべて見る（6）").performClick()
+        compose.onNodeWithText("トンガ", substring = true).assertExists()
+    }
+
+    @Test
     fun データのない国の検索は_送る内容を説明して同意したときだけオンになる() {
         show()
         val toggle = compose.onNodeWithText("データのない国は OpenStreetMap で調べる")
@@ -66,5 +78,19 @@ class RegionSettingsUiTest {
         compose.onNodeWithText("設定 → 地域データ でやめられます", substring = true).assertExists()
         compose.onNodeWithText("同意して使う").performClick()
         toggle.assertIsOn()
+    }
+
+    @Test
+    fun 自分のデータの取り込みは_直接配る版だけに出す() {
+        show(manualImport = true)
+        compose.onNodeWithText("ファイルから取り込む").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun GooglePlayの版には_自分のデータの取り込みを出さない() {
+        show(manualImport = false)
+        compose.onNodeWithText("データのない国は OpenStreetMap で調べる").performScrollTo().assertExists()
+        compose.onNodeWithText("ファイルから取り込む").assertDoesNotExist()
+        compose.onNodeWithText("自分で作ったデータ").assertDoesNotExist()
     }
 }

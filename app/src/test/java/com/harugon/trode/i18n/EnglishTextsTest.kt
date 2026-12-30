@@ -1,6 +1,9 @@
 package com.harugon.trode.i18n
 
+import android.app.Application
+import android.app.LocaleManager
 import android.content.Context
+import android.os.LocaleList
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -10,6 +13,7 @@ import com.harugon.trode.time.FakeClock
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.StatsPeriod
+import com.harugon.trode.timeline.TripRoutes
 import com.harugon.trode.ui.SearchResults
 import com.harugon.trode.ui.UiFormats
 import com.harugon.trode.ui.YearRecapText
@@ -70,6 +74,39 @@ class EnglishTextsTest {
         assertEquals(listOf("Walking", "Mon, Dec 28, 2026"), labels)
         RuntimeEnvironment.setQualifiers("ja-rJP")
         assertEquals(listOf("歩行", "2026年12月28日(月)"), labels)
+    }
+
+    @Test
+    fun `「アプリの言語」を決めていれば、画面を閉じて端末の言語に戻っても、決めた言語で書く`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = app.getSystemService(LocaleManager::class.java)
+        manager.applicationLocales = LocaleList.forLanguageTags("ja")
+        app.onConfigurationChanged(app.resources.configuration)
+        assertEquals("en", app.resources.configuration.locales[0].language)
+        assertEquals("歩行", MovementMode.WALKING.label)
+        assertEquals("2026年12月28日(月)", periodTitle(StatsPeriod.DAY, first, first))
+
+        // 「システムのデフォルト」に戻すと、端末の言語になる
+        manager.applicationLocales = LocaleList.getEmptyLocaleList()
+        app.onConfigurationChanged(app.resources.configuration)
+        assertEquals("Walking", MovementMode.WALKING.label)
+    }
+
+    @Test
+    fun `道路は英語名を先に使い、路線の集計で突き合わせる線路の名前は変えない`() {
+        val json = """
+            {"elements": [
+              {"type": "way", "id": 1, "tags": {"highway": "motorway", "name": "名神高速道路", "name:en": "Meishin Expressway"},
+               "geometry": [{"lat": 35.0, "lon": 135.0}, {"lat": 35.0, "lon": 135.1}]},
+              {"type": "way", "id": 2, "tags": {"highway": "primary", "name": "御堂筋"},
+               "geometry": [{"lat": 35.0, "lon": 135.0}, {"lat": 35.0, "lon": 135.1}]},
+              {"type": "way", "id": 3, "tags": {"railway": "rail", "name": "山手線", "name:en": "Yamanote Line"},
+               "geometry": [{"lat": 35.0, "lon": 135.0}, {"lat": 35.0, "lon": 135.1}]}
+            ]}
+        """
+        assertEquals(listOf("Meishin Expressway", "御堂筋", "山手線"), TripRoutes.parse(json).ways.map { it.name })
+        RuntimeEnvironment.setQualifiers("ja-rJP")
+        assertEquals(listOf("名神高速道路", "御堂筋", "山手線"), TripRoutes.parse(json).ways.map { it.name })
     }
 
     @Test

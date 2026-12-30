@@ -318,10 +318,11 @@ SIMULATION_RENDER=1 ./gradlew :app:testDebugUnitTest --tests '*TimelineSimulatio
   | OpenStreetMap の [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | 世界中で使え、駅の名前に強い。種類が細かい | 公開サーバーが混んでいて応答が遅いことがある |
 
   - 施設データ（地域データ）はアプリに入れず、使う人が選んでダウンロードします（`region/`）。
-    - 用意しているパックの一覧は `app/src/main/assets/regions.json`（国・容量・SHA-256・置いてあるリリース）。大きい国は経度で分け、1つを200MB未満にします
+    - 用意しているパックの一覧は `app/src/main/assets/regions.json`（国・容量・SHA-256・置いてあるリリース）。近い国をまとめ、大きい国は経度で分けて、1つを200MB未満にします（分け方は `tools/fsq/regions.json`）
     - どこから受け取るかは `RegionPackSource` だけを差し替えます。APK を直接配る版は GitHub Releases（`src/direct`）、Google Play 版は Play Asset Delivery のオンデマンドのパック（`src/play`。`-Ptrode.play=true`）
     - 何を勧めるかは `RegionAdvisor` が、ふだんの国（SIM・言語）と記録した場所のある国から決めます。初回の案内と、アプリを開いたときに一度だけ出し、選ぶまで何も受け取りません
-    - 新しく入ったら、それまでに名前が見つからなかった場所を調べ直します。自分で取り込んだ SQLite があれば、そちらを優先します
+    - 新しく入ったら、それまでに名前が見つからなかった場所を調べ直します。自分で取り込んだ SQLite があれば、そちらを優先します。
+      取り込みは APK を直接配る版だけに出します（`RegionPackSourceFactory.MANUAL_IMPORT`。Google Play 版では、前に取り込んだデータを消すことだけできます）
   - 検索先が FSQ OS Places のとき、どのデータで調べるかは、ユーザーの国ではなく**場所のある国**で決めます（`PlacePoiNamer.sourceFor`）。
     国は、同梱した国境のデータ（`CountryMap`。作り方は [tools/countries](../tools/countries/README.md)）で端末の中だけで調べます
     - 端末にその国のデータがある: 端末の中で探す
@@ -1204,6 +1205,7 @@ Google アナリティクス for Firebase で、知りたいことから決め�
 画面に出す文は `res/values/texts.xml`（英語）と `res/values-ja/texts.xml`（日本語）に置き、コードには名前だけを書きます。
 英語を既定（`values`）にしているので、日本語でも英語でもない端末では英語になります。
 端末の設定の「アプリの言語」にはこの2つを出します（`generateLocaleConfig`）。
+ここで決めた言語は、画面を閉じるとアプリの資源から消えて端末の言語に戻るので、`Texts` が覚えておき、通知など画面がない間の文にも使います。
 
 - **足し方**: 2つの `texts.xml` に同じ名前で足し、`txt(R.string.名前, 値…)` で取り出します（`i18n/Texts.kt`）。値は `%1$s` のように番号で差し込みます。
   数で形が変わる文は `<plurals>` と `txtCount` を使います。片方だけに足したり、差し込む値がずれたりすると `TextFilesTest` が失敗します

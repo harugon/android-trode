@@ -1,9 +1,14 @@
 package com.harugon.trode.timeline
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class CountryMapTest {
     private companion object { val map by lazy(CountryMap::load) }
@@ -41,4 +46,34 @@ class CountryMapTest {
         assertTrue(map.codes.size > 200)
         for (area in map.borders.municipalities) assertEquals(area.code, CountryMap.codeOf(area.name))
     }
+
+    @Test
+    fun `施設データの分け方（tools fsq regions json）に、どの国も1度だけ入っている`() {
+        val groups = dataGroups()
+        val countries = groups.flatMap { it.value }
+        assertEquals(countries.size, countries.toSet().size)
+        assertEquals("どのパックにも入っていない国", emptySet<String>(), map.codes.toSet() - countries.toSet())
+    }
+
+    /** 境界では本国に含まれる海外の領土は、データでは別の符号になっている。本国のパックに入れないと、入れても見つからない */
+    @Test
+    fun `境界で本国に含まれる海外の領土は、本国と同じパックに入っている`() {
+        val territories = mapOf(
+            "RE" to (-20.8823 to 55.4504), "GP" to (16.2411 to -61.5331), "MQ" to (14.6161 to -61.0588),
+            "GF" to (4.9372 to -52.3260), "YT" to (-12.7806 to 45.2278), "BQ" to (12.1500 to -68.2667),
+            "SJ" to (78.2232 to 15.6267), "CX" to (-10.4217 to 105.6791), "CC" to (-12.1571 to 96.8225)
+        )
+        val groups = dataGroups()
+        for ((territory, position) in territories) {
+            val country = map.at(position.first, position.second)
+            val pack = groups.entries.single { territory in it.value }
+            assertTrue("$territory は $country のパックに入れる（いまは ${pack.key}）", country in pack.value)
+        }
+    }
+
+    /** まとまりの名前 → 国 */
+    private fun dataGroups(): Map<String, List<String>> =
+        Json.parseToJsonElement(File("../tools/fsq/regions.json").readText()).jsonObject.getValue("groups").jsonArray.associate { group ->
+            group.jsonObject.getValue("id").jsonPrimitive.content to group.jsonObject.getValue("countries").jsonArray.map { it.jsonPrimitive.content }
+        }
 }

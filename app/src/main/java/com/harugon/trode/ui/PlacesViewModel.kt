@@ -88,7 +88,7 @@ enum class PlacesMode(@param:StringRes private val labelRes: Int) {
     PLACES(R.string.places),
     LINES(R.string.trips),
     RAILWAYS(R.string.rail),
-    MUNICIPALITIES(R.string.municipalities);
+    MUNICIPALITIES(R.string.municipalities_mode);
 
     val label: String get() = txt(labelRes)
 
