@@ -51,13 +51,15 @@ GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュ�
 
 Google Play は、Play 以外の方法で自分を更新するアプリを認めていない。更新の処理か権限が AAB に残っていると、`.github/ci/check_play.py` が見つけてビルドを止める。
 
-### 内部テストへの自動の公開
+### クローズド テストへの自動の公開
 
-下の準備をすると、main に入るたびに、`release.yml` の `play-internal` が同じ AAB を内部テストに公開する（`.github/ci/play_upload.py`）。リリースノートは GitHub Releases と同じ文の、先頭500文字まで。準備していなければ、このジョブは動かない。
+下の準備をすると、main に入るたびに、`release.yml` の `play-closed` が同じ AAB をクローズド テスト（`alpha` のトラック）に公開する（`.github/ci/play_upload.py`）。リリースノートは GitHub Releases と同じ文の、先頭500文字まで。準備していなければ、このジョブは動かない。
 
 - GitHub Releases に置いたあとに動くので、失敗しても APK の配信は終わっている。直してから、失敗したジョブだけをやり直せる
 - アプリをまだ一度も公開していない（Play Console で「下書き」の）間は、下書きのリリースになる。公開のボタンは Play Console で押す
-- Play Console で審査中の変更があるときは、審査を取り消さずに失敗にする
+- クローズド テストのリリースは、テスターに届く前に Google が審査する
+- Play Console で審査中の変更があるときは、審査を取り消さずに失敗にする。審査が終わってから、失敗したジョブだけをやり直す
+- Play Console で保存しただけで、まだ審査に送っていない変更があると、一緒に審査に送られることがある
 
 準備は1回だけ。鍵のファイルは作らず、このリポジトリの main の実行だけがログインできるようにする。
 

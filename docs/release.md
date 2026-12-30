@@ -2,7 +2,7 @@
 
 main に入ると、GitHub Actions（`.github/workflows/release.yml`）がテストと署名を行い、署名済み APK を GitHub Releases に置く。同じリリースに `update.json` と `SHA256SUMS.txt` も添える。配信先の URL（`TRODE_UPDATE_BASE_URL`）を渡して作った配布版では、起動時と設定 → アプリについて → アップデートから、新しい版を入れられる。URL を渡さないビルドには、この自動アップデートは処理も権限も入らない。
 
-同じ実行で、アプリ内更新を抜いた Google Play 用の AAB も作り、Artifacts（`play-aab`）に置く。準備をしてあれば、Google Play の内部テストにも公開する。どちらも [store.md](store.md) にある。
+同じ実行で、アプリ内更新を抜いた Google Play 用の AAB も作り、Artifacts（`play-aab`）に置く。準備をしてあれば、Google Play のクローズド テストにも公開する。どちらも [store.md](store.md) にある。
 
 パッケージ名は `com.harugon.trode`、Firebase のプロジェクトは `trode-ec9ef`。版の名前とタグは GitHub Actions の実行番号で、`0.1.<実行番号>` と `v0.1.<実行番号>`。実行番号はワークフローごとに増えるので、あとから作った配信ほど大きい。版の番号（versionCode）は、手元のビルドではビルドした時刻（2025-01-01 00:00 UTC からの時間数）。同じ1時間の中なら同じ番号になり、Android は同じ番号でも上書きできる。あとの時間のビルドは番号が大きくなり、入っているものの上に入れられる。
 
@@ -24,7 +24,7 @@ main に入ると、GitHub Actions（`.github/workflows/release.yml`）がテス
 | `GOOGLE_SERVICES_JSON` | `google-services.json` の中身をそのまま |
 | `OPEN_PLACES_API_KEY`（任意） | Open Places の検索 |
 
-任意の Variables は `DROPBOX_APP_KEY`・`TRODE_SUPPORT_EMAIL`・`TRODE_UPDATE_BASE_URL`・`FSQ_JP_SHA256`と、内部テストへの公開に使う `PLAY_WORKLOAD_IDENTITY_PROVIDER`・`PLAY_SERVICE_ACCOUNT`（[store.md](store.md)）。秘密の値は GitHub の Secrets にだけ置き、リポジトリには入れない。
+任意の Variables は `DROPBOX_APP_KEY`・`TRODE_SUPPORT_EMAIL`・`TRODE_UPDATE_BASE_URL`・`FSQ_JP_SHA256`と、クローズド テストへの公開に使う `PLAY_WORKLOAD_IDENTITY_PROVIDER`・`PLAY_SERVICE_ACCOUNT`（[store.md](store.md)）。秘密の値は GitHub の Secrets にだけ置き、リポジトリには入れない。
 
 クラッシュの送信（Firebase Crashlytics）と利用状況の計測は、同じ `google-services.json` で動く。どれも、アプリの中で同意した人の分だけを送る。クラッシュを見るには、Firebase コンソールの Crashlytics を開いておく。
 
