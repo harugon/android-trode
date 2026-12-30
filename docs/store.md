@@ -51,7 +51,40 @@ GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュ�
 
 Google Play は、Play 以外の方法で自分を更新するアプリを認めていない。更新の処理か権限が AAB に残っていると、`.github/ci/check_play.py` が見つけてビルドを止める。
 
-手元で作るとき:
+### 内部テストへの自動の公開
+
+下の準備をすると、main に入るたびに、`release.yml` の `play-internal` が同じ AAB を内部テストに公開する（`.github/ci/play_upload.py`）。リリースノートは GitHub Releases と同じ文の、先頭500文字まで。準備していなければ、このジョブは動かない。
+
+- GitHub Releases に置いたあとに動くので、失敗しても APK の配信は終わっている。直してから、失敗したジョブだけをやり直せる
+- アプリをまだ一度も公開していない（Play Console で「下書き」の）間は、下書きのリリースになる。公開のボタンは Play Console で押す
+- Play Console で審査中の変更があるときは、審査を取り消さずに失敗にする
+
+準備は1回だけ。鍵のファイルは作らず、このリポジトリの main の実行だけがログインできるようにする。
+
+1. Play Console で、最初の AAB を手で上げる（API は、1つも上がっていないアプリには使えない）。
+2. [Cloud Shell](https://shell.cloud.google.com/) で次を実行する。最後に出る2つの値を使う。
+
+```bash
+PROJECT=trode-ec9ef
+NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+ACCOUNT="play-upload@$PROJECT.iam.gserviceaccount.com"
+gcloud services enable androidpublisher.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com --project="$PROJECT"
+gcloud iam service-accounts create play-upload --project="$PROJECT" --display-name="Play upload"
+gcloud iam workload-identity-pools create github --project="$PROJECT" --location=global
+gcloud iam workload-identity-pools providers create-oidc trode --project="$PROJECT" --location=global \
+  --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+  --attribute-condition="assertion.repository_id == '1512376546' && assertion.ref == 'refs/heads/main'"
+gcloud iam service-accounts add-iam-policy-binding "$ACCOUNT" --project="$PROJECT" --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/github/attribute.repository_id/1512376546"
+echo "PLAY_SERVICE_ACCOUNT=$ACCOUNT"
+echo "PLAY_WORKLOAD_IDENTITY_PROVIDER=projects/$NUMBER/locations/global/workloadIdentityPools/github/providers/trode"
+```
+
+3. Play Console の「ユーザーと権限」で、`PLAY_SERVICE_ACCOUNT` のアドレスを招待する。アプリの権限で Trode だけを選び、テスト版のトラックに公開する権限を付ける（製品版の権限は付けない）。
+4. GitHub の Settings → Secrets and variables → Actions → **Variables** に、2つの値を同じ名前で入れる。
+
+### 手元で作るとき
 
 ```bash
 ./gradlew :app:bundleRelease -Ptrode.updater=false
@@ -89,14 +122,16 @@ Play App Signing の鍵が GitHub Releases の APK と違うと、互いに上�
 
 | データ | 答え | 理由 |
 |---|---|---|
-| 正確な位置情報 | 収集する・任意の機能と、アプリの機能のため | 住所の変換、オンにしたときの経路の判定、施設の検索で、座標を外部へ送る |
-| おおよその位置情報 | 収集する（Firebase を入れるとき）・分析 | Google が IP アドレスから推定する |
-| アプリの操作・診断・クラッシュログ | 収集する（Firebase を入れるとき）・任意・分析 | 同意したときだけ送る |
-| デバイスまたはその他の ID | 収集する（Firebase を入れるとき）・任意・分析 | このアプリだけで使うランダムな ID |
+| 正確な位置情報 | 収集・共有する。必須。アプリの機能 | 住所を調べるため、滞在した場所の座標を自動で Google へ送る（オフにできない）。オンにしたときの経路の判定と施設の検索でも、外部へ送る |
+| おおよその位置情報 | 収集する（Firebase を入れるとき）。任意。分析 | Google が IP アドレスから推定する |
+| アプリの操作・クラッシュログ・診断・その他のパフォーマンス | 収集する（Firebase を入れるとき）。任意。分析 | 同意したときだけ送る |
+| デバイスまたはその他の ID | 収集する（Firebase を入れるとき）。任意。分析 | このアプリだけで使うランダムな ID |
+| フィットネス情報（歩数など）・その他のユーザー作成コンテンツ（メモ） | 収集する（Dropbox を入れるとき）。任意。アプリの機能 | つないだときだけ、利用者の Dropbox に送るバックアップに入る |
 | 写真、連絡先、メッセージ、支払い情報 | 収集しない | 写真は端末の中で表示するだけ |
 
-- 送信中の暗号化: 「はい」と答える前に、Webhook を確かめる。家庭内・VPN 内の送信先には http でも送れる。利用者が自分で決めた送信先への送信
-- データの削除: 端末の中の記録は、アプリの中で消せる。アカウントはない
+- 送信中の暗号化: はい。Webhook だけは、利用者が決めた家庭内・VPN 内の送信先に http でも送れる
+- データの削除のリクエスト: いいえ。端末の中の記録はアプリの中で消せるが、Firebase に送った分は消せない
+- アカウント: 作れない
 - 広告: なし
 
 ## コンテンツのレーティング
