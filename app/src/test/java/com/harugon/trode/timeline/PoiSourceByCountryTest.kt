@@ -102,4 +102,17 @@ class PoiSourceByCountryTest {
         assertEquals(listOf("NY Shop"), runBlocking { both.queryNearby(40.75, -73.99, 100.0)?.map { it.name } })
         runBlocking { both.delete() }
     }
+
+    @Test
+    fun `日付変更線の近くでは、線の両側の施設を引く`() {
+        val fj = RegionPack("fj", listOf("FJ"), tag = "t", sha256 = "s", size = 1, places = 1, release = "2026-12-17")
+        val files = listOf(
+            InstalledRegion(fj, fsqpFile(File(context.cacheDir, "west.fsqp"), "West Shop", -16.8, 179.9998)),
+            InstalledRegion(fj, fsqpFile(File(context.cacheDir, "east.fsqp"), "East Shop", -16.8, -179.9998))
+        )
+        val store = FsqPlacesStore(context, object : RegionFiles { override val installed = files }, RegionCatalog(listOf(fj)))
+        for (lng in listOf(179.9999, -179.9999)) {
+            assertEquals(setOf("West Shop", "East Shop"), runBlocking { store.queryNearby(-16.8, lng, 100.0) }?.map { it.name }?.toSet())
+        }
+    }
 }

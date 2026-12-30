@@ -87,7 +87,7 @@ class DriftProfiles internal constructor(internal val places: List<Place>) {
                     if (seen.size < MIN_STAYS || distances.size < MIN_POINTS) null else GeoMath.percentile(distances, 0.8)
                 }
                 if (reach.all { it == null }) null
-                else Place(GeoMath.median(stays.map { it.latitude }), GeoMath.median(stays.map { it.longitude }), reach)
+                else Place(GeoMath.median(stays.map { it.latitude }), GeoMath.medianLongitude(stays.map { it.longitude }), reach)
             }
             return if (places.isEmpty()) null else DriftProfiles(places)
         }
@@ -107,7 +107,7 @@ class DriftProfiles internal constructor(internal val places: List<Place>) {
         }
 
         private fun directionOf(latitude: Double, longitude: Double, p: LocationEntity): Int {
-            val east = (p.longitude - longitude) * cos(Math.toRadians(latitude))
+            val east = GeoMath.longitudeDelta(longitude, p.longitude) * cos(Math.toRadians(latitude))
             val turn = atan2(east, p.latitude - latitude) / (2 * PI)
             return Math.floorMod(Math.round(turn * DIRECTIONS).toInt(), DIRECTIONS)
         }

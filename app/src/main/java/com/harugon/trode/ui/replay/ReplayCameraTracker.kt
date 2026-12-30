@@ -348,14 +348,13 @@ class ReplayCameraTracker {
         /** 2つのカメラの間（向きは近い方へ回る） */
         internal fun interpolate(from: ReplayCameraPose, to: ReplayCameraPose, f: Double): ReplayCameraPose = ReplayCameraPose(
             latitude = from.latitude + (to.latitude - from.latitude) * f,
-            longitude = wrapLongitude(from.longitude + ReplayCameraPolicy.shortestDelta(from.longitude, to.longitude) * f),
+            longitude = GeoMath.interpolateLongitude(from.longitude, to.longitude, f),
             zoom = from.zoom + (to.zoom - from.zoom) * f,
             bearing = ReplayCameraPolicy.normalizeAngle(from.bearing + ReplayCameraPolicy.shortestDelta(from.bearing, to.bearing) * f),
             tilt = from.tilt + (to.tilt - from.tilt) * f,
             anchor = from.anchor + (to.anchor - from.anchor) * f
         )
 
-        private fun wrapLongitude(longitude: Double): Double = ((longitude + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
 
         /**
          * 向け直す動きを見せずに切り替えるほど、今のカメラが目標から離れているか
@@ -381,7 +380,7 @@ class ReplayCameraTracker {
 
         private fun same(a: ReplayCameraPose, b: ReplayCameraPose): Boolean =
             abs(a.latitude - b.latitude) < SAME_POSITION &&
-                abs(a.longitude - b.longitude) < SAME_POSITION &&
+                abs(GeoMath.longitudeDelta(a.longitude, b.longitude)) < SAME_POSITION &&
                 abs(a.zoom - b.zoom) < SAME_ZOOM &&
                 abs(ReplayCameraPolicy.shortestDelta(a.bearing, b.bearing)) < SAME_ANGLE &&
                 abs(a.tilt - b.tilt) < SAME_ANGLE &&

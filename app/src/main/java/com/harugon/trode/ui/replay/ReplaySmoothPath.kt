@@ -59,7 +59,7 @@ object ReplaySmoothPath {
             if (j > i && points[j].fixTime - points[i].fixTime >= STOP_MS) {
                 val stop = points.subList(i, j + 1)
                 val lat = stop.sumOf { it.latitude } / stop.size
-                val lng = stop.sumOf { it.longitude } / stop.size
+                val lng = GeoMath.meanLongitude(stop.map { it.longitude })
                 stop.mapTo(out) { it.copy(latitude = lat, longitude = lng) }
                 i = j + 1
             } else {
@@ -141,7 +141,7 @@ object ReplaySmoothPath {
             out += a.copy(
                 fixTime = time,
                 latitude = a.latitude + (b.latitude - a.latitude) * u + o.y * scale / METERS_PER_DEGREE,
-                longitude = a.longitude + (b.longitude - a.longitude) * u + o.x * scale / metersPerDegreeLng(a.latitude),
+                longitude = GeoMath.normalizeLongitude(GeoMath.interpolateLongitude(a.longitude, b.longitude, u) + o.x * scale / metersPerDegreeLng(a.latitude)),
                 bearing = between(a.bearing, b.bearing) { x, y -> x + ReplayCameraPolicy.shortestDelta(x, y) * u },
                 bearingAccuracy = between(a.bearingAccuracy, b.bearingAccuracy) { x, y -> max(x, y) },
                 speed = between(a.speed, b.speed) { x, y -> x + (y - x) * u }

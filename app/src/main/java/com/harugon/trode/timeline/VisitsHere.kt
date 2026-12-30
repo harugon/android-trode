@@ -107,8 +107,8 @@ object VisitsHere {
         val height = area.radiusMeters * factor / METERS_PER_DEGREE
         val width = height / cos(Math.toRadians(area.latitude)).coerceAtLeast(0.01)
         fun outside(a: Int, b: Int): Boolean {
-            val x1 = path.longitude(a) - area.longitude
-            val x2 = path.longitude(b) - area.longitude
+            val x1 = GeoMath.longitudeDelta(area.longitude, path.longitude(a))
+            val x2 = x1 + GeoMath.longitudeDelta(path.longitude(a), path.longitude(b))
             val y1 = path.latitude(a) - area.latitude
             val y2 = path.latitude(b) - area.latitude
             return (x1 > width && x2 > width) || (x1 < -width && x2 < -width) || (y1 > height && y2 > height) || (y1 < -height && y2 < -height)
@@ -134,14 +134,14 @@ object VisitsHere {
 
     internal fun crosses(path: MovementPath, area: HereArea): Boolean {
         val scale = METERS_PER_DEGREE * cos(Math.toRadians(area.latitude)).coerceAtLeast(0.01)
-        fun x(i: Int) = (path.longitude(i) - area.longitude) * scale
+        fun x(i: Int) = GeoMath.longitudeDelta(area.longitude, path.longitude(i)) * scale
         fun y(i: Int) = (path.latitude(i) - area.latitude) * METERS_PER_DEGREE
         if (path.size == 0) return false
         var ax = x(0)
         var ay = y(0)
         if (hypot(ax, ay) <= area.radiusMeters) return true
         for (i in 1 until path.size) {
-            val bx = x(i)
+            val bx = ax + GeoMath.longitudeDelta(path.longitude(i - 1), path.longitude(i)) * scale
             val by = y(i)
             // 円から見て両端が同じ側に離れていれば、調べるまでもない（ほとんどの線はここで終わる）
             val r = area.radiusMeters
@@ -152,7 +152,7 @@ object VisitsHere {
                 val t = if (length == 0.0) 0.0 else (-(ax * dx + ay * dy) / length).coerceIn(0.0, 1.0)
                 if (hypot(ax + dx * t, ay + dy * t) <= r) return true
             }
-            ax = bx
+            ax = x(i)
             ay = by
         }
         return false

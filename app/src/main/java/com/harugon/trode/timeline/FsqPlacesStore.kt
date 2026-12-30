@@ -121,13 +121,19 @@ class FsqPlacesStore @Inject constructor(
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 if (!isAvailable) return@withLock null
-                val box = FsqOsPlaces.boundingBox(latitude, longitude, radiusM)
-                val manual = if (_manual.value != null) queryManual(box) else null
+                // 日付変更線をまたぐときは、両側を別々に引く
+                val boxes = FsqOsPlaces.boundingBoxes(latitude, longitude, radiusM)
+                val manual = if (_manual.value != null) queryAll(boxes, ::queryManual) else null
                 if (!manual.isNullOrEmpty() || regions.installed.isEmpty()) return@withLock manual
-                val packs = regions.installed.mapNotNull { queryPack(it.file, box) }
+                val packs = regions.installed.mapNotNull { pack -> queryAll(boxes) { queryPack(pack.file, it) } }
                 if (packs.isEmpty()) manual else packs.flatten().distinctBy { it.fsqPlaceId }
             }
         }
+
+    /** 範囲を1つずつ引いてまとめる（1つでも読めなければ null） */
+    private fun queryAll(
+        boxes: List<FsqOsPlaces.BoundingBox>, query: (FsqOsPlaces.BoundingBox) -> List<FsqOsPlaces.Row>?
+    ): List<FsqOsPlaces.Row>? = boxes.flatMap { query(it) ?: return null }.distinctBy { it.fsqPlaceId }
 
     /** 地域データから引く（読めなければ null） */
     private fun queryPack(file: File, box: FsqOsPlaces.BoundingBox): List<FsqOsPlaces.Row>? = try {

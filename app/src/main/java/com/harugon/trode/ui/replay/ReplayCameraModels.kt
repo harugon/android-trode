@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.replay
 
+import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.ui.DayReplay
 import com.harugon.trode.ui.ReplaySpeed
 
@@ -50,7 +51,8 @@ data class ReplayBounds(val south: Double, val west: Double, val north: Double, 
         /** 点の並びを囲む範囲（点がなければ null） */
         fun of(latitudes: List<Double>, longitudes: List<Double>): ReplayBounds? {
             if (latitudes.isEmpty() || longitudes.isEmpty()) return null
-            return ReplayBounds(latitudes.min(), longitudes.min(), latitudes.max(), longitudes.max())
+            val span = GeoMath.longitudeSpan(longitudes)
+            return ReplayBounds(latitudes.min(), span.start, latitudes.max(), span.endInclusive)
         }
     }
 }

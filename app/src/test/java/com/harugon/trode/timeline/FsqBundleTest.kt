@@ -54,4 +54,40 @@ class FsqBundleTest {
         assertTrue(bundle.query(FsqOsPlaces.boundingBox(35.01, 139.01, 10.0)).isEmpty())
         assertTrue(bundle.query(FsqOsPlaces.boundingBox(45.0, 143.0, 50.0)).isEmpty())
     }
+
+    @Test
+    fun datelineTiles() {
+        fun tile(offset: Int, id: Int, name: String): ByteArray {
+            val bytes = ByteArrayOutputStream()
+            DataOutputStream(DeflaterOutputStream(bytes)).use {
+                it.writeShort(0)
+                it.writeShort(offset)
+                it.writeShort(2)
+                it.write(ByteArray(12) { id.toByte() })
+                it.writeUTF(name)
+            }
+            return bytes.toByteArray()
+        }
+        val west = tile(100, 1, "西店")
+        val east = tile(19900, 2, "東店")
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use {
+            it.writeBytes("FSQ12026-11-17")
+            it.writeInt(2)
+            it.writeShort(1)
+            it.writeShort(2)
+            it.writeUTF("Retail")
+            it.writeInt(2)
+            it.writeInt(4500 * 20000)
+            it.writeInt(0)
+            it.writeInt(4500 * 20000 + 17999)
+            it.writeInt(west.size)
+            it.write(west)
+            it.write(east)
+        }
+        val bundle = FsqBundle(ByteBuffer.wrap(bytes.toByteArray()))
+        val rows = FsqOsPlaces.boundingBoxes(0.0, 179.9999, 100.0).flatMap(bundle::query)
+        assertEquals(setOf("西店", "東店"), rows.map { it.name }.toSet())
+        assertTrue(rows.all { GeoMath.distance(0.0, 179.9999, it.latitude, it.longitude) < 100.0 })
+    }
 }

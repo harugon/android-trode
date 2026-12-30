@@ -155,7 +155,7 @@ object ReplayCameraPolicy {
         if (b.fixTime - a.fixTime > TripProfiles.MAX_GAP_MS) return null
         val f = if (b.fixTime == a.fixTime) 0.0 else (time - a.fixTime).toDouble() / (b.fixTime - a.fixTime)
         val lat = a.latitude + (b.latitude - a.latitude) * f
-        val lng = a.longitude + (b.longitude - a.longitude) * f
+        val lng = GeoMath.interpolateLongitude(a.longitude, b.longitude, f)
         val lookahead = lookaheadM ?: when (item.mode) {
             MovementMode.WALKING, MovementMode.RUNNING -> WALK_HEADING_LOOKAHEAD_M
             else -> VEHICLE_HEADING_LOOKAHEAD_M
@@ -270,7 +270,7 @@ object ReplayCameraPolicy {
         }
         return ReplayCameraPose(
             latitude = latitudeOf((y1 + y2) / 2),
-            longitude = longitudeOf((x1 + x2) / 2),
+            longitude = GeoMath.normalizeLongitude(longitudeOf((x1 + x2) / 2)),
             zoom = clampZoom(zoom, maxZoom, OVERVIEW_MIN_ZOOM),
             bearing = 0.0,
             tilt = 0.0,

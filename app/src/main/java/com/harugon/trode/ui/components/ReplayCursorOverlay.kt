@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.components
 
+import com.harugon.trode.timeline.GeoMath
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -61,7 +62,7 @@ internal const val NAV_ARROW_AHEAD_DP = 16.0
 internal fun pointAhead(from: LatLng, heading: Double, meters: Double): LatLng {
     val rad = Math.toRadians(heading)
     val lat = from.latitude + meters * cos(rad) / METERS_PER_DEGREE
-    val lng = from.longitude + meters * sin(rad) / (METERS_PER_DEGREE * cos(Math.toRadians(from.latitude)))
+    val lng = GeoMath.normalizeLongitude(from.longitude + meters * sin(rad) / (METERS_PER_DEGREE * cos(Math.toRadians(from.latitude))))
     return LatLng(lat, lng)
 }
 
