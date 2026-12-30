@@ -2736,15 +2736,22 @@
     <string name="mapbox_streets" translatable="false">Mapbox Streets</string>
     <string name="view_2d" translatable="false">2D</string>
     <string name="movie_title">Trip movie</string>
-    <string name="movie_week">Last 7 days</string>
+    <string name="movie_no_home">No home is saved, so routes around it stay visible. Routes within %1$d m of a saved workplace are hidden.</string>
+    <string name="movie_hidden">Routes within %1$d m of home and work are hidden.</string>
+    <string name="movie_offline">Could not load the map, so a simple built-in map is used.</string>
+    <string name="movie_pick_dates">Pick dates</string>
+    <string name="movie_visited_prefectures">Prefectures visited  %1$d</string>
+    <string name="movie_visited_places">Places visited  %1$d</string>
+    <string name="movie_times">×%1$d</string>
+    <string name="movie_pattern_year">y</string>
+    <string name="movie_pattern_month">MMM</string>
+    <string name="movie_pattern_day">MMM d</string>
+    <string name="movie_pattern_weekday">EEE</string>
     <string name="movie_time">%1$d / %2$d s</string>
-    <string name="movie_duration">Length</string>
-    <string name="movie_seconds">%1$d s</string>
     <string name="movie_export">Export MP4</string>
     <string name="movie_stop">Cancel export (%1$d%%)</string>
     <string name="movie_share">Share video</string>
     <string name="movie_share_saved">Share saved video</string>
-    <string name="movie_info">Recorded routes only. Map by OpenFreeMap. The recap estimates days per region from visible routes (prefectures in Japan, countries elsewhere).</string>
     <string name="movie_confirm">Save video?</string>
     <string name="movie_warning">Check dates, routes and place names before sharing.\n\n%1$d × %2$d · %3$d s · No audio</string>
     <string name="movie_loading">Loading routes…</string>
@@ -2755,27 +2762,6 @@
     <string name="movie_saved">Saved to Movies/Trode</string>
     <string name="movie_canceled">Export canceled</string>
     <string name="movie_error">Could not export the video. Check available storage.</string>
-    <string name="movie_summary">Days: %1$d · Regions: %2$d</string>
-    <string name="movie_days">%1$d d</string>
-    <string name="movie_unmasked">Location masking is off.</string>
-    <string name="movie_missing">No saved location for %1$s. Routes there remain visible.</string>
-    <string name="movie_hidden">Routes within %2$d m of saved locations (%1$d) are hidden.</string>
-    <string name="movie_format">Aspect ratio</string>
-    <string name="movie_theme">Map</string>
-    <string name="movie_color">Color</string>
-    <string name="movie_camera">Camera</string>
-    <string name="movie_auto">Auto</string>
-    <string name="movie_follow">Follow</string>
-    <string name="movie_overview">Overview</string>
-    <string name="movie_trail">Trail</string>
-    <string name="movie_pink">Pink</string>
-    <string name="movie_mask">Hide near home</string>
-    <string name="movie_off">Off</string>
-    <string name="movie_work">Also hide near work</string>
-    <string name="movie_ending">Show regional recap</string>
-    <string name="movie_settings">Movie settings</string>
-    <string name="movie_atlas">Offline</string>
-    <string name="movie_atlas_info">Offline boundaries only. Regional counts estimate days from visible routes.</string>
     <string name="cm_title">Custom maps</string>
     <string name="cm_intro">Select a saved map for each use. Tap again to restore the built-in map. Check the listed hosts and provider terms before use.</string>
     <string name="cm_local">No external sources declared</string>
@@ -2810,9 +2796,4 @@
     <string name="lookup_imported">This place comes from imported records</string>
     <string name="lookup_dismissed">“%1$s” is on for this place</string>
     <string name="lookup_off">“%1$s” is off in Settings</string>
-    <string name="movie_range">Map range</string>
-    <string name="movie_range_prefecture">Regional (~150 km)</string>
-    <string name="movie_range_country">Country (~2,000 km)</string>
-    <string name="movie_range_route">Fit the route</string>
-    <string name="movie_range_warning">Short routes may be shown close enough to make out streets and buildings. Choose another range for videos you share publicly.</string>
 </resources>

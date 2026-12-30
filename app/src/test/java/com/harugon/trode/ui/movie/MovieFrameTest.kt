@@ -3,67 +3,94 @@ package com.harugon.trode.ui.movie
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import com.harugon.trode.timeline.CountryMap
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.MovementPath
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
+import com.harugon.trode.timeline.MunicipalityMap
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.IOException
+import java.time.LocalDate
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "ja-rJP")
 class MovieFrameTest {
-    @Test fun rewindErasesTheTrailAndMatchesDirectSeek() {
-        val route = MovementPath(MovementMode.WALKING, doubleArrayOf(139.0, 35.0, 139.01, 35.0, 139.02, 35.0))
-        val track = MovieTrack.build(listOf(route), ZoneOffset.UTC)!!
-        val map = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
-        val output = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        val frame = MovieFrame(track, map, MovieOptions(camera = CameraMode.OVERVIEW, ending = false))
-        frame.draw(canvas, 1f)
-        assertNotEquals(Color.WHITE, output.getPixel(300, 360))
-        assertNotEquals(Color.WHITE, output.getPixel(500, 360))
-        frame.draw(canvas, 0.25f)
-        assertNotEquals(Color.WHITE, output.getPixel(180, 360))
-        assertEquals(Color.WHITE, output.getPixel(300, 360))
-        assertEquals(Color.WHITE, output.getPixel(500, 360))
-        val direct = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-        MovieFrame(track, map, MovieOptions(camera = CameraMode.OVERVIEW, ending = false)).draw(Canvas(direct), 0.25f)
-        org.junit.Assert.assertTrue(output.sameAs(direct))
+    private val none = MovieVisits(emptyList(), false)
+
+    private fun plain(color: Int) = TileSource {
+        Bitmap.createBitmap(TILE_PIXELS, TILE_PIXELS, Bitmap.Config.RGB_565).apply { eraseColor(color) }
     }
 
-    @Test fun cameraAndRecapAreIndependentOfFrameOrder() {
-        val first = MovementPath(MovementMode.WALKING, doubleArrayOf(139.0, 35.0, 139.01, 35.01))
-        val last = MovementPath(MovementMode.BICYCLE, doubleArrayOf(139.01, 35.01, 139.025, 35.0))
+    private fun MovieFrame.render(seconds: Double): Bitmap = runBlocking {
+        prepare(seconds)
+        Bitmap.createBitmap(format.videoWidth, format.videoHeight, Bitmap.Config.ARGB_8888).also {
+            draw(Canvas(it).apply { scale(1.5f, 1.5f) }, seconds)
+        }
+    }
+
+    private fun ride(): MovieTrack {
+        val route = MovementPath(MovementMode.VEHICLE, doubleArrayOf(136.0, 35.0, 137.0, 35.0, 138.0, 35.0), 0, 3_600_000)
+        return MovieTrack.build(listOf(route), ZoneOffset.UTC, LocalDate.of(1970, 1, 1), LocalDate.of(1970, 1, 1))!!
+    }
+
+    @Test fun `どの順で描いても同じ画になる`() {
         for (format in MovieFormat.entries) {
-            val track = MovieTrack.build(listOf(first, last), ZoneOffset.UTC, format) { _, _ -> MovieArea("A", "B") }!!
-            val map = Bitmap.createBitmap(format.width, format.height, Bitmap.Config.ARGB_8888)
-            map.eraseColor(Color.DKGRAY)
-            val output = Bitmap.createBitmap(format.width, format.height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(output)
-            val options = MovieOptions(format = format)
-            val frame = MovieFrame(track, map, options)
-            frame.draw(canvas, 0.6f)
-            val check = output.copy(Bitmap.Config.ARGB_8888, false)
-            frame.draw(canvas, 1f)
-            assertNotEquals(Color.DKGRAY, output.getPixel(format.width / 2, format.height / 2))
-            frame.draw(canvas, 0.1f)
-            frame.draw(canvas, 0.6f)
-            org.junit.Assert.assertTrue(check.sameAs(output))
+            val frame = MovieFrame(ride(), format, MovieTiles(plain(Color.DKGRAY)), MovieSample.visits, true, "credit")
+            val middle = frame.render(8.0)
+            val end = frame.render(frame.track.total)
+            assertFalse(middle.sameAs(end))
+            frame.render(2.0)
+            assertTrue(middle.sameAs(frame.render(8.0)))
         }
     }
 
-    @Test fun outsideTheWorldIsFilledFromTheEdgeOfTheMap() {
-        val map = Bitmap.createBitmap(10, 20, Bitmap.Config.ARGB_8888).apply {
-            eraseColor(Color.GREEN)
-            for (x in 0 until 10) { setPixel(x, 0, Color.BLUE); setPixel(x, 19, Color.WHITE) }
+    @Test fun `線は通り過ぎた所までしか描かない`() {
+        val frame = MovieFrame(ride(), MovieFormat.SQUARE, MovieTiles(plain(Color.BLACK)), none, true, "credit")
+        // 冒頭は経路の全体が入る広さなので、線を引く所は分かっている
+        fun lit(image: Bitmap) = (170 until 910).count { x -> (480 until 640).any { y -> Color.red(image.getPixel(x, y)) > 180 } }
+        assertTrue(lit(frame.render(0.0)) < 30)
+        assertTrue(lit(frame.render(frame.track.total)) > 600)
+    }
+
+    @Test fun `読めていない地図は、粗い地図で代わりに描く`() = runBlocking {
+        val tiles = MovieTiles { id -> if (id.z > 2) throw IOException() else plain(Color.BLUE).load(id) }
+        val frame = MovieFrame(ride(), MovieFormat.SQUARE, tiles, none, true, "credit")
+        val needed = frame.tilesAt(8.0)
+        assertTrue(needed.all { it.z > 2 })
+        assertThrows(IOException::class.java) { runBlocking { frame.prepare(8.0) } }
+        assertFalse("失敗したものを、読み続けない", tiles.wanted(needed.first()))
+        var parent = needed.first()
+        while (parent.z > 0) parent = parent.parent
+        tiles.load(parent)
+        val image = Bitmap.createBitmap(720, 720, Bitmap.Config.ARGB_8888)
+        frame.draw(Canvas(image), 8.0)
+        assertTrue(Color.blue(image.getPixel(700, 360)) > 240)
+    }
+
+    // 架空の1年を、アプリに入っている地図で描く。build/movie-sample を作ってから動かすと、画を書き出す
+    @Test fun `1年分を端まで描ける`() {
+        val japan = MunicipalityMap.load()
+        val source = AtlasTiles(CountryMap.load().paintable { it }, japan)
+        val dir = File("build/movie-sample")
+        val track = MovieSample.track(japan)
+        for (format in MovieFormat.entries) {
+            val frame = MovieFrame(track, format, MovieTiles(source), MovieSample.visits, true, "Natural Earth")
+            val times = if (dir.isDirectory) listOf(0.0, 12.0, 24.0, 36.0, 50.0, track.total) else listOf(track.total)
+            for (time in times) {
+                val image = frame.render(time)
+                assertEquals(1080, minOf(image.width, image.height))
+                val colors = (0 until image.width step 5).mapTo(mutableSetOf()) { image.getPixel(it, image.height * 2 / 5) }
+                assertTrue("地図が入っている（${colors.size}色）", colors.size > 3)
+                if (dir.isDirectory) File(dir, "$format-${time.toInt()}.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
         }
-        val filled = fillOutsideWorld(map, MapSlice(5, 20, 0.0), 40)
-        assertEquals(40, filled.height)
-        assertEquals(listOf(Color.BLUE, Color.BLUE, Color.GREEN, Color.WHITE, Color.WHITE), listOf(0, 5, 15, 24, 39).map { filled.getPixel(5, it) })
-        org.junit.Assert.assertSame(map, fillOutsideWorld(map, MapSlice(0, 20, 0.0), 20))
     }
 }

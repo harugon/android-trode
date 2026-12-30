@@ -1,8 +1,5 @@
 package com.harugon.trode.ui.movie
 
-import com.harugon.trode.R
-import com.harugon.trode.i18n.txt
-import android.app.DatePickerDialog
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
@@ -14,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,30 +19,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
+import kotlinx.coroutines.delay
+import java.io.IOException
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
+
+/** 再生中に、これだけ先の地図まで読んでおく（秒） */
+private const val READ_AHEAD = 4.0
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val today = model.today
-    val options = state.options
-    val format = options.format
     val enabled = state.exporting == null
-    var seconds by rememberSaveable { mutableIntStateOf(15) }
     var confirm by remember { mutableStateOf(false) }
-    var playing by remember(state.track) { mutableStateOf(false) }
-    var fraction by remember(state.track) { mutableFloatStateOf(0f) }
-    LaunchedEffect(playing, seconds, state.track) {
-        if (!playing) return@LaunchedEffect
-        val start = withFrameNanos { it }
-        val from = fraction
-        while (fraction < 1f) {
-            fraction = withFrameNanos { (from + (it - start) / (seconds * 1e9f)).coerceAtMost(1f) }
-        }
-        playing = false
-    }
+    var picking by remember { mutableStateOf(false) }
     Scaffold(topBar = {
         TopAppBar(title = { Text(txt(R.string.movie_title)) }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, txt(R.string.back)) }
@@ -57,69 +48,24 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((name, start) in listOf(txt(R.string.today) to today, txt(R.string.movie_week) to today.minusDays(6),
-                    txt(R.string.this_month) to today.withDayOfMonth(1), txt(R.string.this_year) to today.withDayOfYear(1))) {
-                    FilterChip(state.first == start && state.last == today,
-                        { model.load(start, today) }, { Text(name) }, enabled = enabled)
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                fun pick(date: LocalDate, apply: (LocalDate) -> Unit) {
-                    DatePickerDialog(context, { _, y, m, d ->
-                        apply(minOf(today, LocalDate.of(y, m + 1, d)))
-                    }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-                }
-                OutlinedButton(enabled = enabled, onClick = {
-                    pick(state.first) { model.load(it, maxOf(it, state.last)) }
-                }) { Text(state.first.toString()) }
-                Text(" – ")
-                OutlinedButton(enabled = enabled, onClick = {
-                    pick(state.last) { model.load(minOf(state.first, it), it) }
-                }) { Text(state.last.toString()) }
-            }
-            val track = state.track
-            val map = state.map
-            if (track == null || map == null) {
+            Periods(state, model.today, enabled, model::load) { picking = true }
+            val frame = state.frame
+            if (frame == null) {
                 Spacer(Modifier.height(40.dp))
                 if (state.loading) CircularProgressIndicator()
                 Text(state.message)
                 if (!state.loading) TextButton({ model.load(state.first, state.last) }) { Text(txt(R.string.reload)) }
-                if (!state.loading) MovieSettings(options, enabled, model::configure)
                 return@Column
             }
-            val frame = remember(track, map, options) { MovieFrame(track, map, options) }
-            Canvas(Modifier.widthIn(max = if (format == MovieFormat.TALL) 256.dp else 640.dp).fillMaxWidth().aspectRatio(format.width.toFloat() / format.height).clip(RoundedCornerShape(20.dp))) {
-                val canvas = drawContext.canvas.nativeCanvas
-                canvas.save()
-                canvas.scale(size.width / format.width, size.height / format.height)
-                frame.draw(canvas, fraction)
-                canvas.restore()
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(enabled = enabled, onClick = {
-                    if (fraction >= 1f) fraction = 0f
-                    playing = !playing
-                }) { Text(if (playing) txt(R.string.pause) else txt(R.string.play)) }
-                Slider(fraction, { playing = false; fraction = it }, Modifier.weight(1f), enabled = enabled)
-                Text(txt(R.string.movie_time, (fraction * seconds).toInt(), seconds))
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(txt(R.string.movie_duration))
-                for (n in listOf(5, 15, 30, 60, 90, 120)) {
-                    FilterChip(seconds == n, { seconds = n }, { Text(txt(R.string.movie_seconds, n)) }, enabled = enabled)
+            Player(frame, enabled)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (format in MovieFormat.entries) {
+                    FilterChip(state.format == format, { model.setFormat(format) }, { Text(format.ratio) }, enabled = enabled)
                 }
-            }
-            Text(state.privacy, style = MaterialTheme.typography.bodyMedium)
-            MovieSettings(options, enabled) {
-                playing = false
-                model.configure(it)
             }
             val progress = state.exporting
             if (progress == null) {
-                Button(onClick = { playing = false; confirm = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(txt(R.string.movie_export))
-                }
+                Button(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) { Text(txt(R.string.movie_export)) }
             } else {
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 TextButton(model::cancel) { Text(txt(R.string.movie_stop, (100 * progress).toInt())) }
@@ -135,66 +81,123 @@ internal fun MovieScreen(onBack: () -> Unit, model: MovieViewModel = hiltViewMod
                     context.startActivity(Intent.createChooser(send, txt(R.string.movie_share)))
                 }) { Text(txt(R.string.movie_share_saved)) }
             }
-            Text(options.custom?.let { txt(R.string.cm_active, it.name, it.credit) } ?: txt(if (options.style == MovieMap.ATLAS) R.string.movie_atlas_info else R.string.movie_info), style = MaterialTheme.typography.bodySmall)
+            for (note in state.notes) {
+                Text(note, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.height(20.dp))
         }
     }
+    if (picking) PeriodPicker(state, model.today, { picking = false }, model::load)
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text(txt(R.string.movie_confirm)) },
-        text = { Text(state.privacy + "\n\n" + txt(R.string.movie_warning, format.videoWidth, format.videoHeight, seconds)) },
-        confirmButton = { TextButton({ confirm = false; model.save(seconds) }) { Text(txt(R.string.save)) } },
+        text = {
+            Text((state.notes + txt(R.string.movie_warning, state.format.videoWidth, state.format.videoHeight,
+                state.frame?.track?.total?.toInt() ?: 0)).joinToString("\n\n"))
+        },
+        confirmButton = { TextButton({ confirm = false; model.save() }) { Text(txt(R.string.save)) } },
         dismissButton = { TextButton({ confirm = false }) { Text(txt(R.string.cancel)) } }
     )
 }
 
 @Composable
-private fun MovieSettings(o: MovieOptions, enabled: Boolean, change: (MovieOptions) -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(txt(R.string.movie_settings), style = MaterialTheme.typography.titleMedium)
-            Choices(R.string.movie_format, MovieFormat.entries.map { it.ratio }, o.format.ordinal, enabled) {
-                change(o.copy(format = MovieFormat.entries[it]))
-            }
-            val custom = com.harugon.trode.ui.components.LocalMapSettings.current.customMaps.filter { it.allowMovie }
-            val styles = listOf(txt(R.string.dark), txt(R.string.light), txt(R.string.movie_color), txt(R.string.movie_atlas))
-            val selected = o.custom?.let { styles.size + custom.indexOf(it) } ?: o.style.ordinal
-            Choices(R.string.movie_theme, styles + custom.map { it.name }, selected, enabled) {
-                if (it < styles.size) change(o.copy(style = MovieMap.entries[it], custom = null))
-                else change(o.copy(style = MovieMap.DARK, custom = custom[it - styles.size]))
-            }
-            Choices(R.string.movie_range, listOf(txt(R.string.movie_range_prefecture), txt(R.string.movie_range_country), txt(R.string.movie_range_route)), o.range.ordinal, enabled) {
-                change(o.copy(range = MovieRange.entries[it]))
-            }
-            if (o.range == MovieRange.ROUTE) Text(txt(R.string.movie_range_warning), style = MaterialTheme.typography.bodySmall)
-            Choices(R.string.movie_camera, listOf(txt(R.string.movie_auto), txt(R.string.movie_follow), txt(R.string.movie_overview)), o.camera.ordinal, enabled) {
-                change(o.copy(camera = CameraMode.entries[it]))
-            }
-            Choices(R.string.movie_trail, listOf(txt(R.string.travel_mode), txt(R.string.month), txt(R.string.movie_pink)), o.color.ordinal, enabled) {
-                change(o.copy(color = TrailColor.entries[it]))
-            }
-            val radii = listOf(0, 500, 1000, 2000)
-            Choices(R.string.movie_mask, listOf(txt(R.string.movie_off), "500 m", "1 km", "2 km"), radii.indexOf(o.radius), enabled) {
-                change(o.copy(radius = radii[it]))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(txt(R.string.movie_work), Modifier.weight(1f))
-                Switch(o.hideWork && o.radius > 0, { change(o.copy(hideWork = it)) }, enabled = enabled && o.radius > 0)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(txt(R.string.movie_ending), Modifier.weight(1f))
-                Switch(o.ending, { change(o.copy(ending = it)) }, enabled = enabled)
-            }
+private fun Periods(state: MovieState, today: LocalDate, enabled: Boolean, load: (LocalDate, LocalDate) -> Unit, pick: () -> Unit) {
+    val january = today.withDayOfYear(1)
+    val presets = listOf(
+        txt(R.string.year_number, today.year) to (january to today),
+        txt(R.string.year_number, today.year - 1) to (january.minusYears(1) to january.minusDays(1)),
+        txt(R.string.this_month) to (today.withDayOfMonth(1) to today),
+        txt(R.string.n7_days) to (today.minusDays(6) to today)
+    )
+    val selected = presets.indexOfFirst { it.second == state.first to state.last }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        presets.forEachIndexed { i, (name, period) ->
+            FilterChip(i == selected, { load(period.first, period.second) }, { Text(name) }, enabled = enabled)
         }
+        FilterChip(selected < 0, pick, {
+            Text(if (selected < 0) "${state.first} – ${state.last}" else txt(R.string.movie_pick_dates))
+        }, enabled = enabled)
     }
 }
 
 @Composable
-private fun Choices(title: Int, labels: List<String>, selected: Int, enabled: Boolean, pick: (Int) -> Unit) {
-    Text(txt(title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { i, label ->
-            FilterChip(selected == i, { pick(i) }, { Text(label) }, enabled = enabled)
+private fun Player(frame: MovieFrame, enabled: Boolean) {
+    val format = frame.format
+    val total = frame.track.total
+    var playing by remember(frame) { mutableStateOf(false) }
+    // 初めは、描き終えた全体の図を見せておく。再生すると先頭から始まる
+    var seconds by remember(frame) { mutableDoubleStateOf(total) }
+    var loaded by remember(frame) { mutableIntStateOf(0) }
+    LaunchedEffect(frame, enabled) {
+        if (!enabled) {
+            playing = false
+            return@LaunchedEffect
         }
+        while (true) {
+            val next = frame.nextTile(if (seconds >= total) 0.0 else seconds, READ_AHEAD)
+            if (next == null) delay(100) else {
+                try {
+                    frame.tiles.load(next)
+                } catch (_: IOException) {
+                    // 粗い地図のまま続ける
+                }
+                loaded++
+            }
+        }
+    }
+    LaunchedEffect(playing) {
+        var last = withFrameNanos { it }
+        while (playing) {
+            val now = withFrameNanos { it }
+            // この先すぐに使う地図がそろうまでは、進めずに待つ
+            if (frame.nextTile(seconds, 0.0) == null) seconds = (seconds + (now - last).coerceAtMost(100_000_000) / 1e9).coerceAtMost(total)
+            last = now
+            if (seconds >= total) playing = false
+        }
+    }
+    Canvas(
+        Modifier.widthIn(max = if (format == MovieFormat.TALL) 300.dp else 640.dp).fillMaxWidth()
+            .aspectRatio(format.width.toFloat() / format.height).clip(RoundedCornerShape(16.dp))
+    ) {
+        loaded
+        val canvas = drawContext.canvas.nativeCanvas
+        canvas.save()
+        canvas.scale(size.width / format.width, size.height / format.height)
+        frame.draw(canvas, seconds)
+        canvas.restore()
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FilledTonalButton(enabled = enabled, onClick = {
+            if (seconds >= total) seconds = 0.0
+            playing = !playing
+        }) { Text(if (playing) txt(R.string.pause) else txt(R.string.play)) }
+        Slider((seconds / total).toFloat(), { playing = false; seconds = it * total }, Modifier.weight(1f), enabled = enabled)
+        Text(txt(R.string.movie_time, seconds.toInt(), total.toInt()))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PeriodPicker(state: MovieState, today: LocalDate, dismiss: () -> Unit, load: (LocalDate, LocalDate) -> Unit) {
+    fun millis(date: LocalDate) = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    fun date(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+    val picker = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = millis(state.first), initialSelectedEndDateMillis = millis(state.last),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= millis(today)
+        }
+    )
+    DatePickerDialog(
+        onDismissRequest = dismiss,
+        confirmButton = {
+            TextButton(enabled = picker.selectedStartDateMillis != null, onClick = {
+                val first = date(picker.selectedStartDateMillis!!)
+                load(first, picker.selectedEndDateMillis?.let(::date) ?: first)
+                dismiss()
+            }) { Text(txt(R.string.ok)) }
+        },
+        dismissButton = { TextButton(dismiss) { Text(txt(R.string.cancel)) } }
+    ) {
+        DateRangePicker(state = picker, modifier = Modifier.heightIn(max = 520.dp))
     }
 }

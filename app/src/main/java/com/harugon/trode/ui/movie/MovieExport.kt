@@ -9,10 +9,10 @@ import android.provider.MediaStore.Video.Media
 import kotlinx.coroutines.*
 import java.io.FileDescriptor
 
-private const val FPS = 24
+private const val FPS = 30
 
 internal suspend fun saveMovie(
-    resolver: ContentResolver, frame: MovieFrame, seconds: Int, name: String, progress: (Float) -> Unit
+    resolver: ContentResolver, frame: MovieFrame, name: String, progress: (Float) -> Unit
 ) = withContext(Dispatchers.IO) {
     val values = ContentValues().apply {
         put(Media.DISPLAY_NAME, "$name.mp4")
@@ -23,7 +23,7 @@ internal suspend fun saveMovie(
     val uri = checkNotNull(resolver.insert(Media.EXTERNAL_CONTENT_URI, values))
     try {
         checkNotNull(resolver.openFileDescriptor(uri, "rw")).use {
-            encode(it.fileDescriptor, frame, seconds * FPS, progress)
+            encode(it.fileDescriptor, frame, (frame.track.total * FPS).toInt(), progress)
         }
         ensureActive()
         check(resolver.update(uri, ContentValues().apply { put(Media.IS_PENDING, 0) }, null, null) == 1)
@@ -39,7 +39,7 @@ private suspend fun encode(fd: FileDescriptor, frame: MovieFrame, count: Int, pr
     val height = frame.format.videoHeight
     val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
         setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-        setInteger(MediaFormat.KEY_BIT_RATE, 8_000_000)
+        setInteger(MediaFormat.KEY_BIT_RATE, 10_000_000)
         setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
         setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT601_NTSC)
@@ -59,6 +59,8 @@ private suspend fun encode(fd: FileDescriptor, frame: MovieFrame, count: Int, pr
             var next = 0
             var idle = 0
             while (true) {
+                // 地図を待っている間はエンコーダーを使わない
+                if (next < count) frame.prepare(next.toDouble() / FPS)
                 currentCoroutineContext().ensureActive()
                 check(++idle < 1500) { "Encoder stalled" }
                 val input = if (next <= count) codec.dequeueInputBuffer(5_000) else -1
@@ -68,7 +70,7 @@ private suspend fun encode(fd: FileDescriptor, frame: MovieFrame, count: Int, pr
                     if (next == count) {
                         codec.queueInputBuffer(input, 0, 0, time, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                     } else {
-                        frame.draw(canvas, next.toFloat() / (count - 1))
+                        frame.draw(canvas, next.toDouble() / FPS)
                         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
                         writeYuv(pixels, checkNotNull(codec.getInputImage(input)))
                         codec.queueInputBuffer(input, 0, width * height * 3 / 2, time, 0)

@@ -1,0 +1,58 @@
+{
+  "version": 8,
+  "name": "Trode Movie",
+  "sources": {
+    "world": { "type": "vector", "url": "https://tiles.openfreemap.org/planet" }
+  },
+  "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  "layers": [
+    { "id": "background", "type": "background", "paint": { "background-color": "#212839" } },
+    {
+      "id": "forest", "type": "fill", "source": "world", "source-layer": "landcover",
+      "filter": ["==", "class", "wood"],
+      "paint": { "fill-color": "#1f2f38", "fill-opacity": 0.55 }
+    },
+    {
+      "id": "water", "type": "fill", "source": "world", "source-layer": "water",
+      "paint": { "fill-color": "#080c18" }
+    },
+    {
+      "id": "river", "type": "line", "source": "world", "source-layer": "waterway", "minzoom": 7,
+      "filter": ["==", "class", "river"],
+      "paint": { "line-color": "#080c18", "line-width": 1 }
+    },
+    {
+      "id": "roads", "type": "line", "source": "world", "source-layer": "transportation", "minzoom": 6,
+      "filter": ["in", "class", "primary", "trunk", "motorway"],
+      "paint": { "line-color": "#323c4e", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 9, 1.5] }
+    },
+    {
+      "id": "regions", "type": "line", "source": "world", "source-layer": "boundary", "minzoom": 3,
+      "filter": ["all", ["==", "admin_level", 4], ["!=", "maritime", 1], ["!=", "disputed", 1]],
+      "paint": { "line-color": "#4b576c", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 9, 1.8] }
+    },
+    {
+      "id": "countries", "type": "line", "source": "world", "source-layer": "boundary",
+      "filter": ["all", ["==", "admin_level", 2], ["!=", "maritime", 1], ["!=", "disputed", 1]],
+      "paint": { "line-color": "#65728a", "line-width": 1.6 }
+    },
+    {
+      "id": "towns", "type": "symbol", "source": "world", "source-layer": "place", "minzoom": 5,
+      "filter": ["all", ["==", "class", "city"], ["<=", "rank", 11]],
+      "layout": {
+        "text-field": "{name}", "text-font": ["Noto Sans Regular"], "text-size": 19, "text-padding": 24,
+        "symbol-sort-key": ["get", "rank"]
+      },
+      "paint": { "text-color": "#8e98aa", "text-halo-color": "#151a23", "text-halo-width": 1.5 }
+    },
+    {
+      "id": "country-names", "type": "symbol", "source": "world", "source-layer": "place", "maxzoom": 5,
+      "filter": ["==", "class", "country"],
+      "layout": {
+        "text-field": "{name}", "text-font": ["Noto Sans Regular"], "text-size": 21, "text-padding": 24,
+        "symbol-sort-key": ["get", "rank"]
+      },
+      "paint": { "text-color": "#8e98aa", "text-halo-color": "#151a23", "text-halo-width": 1.5 }
+    }
+  ]
+}

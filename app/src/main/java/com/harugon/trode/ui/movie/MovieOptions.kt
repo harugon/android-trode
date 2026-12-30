@@ -1,65 +1,18 @@
 package com.harugon.trode.ui.movie
 
 import com.harugon.trode.data.local.PlaceEntity
-import com.harugon.trode.map.MapStyle
 import com.harugon.trode.timeline.GeoMath
 import com.harugon.trode.timeline.MovementPath
 import kotlin.math.*
 
 internal enum class MovieFormat(val width: Int, val height: Int, val ratio: String) {
-    SQUARE(720, 720, "1:1"), WIDE(1280, 720, "16:9"), TALL(720, 1280, "9:16");
+    SQUARE(720, 720, "1:1"), TALL(720, 1280, "9:16"), WIDE(1280, 720, "16:9");
     val videoWidth get() = width * 3 / 2
     val videoHeight get() = height * 3 / 2
 }
 
-internal enum class MovieMap(val url: String) {
-    DARK("https://tiles.openfreemap.org/styles/dark"),
-    LIGHT("https://tiles.openfreemap.org/styles/positron"),
-    COLOR(MapStyle.OPENFREEMAP_LIBERTY.styleUriBase),
-    ATLAS("")
-}
-
-/**
- * 地図に入れる広さ
- *
- * まとめの動画は人に見せるので、短い旅でも、家のまわりの道が分かるほどは寄らないようにする。
- *
- * @property spanKm 画面の短い辺に、少なくともこの距離を入れる（カメラが寄ったときも。null なら経路の広さに合わせる）
- */
-internal enum class MovieRange(val spanKm: Double?) {
-    /** 県がひとつ入るくらい */
-    PREFECTURE(150.0),
-
-    /** 日本の本州・四国・九州が入るくらい */
-    COUNTRY(2_000.0),
-    ROUTE(null);
-
-    /** 左上に出す地名（国くらいの広さでは、市区町村ではなく都道府県。海外はどちらも国） */
-    fun label(area: MovieArea): String = if (this == COUNTRY) area.region else area.name
-
-    /** 緯度 [latitude] を中心にするとき、寄ってよいズームの上限 */
-    fun maxZoom(latitude: Double): Double =
-        spanKm?.let { log2(EQUATOR_KM * cos(Math.toRadians(latitude)) * SIZE / (512 * it)).coerceAtLeast(0.0) } ?: Double.POSITIVE_INFINITY
-
-    private companion object {
-        const val EQUATOR_KM = 40_075.0
-    }
-}
-
-internal enum class CameraMode { AUTO, FOLLOW, OVERVIEW }
-internal enum class TrailColor { MODE, MONTH, PINK }
-
-internal data class MovieOptions(
-    val custom: com.harugon.trode.map.CustomMap? = null,
-    val format: MovieFormat = MovieFormat.SQUARE,
-    val style: MovieMap = MovieMap.DARK,
-    val range: MovieRange = MovieRange.PREFECTURE,
-    val camera: CameraMode = CameraMode.AUTO,
-    val color: TrailColor = TrailColor.MODE,
-    val radius: Int = 500,
-    val hideWork: Boolean = false,
-    val ending: Boolean = true
-)
+/** 自宅と職場のまわりで、経路を映さない半径（メートル） */
+internal const val HIDDEN_RADIUS = 500
 
 // Remove whole intersecting segments before fitting the map, counting distance or looking up areas.
 // A gap must stay a gap, even when both samples are outside the circle.
