@@ -99,6 +99,7 @@ class StoreScreenshots {
 
     private fun replay(mode: ReplayViewMode, at: Float, name: String) {
         back(days = 3)
+        screen.click(txt(R.string.other))
         screen.click(txt(R.string.replay_this_day))
         screen.click(txt(R.string.pause))
         screen.click(txt(R.string.view))

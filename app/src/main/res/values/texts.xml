@@ -2067,10 +2067,10 @@
     <string name="from_the_day_before">From the day before</string>
     <string name="until">Until %1$s</string>
     <string name="from_2">From %1$s</string>
-    <string name="until_now">until now</string>
+    <string name="until_now">" until now"</string>
     <string name="end_unknown">, end unknown</string>
-    <string name="continues_the_next_day">Continues the next day</string>
-    <string name="until_2">until %1$s</string>
+    <string name="continues_the_next_day">, continues the next day</string>
+    <string name="until_2">" until %1$s"</string>
     <string name="open_stay_details">Open stay details</string>
     <string name="open_trip_details">Open trip details</string>
     <string name="edit_2">Edit %1$s (%2$s)</string>
