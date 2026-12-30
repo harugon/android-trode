@@ -26,7 +26,7 @@ import com.harugon.trode.ui.components.ReadableLazyColumn
  */
 object PrivacyPolicy {
 
-    const val UPDATED = "2026年12月29日"
+    const val UPDATED = "2026年12月30日"
 
     val sections: List<Pair<String, String>> = listOf(
         "このアプリについて" to
@@ -52,7 +52,7 @@ object PrivacyPolicy {
                 "・Webhook の送信履歴（直近10件の時刻・種類・成否。送信先URLを変更すると消えます）\n" +
                 "これらは端末の中にだけ保存し、次の「外に送るもの」を除いて、外へは送りません。",
         "外に送るもの" to
-                "・地図の表示: 表示している範囲の地図の画像を、国土地理院、または設定した場合は Mapbox から読み込みます\n" +
+                "・地図の表示: 表示している範囲の地図を、国土地理院、または設定で選んだ場合は OpenFreeMap・Mapbox から読み込みます（Mapbox には、あなたが設定したアクセストークンも送ります）\n" +
                 "・住所: 滞在した場所の住所を、Android の住所変換（Google のサービス）で調べます。取り込んだだけの場所は、取り込みの画面か場所の詳細で「住所を調べる」を押したときだけ調べます\n" +
                 "・位置と身体活動の取得: Google Play 開発者サービスの位置情報・行動認識を使います\n" +
                 "・OpenStreetMap（Overpass API）の送り先: ふだんは FOSSGIS（ドイツ）の公開サーバーに送ります。そこが混雑などで使えないときだけ、" +
