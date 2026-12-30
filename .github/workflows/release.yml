@@ -1,6 +1,7 @@
 # main に入るたびに、署名した APK を GitHub Releases へ置く。
 # 同じリリースに update.json と SHA256SUMS.txt も添え、アプリ内の自動アップデートが読めるようにする。
 # 続けて、アプリ内更新を抜いた Google Play 用の AAB も作り、この実行の Artifacts（play-aab）に置く。
+# Google Play の設定があれば、その AAB を内部テストに公開する。
 # 必要な Secrets は docs/release.md にある。
 #
 # 使う Secrets（Settings → Secrets and variables → Actions）:
@@ -9,7 +10,8 @@
 #   GOOGLE_SERVICES_JSON    google-services.json の中身（利用状況の計測とクラッシュの送信）
 # 任意（登録しなければ、その機能がアプリに入らないだけ）:
 #   Secrets の OPEN_PLACES_API_KEY、
-#   Variables の DROPBOX_APP_KEY・TRODE_SUPPORT_EMAIL・TRODE_UPDATE_BASE_URL・FSQ_JP_SHA256
+#   Variables の DROPBOX_APP_KEY・TRODE_SUPPORT_EMAIL・TRODE_UPDATE_BASE_URL・FSQ_JP_SHA256、
+#   内部テストへの公開に使う PLAY_WORKLOAD_IDENTITY_PROVIDER・PLAY_SERVICE_ACCOUNT（docs/store.md）
 name: Release
 
 on:
@@ -29,6 +31,9 @@ jobs:
   distribute:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      tag: ${{ steps.version.outputs.tag }}
     timeout-minutes: 60
     env:
       LANG: C.UTF-8
@@ -195,7 +200,7 @@ jobs:
           fi
 
       # Google Play は、Play 以外の方法で自分を更新するアプリを認めていないため、アプリ内更新を抜いて作り直す。
-      # 版の名前と番号は APK と同じ。GitHub Releases には置かず、Play Console へは手で上げる
+      # 版の名前と番号は APK と同じ。GitHub Releases には置かない
       - name: Google Play 用の AAB を作る
         env:
           TRODE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
@@ -230,3 +235,48 @@ jobs:
       - name: 秘密のファイルを消す
         if: always()
         run: rm -f app/google-services.json "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP"/Trode-0.1.*.apk
+
+  # GitHub Releases に置いたあとの別のジョブなので、ここで失敗しても配信は終わっている。失敗したらこのジョブだけやり直せる
+  play-internal:
+    needs: distribute
+    if: vars.PLAY_WORKLOAD_IDENTITY_PROVIDER != '' && vars.PLAY_SERVICE_ACCOUNT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: play-aab
+          path: play
+
+      # 鍵のファイルは使わず、この実行だけで使える短い期限のトークンを Google から受け取る
+      - name: Google にログインする
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+
+      - name: 内部テストに公開する
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          VERSION_NAME: ${{ needs.distribute.outputs.name }}
+          TAG: ${{ needs.distribute.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/notes.txt"
+          python3 .github/ci/play_upload.py --aab "play/Trode-$VERSION_NAME-play.aab" \
+            --version-name "$VERSION_NAME" --notes "$RUNNER_TEMP/notes.txt"
