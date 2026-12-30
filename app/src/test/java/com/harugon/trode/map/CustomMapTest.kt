@@ -79,4 +79,34 @@ class CustomMapTest {
         map.discard(context)
         assertFalse(map.file(context, "pmtiles").exists())
     }
+
+    @Test fun overlayTextAndColorsFollowTheImportedStyle() = runBlocking {
+        val raw = context.assets.open("trode-midnight.json").bufferedReader().use { it.readText() }
+        val dark = MapImporter.prepare(context, MapInput.STYLE, "Midnight", "Example", true, raw, "", null)
+        val shown = MapSettings(selected = MapStyle.GSI, custom = dark)
+        assertTrue(shown.isDark)
+        assertEquals(listOf("Noto Sans Regular"), shown.labelFonts)
+        assertEquals("Midnight" to "Example", shown.label to shown.credit)
+        dark.discard(context)
+
+        // 文字の配信元がない地図では、場所の名前を重ねない（印まで消えるため）
+        val raster = MapImporter.prepare(context, MapInput.XYZ, "A", "B", false, "https://a.example/{z}/{x}/{y}.png", "", null)
+        assertTrue(MapSettings(custom = raster).labelFonts.isEmpty())
+        assertFalse(MapSettings(custom = raster).isDark)
+        raster.discard(context)
+        assertEquals(MapStyle.GSI.labelFonts, MapSettings(selected = MapStyle.GSI).labelFonts)
+    }
+
+    @Test fun readsOnlyFontsAndColorsThatAreCertain() {
+        fun style(font: String, color: String = "#fff", glyphs: String = "https://f.example/{fontstack}/{range}.pbf") = JSONObject(
+            """{"glyphs":"$glyphs","layers":[{"type":"background","paint":{"background-color":"$color"}},
+                {"type":"symbol","layout":{"text-font":$font}}]}"""
+        )
+        assertEquals(listOf("A", "B"), MapImporter.labelFonts(style("""["A","B"]""")))
+        assertEquals(listOf("A"), MapImporter.labelFonts(style("""["literal",["A"]]""")))
+        assertTrue(MapImporter.labelFonts(style("""["get","font"]""")).isEmpty())
+        assertTrue(MapImporter.labelFonts(style("""["step",["zoom"],["literal",["A"]],8,["literal",["B"]]]""")).isEmpty())
+        assertTrue(MapImporter.labelFonts(style("""["A"]""", glyphs = "")).isEmpty())
+        assertEquals(listOf(true, true, false, false), listOf("#123", "#162135", "#F8F4F0", "hsl(0,0%,10%)").map { MapImporter.isDark(style("[]", it)) })
+    }
 }

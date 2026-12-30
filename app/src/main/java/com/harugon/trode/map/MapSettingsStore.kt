@@ -25,10 +25,13 @@ data class MapSettings(
     /** ダークで表示している（設定 → 地図と表示 の「地図も暗くする」がオンのときだけ true にして渡す） */
     val dark: Boolean = false,
     val language: MapLanguage = MapLanguage.JAPANESE,
-    /** 選んでいないとき・選んだ地図を表示できないときのスタイル（使い始めた国で決まる） */
+    /** 登録したカスタム地図 */
     val customMaps: List<CustomMap> = emptyList(),
+    /** 通常地図に選んだカスタム地図（あれば [selected] より優先する） */
     val custom: CustomMap? = null,
+    /** 旅のムービーに選んだカスタム地図 */
     val movieMap: CustomMap? = null,
+    /** 選んでいないとき・選んだ地図を表示できないときのスタイル（使い始めた国で決まる） */
     val default: MapStyle = MapStyle.DEFAULT
 ) {
     /**
@@ -39,6 +42,16 @@ data class MapSettings(
         get() = if (custom != null) MapStyle.DEFAULT_WORLD
         else if (dark && MapStyle.MAPBOX_DARK.styleUri(mapboxToken) != null) MapStyle.MAPBOX_DARK
         else MapStyle.effective(selected, mapboxToken, default)
+
+    /** 実際に表示している地図の名前・出典（カスタム地図を含む） */
+    val label: String get() = custom?.name ?: effective.label
+    val credit: String get() = custom?.credit ?: effective.credit
+
+    /** 実際に表示している地図の背景が暗いか（重ねる線と文字の色を決める） */
+    val isDark: Boolean get() = custom?.dark ?: effective.isDark
+
+    /** 地図に重ねる文字のフォント（空なら、文字の配信元がないので文字を重ねない） */
+    val labelFonts: List<String> get() = custom?.labelFonts ?: effective.labelFonts
 
     /** 選んだスタイルと実際に表示しているスタイルが違う理由 */
     val override: MapStyleOverride

@@ -43,7 +43,12 @@ internal fun PrivacySettingsScreen(
     val webhook by overview.webhook.collectAsStateWithLifecycle()
     val crash by overview.crashEnabled.collectAsStateWithLifecycle()
     val gapReports by overview.gapReportsEnabled.collectAsStateWithLifecycle()
-    val map = LocalMapSettings.current.effective
+    val map = LocalMapSettings.current
+    // カスタム地図では、名前ではなく実際の通信先を出す
+    val mapSource = map.custom.let { custom ->
+        if (custom != null && custom.hosts.isEmpty()) txt(R.string.cm_local)
+        else txt(R.string.gets_maps_of_the_area_shown_from, custom?.hosts?.joinToString() ?: map.label)
+    }
     var permissions by remember { mutableStateOf("") }
     LifecycleResumeEffect(context) {
         val background = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
@@ -81,7 +86,7 @@ internal fun PrivacySettingsScreen(
         item {
             SettingsCard {
                 SettingsClickableItem(
-                    Icons.Default.Map, txt(R.string.showing_maps), txt(R.string.gets_maps_of_the_area_shown_from, map.label),
+                    Icons.Default.Map, txt(R.string.showing_maps), mapSource,
                     { onNavigate(SettingsCategory.MAP_STYLE_ROUTE) }
                 )
                 SettingsDivider()

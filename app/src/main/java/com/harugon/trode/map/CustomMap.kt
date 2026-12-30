@@ -21,7 +21,11 @@ data class CustomMap(
     val name: String,
     val credit: String,
     val hosts: List<String>,
-    val allowMovie: Boolean
+    val allowMovie: Boolean,
+    /** 背景が暗いか（重ねる線と文字の色を決める。画像の地図は分からないので明るいとみなす） */
+    val dark: Boolean = false,
+    /** スタイルの配信元にあると分かるフォント（空なら、地図の上に場所の名前を重ねない） */
+    val labelFonts: List<String> = emptyList()
 ) {
     fun styleUri(context: Context) = Uri.fromFile(file(context, "json")).toString()
     internal fun file(context: Context, extension: String): File {
@@ -84,6 +88,36 @@ internal object MapImporter {
             }
         }
         return hosts.toList()
+    }
+
+    /**
+     * スタイルが自分の地名に使っているフォント。配信元にないフォントを頼むと、MapLibre は文字だけでなく、
+     * 同じソースの滞在の印まで描かなくなるので、確かにあるものだけを使う。
+     */
+    internal fun labelFonts(style: JSONObject): List<String> {
+        if (style.optString("glyphs").isEmpty()) return emptyList()
+        val layers = style.getJSONArray("layers")
+        for (i in 0 until layers.length()) {
+            val font = layers.getJSONObject(i).optJSONObject("layout")?.optJSONArray("text-font") ?: continue
+            // ["literal", [フォント…]] か [フォント…]。ほかの式は、値が決まらないので使わない
+            val names = if (font.opt(0) == "literal") font.optJSONArray(1) ?: continue else font
+            val fonts = List(names.length()) { names.opt(it) as? String }
+            if (fonts.isNotEmpty() && fonts.none { it == null || it == "get" }) return fonts.filterNotNull()
+        }
+        return emptyList()
+    }
+
+    /** 背景のレイヤーの色が暗いか（# で書いた色だけを読む） */
+    internal fun isDark(style: JSONObject): Boolean {
+        val layers = style.getJSONArray("layers")
+        val background = (0 until layers.length()).map { layers.getJSONObject(it) }.firstOrNull { it.optString("type") == "background" }
+        val hex = background?.optJSONObject("paint")?.optString("background-color")?.takeIf { it.startsWith("#") }?.drop(1) ?: return false
+        val rgb = when (hex.length) {
+            3, 4 -> hex.take(3).map { "$it$it" }
+            6, 8 -> hex.take(6).chunked(2)
+            else -> return false
+        }.map { it.toIntOrNull(16) ?: return false }
+        return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 110
     }
 
     internal fun tiles(template: String, layer: String?, archive: Boolean): JSONObject {
@@ -150,7 +184,7 @@ internal object MapImporter {
                 }
                 val domains = if (input == MapInput.PMTILES) emptyList() else hosts(style)
                 map.file(context, "json").writeText(style.toString())
-                map.copy(hosts = domains)
+                map.copy(hosts = domains, dark = isDark(style), labelFonts = labelFonts(style))
             }
         } catch (e: Exception) {
             map.discard(context)

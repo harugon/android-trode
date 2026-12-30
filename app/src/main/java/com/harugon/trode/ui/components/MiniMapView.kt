@@ -43,6 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.harugon.trode.R
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.map.MapSettings
 import com.harugon.trode.map.MapStyle
 import androidx.core.view.doOnLayout
 import com.harugon.trode.ui.replay.ReplayBounds
@@ -67,6 +68,7 @@ import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.PropertyValue
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
@@ -224,7 +226,7 @@ fun MiniMapView(
             val mapStyle = LocalMapSettings.current.effective
             MapboxLogo(mapStyle, bottomInset)
             // 国土地理院の出典は、文字が大きいときや狭い地図でも操作に隠れないようにする
-            var creditHeightPx by remember(mapStyle) { mutableIntStateOf(0) }
+            var creditHeightPx by remember(LocalMapSettings.current) { mutableIntStateOf(0) }
             MapSourceCredit(mapStyle, bottomInset, onHeightChanged = { creditHeightPx = it })
             val creditHeight = with(LocalDensity.current) { creditHeightPx.toDp() }
 
@@ -484,14 +486,14 @@ private fun ActualMapView(
                         }
 
                         when (mode) {
-                            MapContentMode.OVERLAY -> currentOverlay?.addTo(style, mapSettings.effective.isDark)
+                            MapContentMode.OVERLAY -> currentOverlay?.addTo(style, mapSettings.isDark)
                             // 色分け経路 + 滞在マーカー
                             MapContentMode.SEGMENTS -> {
                                 MapMarkerImages.ensure(style, currentMarkers, context.resources.displayMetrics.density)
                                 addAreaToMap(style, currentArea)
-                                addColoredRoutesToMap(style, currentRoutes, mapSettings.effective.isDark)
+                                addColoredRoutesToMap(style, currentRoutes, mapSettings.isDark)
                                 addAreaCenterToMap(style)
-                                addPlaceMarkersToMap(style, currentMarkers, mapSettings.effective, currentShowLabels, markersInDetail)
+                                addPlaceMarkersToMap(style, currentMarkers, mapSettings, currentShowLabels, markersInDetail)
                                 addCursorToMap(style, currentCursor(), context.resources.displayMetrics.density)
                             }
                             // 現在地モード：現在地の点を表示
@@ -635,7 +637,7 @@ private fun ActualMapView(
                                 val progress = source.routeProgress() ?: return@let
                                 val look = ReplayRouteLook.of(source.routeStyle(), cinematic = source.cinemaPlaces() != null, navigation = navActive)
                                 if (style !== routesStyle || look != routesDrawnAs) {
-                                    applyReplayRouteStyle(style, currentMapSettings.effective.isDark, look)
+                                    applyReplayRouteStyle(style, currentMapSettings.isDark, look)
                                     routesStyle = style
                                     routesDrawnAs = look
                                     routesDrawn = null
@@ -650,7 +652,7 @@ private fun ActualMapView(
                             val cinemaPlacesOn = places != null
                             if (style !== placesStyle || cinemaPlacesOn != placesShown) {
                                 if (cinemaPlacesOn) {
-                                    showCinemaPlaces(style, currentMapSettings.effective)
+                                    showCinemaPlaces(style, currentMapSettings)
                                 } else {
                                     hideCinemaPlaces(style, currentShowLabels)
                                 }
@@ -668,7 +670,7 @@ private fun ActualMapView(
                                 navThemeHandle = if (navActive) {
                                     NavigationMapTheme.apply(
                                         style = style,
-                                        isDarkMap = currentMapSettings.effective.isDark,
+                                        isDarkMap = currentMapSettings.isDark,
                                         skipForPhoto = currentMapSettings.effective == MapStyle.GSI_PHOTO
                                     )
                                 } else {
@@ -688,7 +690,7 @@ private fun ActualMapView(
                                 buildingsSession = wantedBuildings?.let { appearance ->
                                     ReplayBuildings.show(
                                         style = style,
-                                        isDarkMap = currentMapSettings.effective.isDark,
+                                        isDarkMap = currentMapSettings.isDark,
                                         below = "$ROUTE_LAYER_PREFIX-casing",
                                         appearance = appearance
                                     )
@@ -1432,12 +1434,17 @@ private fun markerFeatures(markers: List<MapMarker>): FeatureCollection = Featur
     }
 )
 
+/** 地図に重ねる文字（使えるフォントがない地図では空。[MapSettings.labelFonts]） */
+private fun labelText(text: Expression, fonts: List<String>): Array<PropertyValue<*>> =
+    if (fonts.isEmpty()) arrayOf(PropertyFactory.textField(""))
+    else arrayOf(PropertyFactory.textField(text), PropertyFactory.textFont(fonts.toTypedArray()))
+
 /**
  * 滞在地点マーカーと、その名前のラベルを追加
  *
  * ラベルは重なると間引く（同じ場所に何度も滞在したときも1つだけ出る）。
  */
-private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, mapStyle: MapStyle, showLabels: Boolean, inDetail: Boolean) {
+private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, settings: MapSettings, showLabels: Boolean, inDetail: Boolean) {
     val detailZoom = if (inDetail) 0f else MARKER_DETAIL_ZOOM
     // マーカーがなくてもソースとレイヤーは作る（後から名前やマーカーが変わったときに入れ替えられるように）
     style.addSource(GeoJsonSource(PLACE_MARKERS_SOURCE, markerFeatures(markers)))
@@ -1446,15 +1453,14 @@ private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, mapStyl
             // 名前は寄ったときだけ（[inDetail] なら引いていても出す）
             setMinZoom(detailZoom)
             setProperties(
-                PropertyFactory.textField(Expression.get(MARKER_LABEL)),
-                PropertyFactory.textFont(mapStyle.labelFonts.toTypedArray()),
+                *labelText(Expression.get(MARKER_LABEL), settings.labelFonts),
                 PropertyFactory.textSize(12f),
                 PropertyFactory.textMaxWidth(8f),
                 PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
                 // マーカーの丸（直径 20dp）の下に置く
                 PropertyFactory.textOffset(arrayOf(0f, 1.1f)),
-                PropertyFactory.textColor(if (mapStyle.isDark) Color.WHITE else Color.parseColor("#1F2937")),
-                PropertyFactory.textHaloColor(if (mapStyle.isDark) Color.parseColor("#111827") else Color.WHITE),
+                PropertyFactory.textColor(if (settings.isDark) Color.WHITE else Color.parseColor("#1F2937")),
+                PropertyFactory.textHaloColor(if (settings.isDark) Color.parseColor("#111827") else Color.WHITE),
                 PropertyFactory.textHaloWidth(1.5f),
                 PropertyFactory.visibility(if (showLabels) Property.VISIBLE else Property.NONE)
             )
@@ -1489,12 +1495,13 @@ private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, mapStyl
     val badgeOffset = arrayOf(ORDER_BADGE_OFFSET, -ORDER_BADGE_OFFSET)
     style.addLayer(
         CircleLayer(PLACE_ORDER_BADGE_LAYER, PLACE_MARKERS_SOURCE).apply {
-            setFilter(hasOrder)
+            // 番号を書けない地図では、空の丸も出さない
+            setFilter(if (settings.labelFonts.isEmpty()) Expression.literal(false) else hasOrder)
             setMinZoom(detailZoom)
             setProperties(
                 PropertyFactory.circleRadius(7.5f),
-                PropertyFactory.circleColor(if (mapStyle.isDark) Color.parseColor("#F3F4F6") else Color.parseColor("#1F2937")),
-                PropertyFactory.circleStrokeColor(if (mapStyle.isDark) Color.parseColor("#111827") else Color.WHITE),
+                PropertyFactory.circleColor(if (settings.isDark) Color.parseColor("#F3F4F6") else Color.parseColor("#1F2937")),
+                PropertyFactory.circleStrokeColor(if (settings.isDark) Color.parseColor("#111827") else Color.WHITE),
                 PropertyFactory.circleStrokeWidth(1.5f),
                 PropertyFactory.circleTranslate(badgeOffset),
                 PropertyFactory.visibility(if (showLabels) Property.VISIBLE else Property.NONE)
@@ -1506,10 +1513,9 @@ private fun addPlaceMarkersToMap(style: Style, markers: List<MapMarker>, mapStyl
             setFilter(hasOrder)
             setMinZoom(detailZoom)
             setProperties(
-                PropertyFactory.textField(Expression.toString(Expression.get(MARKER_ORDER))),
-                PropertyFactory.textFont(mapStyle.labelFonts.toTypedArray()),
+                *labelText(Expression.toString(Expression.get(MARKER_ORDER)), settings.labelFonts),
                 PropertyFactory.textSize(10f),
-                PropertyFactory.textColor(if (mapStyle.isDark) Color.parseColor("#111827") else Color.WHITE),
+                PropertyFactory.textColor(if (settings.isDark) Color.parseColor("#111827") else Color.WHITE),
                 PropertyFactory.textTranslate(badgeOffset),
                 PropertyFactory.textAllowOverlap(true),
                 PropertyFactory.textIgnorePlacement(true),
@@ -1533,7 +1539,7 @@ private const val CINEMA_PLACE_CURRENT = "current"
  *
  * 訪れた場所は小さな白い縁の点。今いる場所は点を出さず（今の印が兼ねる）、名前を印の下に添える。
  */
-private fun showCinemaPlaces(style: Style, mapStyle: MapStyle) {
+private fun showCinemaPlaces(style: Style, settings: MapSettings) {
     (PLACE_MARKER_LAYERS + PLACE_INFO_LAYERS).forEach { id -> style.getLayer(id)?.setProperties(PropertyFactory.visibility(Property.NONE)) }
     if (style.getSource(CINEMA_PLACES_SOURCE) != null) return
     style.addSource(GeoJsonSource(CINEMA_PLACES_SOURCE, FeatureCollection.fromFeatures(emptyList())))
@@ -1543,24 +1549,23 @@ private fun showCinemaPlaces(style: Style, mapStyle: MapStyle) {
         setFilter(Expression.not(current))
         setProperties(
             PropertyFactory.circleRadius(3.5f),
-            PropertyFactory.circleColor(if (mapStyle.isDark) Color.parseColor("#E5E7EB") else Color.parseColor("#374151")),
+            PropertyFactory.circleColor(if (settings.isDark) Color.parseColor("#E5E7EB") else Color.parseColor("#374151")),
             PropertyFactory.circleOpacity(0.9f),
-            PropertyFactory.circleStrokeColor(if (mapStyle.isDark) Color.parseColor("#111827") else Color.WHITE),
+            PropertyFactory.circleStrokeColor(if (settings.isDark) Color.parseColor("#111827") else Color.WHITE),
             PropertyFactory.circleStrokeWidth(1.5f)
         )
     }
     val label = SymbolLayer(CINEMA_PLACE_LABEL_LAYER, CINEMA_PLACES_SOURCE).apply {
         setFilter(current)
         setProperties(
-            PropertyFactory.textField(Expression.get(MARKER_LABEL)),
-            PropertyFactory.textFont(mapStyle.labelFonts.toTypedArray()),
+            *labelText(Expression.get(MARKER_LABEL), settings.labelFonts),
             PropertyFactory.textSize(14f),
             PropertyFactory.textMaxWidth(10f),
             PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
             // 今の印（光の輪の半径 16dp）の下に置く
             PropertyFactory.textOffset(arrayOf(0f, 1.6f)),
-            PropertyFactory.textColor(if (mapStyle.isDark) Color.WHITE else Color.parseColor("#111827")),
-            PropertyFactory.textHaloColor(if (mapStyle.isDark) Color.parseColor("#111827") else Color.WHITE),
+            PropertyFactory.textColor(if (settings.isDark) Color.WHITE else Color.parseColor("#111827")),
+            PropertyFactory.textHaloColor(if (settings.isDark) Color.parseColor("#111827") else Color.WHITE),
             PropertyFactory.textHaloWidth(2f),
             // 今いる場所の名前は、地図の文字と重なっても必ず出す
             PropertyFactory.textAllowOverlap(true),
