@@ -82,7 +82,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalLocale
 import java.util.Locale
-import kotlin.math.roundToInt
 
 // タイムラインの一覧とカード（滞在・移動・記録なし）、1日のサマリー
 
@@ -618,7 +617,7 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
             if (speed != null && speed >= 1.0 && item.getDurationMinutes() >= 1) {
                 // 幅が足りないとき（文字を大きくした端末）は、「88km/」「h」と単位の途中で折り返さず、少し小さくして1行に収める
                 Text(
-                    text = txt(R.string.average_km_h, speed.roundToInt()),
+                    text = txt(R.string.average_km_h, UiFormats.speed(speed)),
                     maxLines = 1,
                     softWrap = false,
                     autoSize = TextAutoSize.StepBased(minFontSize = SPEED_MIN_SIZE, maxFontSize = MaterialTheme.typography.bodySmall.fontSize),

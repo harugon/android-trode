@@ -183,6 +183,9 @@ class RailNetwork internal constructor(
         return best.values.sortedWith(compareBy({ it.distance }, { it.edge })).take(limit)
     }
 
+    /** 点 [node] を、路線 [line] が通るか */
+    fun touches(node: Int, line: Int): Boolean = edgesAt(node).any { line in linesOf(it) }
+
     /** 点から [radius] メートル以内の駅（点の番号と距離。近い順） */
     fun stationsNear(latitude: Double, longitude: Double, radius: Double): List<Pair<Int, Double>> =
         near(latitude, longitude, radius + PLATFORM_METERS, Int.MAX_VALUE).flatMap { listOf(from[it.edge], to[it.edge]) }.distinct()

@@ -13,6 +13,7 @@ import android.provider.MediaStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.data.local.AppDatabase
+import com.harugon.trode.data.local.PhotoOverrideEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -76,5 +77,14 @@ class DevicePhotosTest {
         assertEquals((1L..6L).toList(), shown())
         // 設定はアプリを開き直しても残る
         assertEquals(true, PhotoSettingsStore(context).screenshots.value)
+    }
+
+    @Test
+    fun `外したスクリーンショットは、出さない設定のままでも戻せる`() = runBlocking {
+        val excluded = listOf(1, 2, 3).map { "${MediaStore.Images.Media.EXTERNAL_CONTENT_URI}/$it" }
+        excluded.forEach { db.photoOverrideDao().insert(PhotoOverrideEntity(uri = it, kind = PhotoOverrideEntity.KIND_EXCLUDE, createdAt = 0)) }
+        val photos = DevicePhotos(context, db.photoOverrideDao(), settings)
+        assertEquals(excluded, photos.excludedBetween(0, 100))
+        assertEquals(excluded.take(1), photos.excludedBetween(0, 10))
     }
 }

@@ -77,15 +77,40 @@ class VehicleKinds(
     }
 }
 
-/** 1回の移動と、線路と照らし合わせた結果 */
-class RailTripMatch(val date: LocalDate, val start: Long, val end: Long, val match: RailMatch) {
+/**
+ * 1回の移動と、線路と照らし合わせた結果
+ *
+ * @property from 移動が始まった場所（緯度・経度。分からなければ null）
+ * @property to 移動が終わった場所
+ */
+class RailTripMatch(
+    val date: LocalDate, val start: Long, val end: Long, val match: RailMatch,
+    private val from: Pair<Double, Double>? = null, private val to: Pair<Double, Double>? = null
+) {
+    /**
+     * [legs] の両端の駅が、移動の始まりと終わりの駅か
+     *
+     * 電車と分かっている移動は、経路の一部が線路から離れていても路線を決める（[RailMatcher.TRAIN_SHARE]）。そのとき [legs] の端は、
+     * 線路と合い始めた途中の駅のことがある。隣の駅が近い路線でも取り違えないよう、その路線でいちばん近い駅と比べる。
+     */
+    fun reachesEnds(network: RailNetwork, legs: List<RailLeg>): Boolean {
+        fun isNearest(place: Pair<Double, Double>?, line: Int, name: String?): Boolean {
+            val near = network.stationsNear((place ?: return false).first, place.second, RailMatcher.STATION_METERS).map { it.first }
+            return name != null && (near.firstOrNull { network.touches(it, line) } ?: near.firstOrNull())?.let(network::stationName) == name
+        }
+        return legs.isNotEmpty() && isNearest(from, legs.first().line, legs.first().from) && isNearest(to, legs.last().line, legs.last().to)
+    }
+
     companion object {
         /** 1日の移動のうち、鉄道に乗ったか、乗ったかもしれないもの */
         fun of(day: MovementLines.Day, matcher: RailMatcher, kinds: VehicleKinds, zone: ZoneId): List<RailTripMatch> =
             RailTrip.of(day).mapNotNull { trip ->
                 val match = matcher.match(trip, kinds.of(trip.start, trip.end))
                 if (match.legs.isEmpty() && match.options.isEmpty()) null
-                else RailTripMatch(Instant.ofEpochMilli(trip.start).atZone(zone).toLocalDate(), trip.start, trip.end, match)
+                else RailTripMatch(
+                    Instant.ofEpochMilli(trip.start).atZone(zone).toLocalDate(), trip.start, trip.end, match,
+                    trip.startLatitude to trip.startLongitude, trip.endLatitude to trip.endLongitude
+                )
             }
     }
 }
@@ -141,7 +166,7 @@ data class RailVerdict(val accepted: Boolean, val route: String)
  * @property wrong この移動の路線を「正しくない」とした
  * @property wrongBefore ほかの移動で「正しくない」とした路線なので、塗らずに確かめている
  * @property reasons [current] を選んだ理由（画面に出す短い文。決めていなければ空）
- * @property span 乗った駅と降りた駅（例: 藤沢 → 鎌倉）。路線を決めていない・途中の区間しか分からない・片方の駅が分からないなら null
+ * @property span 乗った駅と降りた駅（例: 藤沢 → 鎌倉）。路線を決めていない・途中の区間しか分からない・移動の始まりか終わりの駅ではない・片方の駅が分からないなら null
  */
 data class RailCheck(
     val ride: RailRide,
@@ -194,7 +219,7 @@ data class RailCheck(
                 wrong = own.any { it.answer == Answer.WRONG_LINE },
                 wrongBefore = ride == null && (listOf(RailOption(m.match.legs)) + choices).any { learning.isWrongLine(RailRides.key(network, it)) },
                 reasons = if (ride == null) emptyList() else reasons(ride, labels.drop(1).firstOrNull(), learning),
-                span = ride?.takeIf { !isPart }?.let { RailRides.ends(it.legs) }
+                span = ride?.takeIf { !isPart && m.reachesEnds(network, it.legs) }?.let { RailRides.ends(it.legs) }
             )
         }
     }

@@ -80,7 +80,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToInt
 
 // タイムラインの区間（滞在・移動）の詳細。一覧の代わりに同じ場所に出し、地図はその区間に寄せる
 
@@ -256,12 +255,7 @@ internal fun detailSubtitle(start: Long, end: Long, live: Boolean, zone: ZoneId,
 internal fun detailDuration(ms: Long): String = UiFormats.duration(ms)
 
 /** 速度（例: 61 km/h、9.5 km/h。目盛りの0は 0 km/h） */
-internal fun formatSpeed(kmh: Double): String = when {
-    kmh == 0.0 -> "0 km/h"
-    // 四捨五入して 10.0 になる速さは、10 と書く
-    kmh < 9.95 -> String.format(Locale.US, "%.1f km/h", kmh)
-    else -> "${kmh.roundToInt()} km/h"
-}
+internal fun formatSpeed(kmh: Double): String = if (kmh == 0.0) "0 km/h" else "${UiFormats.speed(kmh)} km/h"
 
 /** 高度（例: 12 m） */
 internal fun formatAltitude(meters: Double): String = "${Math.round(meters)} m"

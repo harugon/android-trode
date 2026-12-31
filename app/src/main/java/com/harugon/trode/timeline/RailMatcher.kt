@@ -433,7 +433,7 @@ class RailMatcher(private val network: RailNetwork) {
     /** 路線に乗った・降りた駅（その路線の駅を優先する。直通の境目が駅の手前にあるときは、区間の中の駅になる） */
     private fun leg(line: Int, part: List<Passed>): RailLeg {
         fun name(outside: Int, inside: List<Int>): String? =
-            (outside.takeIf { it >= 0 && touches(it, line) } ?: inside.firstOrNull { isStation(it) } ?: outside.takeIf { it >= 0 })?.let(network::stationName)
+            (outside.takeIf { it >= 0 && network.touches(it, line) } ?: inside.firstOrNull { isStation(it) } ?: outside.takeIf { it >= 0 })?.let(network::stationName)
         val from = name(part.first().before, part.flatMap { listOf(it.enter, it.exit) })
         val to = name(part.last().after, part.asReversed().flatMap { listOf(it.exit, it.enter) })
         val edges = part.map { it.edge }.distinct()
@@ -499,14 +499,12 @@ class RailMatcher(private val network: RailNetwork) {
     private fun direct(
         starts: List<Pair<Int, Double>>, ends: List<Pair<Int, Double>>, straight: Double, isWanted: (RailLine) -> Boolean = { true }
     ): List<RailOption> = network.lines.filter(isWanted).mapNotNull { line ->
-        val start = starts.firstOrNull { touches(it.first, line.id) } ?: return@mapNotNull null
-        val end = ends.firstOrNull { touches(it.first, line.id) } ?: return@mapNotNull null
+        val start = starts.firstOrNull { network.touches(it.first, line.id) } ?: return@mapNotNull null
+        val end = ends.firstOrNull { network.touches(it.first, line.id) } ?: return@mapNotNull null
         val route = network.route(start.first, end.first, straight * HIDDEN_DETOUR + GAP_EXTRA, line.id)?.takeIf { it.edges.any { e -> e >= 0 } }
             ?: return@mapNotNull null
         route.meters + (start.second + end.second) * WALK_COST to RailOption(listOf(leg(line.id, route)))
     }.sortedBy { it.first }.map { it.second }.distinct()
-
-    private fun touches(node: Int, line: Int): Boolean = network.edgesAt(node).any { line in network.linesOf(it) }
 
     private fun leg(line: Int, route: RailNetwork.Route): RailLeg =
         RailLeg(line, route.edges.filter { it >= 0 }, network.stationName(route.nodes.first()), network.stationName(route.nodes.last()))

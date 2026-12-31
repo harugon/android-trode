@@ -1,6 +1,7 @@
 package com.harugon.trode.timeline
 
 import com.harugon.trode.data.local.RailDecisionEntity
+import com.harugon.trode.data.local.VehicleKindCorrectionEntity
 import com.harugon.trode.timeline.RailFixtures.Ride
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -216,11 +217,15 @@ class RailParallelTest {
         assertTrue(questions.any { q -> q.rides.any { it.start == start } && q.options.none { "JR東日本 東海道線" in lines(it.legs) } })
     }
 
+    private fun place(line: Int, station: String) = RailFixtures.station(line, station).let { network.latitude(it) to network.longitude(it) }
+    private val kawasaki = place(jrOption.legs.single().line, "川崎")
+    private val yokohama = place(jrOption.legs.single().line, "横浜")
+
     /** 京急川崎〜京急鶴見は確かで、横浜までは決めきれない移動 */
     private val part = Ride("本線", "京浜急行電鉄", "京急川崎", "京急鶴見")
     private val pk = RailRides.key(network, RailOption(listOf(leg(part))))
     private fun partial(at: Long, rivals: List<RailOption> = listOf(jrOption.copy(score = -5.0))) =
-        RailTripMatch(java.time.LocalDate.of(2026, 1, 1), at, at + 900_000, RailMatch(listOf(leg(part)), listOf(keikyuOption), rivals))
+        RailTripMatch(java.time.LocalDate.of(2026, 1, 1), at, at + 900_000, RailMatch(listOf(leg(part)), listOf(keikyuOption), rivals), kawasaki, yokohama)
 
     @Test
     fun 一部だけ塗った路線を正しいとするとその区間は確かめたことになり残りの区間は聞き続ける() {
@@ -265,9 +270,10 @@ class RailParallelTest {
 
     @Test
     fun 乗った駅と降りた駅は移動の全体が分かるときだけ出す() {
-        val whole = RailTripMatch(java.time.LocalDate.of(2026, 1, 1), start, start + 900_000, RailMatch(jrOption.legs))
+        val whole = RailTripMatch(java.time.LocalDate.of(2026, 1, 1), start, start + 900_000, RailMatch(jrOption.legs), kawasaki, yokohama)
         fun span(m: RailTripMatch, vararg decisions: RailDecisionEntity) = RailCheck.of(network, m, RailLearning(network, decisions.toList())).span
         assertEquals("川崎 → 横浜", span(whole))
+        assertEquals("移動の終わりが分からない", null, span(RailTripMatch(whole.date, whole.start, whole.end, whole.match, kawasaki)))
         // 途中の区間だけ塗れた移動では、その端を乗った駅・降りた駅とは言わない。残りにも乗ったと答えれば出す
         val correct = decision(1, start, true, pk)
         assertEquals(null, span(partial(start)))
@@ -281,6 +287,49 @@ class RailParallelTest {
         assertEquals(null, RailRides.ends(listOf(leg.copy(to = null))))
         assertEquals(null, RailRides.ends(listOf(leg.copy(to = leg.from))))
         assertEquals("川崎 → 鎌倉", RailRides.ends(listOf(leg, leg.copy(from = null, to = "鎌倉"))))
+    }
+
+    /** [ride] に乗り、経路の [cut] にあたる部分だけ、線路から北へ [north] メートルずれて記録された移動の、駅の表示（路線は決まることも確かめる） */
+    private fun recordedSpan(ride: Ride, north: Int = 330, cut: (Double) -> Boolean): String? {
+        val day = RailFixtures.day(start to listOf(ride))
+        val path = day.paths.single()
+        val moved = path.coordinates.copyOf().also { for (i in 0 until path.size) if (cut(i / (path.size - 1.0))) it[2 * i + 1] += north / 111_000.0 }
+        val v = day.vehicles.single()
+        val trip = MovementLines.VehicleTrip(v.startTime, v.endTime, v.meters, moved[1], moved[0], moved[moved.size - 1], moved[moved.size - 2], airborne = false)
+        val kinds = VehicleKinds(emptyList(), listOf(VehicleKindCorrectionEntity(startTime = v.startTime, endTime = v.endTime, kind = VehicleKind.TRAIN.name, createdAt = 0)), emptyList())
+        val match = RailFixtures.matches(MovementLines.Day(listOf(MovementPath(path.mode, moved, path.startTime, path.endTime)), listOf(trip)), kinds).single()
+        assertTrue("$ride", match.match.legs.isNotEmpty() && match.match.options.isEmpty())
+        return RailCheck.of(network, match, RailLearning(network, emptyList())).span
+    }
+
+    @Test
+    fun 線路と合ったのが途中の駅の間だけなら乗った駅と降りた駅を出さない() {
+        // 電車と分かっていれば、6割が線路の上なら路線は決まる。端が離れていると、合い始めた国立・東小金井などが端になる
+        val chuo = Ride("中央線", "JR東日本", "立川", "三鷹")
+        assertEquals("立川 → 三鷹", recordedSpan(chuo) { false })
+        assertEquals(null, recordedSpan(chuo) { it < 0.17 })
+        assertEquals(null, recordedSpan(chuo) { it > 0.75 })
+        assertEquals(null, recordedSpan(chuo) { it < 0.17 || it > 0.83 })
+        // 駅からも遠い
+        assertEquals(null, recordedSpan(chuo, north = 700) { it < 0.17 })
+        // 途中だけが離れていても、両端は分かる
+        assertEquals("立川 → 三鷹", recordedSpan(chuo) { it in 0.4..0.6 })
+        // 端が少し離れていても、駅までつながれば出す
+        assertEquals("藤沢 → 国府津", recordedSpan(Ride("東海道線", "JR東日本", "藤沢", "国府津")) { it < 0.17 })
+    }
+
+    @Test
+    fun 駅の間が短くても隣の駅を乗った駅とは言わない() {
+        // 江ノ電の藤沢と石上は約600m しか離れていないので、どちらも移動の始まりのそばになることがある
+        val leg = RailLeg(RailFixtures.line("江ノ島電鉄線", "江ノ島電鉄"), emptyList(), "藤沢", "鎌倉")
+        fun at(name: String) = RailFixtures.station(leg.line, name).let { network.latitude(it) to network.longitude(it) }
+        val (fujisawa, ishigami) = at("藤沢") to at("石上")
+        fun reaches(share: Double, from: String): Boolean {
+            val place = fujisawa.first + (ishigami.first - fujisawa.first) * share to fujisawa.second + (ishigami.second - fujisawa.second) * share
+            return RailTripMatch(java.time.LocalDate.of(2026, 1, 1), start, start + 900_000, RailMatch(listOf(leg)), place, at("鎌倉")).reachesEnds(network, listOf(leg.copy(from = from)))
+        }
+        assertEquals(listOf(true, false), listOf(reaches(0.4, "藤沢"), reaches(0.4, "石上")))
+        assertEquals(listOf(false, true), listOf(reaches(0.6, "藤沢"), reaches(0.6, "石上")))
     }
 
     @Test
