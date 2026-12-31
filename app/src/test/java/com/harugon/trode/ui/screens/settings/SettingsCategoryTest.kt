@@ -46,6 +46,7 @@ class SettingsCategoryTest {
         assertEquals(3, searchSettings("電池").size)
         assertEquals("電池の制限と省電力", searchSettings("省電力 Doze").single().title)
         assertEquals(listOf(SettingsSection.POI.route, SettingsCategory.REGIONS.route), searchSettings("FSQ").map { it.destination })
+        for (place in listOf("フランス", "ハワイ", "Thailand")) assertEquals(place, listOf(SettingsCategory.REGIONS.route), searchSettings(place).map { it.destination })
         assertEquals(Routes.DIAGNOSTICS, searchSettings("衛星").single().destination)
         assertEquals(Routes.DIAGNOSTICS, searchSettings("気圧").single().destination)
         assertTrue(searchSettings("アップデート").isEmpty())

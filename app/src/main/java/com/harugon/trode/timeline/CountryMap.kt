@@ -38,6 +38,9 @@ class CountryMap internal constructor(internal val borders: MunicipalityMap) {
 
         const val JAPAN = "JP"
 
+        /** 地方まで調べる国（施設データを地方のまとまりで分けている国。tools/fsq/regions.json） */
+        val WITH_AREAS = setOf("US", "ID", "TL", "TR")
+
         /** 岸からこの距離までは、その国にいるとみなす（メートル。小さな島は間引いてある） */
         const val COAST_M = 30_000.0
 
@@ -48,18 +51,38 @@ class CountryMap internal constructor(internal val borders: MunicipalityMap) {
         fun codeOf(country: String): Int = (country[0] - 'A') * 26 + (country[1] - 'A')
 
         /** 同梱した境界を読む（圧縮を解いて組み立てるので、メインスレッドでは呼ばない） */
-        fun load(): CountryMap =
-            CountryMap(checkNotNull(CountryMap::class.java.getResourceAsStream("/country_borders.bin")).use { MunicipalityMap.read(it, CELL) })
+        fun load(): CountryMap = load("/country_borders.bin")
+
+        /** [WITH_AREAS] の国の、地方の境界（国の代わりに地方を並べたもの。[at] は US-CA のような地方の符号を返す。作り方は tools/areas） */
+        fun loadAreas(): CountryMap = load("/area_borders.bin")
+
+        private fun load(resource: String): CountryMap =
+            CountryMap(checkNotNull(CountryMap::class.java.getResourceAsStream(resource)).use { MunicipalityMap.read(it, CELL) })
     }
 }
+
+/**
+ * 場所のある国と、国の中のどこか（分けて配る地域データの、どれに入っているかを決める）
+ *
+ * @property area 地方の符号（例: US-CA。[CountryMap.WITH_AREAS] の国だけ。分からなければ null）
+ */
+data class CountrySpot(val country: String, val longitude: Double, val area: String? = null)
 
 /** 点のある国を調べる（境界は、初めて使うときに読んで持ち続ける） */
 @Singleton
 class CountryFinder @Inject constructor() {
     private val loaded by lazy(CountryMap::load)
+    private val areas by lazy(CountryMap::loadAreas)
 
     /** 境界を読んでいなければ読むので、メインスレッドでは呼ばない */
     fun at(latitude: Double, longitude: Double): String? = loaded.at(latitude, longitude)
+
+    /** 国と、国の中のどこか（海の上などで国が分からなければ null。メインスレッドでは呼ばない） */
+    fun spot(latitude: Double, longitude: Double): CountrySpot? = at(latitude, longitude)?.let { country ->
+        val area = if (country in CountryMap.WITH_AREAS) areas.at(latitude, longitude) else null
+        // 国境のすぐ近くでは、間引き方の違いで隣の国の地方になることがある
+        CountrySpot(country, longitude, area?.takeIf { it.startsWith("$country-") })
+    }
 
     fun map(): CountryMap = loaded
 }

@@ -2,10 +2,14 @@ package com.harugon.trode.ui.screens.settings
 
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.region.RegionCatalog
 import com.harugon.trode.region.RegionFixture
@@ -67,6 +71,33 @@ class RegionSettingsUiTest {
         compose.onNodeWithText("トンガ", substring = true).assertDoesNotExist()
         compose.onNodeWithText("入っている国と地域をすべて見る（6）").performClick()
         compose.onNodeWithText("トンガ", substring = true).assertExists()
+    }
+
+    @Test
+    fun 国の名前で検索すると_そのデータだけを出し_消すと元に戻る() {
+        val oceania = RegionFixture.JP.copy(id = "oceania", countries = listOf("AU", "NZ", "GU", "FJ", "NC", "TO"))
+        regions = RegionFixture(ApplicationProvider.getApplicationContext(), catalog = RegionCatalog(listOf(RegionFixture.JP, oceania)))
+        show()
+        val field = compose.onNodeWithText("国・州・地方の名前で検索")
+        field.performTextInput("とんが")
+        compose.onNodeWithText("トンガが入っています").assertExists()
+        compose.onNodeWithText("日本").assertDoesNotExist()
+        compose.onNodeWithText("データのない国は OpenStreetMap で調べる").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("ない国")
+        compose.onNodeWithText("一致するデータがありません。国・州・地方の名前で検索してください。").assertExists()
+        compose.onNodeWithContentDescription("検索をクリア").performClick()
+        compose.onNodeWithText("日本").assertExists()
+    }
+
+    @Test
+    fun 地方で分けた国は_どの地方が入っているかを出す() {
+        val west = RegionFixture.JP.copy(id = "us-west", countries = listOf("US"), part = "west", areas = listOf("US-CA", "US-WA", "US-NV", "US-HI", "US-AK"))
+        regions = RegionFixture(ApplicationProvider.getApplicationContext(), catalog = RegionCatalog(listOf(RegionFixture.JP, west)))
+        show()
+        compose.onNodeWithText("アメリカ合衆国（西部）").assertExists()
+        compose.onNodeWithText("カリフォルニア・ワシントン州・ネバダ・ハワイなど").assertExists()
+        compose.onNodeWithText("入っている地方をすべて見る（5）").performClick()
+        compose.onNodeWithText("カリフォルニア・ワシントン州・ネバダ・ハワイ・アラスカ").assertExists()
     }
 
     @Test

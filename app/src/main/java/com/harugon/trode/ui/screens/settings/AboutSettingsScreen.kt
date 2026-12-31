@@ -117,6 +117,14 @@ internal fun AboutSettingsScreen(
                 )
                 SettingsDivider()
                 SettingsClickableItem(
+                    icon = Icons.Default.Map,
+                    title = txt(R.string.area_borders),
+                    subtitle = txt(R.string.made_with_area_borders),
+                    onClick = { uriHandler.openUri("https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html") },
+                    showChevron = false
+                )
+                SettingsDivider()
+                SettingsClickableItem(
                     icon = Icons.Default.Train,
                     title = txt(R.string.railways_and_stations_in_japan_national),
                     subtitle = txt(R.string.based_on_mlit_national_land_numerical_3),

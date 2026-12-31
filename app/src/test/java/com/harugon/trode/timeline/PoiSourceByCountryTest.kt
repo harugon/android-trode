@@ -90,13 +90,24 @@ class PoiSourceByCountryTest {
         )
         val store = FsqPlacesStore(context, object : RegionFiles { override val installed = files }, RegionCatalog(listOf(jp, us, jp.copy(id = "kr", countries = listOf("KR")))))
         fun names(lat: Double, lng: Double) = runBlocking { store.queryNearby(lat, lng, 100.0)?.map { it.name } }
-        fun coverage(country: String, lat: Double, lng: Double) = runBlocking { store.coverage(country, lat, lng) }
+        fun coverage(country: String, lat: Double, lng: Double) = runBlocking { store.coverage(CountrySpot(country, lng), lat, lng) }
         assertEquals(listOf("東京の店"), names(35.68, 139.76))
         assertEquals(listOf("NY Shop"), names(40.75, -73.99))
         assertEquals(emptyList<String>(), names(48.85, 2.35))
         assertEquals(FsqCoverage.READY, coverage("US", 40.75, -73.99))
         assertEquals(FsqCoverage.NOT_INSTALLED, coverage("KR", 37.5, 127.0))
         assertEquals(FsqCoverage.NO_DATA, coverage("FR", 48.85, 2.35))
+
+        // 地方で分けた国で、場所の地方が分からないとき
+        val west = us.copy(id = "us-west", areas = listOf("US-CA"))
+        val east = us.copy(id = "us-northeast", areas = listOf("US-NY"))
+        fun unsure(lat: Double, lng: Double, vararg packs: RegionPack) = runBlocking {
+            val installed = packs.map { InstalledRegion(it, files[1].file) }
+            FsqPlacesStore(context, object : RegionFiles { override val installed = installed }, RegionCatalog(listOf(west, east))).coverage(CountrySpot("US", lng), lat, lng)
+        }
+        assertEquals("1つだけでは、入っているとみなさない", FsqCoverage.NOT_INSTALLED, unsure(32.0, -117.0, west))
+        assertEquals("近くに施設があれば調べられる", FsqCoverage.READY, unsure(40.75, -73.99, east))
+        assertEquals("全部入れてある", FsqCoverage.READY, unsure(32.0, -117.0, west, east))
 
         install(35.68, 139.76)
         val both = FsqPlacesStore(context, object : RegionFiles { override val installed = files }, RegionCatalog(emptyList()))

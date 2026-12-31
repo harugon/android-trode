@@ -4,7 +4,9 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
+import areas
 import build_regions
 import merge_catalog
 
@@ -116,6 +118,43 @@ class BuildTest(unittest.TestCase):
         self.assertIn("Attu", [row[3] for row in read(self.dir / "us-west.fsqp")])
         self.assertFalse((self.dir / "us.fsqp").exists())
 
+    def test_地方のまとまりを書いた国は_そのとおりに分ける(self):
+        parts = json.loads(build_regions.GROUPS.read_text(encoding="utf-8"))["groups"][1]["parts"]
+        # ポートランドの川の両岸と、州境のセントルイス（東はイリノイ）・メンフィス（南はミシシッピ）
+        spots = {"1": (45.5152, -122.6784), "2": (45.6387, -122.6615), "3": (38.6270, -90.1994), "4": (35.1495, -90.0490),
+                 "5": (25.7617, -80.1918), "6": (26.7153, -80.0534), "7": (38.8977, -77.0365), "8": (30.2672, -97.7431), "9": (40.0, -60.0)}
+        self.con.execute("DELETE FROM places WHERE lng < 0")
+        for i, (lat, lng) in spots.items():
+            self.con.execute("INSERT INTO places VALUES (?, ?, ?, ?, NULL, 'US', ?)", [lat, lng, i * 24, i, lng])
+        group = {"id": "us", "countries": ["US"], "parts": parts}
+        with mock.patch.object(build_regions, "MAX_SKIPPED_RATIO", 0.5):
+            packs = build_regions.build(self.con, group, "2026-12-17", self.dir, 10**9)
+        self.assertEqual(["us-west", "us-midwest", "us-south", "us-southeast", "us-northeast"], [p["id"] for p in packs])
+        self.assertEqual([p["areas"] for p in parts], [p["areas"] for p in packs])
+        found = {p["part"]: {row[3] for row in read(self.dir / f"{p['id']}.fsqp")} for p in packs}
+        self.assertEqual({"west": {"Attu", "1", "2"}, "midwest": {"3"}, "south": {"4", "8"}, "southeast": {"5", "6", "7"}, "northeast": {"7"}},
+                         found, "境目の近く（ワシントンD.C.）は両側に入れ、沖の施設は除く")
+        with self.assertRaisesRegex(ValueError, "多すぎます"):
+            build_regions.build(self.con, group, "2026-12-17", self.dir, 10**9)
+        self.con.execute("DELETE FROM places WHERE id = ?", ["9" * 24])
+        with self.assertRaisesRegex(ValueError, "見直して"):
+            build_regions.build(self.con, group, "2026-12-17", self.dir, 1)
+
+    def test_地方のまとまりは_どの地方も1度だけ(self):
+        with self.assertRaisesRegex(ValueError, "WA"):
+            areas.split([], [{"id": "west", "areas": [a for a in areas.read_borders() if a != "US-WA"]}])
+
+    def test_地方のまとまりには_その国だけを書く(self):
+        spots = {"1": ("ID", -6.2088, 106.8456), "2": ("ID", -8.6705, 115.2126), "3": ("TL", -8.5569, 125.5603), "4": ("ID", -5.60, 106.56)}
+        self.con.execute("DELETE FROM places")
+        for i, (country, lat, lng) in spots.items():
+            self.con.execute("INSERT INTO places VALUES (?, ?, ?, ?, NULL, ?, ?)", [lat, lng, i * 24, i, country, lng])
+        java, others = build_regions.build(self.con, build_regions.group_of("id"), "2026-12-17", self.dir, 10**9)
+        self.assertEqual([["ID"], ["ID", "TL"]], [java["countries"], others["countries"]])
+        found = [{row[3] for row in read(self.dir / f"{p['id']}.fsqp")} for p in (java, others)]
+        self.assertLessEqual({"1", "4"}, found[0], "沖のプラウスリブ（ジャカルタの島）も入れる")
+        self.assertEqual({"2", "3"}, found[1] - {"4"})
+
     def test_3つで足りなければ番号で分ける(self):
         whole = self.build(10**9)[0]["size"]
         packs = self.build(int(whole * 0.25))
@@ -131,6 +170,16 @@ class MergeTest(unittest.TestCase):
         built = {"us": [{"id": "us-east", "countries": ["US"], "west": -90, "east": -60}, {"id": "us-west", "countries": ["US"], "west": -190, "east": -90}]}
         merged = merge_catalog.merge(old, built, "new", groups)
         self.assertEqual([("jp", "old"), ("us-west", "new"), ("us-east", "new"), ("kr", "old")], [(p["id"], p["tag"]) for p in merged])
+
+    def test_同じ名前のまま地方を変えたら止める(self):
+        groups = [{"id": "tr", "countries": ["TR"]}]
+        old = [{"id": "tr-west", "countries": ["TR"], "west": 25, "east": 30.3}]
+        new = {"id": "tr-west", "countries": ["TR"], "areas": ["TR-MR", "TR-EG"]}
+        with self.assertRaises(SystemExit):
+            merge_catalog.merge(old, {"tr": [new]}, "new", groups)
+        with self.assertRaises(SystemExit):
+            merge_catalog.merge([new], {"tr": [{**new, "areas": ["TR-MR"]}]}, "new", groups)
+        self.assertEqual(1, len(merge_catalog.merge([new], {"tr": [{**new, "areas": ["TR-EG", "TR-MR"]}]}, "new", groups)))
 
     def test_まとまりの定義に_国の重なりがない(self):
         groups = json.loads(build_regions.GROUPS.read_text(encoding="utf-8"))["groups"]

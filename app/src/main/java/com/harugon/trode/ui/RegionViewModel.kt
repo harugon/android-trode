@@ -57,9 +57,8 @@ class RegionViewModel @Inject constructor(
     init {
         regions.refresh()
         viewModelScope.launch {
-            _nearby.value = advisor.presences(advisor.lastKnownPosition()).flatMap { (country, longitudes) ->
-                if (longitudes.isEmpty()) packs.filter { it.covers(country, null) }
-                else packs.filter { pack -> longitudes.any { pack.covers(country, it) } }
+            _nearby.value = advisor.presences(advisor.lastKnownPosition()).flatMap { (country, spots) ->
+                regions.catalog.packsFor(country, spots).packs
             }.map { it.id }.toSet()
         }
     }

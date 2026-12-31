@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -37,7 +38,12 @@ import com.harugon.trode.timeline.PoiSource
 class RegionChoice(private val suggestion: RegionSuggestion?, val metered: Boolean) {
     val packs: List<RegionPack> = (suggestion as? RegionSuggestion.Install)?.packs.orEmpty()
 
-    var selected by mutableStateOf(if ((suggestion as? RegionSuggestion.Install)?.certain == true) packs.map { it.id }.toSet() else emptySet())
+    private val certain = (suggestion as? RegionSuggestion.Install)?.certain == true
+
+    /** パックを選ぶ欄を出すか。どれが要るか分からなければ初めは何も選ばないので、候補が1つでも出す */
+    val selectable: Boolean = packs.size > 1 || (packs.isNotEmpty() && !certain)
+
+    var selected by mutableStateOf(if (certain) packs.map { it.id }.toSet() else emptySet())
 
     /** モバイル回線でも受け取ってよいか（初めは Wi-Fi を待つ） */
     var allowMetered by mutableStateOf(false)
@@ -54,8 +60,8 @@ fun rememberRegionChoice(suggestion: RegionSuggestion?, metered: Boolean): Regio
 fun RegionChoiceFields(choice: RegionChoice) {
     if (choice.packs.isEmpty()) return
     Column {
-        if (choice.packs.size > 1) choice.packs.forEach { pack ->
-            CheckRow(txt(R.string.pack_and_size, RegionTexts.name(pack), RegionTexts.size(pack.size)), pack.id in choice.selected) {
+        if (choice.selectable) choice.packs.forEach { pack ->
+            CheckRow(txt(R.string.pack_and_size, RegionTexts.name(pack), RegionTexts.size(pack.size)), pack.id in choice.selected, RegionTexts.areas(pack)) {
                 choice.selected = if (it) choice.selected + pack.id else choice.selected - pack.id
             }
         }
@@ -64,14 +70,17 @@ fun RegionChoiceFields(choice: RegionChoice) {
 }
 
 @Composable
-private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun CheckRow(label: String, checked: Boolean, detail: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.padding(vertical = 6.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
     }
 }
 
@@ -82,8 +91,11 @@ internal fun regionSuggestionTitle(suggestion: RegionSuggestion?): String = when
 
 internal fun regionSuggestionBody(suggestion: RegionSuggestion?): String = when (suggestion) {
     is RegionSuggestion.Install -> {
-        val single = suggestion.packs.singleOrNull()
-        txt(R.string.with_the_venue_data_for_trode_finds_the, countryName(suggestion.country)) +
+        // どれが要るか分からなければ、候補が1つでも選んでもらう（容量と入っている地方は、選ぶ欄に出る）
+        val single = suggestion.packs.singleOrNull().takeIf { suggestion.certain }
+        // 国の一部のデータを勧めるときは、国全体のデータに見えないよう、どこかと、入っている州や地方も書く
+        txt(R.string.with_the_venue_data_for_trode_finds_the, single?.let { RegionTexts.name(it, suggestion.country) } ?: countryName(suggestion.country)) +
+                (single?.let(RegionTexts::mainAreas)?.let { txt(R.string.the_data_covers, it) } ?: "") +
                 (if (single != null) txt(R.string.the_download_is, RegionTexts.size(single.size)) else txt(R.string.choose_the_areas_you_go_to)) +
                 txt(R.string.it_downloads_in_the_background_so_you)
     }

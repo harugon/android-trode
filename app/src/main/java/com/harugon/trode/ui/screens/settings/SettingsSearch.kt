@@ -4,6 +4,7 @@ import com.harugon.trode.BuildConfig
 import com.harugon.trode.R
 import com.harugon.trode.i18n.localized
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.region.RegionSearch
 import com.harugon.trode.ui.navigation.Routes
 import com.harugon.trode.ui.screens.settings.SettingsCategory.*
 import java.text.Normalizer
@@ -26,6 +27,7 @@ internal data class SettingsResult(
         this(title, section.category, aliases, section.route)
 }
 
+private val REGION_DATA_TITLE: String get() = txt(R.string.download_venue_data)
 private val ANALYTICS_TITLE: String get() = txt(R.string.share_usage_information_2)
 
 private val settingsIndex by localized {
@@ -39,7 +41,7 @@ private val settingsIndex by localized {
         SettingsResult(txt(R.string.show_photos_in_the_timeline), SettingsSection.PHOTOS, txt(R.string.photo_image_album)),
         SettingsResult(txt(R.string.home_and_work), PLACES, txt(R.string.house_office_company)),
         SettingsResult(txt(R.string.automatic_venue_names_and_search_source), SettingsSection.POI, txt(R.string.poi_openstreetmap_openpoi_fsq_foursquare)),
-        SettingsResult(txt(R.string.download_venue_data), REGIONS, txt(R.string.fsq_foursquare_country_region_japan_on)),
+        SettingsResult(REGION_DATA_TITLE, REGIONS, txt(R.string.fsq_foursquare_country_region_japan_on)),
         SettingsResult(txt(R.string.automatic_train_or_car_detection_2), SettingsSection.TRIP, txt(R.string.line_road_via_route_vehicle_delete)),
         SettingsResult(txt(R.string.notification_settings), NOTIFICATIONS, txt(R.string.warning_lock_screen)),
         SettingsResult(txt(R.string.show_place_names_in_widgets), NOTIFICATIONS, txt(R.string.home_screen)),
@@ -94,6 +96,8 @@ internal fun searchSettings(
         if (result.title == ANALYTICS_TITLE && !analyticsAvailable) return@filter false
         val extra = if (dropboxAvailable && result.destination == Routes.BACKUP) txt(R.string.dropbox) else ""
         val terms = normalized(result.title + " " + result.aliases + extra)
+        // 国や州の名前（例: フランス）では、地域データへ案内する
+        if (result.title == REGION_DATA_TITLE && RegionSearch.isPlaceName(query)) return@filter true
         words.all { it in terms || it in result.category.title } && words.any { it in terms }
     }.sortedByDescending { text in normalized(it.title) }
 }

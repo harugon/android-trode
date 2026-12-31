@@ -313,7 +313,7 @@ internal fun SettingsCategoryCard(
 }
 
 @Composable
-internal fun SettingsSearchField(query: String, onChange: (String) -> Unit, onClear: () -> Unit) {
+internal fun SettingsSearchField(query: String, onChange: (String) -> Unit, onClear: () -> Unit, label: String = txt(R.string.search_settings)) {
     val focus = LocalFocusManager.current
     OutlinedTextField(
         value = query,
@@ -321,7 +321,7 @@ internal fun SettingsSearchField(query: String, onChange: (String) -> Unit, onCl
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         leadingIcon = { Icon(Icons.Default.Search, null) },
-        label = { Text(txt(R.string.search_settings)) },
+        label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),

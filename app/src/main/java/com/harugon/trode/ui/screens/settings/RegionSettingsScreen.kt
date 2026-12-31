@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +40,7 @@ import com.harugon.trode.i18n.txt
 import com.harugon.trode.region.RegionDownload.Step
 import com.harugon.trode.region.RegionPack
 import com.harugon.trode.region.RegionPackSourceFactory
+import com.harugon.trode.region.RegionSearch
 import com.harugon.trode.region.RegionStatus
 import com.harugon.trode.region.RegionTexts
 import com.harugon.trode.timeline.PoiSource
@@ -112,11 +116,18 @@ internal fun RegionSettingsScreen(
         )
     }
 
+    var query by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    fun clearSearch() {
+        query = ""
+        focus.clearFocus()
+    }
+    BackHandler(query.isNotEmpty()) { clearSearch() }
+    val search = remember(viewModel.packs, LocalConfiguration.current) { RegionSearch(viewModel.packs) }
+
     SettingsScaffold(SettingsCategory.REGIONS.title, onBack, rememberSettingsSnackbar(viewModel.messages)) {
-        fun section(title: String, packs: List<RegionPack>) {
-            if (packs.isEmpty()) return
-            item(title) { SettingsSectionHeader(title) }
-            item("$title-packs") {
+        fun packCard(key: String, packs: List<RegionPack>, found: Map<String, List<String>> = emptyMap()) {
+            item(key) {
                 SettingsCard {
                     packs.forEachIndexed { index, pack ->
                         if (index > 0) SettingsDivider()
@@ -125,11 +136,24 @@ internal fun RegionSettingsScreen(
                             onDownload = { if (viewModel.isMetered) metered = pack else viewModel.download(pack, allowMetered = false) },
                             onCancel = { viewModel.cancel(pack) },
                             onRemove = { removing = pack },
-                            onConfirm = { activity?.let(viewModel::confirm) }
+                            onConfirm = { activity?.let(viewModel::confirm) },
+                            found = found[pack.id].orEmpty()
                         )
                     }
                 }
             }
+        }
+        fun section(title: String, packs: List<RegionPack>) {
+            if (packs.isEmpty()) return
+            item(title) { SettingsSectionHeader(title) }
+            packCard("$title-packs", packs)
+        }
+        item("search") { SettingsSearchField(query, { query = it }, ::clearSearch, txt(R.string.search_regions)) }
+        if (query.isNotBlank()) {
+            val hits = search.search(query)
+            if (hits.isEmpty()) item("no-results") { Text(txt(R.string.no_regions_match), modifier = Modifier.padding(horizontal = 4.dp)) }
+            else packCard("results", hits.map { it.pack }, hits.associate { it.pack.id to it.names })
+            return@SettingsScaffold
         }
         item("about") {
             Text(
@@ -190,7 +214,11 @@ internal fun RegionSettingsScreen(
     }
 }
 
-/** パック1つの行（名前・容量・状態と、いまできる操作） */
+/**
+ * パック1つの行（名前・容量・状態と、いまできる操作）
+ *
+ * @param found 検索で見つかった、名前に出ていない国や地方（あれば、入っているものの例の代わりに出す）
+ */
 @Composable
 internal fun RegionPackItem(
     pack: RegionPack,
@@ -198,7 +226,8 @@ internal fun RegionPackItem(
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onRemove: () -> Unit,
-    onConfirm: () -> Unit
+    onConfirm: () -> Unit,
+    found: List<String> = emptyList()
 ) {
     val download = status.download
     val installed = status.file != null
@@ -208,7 +237,14 @@ internal fun RegionPackItem(
         supportingContent = {
             Column {
                 Text(txt(R.string.release_2, RegionTexts.size(pack.size), pack.release))
-                if (RegionTexts.hasMore(pack)) {
+                if (found.isNotEmpty()) Text(RegionTexts.found(found))
+                else (if (showAll) RegionTexts.areas(pack) else RegionTexts.mainAreas(pack))?.let { Text(it) }
+                if (found.isEmpty() && RegionTexts.hasMoreAreas(pack) && !showAll) {
+                    TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(0.dp)) {
+                        Text(txt(R.string.show_all_areas, pack.areas.size))
+                    }
+                }
+                if (found.isEmpty() && RegionTexts.hasMore(pack)) {
                     if (showAll) Text(RegionTexts.countries(pack))
                     else TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(0.dp)) {
                         Text(txt(R.string.show_all_countries, pack.countries.size))
