@@ -124,7 +124,7 @@ object PeriodStats {
         }
         .sortedByDescending { it.durationMs }
 
-    /** 日ごとのタイムラインをつなげ、0時で切った同じ場所の滞在・同じ手段の移動を1つにする */
+    /** 日ごとのタイムラインをつなげ、0時で切った同じ場所の滞在・同じ乗り物の移動を1つにする */
     fun join(days: List<List<TimelineEntry>>): List<TimelineEntry> {
         val result = mutableListOf<TimelineEntry>()
         for (entries in days) {
@@ -136,7 +136,7 @@ object PeriodStats {
                     val merged = when {
                         a is VisitSegment && b is VisitSegment && last.place?.placeId == entry.place?.placeId ->
                             last.copy(segment = a.copy(endTime = b.endTime))
-                        a is TripSegment && b is TripSegment && a.mode == b.mode ->
+                        a is TripSegment && b is TripSegment && a.isSameRide(b) ->
                             last.copy(segment = a.copy(endTime = b.endTime, distanceMeters = a.distanceMeters + b.distanceMeters))
                         a is GapSegment && b is GapSegment -> last.copy(segment = a.copy(endTime = b.endTime))
                         else -> null

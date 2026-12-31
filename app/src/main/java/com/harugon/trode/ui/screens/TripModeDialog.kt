@@ -56,7 +56,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
     companion object {
         val all: List<TripModeChoice> = MovementMode.entries.flatMap { mode ->
             if (mode == MovementMode.VEHICLE) {
-                listOf(TripModeChoice(mode)) + VehicleKind.entries.reversed().map { TripModeChoice(mode, it) }
+                listOf(TripModeChoice(mode)) + VehicleKind.CHOICES.map { TripModeChoice(mode, it) }
             } else {
                 listOf(TripModeChoice(mode))
             }
@@ -68,6 +68,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
          * - 「電車」「車」を選んだときは、乗り物の手直しも同じ編集にする（「元に戻す」でどちらも戻る）
          * - もともと「車/電車」だった移動で乗り物だけを選んだときは、移動手段は直さない
          * - 推定した移動（「乗り物（推定）」）は、移動手段も直して推定を外す（推定のままでは乗り物を出さないため）
+         * - 「飛行機（推定）」を「飛行機」に、「船（推定）」を「船」にするときは、合っていると答えたのと同じなので、判定は外さない
          */
         fun correctionFor(item: TimelineItem, choice: TripModeChoice?): TripCorrection? {
             val kind = choice?.vehicleKind
@@ -75,15 +76,22 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
             val changeMode = if (choice == null) {
                 item.isModeCorrected
             } else {
-                kind == null || choice.mode != item.mode || item.inferenceLabel != null
+                kind == null || choice.mode != item.mode || (item.inferenceLabel != null && kind != item.carrier)
             }
             if (!changeMode && !changeKind) return null
             return TripCorrection(mode = choice?.mode, changeMode = changeMode, vehicleKind = kind, changeKind = changeKind)
         }
 
-        /** 今の移動で選ばれている手段（乗り物は手で直したときだけ） */
+        /**
+         * 今の移動で選ばれている手段（乗り物は、手で直したか、取り込み元が決めたときだけ）
+         *
+         * 飛行機・船とみなした移動は「飛行機」「船」にする（「車/電車」にすると、開いてそのまま保存しただけで判定が外れる）。
+         * 取り込んだ移動も同じ理由で取り込み元の乗り物にし、選べる手段にない種類（ロープウェイなど）なら、何も選ばれていない（null）。
+         */
         fun of(item: TimelineItem): TripModeChoice? = item.mode?.let { mode ->
-            TripModeChoice(mode, item.vehicleKind.takeIf { mode == MovementMode.VEHICLE && item.isVehicleKindCorrected })
+            if (item.isFlightInferred || item.isShipInferred) return TripModeChoice(mode, item.carrier)
+            if (item.importedDetail != null && item.vehicleKind == null) return null
+            TripModeChoice(mode, item.vehicleKind.takeIf { mode == MovementMode.VEHICLE && (item.isVehicleKindCorrected || item.isImported) })
         }
     }
 }
@@ -138,6 +146,8 @@ fun TripModeDialog(
                         txt(R.string.you_chose_this_mode_set_back_to)
                     } else if (item.vehicleEstimate != null) {
                         txt(R.string.this_is_estimated_as_from_trips_on_the, item.tripTitle)
+                    } else if (item.isGap) {
+                        txt(R.string.pick_how_you_travelled_without_records)
                     } else {
                         txt(R.string.the_mode_you_choose_is_saved_for_the)
                     },

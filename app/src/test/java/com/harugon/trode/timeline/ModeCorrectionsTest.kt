@@ -2,6 +2,7 @@ package com.harugon.trode.timeline
 
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.ModeCorrectionEntity
+import com.harugon.trode.data.local.VehicleKindCorrectionEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -158,6 +159,41 @@ class ModeCorrectionsTest {
             listOf(trip(10, 20, MovementMode.WALKING), trip(25, 40, MovementMode.BICYCLE)), corrections
         )
         assertEquals(2, apart.size)
+    }
+
+    private fun kind(startMin: Long, endMin: Long, kind: VehicleKind) =
+        VehicleKindCorrectionEntity(startTime = startMin * minute, endTime = endMin * minute, kind = kind.name, createdAt = 0)
+
+    @Test
+    fun `記録なしを船に直すと、前後の位置を結んだ船になり、戻すと記録なしに戻る`() {
+        val entries = listOf(trip(10, 20, MovementMode.WALKING), gap(20, 80), trip(80, 90, MovementMode.WALKING))
+        val result = ModeCorrections.apply(entries, listOf(correction(1, 20, 80, MovementMode.VEHICLE)), listOf(kind(20, 80, VehicleKind.SHIP)))
+        assertEquals(3, result.size)
+        val ship = result[1].trip
+        assertTrue(ship.isCorrected)
+        assertEquals(VehicleKind.SHIP, ship.carrier)
+        assertEquals(20 * minute to 80 * minute, ship.startTime to ship.endTime)
+        assertEquals(2, ship.points.size)
+        assertFalse("測った点がないので、地図に問い合わせない", TripRouteNamer.isEligible(ship.copy(correctedKind = VehicleKind.TRAIN, distanceMeters = 9e4)))
+        assertEquals(entries, ModeCorrections.apply(entries, emptyList()))
+        // 前後の長い移動を直した修正が重なっただけなら、記録なしのまま
+        val wide = ModeCorrections.apply(
+            listOf(trip(10, 100, MovementMode.WALKING), gap(100, 125), trip(125, 200, MovementMode.WALKING)), listOf(correction(1, 10, 200, MovementMode.VEHICLE))
+        )
+        assertTrue(wide[1].segment is GapSegment)
+    }
+
+    @Test
+    fun `船に直した移動は、続けて乗った電車に直した移動とまとめない`() {
+        val result = ModeCorrections.apply(
+            listOf(trip(10, 30, MovementMode.BICYCLE), trip(30, 60, MovementMode.WALKING)),
+            listOf(correction(1, 10, 30, MovementMode.VEHICLE), correction(2, 30, 60, MovementMode.VEHICLE)),
+            listOf(kind(10, 30, VehicleKind.SHIP), kind(30, 60, VehicleKind.TRAIN))
+        )
+        assertEquals(listOf(VehicleKind.SHIP, VehicleKind.TRAIN), result.map { it.trip.correctedKind })
+        val summary = DaySummaries.of(result)
+        assertEquals(20 * minute, summary.voyage.durationMs)
+        assertEquals(30 * minute, summary.byGroundMode[MovementMode.VEHICLE]?.durationMs)
     }
 
     @Test

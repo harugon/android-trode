@@ -44,38 +44,39 @@ class TimelineSimulationTest {
 
     // 架空の街の地点。駅の間の距離や線の曲がり方は東京に似せてあるが、実在の場所と重ならないよう、
     // どの座標も経度を2度ずらして海の上に置いている（地名は区間の役割を表すだけ）
-    private val home = LatLon(35.7110, 141.6330) // 架空の自宅
-    private val mihondai = LatLon(35.7047, 141.6358)
-    private val shinjuku = LatLon(35.6900, 141.7003)
-    private val office = LatLon(35.6896, 141.6922) // 西新宿
-    private val nishiShinjuku = LatLon(35.6943, 141.6929)
-    private val tokyo = LatLon(35.6812, 141.7671)
-    private val cafe = LatLon(35.6825, 141.7640) // 丸の内
+    // 実在の場所と重ならないように経度をずらした、内陸の架空の街（海の上に置くと、歩いても船とみなされる）
+    private val home = LatLon(35.7110, 139.0330) // 架空の自宅
+    private val mihondai = LatLon(35.7047, 139.0358)
+    private val shinjuku = LatLon(35.6900, 139.1003)
+    private val office = LatLon(35.6896, 139.0922) // 西新宿
+    private val nishiShinjuku = LatLon(35.6943, 139.0929)
+    private val tokyo = LatLon(35.6812, 139.1671)
+    private val cafe = LatLon(35.6825, 139.1640) // 丸の内
 
     private val chuoLine = listOf(
         mihondai,
-        LatLon(35.7053, 141.6497),
-        LatLon(35.7056, 141.6657),
-        LatLon(35.7066, 141.6836),
-        LatLon(35.7009, 141.6973), // 大久保
+        LatLon(35.7053, 139.0497),
+        LatLon(35.7056, 139.0657),
+        LatLon(35.7066, 139.0836),
+        LatLon(35.7009, 139.0973), // 大久保
         shinjuku
     )
     private val shinjukuToOffice = listOf(
         shinjuku,
-        LatLon(35.6905, 141.6975),
-        LatLon(35.6898, 141.6950),
+        LatLon(35.6905, 139.0975),
+        LatLon(35.6898, 139.0950),
         office
     )
     private val marunouchiLine = listOf(
         nishiShinjuku,
-        LatLon(35.6909, 141.7003), // 新宿
-        LatLon(35.6907, 141.7046), // 新宿三丁目
-        LatLon(35.6880, 141.7203), // 四谷三丁目
-        LatLon(35.6862, 141.7303), // 四ツ谷
-        LatLon(35.6770, 141.7372), // 赤坂見附
-        LatLon(35.6740, 141.7451), // 国会議事堂前
-        LatLon(35.6731, 141.7505), // 霞ケ関
-        LatLon(35.6716, 141.7650), // 銀座
+        LatLon(35.6909, 139.1003), // 新宿
+        LatLon(35.6907, 139.1046), // 新宿三丁目
+        LatLon(35.6880, 139.1203), // 四谷三丁目
+        LatLon(35.6862, 139.1303), // 四ツ谷
+        LatLon(35.6770, 139.1372), // 赤坂見附
+        LatLon(35.6740, 139.1451), // 国会議事堂前
+        LatLon(35.6731, 139.1505), // 霞ケ関
+        LatLon(35.6716, 139.1650), // 銀座
         tokyo
     )
 
@@ -136,7 +137,7 @@ class TimelineSimulationTest {
         time(8, 0),
         listOf(
             Leg.Stay("自宅", home, 30),
-            Leg.Move("WALK", listOf(home, LatLon(35.7085, 141.6340), mihondai), 1.3, Env.URBAN),
+            Leg.Move("WALK", listOf(home, LatLon(35.7085, 139.0340), mihondai), 1.3, Env.URBAN),
             Leg.Stay("ホームで待つ", mihondai, 3, Env.URBAN),
             Leg.Move("TRAIN", chuoLine, 15.0, Env.TRAIN, dwellSec = 30),
             Leg.Move("WALK", shinjukuToOffice, 1.3, Env.URBAN, multipathAtEdge = 1),
@@ -205,7 +206,7 @@ class TimelineSimulationTest {
             "ビル街の跳びと経路の平滑化",
             listOf("新宿駅から西新宿の職場まで徒歩。", "途中でビル反射により3点連続で250m跳ぶ", "（精度12mと「良い」と報告される厄介な誤差）。"),
             result, segments.filter { overlap(it, range) > 0 || it.endTime in range.first - 600_000..range.last },
-            SimulationRenderer.boundsOf(shinjukuToOffice.map { it.lat to it.lon } + listOf(35.6925 to 141.6975), paddingM = 150.0),
+            SimulationRenderer.boundsOf(shinjukuToOffice.map { it.lat to it.lon } + listOf(35.6925 to 139.0975), paddingM = 150.0),
             listOf(
                 "実際の徒歩距離 ${m(truthWalk)}",
                 "跳んだ3点のうち、アプリが除外した点 ${excluded}点",
@@ -227,7 +228,7 @@ class TimelineSimulationTest {
             time(18, 0),
             listOf(
                 Leg.Stay("職場", office, 20),
-                Leg.Move("WALK", listOf(office, LatLon(35.6920, 141.6925), nishiShinjuku), 1.3, Env.URBAN),
+                Leg.Move("WALK", listOf(office, LatLon(35.6920, 139.0925), nishiShinjuku), 1.3, Env.URBAN),
                 Leg.Subway(marunouchiLine, 11.0, dwellSec = 30),
                 Leg.Move("WALK", listOf(tokyo, cafe), 1.2, Env.URBAN),
                 Leg.Stay("カフェ", cafe, 40)
@@ -261,18 +262,18 @@ class TimelineSimulationTest {
     // ============================================================
 
     // 関越トンネル付近（座標は概略）
-    private val minakami = LatLon(36.7000, 140.9750)
-    private val tunnelSouth = LatLon(36.8150, 140.9500)
-    private val tunnelNorth = LatLon(36.9050, 140.8620)
-    private val yuzawa = LatLon(36.9370, 140.8100)
+    private val minakami = LatLon(36.7000, 138.3750)
+    private val tunnelSouth = LatLon(36.8150, 138.3500)
+    private val tunnelNorth = LatLon(36.9050, 138.2620)
+    private val yuzawa = LatLon(36.9370, 138.2100)
 
     private fun tunnelDrive(coarseFixes: Boolean) = GpsSimulator(seed = 5).run(
         time(10, 0),
         listOf(
             Leg.Stay("水上", minakami, 20),
-            Leg.Move("TRAIN", listOf(minakami, LatLon(36.7600, 140.9650), tunnelSouth), 22.0, Env.URBAN),
+            Leg.Move("TRAIN", listOf(minakami, LatLon(36.7600, 138.3650), tunnelSouth), 22.0, Env.URBAN),
             Leg.Subway(listOf(tunnelSouth, tunnelNorth), 22.0, dwellSec = 0, coarseFixes = coarseFixes),
-            Leg.Move("TRAIN", listOf(tunnelNorth, LatLon(36.9250, 140.8350), yuzawa), 22.0, Env.URBAN),
+            Leg.Move("TRAIN", listOf(tunnelNorth, LatLon(36.9250, 138.2350), yuzawa), 22.0, Env.URBAN),
             Leg.Stay("湯沢", yuzawa, 20)
         )
     )
@@ -335,7 +336,7 @@ class TimelineSimulationTest {
             time(18, 0),
             listOf(
                 Leg.Stay("職場", office, 20),
-                Leg.Move("WALK", listOf(office, LatLon(35.6920, 141.6925), nishiShinjuku), 1.3, Env.URBAN),
+                Leg.Move("WALK", listOf(office, LatLon(35.6920, 139.0925), nishiShinjuku), 1.3, Env.URBAN),
                 Leg.Subway(marunouchiLine, 11.0, dwellSec = 30, stationFixProbability = 0.5),
                 Leg.Move("WALK", listOf(tokyo, cafe), 1.2, Env.URBAN),
                 Leg.Stay("カフェ", cafe, 40)
@@ -381,7 +382,7 @@ class TimelineSimulationTest {
             time(18, 0),
             listOf(
                 Leg.Stay("職場", office, 20),
-                Leg.Move("WALK", listOf(office, LatLon(35.6920, 141.6925), nishiShinjuku), 1.3, Env.URBAN),
+                Leg.Move("WALK", listOf(office, LatLon(35.6920, 139.0925), nishiShinjuku), 1.3, Env.URBAN),
                 Leg.Subway(marunouchiLine, 11.0, dwellSec = 30, coarseFixes = false),
                 Leg.Move("WALK", listOf(tokyo, cafe), 1.2, Env.URBAN),
                 Leg.Stay("カフェ", cafe, 40)
@@ -440,14 +441,14 @@ class TimelineSimulationTest {
     // ============================================================
 
     // 新宿駅の構内（約230m）
-    private val shinjukuTransfer = listOf(shinjuku, LatLon(35.6896, 141.7012), LatLon(35.6890, 141.7010), LatLon(35.6886, 141.7004))
+    private val shinjukuTransfer = listOf(shinjuku, LatLon(35.6896, 139.1012), LatLon(35.6890, 139.1010), LatLon(35.6886, 139.1004))
     private val yamanoteLine = listOf(
-        LatLon(35.6886, 141.7004),
-        LatLon(35.6830, 141.7020), // 代々木
-        LatLon(35.6702, 141.7027), // 原宿
-        LatLon(35.6580, 141.7016)  // 渋谷
+        LatLon(35.6886, 139.1004),
+        LatLon(35.6830, 139.1020), // 代々木
+        LatLon(35.6702, 139.1027), // 原宿
+        LatLon(35.6580, 139.1016)  // 渋谷
     )
-    private val shibuyaCafe = LatLon(35.6597, 141.6993)
+    private val shibuyaCafe = LatLon(35.6597, 139.0993)
 
     @Test
     fun `電車の乗り換えで歩いた短い時間は、歩数があれば徒歩として残る`() {
@@ -511,12 +512,12 @@ class TimelineSimulationTest {
     // ============================================================
 
     // 青梅から奥多摩へ、多摩川沿いの国道411号（座標・高さは概略）
-    private val ome = LatLon(35.7880, 141.2580)
-    private val sawai = LatLon(35.8060, 141.1950)
-    private val kawai = LatLon(35.8120, 141.1720)
-    private val kori = LatLon(35.8165, 141.1539)
-    private val hatonosu = LatLon(35.8131, 141.1283)
-    private val okutama = LatLon(35.8094, 141.0966)
+    private val ome = LatLon(35.7880, 138.6580)
+    private val sawai = LatLon(35.8060, 138.5950)
+    private val kawai = LatLon(35.8120, 138.5720)
+    private val kori = LatLon(35.8165, 138.5539)
+    private val hatonosu = LatLon(35.8131, 138.5283)
+    private val okutama = LatLon(35.8094, 138.4966)
 
     @Test
     fun `山あいの道で位置が途切れ、その間に谷へ下りて上っても、地下の移動とはみなさない`() {
@@ -580,11 +581,11 @@ class TimelineSimulationTest {
     // 11. 地下駐車場に車を停める
     // ============================================================
 
-    private val parking = LatLon(35.7046, 141.6200) // 架空の商業施設
+    private val parking = LatLon(35.7046, 139.0200) // 架空の商業施設
 
     @Test
     fun `地下駐車場に停めている間は気圧が上がっても、同じ場所に戻ったので地下の移動にはならない`() {
-        val toParking = listOf(home, LatLon(35.7080, 141.6300), LatLon(35.7050, 141.6250), parking)
+        val toParking = listOf(home, LatLon(35.7080, 139.0300), LatLon(35.7050, 139.0250), parking)
         val result = GpsSimulator(seed = 32).run(
             time(13, 0),
             listOf(
@@ -640,11 +641,11 @@ class TimelineSimulationTest {
     // 見本台から街道を新宿方面へ（信号で止まる）
     private val oumeKaido = listOf(
         home,
-        LatLon(35.7055, 141.6420),
-        LatLon(35.6990, 141.6560),
-        LatLon(35.6975, 141.6650),
-        LatLon(35.6960, 141.6750),
-        LatLon(35.6950, 141.6840),
+        LatLon(35.7055, 139.0420),
+        LatLon(35.6990, 139.0560),
+        LatLon(35.6975, 139.0650),
+        LatLon(35.6960, 139.0750),
+        LatLon(35.6950, 139.0840),
         office
     )
 

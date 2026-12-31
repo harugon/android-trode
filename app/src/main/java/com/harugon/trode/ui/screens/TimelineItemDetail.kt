@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.timeline.LocalPlace
 import com.harugon.trode.R
 import com.harugon.trode.i18n.localized
 import com.harugon.trode.i18n.monthText
@@ -123,7 +124,8 @@ internal fun TimelineItemDetail(
 ) {
     val focus = detail.focus
     val item = (detail as? TimelineDetail.Shown)?.item
-    val zone = LocalAppClock.current.zone()
+    // 時刻は一覧と同じ現地時間で出す（飛行機の途中のグラフなどは、出た所の時刻にそろえる）
+    val zone = LocalAppClock.current.zone().let { item?.startZone(it) ?: it }
     // 位置の記録の一覧を出しているか（別の区間を開いたら詳細に戻す）
     var showPoints by rememberSaveable(focus) { mutableStateOf(false) }
     val measured = item?.measuredLocations.orEmpty()
@@ -181,7 +183,8 @@ private fun DetailHeader(
     onTogglePoints: (() -> Unit)?,
     onEdit: (() -> Unit)?
 ) {
-    val zone = LocalAppClock.current.zone()
+    val device = LocalAppClock.current.zone()
+    val zone = item?.startZone(device) ?: device
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -205,7 +208,7 @@ private fun DetailHeader(
             val end = item?.endTime ?: focus?.end
             if (start != null && end != null) {
                 Text(
-                    text = detailSubtitle(start, end, live = item?.isOngoing == true && locationIsCurrent, zone = zone, continued = item?.continued),
+                    text = detailSubtitle(start, end, live = item?.isOngoing == true && locationIsCurrent, zone = zone, continued = item?.continued, endZone = item?.endZone(device) ?: device),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -242,12 +245,15 @@ internal fun detailTitle(item: TimelineItem): String = when (item.kind) {
 internal val dayFormat by localized { DateTimeFormatter.ofPattern(txt(R.string.eee_mmm_d), textLocale()) }
 
 /** 見出しの日付と時刻（例: 10月3日(金) 17:34〜17:45・10分、続きのある滞在は 10月3日(金) 19:55〜翌日へ。長さは下の項目に出す） */
-internal fun detailSubtitle(start: Long, end: Long, live: Boolean, zone: ZoneId, continued: ContinuedStay? = null): String {
+internal fun detailSubtitle(start: Long, end: Long, live: Boolean, zone: ZoneId, continued: ContinuedStay? = null, endZone: ZoneId = zone): String {
     val time = SimpleDateFormat("H:mm", textLocale()).inZone(zone)
+    val endTime = SimpleDateFormat("H:mm", textLocale()).inZone(endZone)
     val day = Instant.ofEpochMilli(start).atZone(zone)
     val since = if (continued?.from != null) txt(R.string.from_the_day_before) else time.format(java.util.Date(start))
-    val until = if (live) txt(R.string.now) else if (continued?.to != null) txt(R.string.next_day_3) else time.format(java.util.Date(end))
+    val until = if (live) txt(R.string.now) else if (continued?.to != null) txt(R.string.next_day_3) else endTime.format(java.util.Date(end))
     val range = txt(R.string.mode_time_range, dayFormat.format(day), since, until)
+        // 出た所と着いた所で時差があれば、長さと時刻の差が合わないので、現地時間だと断る
+        .let { if (LocalPlace.offsetOf(zone, start) == LocalPlace.offsetOf(endZone, end)) it else txt(R.string.range_in_local_time, it) }
     return if (continued != null) range else txt(R.string.pack_and_size, range, detailDuration(end - start))
 }
 
@@ -432,7 +438,7 @@ private fun LazyListScope.tripItems(
         "trip",
         listOfNotNull(
             txt(R.string.time_label) to detailDuration(item.endTime - item.startTime),
-            if (item.distanceMeters > 0) txt(R.string.distance) to UiFormats.distance(item.distanceMeters) else null,
+            if (item.distanceMeters > 0) txt(R.string.distance) to tripDistance(item) else null,
             item.railSpan?.let { txt(R.string.rail_section) to it },
             item.routeVia?.let { txt(R.string.via_3) to TripRoute.viaNames(it) },
             item.routeUndecidedReason?.let { txt(R.string.car_or_train_2) to txt(R.string.not_decided_from_the_map) },
@@ -450,11 +456,9 @@ private fun LazyListScope.tripItems(
         )
     )
     if (!askingRail) rail(null)
-    val inferredMinutes = item.inferredMs / 60_000
-    val note = item.inferenceDescription?.let { txt(R.string.straight_line_distance_where_there_was, it) }
-        ?: if (inferredMinutes >= 1) txt(R.string.for_about_min_there_was_no_location_so, inferredMinutes) else null
+    val note = inferenceNote(item)
     // 地図で見分けた乗り物・経由は、OpenStreetMap の線路と道路から求めたもの
-    if (!item.isImported && item.vehicleEstimate == null && (item.vehicleKind != null && !item.isCarLinked || item.routeVia != null)) {
+    if (!item.isImported && item.vehicleEstimate == null && item.carrier == null && (item.vehicleKind != null && !item.isCarLinked || item.routeVia != null)) {
         item(key = "trip:route-note") {
             Text(
                 text = if (item.rail?.current != null) txt(R.string.the_vehicle_is_found_from_railways_and)

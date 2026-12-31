@@ -94,7 +94,7 @@ object TimelineSnapshot {
                             mode = mode,
                             points = when {
                                 imported -> ImportedTimeline.path(points, item.startTime, item.endTime, rangeStart, rangeEnd)
-                                else -> TimelineEngine.tripPath(path, item.startTime, item.endTime, mode, params.smoothing)
+                                else -> TimelineEngine.tripPath(path, item.startTime, item.endTime, mode, params.smoothing, inference)
                             },
                             distanceMeters = item.distanceMeters ?: 0.0,
                             medianSpeedMps = item.medianSpeedMps ?: 0.0,

@@ -34,6 +34,9 @@ class CountryMap internal constructor(internal val borders: MunicipalityMap) {
     )
 
     companion object {
+        /** 同梱した境界（初めて使うときに読んで、アプリの中で1つだけ持つ） */
+        val bundled: CountryMap by lazy(::load)
+
         private const val ANTARCTICA = "AQ"
 
         const val JAPAN = "JP"
@@ -71,7 +74,7 @@ data class CountrySpot(val country: String, val longitude: Double, val area: Str
 /** 点のある国を調べる（境界は、初めて使うときに読んで持ち続ける） */
 @Singleton
 class CountryFinder @Inject constructor() {
-    private val loaded by lazy(CountryMap::load)
+    private val loaded get() = CountryMap.bundled
     private val areas by lazy(CountryMap::loadAreas)
 
     /** 境界を読んでいなければ読むので、メインスレッドでは呼ばない */

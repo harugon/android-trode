@@ -59,9 +59,6 @@ object ReplayCameraPolicy {
     /** これより短い距離では向きを決めない（止まっている・測位の揺れ） */
     const val MIN_HEADING_DISTANCE_M = 5.0
 
-    /** 平均の速さがこれ以上の移動は飛行機とみなす */
-    const val FLIGHT_SPEED_KMH = 250.0
-
     /** 世界の地図の幅（dp、zoom 0）。MapLibre のタイルは 512 */
     private const val WORLD_DP_AT_ZOOM_0 = 512.0
     private const val EARTH_CIRCUMFERENCE_M = 40_075_016.686
@@ -71,7 +68,6 @@ object ReplayCameraPolicy {
      * 区間の基準の縮尺（記録なしは null。直前のカメラを保つ）
      *
      * 表示用の文言ではなく、移動手段（[TimelineItem.mode]）と乗り物（[TimelineItem.vehicleKind]）で決める。
-     * 飛行機の手段はないので、平均の速さで見分ける。
      */
     fun baseZoom(item: TimelineItem): Double? = when (item.kind) {
         TimelineItem.Kind.VISIT -> 18.0
@@ -80,8 +76,8 @@ object ReplayCameraPolicy {
     }
 
     private fun tripZoom(item: TimelineItem): Double {
-        val speed = item.averageSpeedKmh
-        if (speed != null && speed >= FLIGHT_SPEED_KMH) return 9.0
+        if (item.isFlight) return 9.0
+        if (item.isShip) return 12.5
         return when (item.mode) {
             MovementMode.WALKING -> 18.0
             MovementMode.RUNNING -> 17.5
@@ -89,6 +85,8 @@ object ReplayCameraPolicy {
             MovementMode.VEHICLE -> when (item.vehicleKind) {
                 VehicleKind.TRAIN -> 14.5
                 VehicleKind.ROAD_VEHICLE -> 16.0
+                VehicleKind.PLANE -> 9.0
+                VehicleKind.SHIP -> 12.5
                 null -> 15.5
             }
             null -> 16.5

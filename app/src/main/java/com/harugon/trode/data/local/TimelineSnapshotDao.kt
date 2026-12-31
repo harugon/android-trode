@@ -176,6 +176,13 @@ interface TimelineSnapshotDao {
     @Query("SELECT * FROM mode_corrections WHERE startTime < :endTime AND endTime > :startTime ORDER BY startTime ASC")
     fun observeCorrections(startTime: Long, endTime: Long): Flow<List<ModeCorrectionEntity>>
 
+    /** 乗り物の手直し（保存は VehicleKindCorrectionDao。飛行機・船に直した移動を、統計でも分ける） */
+    @Query("SELECT * FROM vehicle_kind_corrections WHERE endTime > :startTime AND startTime < :endTime ORDER BY startTime")
+    suspend fun getKindCorrections(startTime: Long, endTime: Long): List<VehicleKindCorrectionEntity>
+
+    @Query("SELECT * FROM vehicle_kind_corrections WHERE endTime > :startTime AND startTime < :endTime ORDER BY startTime")
+    fun observeKindCorrections(startTime: Long, endTime: Long): Flow<List<VehicleKindCorrectionEntity>>
+
     @Query("DELETE FROM mode_corrections WHERE startTime < :endTime AND endTime > :startTime")
     suspend fun deleteCorrections(startTime: Long, endTime: Long)
 

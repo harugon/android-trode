@@ -82,7 +82,7 @@ class RailRepository @Inject constructor(
                     currentCoroutineContext().ensureActive()
                     val trip = entry.segment as TripSegment
                     val key = TripKey(
-                        trip.startTime, trip.endTime, pathHash(trip), trip.distanceMeters, trip.inference != null, kinds.of(trip.startTime, trip.endTime), zone
+                        trip.startTime, trip.endTime, pathHash(trip), trip.distanceMeters, trip.inference != null, kinds.of(trip.startTime, trip.endTime, trip.isCorrected), zone
                     )
                     if (key !in trips) trips[key] = RailTripMatch.of(MovementLines.day(listOf(entry)), matcher, kinds, zone).firstOrNull()
                     trips[key]?.let { trip.startTime to RailCheck.of(network, it, learning) }
@@ -106,7 +106,7 @@ class RailRepository @Inject constructor(
                     currentCoroutineContext().ensureActive()
                     if (i % 20 == 0) progress(i + 1, days.size)
                     // 電車・車を直した日だけ調べ直す
-                    val known = day.vehicles.map { kinds.of(it.startTime, it.endTime) }
+                    val known = day.vehicles.map { kinds.of(it.startTime, it.endTime, it.isModeCorrected) }
                     val found = cache[day]?.takeIf { it.known == known }
                         ?: Cached(known, RailTripMatch.of(day, matcher, kinds, zone)).also { cache[day] = it }
                     found.matches

@@ -17,6 +17,8 @@ import com.harugon.trode.timeline.OverpassClient
 import com.harugon.trode.timeline.OverpassResponse
 import com.harugon.trode.timeline.RailRepository
 import com.harugon.trode.timeline.TripRouteNamer
+import com.harugon.trode.timeline.CountryFinder
+import com.harugon.trode.timeline.LocalZones
 import com.harugon.trode.tracker.TrackerStateStore
 import com.harugon.trode.tracker.WifiTrialSettings
 
@@ -38,7 +40,7 @@ fun CommuteFixture.mainViewModel(saved: SavedStateHandle, requests: TimelineRequ
         TripRouteNamer(context, db.tripRouteDao(), settings, scope, clock, offlineOverpass(clock), db.vehicleKindCorrectionDao(), PressureSampleStore(db.pressureSampleDao(), clock)),
         sections, clock, ReplayPreferencesStore(context), NoteRepository(db.noteDao(), materializer), PlaceImageFetcher(db.placeDao(), clock),
         RailRepository(sections, db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), WifiTrialSettings(context),
-        PressureSampleStore(db.pressureSampleDao(), clock)
+        PressureSampleStore(db.pressureSampleDao(), clock), LocalZones(CountryFinder())
     )
 }
 

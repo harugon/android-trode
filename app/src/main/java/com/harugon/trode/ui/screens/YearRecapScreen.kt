@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.R
 import com.harugon.trode.i18n.monthText
 import com.harugon.trode.i18n.textLocale
@@ -365,11 +366,14 @@ private fun MonthlyChart(recap: YearRecap) {
 private fun ModesPage(recap: YearRecap) {
     PageTitle(Icons.Default.Explore, txt(R.string.travel_mode))
     val colors = LocalActivityColors.current
-    val modes = recap.total.byMode.filterValues { it.distanceMeters > 0 || it.durationMs > 0 }
-    val maxDistance = modes.values.maxOfOrNull { it.distanceMeters }?.takeIf { it > 0 } ?: 1.0
+    val modes = (recap.total.byGroundMode.map { (mode, total) -> Triple(mode.label, modeStyle(mode, colors), total) } +
+        listOf(VehicleKind.PLANE to recap.total.flight, VehicleKind.SHIP to recap.total.voyage).map { (kind, total) ->
+            Triple(kind.label, vehicleStyle(MovementMode.VEHICLE, kind, null, colors), total)
+        })
+        .filter { (_, _, total) -> total.distanceMeters > 0 || total.durationMs > 0 }
+    val maxDistance = modes.maxOfOrNull { (_, _, total) -> total.distanceMeters }?.takeIf { it > 0 } ?: 1.0
     if (modes.isEmpty()) Caption(txt(R.string.no_trips))
-    modes.forEach { (mode, total) ->
-        val style = modeStyle(mode, colors)
+    modes.forEach { (label, style, total) ->
         Column(
             modifier = Modifier
                 .padding(vertical = 8.dp)
@@ -378,7 +382,7 @@ private fun ModesPage(recap: YearRecap) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(style.icon, contentDescription = null, tint = style.color)
                 Spacer(Modifier.width(8.dp))
-                Text(mode.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Text(
                     txt(R.string.km_2, YearRecapText.km(total.distanceMeters), YearRecapText.hours(total.durationMs)),
                     style = MaterialTheme.typography.bodyMedium,
@@ -407,7 +411,7 @@ private fun ModesPage(recap: YearRecap) {
         Caption(txt(R.string.km_on_foot_2, YearRecapText.km(recap.onFootMeters)) +
                 (YearRecapText.comparison(recap.onFootMeters)?.let { txt(R.string.in_parentheses, it) } ?: ""))
     }
-    val vehicle = recap.total.byMode[MovementMode.VEHICLE]
+    val vehicle = recap.total.byGroundMode[MovementMode.VEHICLE]
     if (vehicle != null && vehicle.durationMs >= 60 * 60_000L) {
         Spacer(Modifier.height(8.dp))
         Caption(txt(R.string.in_cars_and_trains, YearRecapText.hours(vehicle.durationMs)))

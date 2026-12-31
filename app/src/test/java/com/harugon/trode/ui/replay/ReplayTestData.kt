@@ -40,7 +40,8 @@ internal object ReplayTestData {
         }
         return TimelineItem(
             kind = TimelineItem.Kind.TRIP, startTime = start, endTime = end, mode = mode,
-            vehicleKind = vehicleKind, averageSpeedKmh = averageSpeedKmh, locations = points
+            vehicleKind = vehicleKind, averageSpeedKmh = averageSpeedKmh, locations = points,
+            distanceMeters = (averageSpeedKmh ?: 0.0) * 1_000 * (end - start) / 3_600_000
         )
     }
 

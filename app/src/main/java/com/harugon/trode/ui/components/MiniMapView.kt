@@ -776,7 +776,7 @@ private fun ActualMapView(
                     mapView.doOnLayout {
                         if (mapHandle.disposed) return@doOnLayout
                         try {
-                            map.setMinZoomPreference(MIN_FIT_ZOOM)
+                            map.setMinZoomPreference(minZoomFor(currentPoints, false))
                             controller.restore(map, followAllNow) { m ->
                                 setupCamera(m, currentPoints, currentMapSettings.effective.maxZoom, currentCameraPadding, false, mapView.width, mapView.height, density.density)
                             }
@@ -1739,7 +1739,7 @@ private fun setupCamera(map: MapLibreMap, points: List<LatLng>, maxZoom: Double,
     if (valid.isEmpty() || !maxZoom.isFinite() || width <= 0 || height <= 0 || padding.size < 4) return
     try {
         map.setMaxZoomPreference(maxZoom)
-        map.setMinZoomPreference(if (wide) 0.0 else 5.0)
+        map.setMinZoomPreference(minZoomFor(valid, wide))
         val distinct = valid.distinct()
         val fit = distinct.size > 1 && distinct.minOf { it.latitude } < distinct.maxOf { it.latitude } &&
             distinct.minOf { it.longitude } < distinct.maxOf { it.longitude } &&
@@ -1852,8 +1852,17 @@ private fun datelineCamera(points: List<LatLng>, maxZoom: Double, padding: IntAr
 
 private const val FOCUS_DURATION_MS = 400
 
-/** 全体に寄せるときの縮尺の下限（setupCamera と同じ。リプレイの全体表示で下げたものを戻す） */
+/** 全体に寄せるときの縮尺の下限（遠くへ飛んだ日だけは、両方の空港が入るところまで引けるようにする） */
+internal fun minZoomFor(points: List<LatLng>, wide: Boolean): Double {
+    val first = points.firstOrNull() ?: return MIN_FIT_ZOOM
+    val far = points.any { it.latitude.isFinite() && it.longitude.isFinite() && GeoMath.distance(first.latitude, first.longitude, it.latitude, it.longitude) > FAR_M }
+    return if (wide || far) 0.0 else MIN_FIT_ZOOM
+}
+
 private const val MIN_FIT_ZOOM = 5.0
+
+/** 縮尺 [MIN_FIT_ZOOM] では、小さな地図に収まらないことがある広がり */
+private const val FAR_M = 500_000.0
 
 /** 地図を取得する（破棄していたら null） */
 private suspend fun awaitMap(handle: MapViewHandle): MapLibreMap? {

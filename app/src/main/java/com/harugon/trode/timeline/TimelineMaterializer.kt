@@ -18,6 +18,7 @@ import com.harugon.trode.data.local.EventGeocodeDao
 import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.ImportedSegmentEntity
 import com.harugon.trode.data.local.LocationDao
+import com.harugon.trode.data.local.getDayLocations
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.ModeCorrectionEntity
 import com.harugon.trode.data.local.ConfirmationEntity
@@ -143,6 +144,9 @@ class TimelineMaterializer @Inject constructor(
         /** 計算中に記録の削除が重なったとき、送信前の確定処理をやり直す回数 */
         private const val ENSURE_ATTEMPTS = 3
 
+        /** 飛んでいる間に確定した日を探す日数（日付変更線をまたぐ便でも、着くのは2日後まで） */
+        private const val FLOWN_DAYS = 3L
+
         private const val PREFS_NAME = "timeline_materializer"
 
         /** 定期処理がまだ見ていない最初の日（epochDay）。これより前の日は確定して保存済み */
@@ -224,7 +228,7 @@ class TimelineMaterializer @Inject constructor(
         }
         val loadStart = dayStart - TimelineConfig.DAY_LOOKBACK_MS
         val loadEnd = dayEnd + TimelineConfig.DAY_LOOKAHEAD_MS
-        val locations = locationDao.getAdoptedLocationsBetween(loadStart, loadEnd)
+        val locations = locationDao.getDayLocations(loadStart, loadEnd)
         val activities = activityDao.getActivitiesBetween(loadStart, loadEnd)
         val coarse = locationDao.getCoarseLocations(loadStart, loadEnd, TimelineConfig.COARSE_MAX_ACCURACY_M)
         val visitCorrections = snapshotDao.getVisitCorrections(dayStart, dayEnd)
@@ -294,6 +298,7 @@ class TimelineMaterializer @Inject constructor(
             date = date.plusDays(1)
         }
         var hasMore = !date.isAfter(today)
+        markFlownDays()
 
         val budget = maxDays - processed
         if (budget > 0) {
@@ -312,6 +317,22 @@ class TimelineMaterializer @Inject constructor(
         if (processed > 1) inferCategories(clock.millis())
         Log.d(TAG, "確定処理: ${processed}日分（続きあり=$hasMore）")
         hasMore
+    }
+
+    /**
+     * 飛んでいる間・沖にいる間に確定した日を、着いてから作り直すようにする
+     *
+     * 日は終わって4時間たつと確定するので、夜に出る長距離便では、着陸の前に出発の日が確定し、飛行機に乗ったことが残らない。
+     * 最後の点の後、確定してから届いた点までが飛行機・船の離れ方なら作り直す。作り直した日は、着いた時刻より後に作ったことになるので、
+     * 繰り返さない。
+     */
+    private suspend fun markFlownDays() {
+        val today = clock.today().toEpochDay()
+        for (day in snapshotDao.getDaysByLocalDate(today - FLOWN_DAYS, today)) {
+            val last = locationDao.getAdoptedBefore(day.dayEnd + 1)?.takeIf { it.fixTime >= day.dayStart } ?: continue
+            val next = locationDao.getAdoptedAfter(day.dayEnd) ?: continue
+            if (next.fixTime > day.builtAt && (Flights.mayBeFlight(last, next) || Voyages.mayBeAtSea(last, next))) snapshotDao.markStale(day.dayStart, day.dayStart)
+        }
     }
 
     /**

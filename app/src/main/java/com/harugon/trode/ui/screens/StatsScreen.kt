@@ -1,5 +1,7 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.timeline.VehicleKind
+import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.R
 import com.harugon.trode.i18n.txt
 import com.harugon.trode.i18n.txtCount
@@ -439,7 +441,10 @@ data class BreakdownRow(val label: String, val durationMs: Long, val style: Acti
  */
 internal fun breakdownRows(summary: DaySummary, colors: ActivityColors): List<BreakdownRow> =
     (listOf(BreakdownRow(VISIT_LABEL, summary.visitMs, visitStyle(colors))) +
-            summary.byMode.map { (mode, total) -> BreakdownRow(mode.label, total.durationMs, modeStyle(mode, colors)) })
+            summary.byGroundMode.map { (mode, total) -> BreakdownRow(mode.label, total.durationMs, modeStyle(mode, colors)) } +
+            listOf(VehicleKind.PLANE to summary.flight, VehicleKind.SHIP to summary.voyage).map { (kind, total) ->
+                BreakdownRow(kind.label, total.durationMs, vehicleStyle(MovementMode.VEHICLE, kind, null, colors))
+            })
         .filter { it.durationMs > 0 }
         .sortedByDescending { it.durationMs }
 

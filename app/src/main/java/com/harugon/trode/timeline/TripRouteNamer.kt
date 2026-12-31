@@ -75,7 +75,10 @@ class TripRouteNamer @Inject constructor(
          */
         fun isEligible(trip: TripSegment): Boolean =
             trip.mode == MovementMode.VEHICLE && !trip.isOngoing && trip.inference == null &&
-                    trip.distanceMeters >= MIN_DISTANCE_M && trip.points.none { it.isImported }
+                    trip.distanceMeters >= MIN_DISTANCE_M && trip.points.none { it.isImported } &&
+                    trip.carrier != VehicleKind.PLANE && trip.carrier != VehicleKind.SHIP &&
+                    // 「記録なし」を手で移動にしたものは、両端のほかに測った点がない
+                    !(trip.isCorrected && trip.points.size <= 2 && trip.inferredSpans.isNotEmpty())
     }
 
     private val mutex = Mutex()

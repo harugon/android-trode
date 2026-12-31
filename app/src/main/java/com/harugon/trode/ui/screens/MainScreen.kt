@@ -851,13 +851,14 @@ internal fun StatusBarScrim(height: androidx.compose.ui.unit.Dp, modifier: Modif
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FocusedItemChip(item: TimelineItem, onClear: () -> Unit, modifier: Modifier = Modifier) {
-    val time = java.text.SimpleDateFormat("H:mm", textLocale()).inZone(LocalAppClock.current.zone())
+    val device = LocalAppClock.current.zone()
+    fun time(at: Long, zone: java.time.ZoneId) = java.text.SimpleDateFormat("H:mm", textLocale()).inZone(zone).format(java.util.Date(at))
     InputChip(
         selected = true,
         onClick = onClear,
         label = {
             Text(
-                txt(R.string.showing_2, detailTitle(item), time.format(java.util.Date(item.startTime)), time.format(java.util.Date(item.endTime))),
+                txt(R.string.showing_2, detailTitle(item), time(item.startTime, item.startZone(device)), time(item.endTime, item.endZone(device))),
                 maxLines = 1
             )
         },

@@ -24,6 +24,7 @@ import kotlin.math.min
  *    歩いて離れて戻ったと確かめられる時間（近所の散歩）も、滞在から移動に分ける。
  * 4. 移動の構築: 滞在と滞在の間を移動とし、20分以上の記録の空白は「記録なし」として分離。
  *    地下・トンネルで粗い測位だけが続いた空白は推定の移動とし、隣り合う乗り物の移動とは1つにまとめる。
+ *    地上の乗り物では届かない速さの区間は飛行機とする（[Flights]）。
  * 5. 移動手段の分割: 区間ごとの速度分布（時間で重み付けした中央値・p85）とAR投票を組み合わせて
  *    徒歩→電車→徒歩のように移動手段ごとに分割する。
  *    端末の歩数を数えていたと確かめられれば、乗り物・自転車に挟まった歩数のない短い徒歩は隣の手段にする
@@ -47,8 +48,10 @@ object TimelineEngine {
      * 3: 近くを歩いて同じ場所に戻った時間（犬の散歩など）を、滞在に含めず移動として残す（[separateWalks]）。
      * 4: 走っている途中で衛星が途切れた間（トンネルなど）に届く、前後の走りと合わない古い位置を除く（StaleFixes）。
      * 5: 同じ場所の滞在にはさまれた、精度の悪い点だけの短い滞在を、位置のずれとみなす（[dropDriftStays]）。
+     * 6: 地上の乗り物では届かない速さの移動を、飛行機とみなす（[Flights]。それまでは記録なしと「車/電車」に分かれていた）。
+     * 7: 岸から離れた海の上を続けて通った移動を、船とみなす（[Voyages]。それまでは速さで「自転車」や「車/電車」になっていた）。
      */
-    const val VERSION = 5
+    const val VERSION = 7
 
     /** 範囲クリップ後に残す滞在の最小時間 */
     private const val MIN_CLIPPED_VISIT_MS = 60 * 1000L
@@ -104,11 +107,11 @@ object TimelineEngine {
         val arIndex = ActivityIndex(activities)
         val coarseIndex = CoarseIndex(coarseLocations)
         val stepRule = steps?.let { SteplessWalkRule(it, modeCorrections, decisions) }
-        val segments = dropTinyTrips(
+        val segments = Voyages.apply(dropTinyTrips(
             assemble(points, stays, arIndex, coarseIndex, params.smoothing, stepRule, pressure),
             separated.borders,
             decisions
-        )
+        ))
         val clipped = clipToRange(segments, rangeStart, rangeEnd, now, points.last().fixTime)
         return withDensePaths(clipped, points, DenseFixes.restore(points, usable), params.smoothing)
     }
@@ -122,7 +125,7 @@ object TimelineEngine {
             if (segment !is TripSegment) return@map segment
             val range = segment.startTime..segment.endTime
             if (all.count { it.fixTime in range } == judged.count { it.fixTime in range }) segment
-            else segment.copy(points = tripPath(all, segment.startTime, segment.endTime, segment.mode, smoothing))
+            else segment.copy(points = tripPath(all, segment.startTime, segment.endTime, segment.mode, smoothing, segment.inference))
         }
     }
 
@@ -931,12 +934,13 @@ object TimelineEngine {
         pressure: PressureEvidence?
     ): List<TimelineSegment> {
         val segments = mutableListOf<TimelineSegment>()
+        val bounces = Flights.bounces(points, pressure)
         var prev: Stay? = null
 
         for (stay in stays) {
             val from = prev?.endIdx ?: 0
             if (stay.startIdx > from) {
-                segments += buildTrips(points.subList(from, stay.startIdx + 1), arIndex, coarseIndex, smoothing, steps, pressure)
+                segments += buildTrips(points.subList(from, stay.startIdx + 1), arIndex, coarseIndex, smoothing, steps, pressure, bounces)
             }
             segments += VisitSegment(
                 startTime = points[stay.startIdx].fixTime,
@@ -951,15 +955,60 @@ object TimelineEngine {
 
         val from = prev?.endIdx ?: 0
         if (points.lastIndex > from) {
-            segments += buildTrips(points.subList(from, points.size), arIndex, coarseIndex, smoothing, steps, pressure)
+            segments += buildTrips(points.subList(from, points.size), arIndex, coarseIndex, smoothing, steps, pressure, bounces)
         }
         return segments
     }
 
     /**
-     * 移動区間を「記録なし」で分割し、それぞれを移動手段ごとに分割する
+     * 滞在と滞在の間の移動を組み立てる
+     *
+     * 先に飛行機（[Flights]）を切り出し、残った前後（空港までの電車など）を [buildGroundTrips] で分ける。
      */
     private fun buildTrips(
+        tripPoints: List<LocationEntity>,
+        arIndex: ActivityIndex,
+        coarseIndex: CoarseIndex,
+        smoothing: Boolean,
+        steps: SteplessWalkRule?,
+        pressure: PressureEvidence?,
+        bounces: List<LongRange>
+    ): List<TimelineSegment> {
+        val legs = Flights.legs(tripPoints, pressure, bounces)
+        if (legs.isEmpty()) return buildGroundTrips(tripPoints, arIndex, coarseIndex, smoothing, steps, pressure)
+        val result = mutableListOf<TimelineSegment>()
+        var from = 0
+        fun ground(to: Int) {
+            if (to > from) result += buildGroundTrips(tripPoints.subList(from, to + 1), arIndex, coarseIndex, smoothing, steps, pressure)
+        }
+        for (leg in legs) {
+            ground(leg.from)
+            result += flight(tripPoints.subList(leg.from, leg.to + 1).toList())
+            from = leg.to
+        }
+        ground(tripPoints.lastIndex)
+        return result
+    }
+
+    /** 飛行機の移動（経路は直線に近く、点もまばらなので平滑化しない） */
+    private fun flight(points: List<LocationEntity>): TripSegment {
+        val speeds = points.zipWithNext { a, b -> dist(a, b) / (max(b.fixTime - a.fixTime, 1L) / 1000.0) }
+        return TripSegment(
+            startTime = points.first().fixTime,
+            endTime = points.last().fixTime,
+            mode = MovementMode.VEHICLE,
+            points = points,
+            distanceMeters = pathLength(points),
+            medianSpeedMps = GeoMath.median(speeds),
+            maxSpeedMps = speeds.max(),
+            inference = TripInference.FLIGHT
+        )
+    }
+
+    /**
+     * 地上の移動区間を「記録なし」で分割し、それぞれを移動手段ごとに分割する
+     */
+    private fun buildGroundTrips(
         tripPoints: List<LocationEntity>,
         arIndex: ActivityIndex,
         coarseIndex: CoarseIndex,
@@ -1616,9 +1665,12 @@ object TimelineEngine {
         startTime: Long,
         endTime: Long,
         mode: MovementMode,
-        smoothing: Boolean
+        smoothing: Boolean,
+        inference: TripInference? = null
     ): List<LocationEntity> {
         val inRange = points.filter { it.fixTime in startTime..endTime }
+        if (inference == TripInference.FLIGHT) return flightPath(points, startTime, endTime)
+        if (inference == TripInference.SHIP) return flightPath(points, startTime, endTime).let { if (smoothing) smoothPath(it, mode) else it }
         // 区間内の点が足りなければ、前後の点で補って線にする（日付で切った短い移動など）。
         // 0時をまたぐ推定の移動（23:55〜翌0:10 の地下鉄など）は、片方の端点が日付の外にある
         val path = if (inRange.size >= 2) {
@@ -1628,6 +1680,18 @@ object TimelineEngine {
                     listOfNotNull(points.firstOrNull { it.fixTime > endTime })
         }
         return if (smoothing) smoothPath(path, mode) else path
+    }
+
+    /**
+     * 飛行機・船の経路（日付で切った端では、その外側の点まで結ぶ）
+     *
+     * 飛んでいる間・沖にいる間は何時間も位置がないので、日の中の点だけにすると、どこから来てどこへ行ったのかが分からなくなる。
+     */
+    private fun flightPath(points: List<LocationEntity>, startTime: Long, endTime: Long): List<LocationEntity> {
+        val inRange = points.filter { it.fixTime in startTime..endTime }
+        val before = points.lastOrNull { it.fixTime < startTime }.takeIf { inRange.firstOrNull()?.fixTime != startTime }
+        val after = points.firstOrNull { it.fixTime > endTime }.takeIf { inRange.lastOrNull()?.fixTime != endTime }
+        return listOfNotNull(before) + inRange + listOfNotNull(after)
     }
 
     // ============================================================
@@ -1686,7 +1750,11 @@ object TimelineEngine {
                 }
                 is TripSegment -> {
                     val inRange = segment.points.filter { it.fixTime in rangeStart..rangeEnd }
-                    val clippedPoints = if (inRange.size >= 2) inRange else segment.points
+                    val clippedPoints = when {
+                        segment.inference == TripInference.FLIGHT || segment.inference == TripInference.SHIP -> flightPath(segment.points, start, clippedEnd)
+                        inRange.size >= 2 -> inRange
+                        else -> segment.points
+                    }
                     if (start >= clippedEnd && !ongoing) return@mapIndexedNotNull null
                     segment.copy(
                         startTime = start,

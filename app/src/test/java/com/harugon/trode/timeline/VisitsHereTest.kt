@@ -1,6 +1,7 @@
 package com.harugon.trode.timeline
 
 import com.harugon.trode.data.local.ImportedSegmentEntity
+import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.TripRouteEntity
 import com.harugon.trode.data.local.VehicleKindCorrectionEntity
@@ -142,6 +143,24 @@ class VisitsHereTest {
         // 取り込んだ飛行機などを、電車と言わない
         assertEquals(PassNames(emptyList(), emptyList(), listOf(plane)).of(pass), PassNames(emptyList(), emptyList(), listOf(plane), estimates).of(pass))
         assertEquals("歩行", PassNames(emptyList(), emptyList(), emptyList(), estimates).of(pass.copy(mode = MovementMode.WALKING)).title)
+    }
+
+    @Test
+    fun 取り込んだ移動を車_電車に直したら_取り込み元の種類を名前に使わない() {
+        val start = at("2026-06-07T09:00:00")
+        val points = (0..10).map {
+            val time = start + it * 60_000L
+            LocationEntity(fixTime = time, receivedAt = time, savedAt = time, provider = "GPS", latitude = 35.0, longitude = 139.0 + it * 0.005)
+        }
+        val trip = TripSegment(start, points.last().fixTime, MovementMode.VEHICLE, points, 4_560.0, 7.6, 7.6)
+        for ((type, title) in listOf("IN_FERRY" to "船", "IN_BUS" to "バス", "IN_TRAIN" to "電車")) {
+            val source = ImportedSegmentEntity(source = "GOOGLE_TIMELINE", kind = "TRIP", startTime = start, endTime = trip.endTime, sourceType = type, importedAt = 0)
+            fun name(segment: TripSegment) = PassNames(emptyList(), emptyList(), listOf(source), mapOf(start to SectionEstimate(VehicleKind.TRAIN, 0, count = 1, corrected = 0, settled = false)))
+                .of(VisitsHere.passes(listOf(MovementLines.day(listOf(TimelineEntry(segment)))), HereArea(35.0, 139.02, 500.0)).single())
+            assertEquals(title, name(trip).title)
+            // 画面と同じく、同じ区間からの推定もしない
+            assertEquals("乗り物" to null, name(trip.copy(isCorrected = true)).let { it.title to it.vehicleKind })
+        }
     }
 
     @Test

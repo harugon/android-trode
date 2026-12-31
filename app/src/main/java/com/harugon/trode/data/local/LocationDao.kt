@@ -1,5 +1,6 @@
 package com.harugon.trode.data.local
 
+import com.harugon.trode.timeline.Flights
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
@@ -111,6 +112,14 @@ interface LocationDao {
     @Query("SELECT * FROM raw_locations WHERE shouldSave = 1 AND provider != 'IMPORT' ORDER BY fixTime DESC LIMIT 1")
     suspend fun getLatestAdoptedLocation(): LocationEntity?
 
+    /** [time] より前の、この端末で測って採用した最後の位置（飛行機に乗る前の点を探す） */
+    @Query("SELECT * FROM raw_locations WHERE fixTime < :time AND shouldSave = 1 AND provider != 'IMPORT' ORDER BY fixTime DESC LIMIT 1")
+    suspend fun getAdoptedBefore(time: Long): LocationEntity?
+
+    /** [time] より後の、この端末で測って採用した最初の位置（飛行機で着いた後の点を探す） */
+    @Query("SELECT * FROM raw_locations WHERE fixTime > :time AND shouldSave = 1 AND provider != 'IMPORT' ORDER BY fixTime ASC LIMIT 1")
+    suspend fun getAdoptedAfter(time: Long): LocationEntity?
+
     /** この端末で測って採用した位置が、[startTime]〜[endTime] に1つでもあるか（あればその日には取り込まない） */
     @Query(
         "SELECT EXISTS (SELECT 1 FROM raw_locations WHERE fixTime BETWEEN :startTime AND :endTime " +
@@ -142,3 +151,14 @@ interface LocationDao {
     @Query("DELETE FROM raw_locations")
     suspend fun deleteAll()
 }
+
+/**
+ * 1日のタイムラインの計算に使う、採用した位置（日の前後の余裕を含めた [loadStart]〜[loadEnd]）
+ *
+ * 余裕より長い便に乗った日は、範囲の外の離陸前・着陸後の点も足す（[Flights.withEdges]）。
+ */
+suspend fun LocationDao.getDayLocations(loadStart: Long, loadEnd: Long): List<LocationEntity> =
+    withFlightEdges(getAdoptedLocationsBetween(loadStart, loadEnd), loadStart, loadEnd)
+
+suspend fun LocationDao.withFlightEdges(locations: List<LocationEntity>, loadStart: Long, loadEnd: Long): List<LocationEntity> =
+    Flights.withEdges(locations, loadStart, loadEnd, ::getAdoptedBefore, ::getAdoptedAfter)

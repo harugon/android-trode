@@ -290,7 +290,7 @@ Google タイムラインから取り込んだだけで、この端末ではま�
 | `type` | 共通 | 固有のフィールド |
 |--------|------|-----------------|
 | `visit` | `start`, `end`, `minutes`, `startsBeforeDay`※, `endsAfterDay`※, `ongoing`※ | `placeId`（未登録の場所なら `null`）, `placeName`（送信時点の名前）, `category`, `latitude`, `longitude` |
-| `trip` | 同上 | `mode`, `modeLabel`, `inferred`（地下鉄の推定なら `UNDERGROUND`）, `distanceMeters`, `averageSpeedKmh`, `fromPlaceId`, `toPlaceId`, `path`, `pathPoints`, `corrected`※ |
+| `trip` | 同上 | `mode`, `modeLabel`, `inferred`（地下鉄の推定なら `UNDERGROUND`、飛行機とみなした移動なら `FLIGHT`、船とみなした移動なら `SHIP`）, `distanceMeters`, `averageSpeedKmh`, `fromPlaceId`, `toPlaceId`, `path`, `pathPoints`, `corrected`※ |
 | `gap` | 同上 | なし（位置情報が長時間途切れた区間） |
 
 ※ `true` のときだけ付きます。

@@ -24,9 +24,14 @@ import com.harugon.trode.timeline.ContinuedStays
 import com.harugon.trode.timeline.DayRecord
 import com.harugon.trode.timeline.DayRecords
 import com.harugon.trode.timeline.DaySummaries
+import com.harugon.trode.timeline.ImportedTimeline
 import com.harugon.trode.timeline.ImportedTripTypes
 import com.harugon.trode.timeline.DaySummary
+import com.harugon.trode.timeline.FlightPaths
 import com.harugon.trode.timeline.GapSegment
+import com.harugon.trode.timeline.LocalSpan
+import com.harugon.trode.timeline.LocalZones
+import com.harugon.trode.timeline.TripInference
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.NoteRepository
 import com.harugon.trode.timeline.Notes
@@ -128,6 +133,7 @@ import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -264,7 +270,8 @@ class MainViewModel @Inject constructor(
     private val placeImages: PlaceImageFetcher,
     private val rails: RailRepository,
     private val wifiSettings: WifiTrialSettings,
-    private val pressureStore: PressureSampleStore
+    private val pressureStore: PressureSampleStore,
+    private val localZones: LocalZones
 ) : ViewModel() {
     private val stayFixes = StayFixes(timelineRepository, clock)
 
@@ -493,7 +500,9 @@ class MainViewModel @Inject constructor(
         val day: TimelineDay,
         val entries: List<TimelineEntry>,
         val tick: Int,
-        val failed: Boolean = false
+        val failed: Boolean = false,
+        /** 区間ごとの国とタイムゾーン（端末と同じ所だけにいた日は null） */
+        val places: List<LocalSpan>? = null
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -503,7 +512,10 @@ class MainViewModel @Inject constructor(
             val date = epochDay?.let(LocalDate::ofEpochDay) ?: today
             val day = TimelineDay.of(date, zone)
             timelineRepository.observeDayWithRange(date, zone)
-                .map { (range, entries) -> DayTimeline(epochDay, range, entries, tick) }
+                // 国境と空港のデータを読むので、メインスレッドでは調べない
+                .mapLatest { (range, entries) ->
+                    DayTimeline(epochDay, range, entries, tick, places = withContext(Dispatchers.Default) { localZones.ofDay(entries, zone) })
+                }
                 // 読めなかったら（DB の障害など）、落とさずに読めなかったことを出す（プル更新で読み直せる）
                 .catch { e ->
                     if (e is CancellationException) throw e
@@ -845,7 +857,11 @@ class MainViewModel @Inject constructor(
             entries.mapIndexed { index, entry ->
                 val item = entry.toTimelineItem().withGapReason(gaps).withSteps(steps).withRoute(routes, estimates).withImported(routes).withRail(routes.rails)
                     .let { if (it.isVisit) it.copy(continued = stays[it.startTime]) else it }
-                item.copy(photos = photos[item.startTime].orEmpty(), notes = attached.attached[index].orEmpty())
+                val span = timeline?.places?.getOrNull(index)
+                item.copy(
+                    photos = photos[item.startTime].orEmpty(), notes = attached.attached[index].orEmpty(),
+                    startPlace = span?.start, endPlace = span?.end
+                ).withFlightPath()
             }.reversed(),
             failed = timeline?.failed == true,
             dayNote = attached.day,
@@ -1878,8 +1894,15 @@ class MainViewModel @Inject constructor(
      * 乗り物が電車で、点を線路に乗せた経路があれば、地図の線・リプレイはその経路で描く（測った点は recordedLocations に残す）。
      */
     private fun TimelineItem.withRoute(overlay: RouteOverlay, estimates: Map<Long, SectionEstimate>): TimelineItem {
-        if (kind != TimelineItem.Kind.TRIP || mode != MovementMode.VEHICLE || inferenceLabel != null) return this
+        if (kind != TimelineItem.Kind.TRIP || mode != MovementMode.VEHICLE) return this
         val corrected = TripRoutes.correctedKind(overlay.corrections, startTime, endTime)
+        if (carrier != null) {
+            // 飛行機・船は地図と照らし合わせない（前に調べた結果も使わない）。手で直した乗り物だけを優先する
+            return if (corrected == null) this else copy(
+                vehicleKind = corrected, isVehicleKindCorrected = true, isFlightInferred = false, isShipInferred = false, inferenceLabel = null, inferenceDescription = null
+            )
+        }
+        if (inferenceLabel != null) return this
         val linked = if (corrected == null) overlay.carLinks.kindOf(startTime, endTime) else null
         val sure = corrected ?: linked
         val record = TripRoutes.findRecord(overlay.routes, startTime, endTime)
@@ -1903,6 +1926,13 @@ class MainViewModel @Inject constructor(
         )
     }
 
+    /** 飛行機の途切れた区間を、地球の丸みに沿った弧でつなぐ（測った点は recordedLocations に残す） */
+    private fun TimelineItem.withFlightPath(): TimelineItem {
+        if (!isFlight) return this
+        val path = FlightPaths.arc(locations)
+        return if (path === locations) this else copy(locations = path, recordedLocations = recordedLocations ?: locations)
+    }
+
     /**
      * 移動に、乗った鉄道の路線を添える
      *
@@ -1911,6 +1941,7 @@ class MainViewModel @Inject constructor(
     private fun TimelineItem.withRail(checks: Map<Long, RailCheck>): TimelineItem {
         if (kind != TimelineItem.Kind.TRIP || mode != MovementMode.VEHICLE) return this
         val check = checks[startTime]?.takeIf { it.ride.end == endTime } ?: return this
+        if (!check.confirmed && carrier != null) return this
         if (!check.confirmed && vehicleKind == VehicleKind.ROAD_VEHICLE) return this
         val isTrain = check.confirmed || vehicleKind == VehicleKind.TRAIN
         return copy(
@@ -1928,8 +1959,7 @@ class MainViewModel @Inject constructor(
      */
     private fun TimelineItem.withImported(overlay: RouteOverlay): TimelineItem {
         if (isGap) return this
-        val source = overlay.imported.filter { it.startTime < endTime && it.endTime > startTime && it.isVisit == isVisit }
-            .maxByOrNull { minOf(it.endTime, endTime) - maxOf(it.startTime, startTime) }
+        val source = ImportedTimeline.source(overlay.imported, startTime, endTime, isVisit)
             ?: return if (overlay.imported.isEmpty()) this else copy(isImported = true)
         val type = ImportedTripTypes.of(source.sourceType)?.takeIf { kind == TimelineItem.Kind.TRIP }
         val usable = type != null && !isModeCorrected && (vehicleKind == null || vehicleKind == type.vehicleKind)
@@ -1993,6 +2023,8 @@ class MainViewModel @Inject constructor(
                 averageSpeedKmh = segment.averageSpeedKmh,
                 inferenceLabel = segment.inference?.label,
                 inferenceDescription = segment.inference?.description,
+                isFlightInferred = segment.inference == TripInference.FLIGHT,
+                isShipInferred = segment.inference == TripInference.SHIP,
                 inferredMs = segment.inferredSpans.sumOf { (a, b) -> b.fixTime - a.fixTime },
                 mode = segment.mode,
                 isModeCorrected = segment.isCorrected,

@@ -65,7 +65,7 @@ class MapCursorTest {
         assertEquals(MapCursorIcon.VEHICLE, cursorIcon(trip.copy(mode = MovementMode.VEHICLE, vehicleKind = VehicleKind.TRAIN, inferenceLabel = "乗り物（推定）")))
         assertEquals(MapCursorIcon.CAR, cursorIcon(trip.copy(mode = MovementMode.VEHICLE, vehicleKind = VehicleKind.ROAD_VEHICLE)))
         assertEquals(MapCursorIcon.TRAIN, cursorIcon(trip.copy(mode = MovementMode.VEHICLE, vehicleKind = VehicleKind.TRAIN)))
-        assertEquals(MapCursorIcon.PLANE, cursorIcon(trip.copy(mode = MovementMode.VEHICLE, averageSpeedKmh = 700.0)))
+        assertEquals(MapCursorIcon.PLANE, cursorIcon(trip.copy(mode = MovementMode.VEHICLE, averageSpeedKmh = 700.0, distanceMeters = 700_000.0)))
         // 手段が分からない移動・滞在は丸い点のまま
         assertNull(cursorIcon(trip.copy(mode = null)))
         assertNull(cursorIcon(trip.copy(kind = TimelineItem.Kind.VISIT)))
@@ -77,7 +77,7 @@ class MapCursorTest {
         val flight = TimelineItem(
             kind = TimelineItem.Kind.TRIP, startTime = 0, endTime = 3_600_000,
             locations = listOf(point(0, 35.0, 139.0), point(3_600_000, 35.0, 145.0)),
-            mode = MovementMode.VEHICLE, averageSpeedKmh = 550.0
+            mode = MovementMode.VEHICLE, averageSpeedKmh = 550.0, distanceMeters = 550_000.0
         )
         val cursor = buildMapCursor(flight, 1_800_000, colors)!!
         assertEquals(MapCursorIcon.PLANE, cursor.icon)

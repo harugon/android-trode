@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Commute
+import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Train
@@ -39,7 +40,8 @@ enum class MapCursorIcon(val vector: ImageVector, val facing: Facing) {
     TRAIN(Icons.Filled.Train, Facing.FRONT),
     /** 車か電車か決めきれない乗り物（車と電車を並べた絵） */
     VEHICLE(Icons.Filled.Commute, Facing.FRONT),
-    PLANE(Icons.Filled.Flight, Facing.UP);
+    PLANE(Icons.Filled.Flight, Facing.UP),
+    SHIP(Icons.Filled.DirectionsBoat, Facing.FRONT);
 
     /**
      * アイコンの絵が向いている向き（進む向きに合わせる方法が決まる）

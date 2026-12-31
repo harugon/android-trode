@@ -126,7 +126,7 @@ internal fun TripVerdict(item: TimelineItem, question: DetailQuestion, actions: 
                 HoldButton(question, actions)
             }
         QualityKind.VEHICLE -> VerdictCard(txt(R.string.couldnt_decide_between_car_and_train), issue.reasons, issue.reason) {
-            VehicleKind.entries.forEach { kind -> OutlinedButton(onClick = { actions.onVehicle(item, kind) }) { Text(kind.label) } }
+            VehicleKind.GROUND.forEach { kind -> OutlinedButton(onClick = { actions.onVehicle(item, kind) }) { Text(kind.label) } }
             HoldButton(question, actions)
         }
         else -> Unit

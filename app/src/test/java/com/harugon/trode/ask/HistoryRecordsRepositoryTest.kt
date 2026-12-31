@@ -3,8 +3,14 @@ package com.harugon.trode.ask
 import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.TripRouteEntity
+import com.harugon.trode.data.local.VehicleKindCorrectionEntity
+import com.harugon.trode.timeline.DayIndex
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.NoteTags
+import com.harugon.trode.timeline.PassNames
+import com.harugon.trode.timeline.TimelineEntry
+import com.harugon.trode.timeline.TripInference
+import com.harugon.trode.timeline.TripSegment
 import com.harugon.trode.timeline.VehicleKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -49,6 +55,44 @@ class HistoryRecordsRepositoryTest {
 
         val walk = answer(HistoryQuery(HistorySubject.TRIP, HistoryAsk.DISTANCE, mode = MovementMode.WALKING))
         assertNull("記録のない時間をはさんだ先は、行き先とみなさない", walk.hits.single().place)
+    }
+
+    /** 船・飛行機とみなした移動に、前の判定で調べた地図の結果（車・電車）が残っている */
+    private fun searched(segments: List<TripSegment>, corrections: List<VehicleKindCorrectionEntity> = emptyList()): List<HistoryTrip> {
+        val names = PassNames(
+            segments.map { TripRouteEntity(startTime = it.startTime, endTime = it.endTime, kind = VehicleKind.ROAD_VEHICLE.name, names = "国道1号", checkedAt = 0) },
+            corrections, emptyList()
+        )
+        return HistoryRecordsRepository.tripsOf(fixture.day, segments.map { TimelineEntry(it) }, names)
+    }
+
+    private fun ride(inference: TripInference?, kind: VehicleKind? = null) =
+        TripSegment(0, 3_600_000, MovementMode.VEHICLE, emptyList(), 30_000.0, 8.0, 9.0, inference = inference, correctedKind = kind)
+
+    @Test
+    fun `飛行機・船とみなした移動は、前に地図で調べた車・電車より優先して探せる`() {
+        for ((inference, kind) in listOf(TripInference.SHIP to VehicleKind.SHIP, TripInference.FLIGHT to VehicleKind.PLANE)) {
+            val name = searched(listOf(ride(inference))).single().name
+            assertEquals(kind to kind.label, name.vehicleKind to name.title)
+            // 手で車に直したら、車
+            val corrected = VehicleKindCorrectionEntity(startTime = 0, endTime = 3_600_000, kind = VehicleKind.ROAD_VEHICLE.name, createdAt = 0)
+            assertEquals(VehicleKind.ROAD_VEHICLE, searched(listOf(ride(inference, VehicleKind.ROAD_VEHICLE)), listOf(corrected)).single().name.vehicleKind)
+        }
+        assertEquals("ふつうの移動は、地図の結果のまま", VehicleKind.ROAD_VEHICLE, searched(listOf(ride(null))).single().name.vehicleKind)
+    }
+
+    @Test
+    fun `0時をはさんで船から車に乗り換えたら、検索でも2回と数える`() {
+        val midnight = fixture.day.plusDays(1).atStartOfDay(fixture.zone).toInstant().toEpochMilli()
+        fun trip(start: Long, end: Long, inference: TripInference?) = ride(inference).copy(startTime = start, endTime = end)
+        val names = PassNames(emptyList(), emptyList(), emptyList())
+        fun count(next: TripInference?): Int {
+            val trips = HistoryRecordsRepository.tripsOf(fixture.day, listOf(TimelineEntry(trip(midnight - 3_600_000, midnight - 1, TripInference.SHIP))), names) +
+                HistoryRecordsRepository.tripsOf(fixture.day.plusDays(1), listOf(TimelineEntry(trip(midnight, midnight + 3_600_000, next))), names)
+            return HistoryAnswers.answer(HistoryQuery(HistorySubject.TRIP), HistoryRecords(DayIndex(emptyList(), fixture.zone), emptyList(), emptyList(), trips, emptyList()), fixture.day.plusDays(9), fixture.zone).hits.size
+        }
+        assertEquals(1, count(TripInference.SHIP))
+        assertEquals(2, count(null))
     }
 
     @Test

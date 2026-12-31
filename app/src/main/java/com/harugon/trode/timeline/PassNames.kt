@@ -16,7 +16,7 @@ data class PassName(val title: String, val mode: MovementMode, val vehicleKind: 
 /**
  * 移動の手段・路線の名前を、保存した記録から引く
  *
- * 優先順はタイムラインの表示と同じ（手で直した乗り物 > Android Auto の接続 > 地図と照らし合わせた結果 > 取り込み元の種類 > 同じ区間の移動からの推定 > 移動手段）。
+ * 優先順はタイムラインの表示と同じ（手で直した乗り物 > 飛行機・船とみなした判定 > Android Auto の接続 > 地図と照らし合わせた結果 > 取り込み元の種類 > 同じ区間の移動からの推定 > 移動手段）。
  *
  * @param estimates 同じ区間の移動からの推定（移動の始まりの時刻ごと。[SectionKinds.estimates]）
  */
@@ -29,11 +29,12 @@ class PassNames(
 ) {
     fun of(pass: HerePass): PassName {
         if (pass.mode != MovementMode.VEHICLE) return PassName(pass.mode.label, pass.mode)
-        val sure = TripRoutes.correctedKind(corrections, pass.start, pass.end) ?: carLinks.kindOf(pass.start, pass.end)
+        val sure = TripRoutes.correctedKind(corrections, pass.start, pass.end) ?: pass.craft ?: carLinks.kindOf(pass.start, pass.end)
         val route = TripRoutes.findRecord(routes, pass.start, pass.end)?.let(TripRoutes::routeOf)
             ?.takeIf { sure == null || it.kind == sure }
         val source = imported.firstOrNull { it.startTime < pass.end && it.endTime > pass.start }
-        val type = source?.let { ImportedTripTypes.of(it.sourceType) }?.takeIf { sure == null || it.vehicleKind == sure }
+        // 手段を手で直したら、タイムライン・統計と同じく、取り込み元の種類には戻さない
+        val type = source?.takeIf { !pass.isModeCorrected }?.let { ImportedTripTypes.of(it.sourceType) }?.takeIf { sure == null || it.vehicleKind == sure }
         val known = sure ?: route?.kind ?: type?.vehicleKind
         // 取り込んだ移動は、乗り物を取り込み元が決めている（飛行機・船などを電車や車と推定しない）
         val estimated = if (known == null && source == null) estimates[pass.start]?.kind else null

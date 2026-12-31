@@ -12,7 +12,7 @@ import kotlin.math.sqrt
  */
 object GeoMath {
 
-    private const val EARTH_RADIUS_M = 6371000.0
+    internal const val EARTH_RADIUS_M = 6371000.0
 
     /**
      * 経度を [-180, 180) に戻す。範囲内の値はそのまま返し、丸め誤差を増やさない。

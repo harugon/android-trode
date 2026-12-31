@@ -61,7 +61,7 @@ class ReplayGuide(private val items: List<TimelineItem>) {
         val track = ReplayTrack.of(item)
         val profile = ReplayMotionProfile.of(item)
         // 電車と飛行機は、線路や航路に沿うだけなので曲がり角を案内しない
-        val turns = if (profile == ReplayMotionProfile.TRAIN || profile == ReplayMotionProfile.FLIGHT) emptyList()
+        val turns = if (profile == ReplayMotionProfile.TRAIN || profile == ReplayMotionProfile.FLIGHT || profile == ReplayMotionProfile.SHIP) emptyList()
         else track.turns(TURN_SPAN_M)
         val next = items.firstOrNull { it.startTime >= item.endTime }
         return Trip(track, turns, next?.takeIf { it.kind == TimelineItem.Kind.VISIT }?.placeName)

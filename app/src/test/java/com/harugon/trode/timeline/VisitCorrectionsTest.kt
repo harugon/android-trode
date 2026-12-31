@@ -49,6 +49,16 @@ class VisitCorrectionsTest {
         "$kind${it.startTime / minute}-${it.endTime / minute}"
     }
 
+    @Test
+    fun `間の滞在を移動の一部にしても、船と電車は1つにまとめない`() {
+        fun ride(startMin: Long, endMin: Long, kind: VehicleKind) =
+            TimelineEntry(trip(startMin, endMin, 35.7, 35.8).copy(mode = MovementMode.VEHICLE, isCorrected = true, correctedKind = kind))
+        val stay = correction(30, 40).copy(asTrip = true)
+        val mixed = VisitCorrections.finishTrips(listOf(ride(0, 35, VehicleKind.SHIP), ride(35, 80, VehicleKind.TRAIN)), listOf(stay))
+        assertEquals(listOf(VehicleKind.SHIP, VehicleKind.TRAIN), mixed.map { (it.segment as TripSegment).correctedKind })
+        assertEquals(1, VisitCorrections.finishTrips(listOf(ride(0, 35, VehicleKind.TRAIN), ride(35, 80, VehicleKind.TRAIN)), listOf(stay)).size)
+    }
+
     private val home = 35.70
     private val cafe = 35.71
     private val shop = 35.72

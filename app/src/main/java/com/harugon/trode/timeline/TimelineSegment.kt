@@ -43,7 +43,13 @@ enum class TripInference(@param:StringRes private val labelRes: Int, @param:Stri
      * 電車か車かは区別できない（トンネルを抜ける車もある）ので、表示名では乗り物の種類を言わない。
      * 名前は保存値（TimelineItemEntity.inference）なので変えない。
      */
-    UNDERGROUND(R.string.vehicle_estimated, R.string.accurate_positions_werent_available);
+    UNDERGROUND(R.string.vehicle_estimated, R.string.accurate_positions_werent_available),
+
+    /** 飛行機: 地上の乗り物では届かない速さで移動した区間（[Flights]。飛行中の位置が取れていることもある） */
+    FLIGHT(R.string.plane_estimated, R.string.moved_too_fast_for_a_ground_vehicle),
+
+    /** 船: 岸から離れた海の上を続けて通った区間（[Voyages]。沖で位置が途切れた間も含む） */
+    SHIP(R.string.boat_estimated, R.string.moved_over_open_sea);
 
     val label: String get() = txt(labelRes)
     val description: String get() = txt(descriptionRes)
@@ -100,8 +106,34 @@ data class TripSegment(
     /** ユーザーが移動手段を修正した（ModeCorrections） */
     val isCorrected: Boolean = false,
     /** ユーザーが移動の一部にした滞在を含む（VisitCorrections.finishTrips） */
-    val hasFormerStay: Boolean = false
+    val hasFormerStay: Boolean = false,
+    /** ユーザーが手で直した乗り物（ModeCorrections） */
+    val correctedKind: VehicleKind? = null,
+    /** 取り込んだ移動の、取り込み元での乗り物（ImportedTimeline.withKinds） */
+    val importedKind: VehicleKind? = null
 ) : TimelineSegment {
+    /**
+     * 手で直した乗り物 > 自動で見分けた飛行機・船 > 取り込み元の乗り物（この端末の記録の電車か車かは、地図との照合でしか分からないので入らない）
+     *
+     * タイムライン・統計・検索・地図の集計は、どれもこの値で飛行機・船を分ける。
+     * 前の版の判定で保存した日には飛行機の印がないので、手段を直していなければ、地上の乗り物では届かない速さの移動も飛行機とみなす。
+     */
+    val carrier: VehicleKind?
+        get() = if (mode != MovementMode.VEHICLE) null else correctedKind ?: when (inference) {
+            TripInference.FLIGHT -> VehicleKind.PLANE
+            TripInference.SHIP -> VehicleKind.SHIP
+            TripInference.UNDERGROUND -> null
+            // 手段を手で直したら、取り込み元の乗り物も、速さからの見立ても使わない
+            null -> if (isCorrected) null
+            else importedKind ?: VehicleKind.PLANE.takeIf { Flights.isTooFast(averageSpeedKmh, distanceMeters) }
+        }
+
+    /** 飛行機・船なら、その乗り物（車・電車と、どちらか分からない乗り物は null） */
+    val craft: VehicleKind? get() = carrier?.takeIf { it.isCraft }
+
+    /** 続いた [next] と、同じ乗り物に乗り続けていたとみなせるか（日付の境目で切れた移動を1回と数える・間の滞在をやめた移動をつなぐ） */
+    fun isSameRide(next: TripSegment): Boolean = mode == next.mode && isSameCarrier(carrier, next.carrier)
+
     /** 表示名（推定した移動は「乗り物（推定）」など） */
     val displayLabel: String
         get() = inference?.label ?: mode.label
@@ -118,6 +150,10 @@ data class TripSegment(
     val inferredSpans: List<Pair<LocationEntity, LocationEntity>>
         get() = points.zipWithNext().filter { (a, b) -> isPositionGap(a, b) }
 }
+
+/** 乗り物 [a]・[b]（分からなければ null）が同じとみなせるか。車・電車は片方が分からなくてもよいが、飛行機・船は両方がそうと分かったときだけ */
+internal fun isSameCarrier(a: VehicleKind?, b: VehicleKind?): Boolean =
+    a == b || (a == null || b == null) && a?.isCraft != true && b?.isCraft != true
 
 /**
  * 隣り合う経路点の間が、位置が取れなかった空白か（これ以上空いたところは前後を直線で結ぶ）

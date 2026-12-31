@@ -87,7 +87,7 @@ object VisitCorrections {
 
     /** 間にあった滞在をやめたので、続いた1つの移動とみなせるか（判定し直して滞在の端がずれると、境目が範囲の外に出る。[release] で含めるのは範囲の長さまで） */
     private fun isOneTrip(a: TripSegment, b: TripSegment, ranges: List<VisitCorrectionEntity>): Boolean =
-        a.mode == b.mode && a.inference == null && b.inference == null && b.startTime - a.endTime < MIN_FRAGMENT_MS &&
+        a.isSameRide(b) && a.inference == null && b.inference == null && b.startTime - a.endTime < MIN_FRAGMENT_MS &&
                 ranges.any {
                     val slack = max(MIN_FRAGMENT_MS, it.endTime - it.startTime)
                     a.endTime >= it.startTime - slack && b.startTime <= it.endTime + slack

@@ -9,7 +9,9 @@ import com.harugon.trode.i18n.txt
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.photos.PlaceImage
 import com.harugon.trode.timeline.ContinuedStay
+import com.harugon.trode.timeline.Flights
 import com.harugon.trode.timeline.ImportedTripTypes
+import com.harugon.trode.timeline.LocalPlace
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.PlaceKind
 import com.harugon.trode.timeline.RailCheck
@@ -59,6 +61,10 @@ data class TimelineItem(
     val averageSpeedKmh: Double? = null,    // 移動の平均速度
     val inferenceLabel: String? = null,     // 推定した移動の表示名（例: 乗り物（推定））
     val inferenceDescription: String? = null, // 推定の説明
+    val isFlightInferred: Boolean = false,  // 速さなどから飛行機とみなした移動か（Flights）
+    val isShipInferred: Boolean = false,    // 海の上を通ったので船とみなした移動か（Voyages）
+    val startPlace: LocalPlace? = null,     // 始まりにいた国とタイムゾーン（端末と同じ国・時差の所だけにいた日は null）
+    val endPlace: LocalPlace? = null,       // 終わりにいた国とタイムゾーン
     val inferredMs: Long = 0,               // 位置が取れず前後を直線で結んだ区間の合計時間（推定の移動でなくても、トンネルなど一部だけのこともある）
     val mode: MovementMode? = null,         // 移動手段（移動のみ。ユーザーの修正を反映済み）
     val isModeCorrected: Boolean = false,   // ユーザーが移動手段を修正したか
@@ -88,6 +94,31 @@ data class TimelineItem(
         get() = recordedLocations ?: locations
 
     val isVisit: Boolean get() = kind == Kind.VISIT
+
+    /**
+     * 飛行機での移動か（自動で見分けた・手で選んだ・取り込み元の種類）
+     *
+     * どれでもなくても、手段を直していない「車/電車」で、地上の乗り物では届かない速さなら飛行機とみなす（前の版の判定で保存した日）。
+     */
+    val isFlight: Boolean
+        get() = kind == Kind.TRIP && (isFlightInferred || vehicleKind == VehicleKind.PLANE || importedDetail == ImportedTripTypes.Detail.AIRPLANE ||
+            (mode == MovementMode.VEHICLE && vehicleKind == null && !isModeCorrected && Flights.isTooFast(averageSpeedKmh ?: 0.0, distanceMeters)))
+
+    /** 船での移動か（自動で見分けた・手で選んだ・取り込み元の種類） */
+    val isShip: Boolean
+        get() = kind == Kind.TRIP && (isShipInferred || vehicleKind == VehicleKind.SHIP || importedDetail == ImportedTripTypes.Detail.SHIP)
+
+    /** 飛行機か船での移動なら、その乗り物（空と海の上では位置が途切れやすく、地図の道路・線路とも照らし合わせない） */
+    val carrier: VehicleKind?
+        get() = if (isFlight) VehicleKind.PLANE else if (isShip) VehicleKind.SHIP else null
+
+    /** 出た所と着いた所で時差があるか（時刻の差が、かかった時間と合わない） */
+    val changesClock: Boolean
+        get() = startPlace != null && endPlace != null && startPlace.offsetAt(startTime) != endPlace.offsetAt(endTime)
+
+    /** 国や時差の違う所へ移ったか */
+    val changesPlace: Boolean
+        get() = startPlace?.differsFrom(endPlace, endTime) == true
     val isGap: Boolean get() = kind == Kind.GAP
 
     /** 滞在先の見た目の種類（一覧の色を決める） */

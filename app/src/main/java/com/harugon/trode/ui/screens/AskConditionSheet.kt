@@ -171,7 +171,9 @@ private val rideChoices = listOf(
     RideChoice(MovementMode.WALKING.label, MovementMode.WALKING), RideChoice(MovementMode.RUNNING.label, MovementMode.RUNNING),
     RideChoice(MovementMode.BICYCLE.label, MovementMode.BICYCLE), RideChoice(MovementMode.VEHICLE.label, MovementMode.VEHICLE),
     RideChoice(VehicleKind.TRAIN.label, MovementMode.VEHICLE, VehicleKind.TRAIN),
-    RideChoice(VehicleKind.ROAD_VEHICLE.label, MovementMode.VEHICLE, VehicleKind.ROAD_VEHICLE)
+    RideChoice(VehicleKind.ROAD_VEHICLE.label, MovementMode.VEHICLE, VehicleKind.ROAD_VEHICLE),
+    RideChoice(VehicleKind.PLANE.label, MovementMode.VEHICLE, VehicleKind.PLANE),
+    RideChoice(VehicleKind.SHIP.label, MovementMode.VEHICLE, VehicleKind.SHIP)
 )
 
 private val periodPresets = listOf("今日", "昨日", "今週", "先週", "今月", "先月", "今年", "去年")

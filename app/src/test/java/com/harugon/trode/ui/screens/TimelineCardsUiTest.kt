@@ -213,7 +213,7 @@ class TimelineCardsUiTest {
     @Test
     @Config(qualifiers = "ja-rJP-w360dp-h900dp-xxhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `鉛筆は滞在だけに出し、時刻の右端は移動とそろえる`() {
+    fun `鉛筆は移動に出さず、時刻の右端は滞在と移動でそろえる`() {
         val edited = mutableListOf<TimelineItem>()
         compose.setContent { TrodeTheme(darkTheme = false) { TimelineList(items = listOf(visit, train), onEdit = { edited += it }) } }
         compose.onAllNodes(hasContentDescription("を編集", substring = true)).assertCountEquals(1)
@@ -221,6 +221,16 @@ class TimelineCardsUiTest {
         assertEquals(listOf(visit), edited)
         val right = compose.onAllNodesWithTag(ENTRY_TIME_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot.right }
         assertEquals(right[0], right[1], 1f)
+    }
+
+    @Test
+    fun `記録なしは詳細を開けないので、一覧の鉛筆から直せる`() {
+        val gap = TimelineItem(kind = TimelineItem.Kind.GAP, startTime = at(1), endTime = at(5))
+        val edited = mutableListOf<TimelineItem>()
+        compose.setContent { TrodeTheme(darkTheme = false) { TimelineList(items = listOf(train, gap), onEdit = { edited += it }) } }
+        compose.onAllNodes(hasContentDescription("を編集", substring = true)).assertCountEquals(1)
+        compose.onNode(hasContentDescription("を編集", substring = true)).performClick()
+        assertEquals(listOf(gap), edited)
     }
 
     @Test

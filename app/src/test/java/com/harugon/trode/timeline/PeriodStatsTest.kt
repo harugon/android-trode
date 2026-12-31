@@ -47,6 +47,29 @@ class PeriodStatsTest {
     }
 
     @Test
+    fun `0時をはさんで乗り物が違えば、1回にまとめない`() {
+        val d1 = LocalDate.of(2026, 10, 19)
+        fun ride(start: Long, end: Long, meters: Double, inference: TripInference? = null, kind: VehicleKind? = null) = TimelineEntry(
+            TripSegment(start, end, MovementMode.VEHICLE, emptyList(), meters, 1.0, 1.0, inference = inference, correctedKind = kind)
+        )
+        fun total(a: TimelineEntry, b: TimelineEntry) = PeriodStats.summarize(StatsPeriod.WEEK, listOf(d1 to listOf(a), d1.plusDays(1) to listOf(b))).total
+
+        val ship = ride(20 * hour, day - 1, 100_000.0, TripInference.SHIP)
+        val shipThenCar = total(ship, ride(day, day + hour, 40_000.0))
+        assertEquals(2, shipThenCar.tripCount)
+        assertEquals(100_000.0, shipThenCar.voyage.distanceMeters, 0.1)
+        assertEquals(40_000.0, shipThenCar.byGroundMode.getValue(MovementMode.VEHICLE).distanceMeters, 0.1)
+        assertEquals(2, total(ship, ride(day, day + hour, 700_000.0, TripInference.FLIGHT)).tripCount)
+        assertEquals(2, total(ride(23 * hour, day - 1, 9_000.0, kind = VehicleKind.TRAIN), ride(day, day + hour, 9_000.0, kind = VehicleKind.ROAD_VEHICLE)).tripCount)
+
+        // 同じ乗り物の続きなら1回（片方だけ手で直した・片方の乗り物が分からないときも）
+        val overnight = total(ship, ride(day, day + 8 * hour, 200_000.0, kind = VehicleKind.SHIP))
+        assertEquals(1, overnight.tripCount)
+        assertEquals(300_000.0, overnight.voyage.distanceMeters, 0.1)
+        assertEquals(1, total(ride(23 * hour, day - 1, 9_000.0, kind = VehicleKind.TRAIN), ride(day, day + hour, 9_000.0)).tripCount)
+    }
+
+    @Test
     fun `年は月ごとにまとめる`() {
         val days = listOf(
             LocalDate.of(2026, 1, 5) to listOf(trip(0, hour, 100.0)),
