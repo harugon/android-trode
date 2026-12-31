@@ -8,15 +8,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.data.local.VisitEntity
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.CommuteFixture
 import com.harugon.trode.timeline.VisitEdits
@@ -131,7 +134,7 @@ class VisitEditorFlowTest {
     fun `変えずに戻ると編集メニューへ戻り、閉じても何も残さない`() {
         menu("時刻を変更")
         compose.onNodeWithContentDescription("前の画面に戻る").performClick()
-        compose.onNodeWithText("この滞在だけを変更").assertExists()
+        compose.onNodeWithText("滞在を編集").assertExists()
         compose.onNodeWithContentDescription("閉じる").performClick()
         compose.waitForIdle()
         assertNull(dialog)
@@ -142,7 +145,7 @@ class VisitEditorFlowTest {
     fun `滞在の確認から時刻を直す画面へ進み、戻ると確認に、保存すると終わる`() {
         val before = visits().last()
         review(before)
-        for ((answer, title) in listOf("別の場所にいた" to "滞在先を変更", "途中で別の場所へ移った" to "滞在を分割", "前後の滞在の続きだった" to "滞在を結合", "移動の途中だった" to "移動の一部にする", "滞在時間が違う" to "時刻を変更")) {
+        for ((answer, title) in listOf("別の場所にいた" to "ここはどこ？", "途中で別の場所へ移った" to "滞在を分割", "前後の滞在の続きだった" to "滞在を結合", "移動の途中だった" to "移動の一部にする", "滞在時間が違う" to "時刻を変更")) {
             menu(answer)
             compose.onNodeWithText(title).assertExists()
             compose.onNodeWithContentDescription("前の画面に戻る").performClick()
@@ -227,8 +230,8 @@ class VisitEditorFlowTest {
     @Test
     fun `分割して続けて選ぶと、後半の滞在先を変更する画面へ進む`() {
         menu("滞在を分割")
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("続けて後半の滞在先を選ぶ"))
-        press("続けて後半の滞在先を選ぶ")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("続けて後半の場所を選ぶ"))
+        press("続けて後半の場所を選ぶ")
         compose.onNode(hasText("で2件に分割", substring = true)).performClick()
         until("後半の画面") { (dialog as? TimelineDialog.EditVisit)?.screen == VisitScreen.PLACE }
         val second = (dialog as TimelineDialog.EditVisit).item
@@ -237,6 +240,47 @@ class VisitEditorFlowTest {
         compose.onNodeWithContentDescription("閉じる").performClick()
         compose.waitForIdle()
         assertNull(dialog)
+    }
+
+    /** 着いた場所（2）に、ほかの日にも2回来たことにする */
+    private fun visitBefore() = runBlocking {
+        val visit = visits().last()
+        val rows = listOf(visit.startTime to visit.endTime) + (7..8).map { f.at(f.date(it), 9) to f.at(f.date(it), 18) }
+        f.db.placeDao().insertVisits(rows.map { (start, end) -> VisitEntity(placeId = 2, startTime = start, endTime = end, latitude = 35.2, longitude = 139.0) })
+    }
+
+    @Test
+    fun `ここはどこ？から呼び方の画面へ進み、1つずつ戻れる`() {
+        menu("ここはどこ？")
+        press("呼び方・種別を変える")
+        compose.onNodeWithText("変更はありません").assertExists()
+        compose.onNodeWithText("別の場所だったとき").assertDoesNotExist()
+        for (title in listOf("ここはどこ？", "滞在を編集")) {
+            compose.onNodeWithContentDescription("前の画面に戻る").performClick()
+            compose.waitForIdle()
+            compose.onAllNodes(hasText(title)).let { assertTrue(title, it.fetchSemanticsNodes().isNotEmpty()) }
+        }
+        compose.onNodeWithContentDescription("閉じる").performClick()
+        compose.waitForIdle()
+        assertNull(dialog)
+        assertTrue(edits().isEmpty())
+    }
+
+    @Test
+    fun `前にも来た場所で、今回だけ新しい場所にすると、ほかの訪問の場所は変わらない`() {
+        visitBefore()
+        menu("ここはどこ？")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("新しい場所"))
+        press("新しい場所")
+        compose.onNode(hasSetTextAction()).performTextInput("見本さんの家")
+        until("数え終える") { runCatching { compose.onNodeWithText("「見本さんの家」に変更").assertIsEnabled() }.isSuccess }
+        press("「見本さんの家」に変更")
+        compose.onNodeWithText("ほかの2回も「見本さんの家」ですか？").assertExists()
+        press("いいえ、今回だけ変える")
+        until("閉じる") { dialog == null }
+        until("反映") { visits().last().placeName == "見本さんの家" }
+        assertTrue(visits().last().placeId != 2L)
+        assertNull(runBlocking { f.db.placeDao().getPlace(2) }!!.name)
     }
 
     @Test

@@ -59,6 +59,18 @@ class EditHistoryTest {
     }
 
     @Test
+    fun `離れた訪問をまとめて直した編集は、間の時間の編集とはぶつからず、それぞれの範囲とだけぶつかる`() {
+        val moved = edit(
+            EditKind.CORRECT_VISIT, EditPayload.CorrectVisit(TimeRange(0, 1000), emptyList(), listOf(1, 2), ranges = listOf(TimeRange(0, 100), TimeRange(900, 1000)))
+        )
+        assertTrue(ok(moved, visit(200, 300), delete(400, 500)))
+        assertTrue(ok(visit(200, 300), moved))
+        assertTrue(!ok(moved, visit(950, 960)))
+        assertTrue(!ok(moved, delete(0, 10)))
+        assertTrue(!ok(visit(50, 60), moved))
+    }
+
+    @Test
     fun `同じ時間を後で直した・消したら取り消せない`() {
         assertTrue(!ok(visit(0, 100), visit(50, 150)))
         assertTrue(!ok(mode(0, 100), mode(99, 120)))

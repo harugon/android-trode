@@ -91,7 +91,7 @@ data class HistoryWord(
 
     fun matches(place: PlaceEntity): Boolean {
         if (matchesName(place)) return true
-        val type = if (types.isEmpty()) null else PlaceKinds.typeOf(place)
+        val type = if (types.isEmpty()) null else PlaceKinds.searchTypeOf(place)
         return type != null && types.any { type.contains(it, ignoreCase = true) }
     }
 

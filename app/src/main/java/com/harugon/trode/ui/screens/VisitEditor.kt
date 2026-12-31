@@ -37,7 +37,7 @@ internal enum class VisitScreen {
     /** 滞在の確認（ここに滞在していたか。違うところに合う編集画面へ進む） */
     REVIEW,
 
-    /** 滞在先を変更 */
+    /** ここはどこ？（場所を選び直す・新しく登録する。呼び方を変える画面へも進む） */
     PLACE,
 
     /** 時刻を変更 */
@@ -52,7 +52,7 @@ internal enum class VisitScreen {
     /** 移動の一部にする（滞在をやめて、前後の移動に含める） */
     TRIP,
 
-    /** 場所の名前・種別（同じ場所への訪問すべて） */
+    /** 呼び方・種別を変える（同じ場所なら、いつ来たときも同じ呼び方になる） */
     PLACE_DETAILS
 }
 
@@ -70,7 +70,7 @@ internal class VisitEditorLinks(
  * 編集メニューと、そこから開く画面を1つのウィンドウの中で入れ替える。保存できたら閉じ、「元に戻す」はタイムラインのお知らせで出す。
  *
  * @param timelineItems 表示中の日の区間
- * @param placeMap 「滞在先を変更」で候補の上に出す地図（null なら出さない）
+ * @param placeMap 「ここはどこ？」で候補の上に出す地図（null なら出さない）
  */
 @Composable
 internal fun VisitEditor(
@@ -112,8 +112,8 @@ internal fun VisitEditor(
             var reloaded by remember(shown) { mutableIntStateOf(0) }
             val items = remember(shown, reloaded) { timelineItems.sortedBy { it.startTime } }
             val preview = remember(item, reloaded) { viewModel.visitPreview() }
-            val open = { screen: VisitScreen -> leave(TimelineDialog.EditVisit(screen, item, from = shown.screen)) }
-            val close = { leave(shown.from?.let { TimelineDialog.EditVisit(it, item) }) }
+            val open = { screen: VisitScreen -> leave(TimelineDialog.EditVisit(screen, item, from = shown.screen, via = shown.from)) }
+            val close = { leave(shown.from?.let { TimelineDialog.EditVisit(it, item, from = shown.via) }) }
             val nested = shown.from != null
             val reload = {
                 reloaded++
@@ -132,7 +132,6 @@ internal fun VisitEditor(
                         note = { leave(null); links.note(item) },
                         photos = links.photos?.let { { leave(null); it(item) } },
                         restorePhotos = links.restorePhotos?.let { { leave(null); it(item) } },
-                        editPlace = { open(VisitScreen.PLACE_DETAILS) },
                         history = { leave(null); links.history() }
                     ),
                     onClose = close, save = save, onReload = reload
@@ -167,13 +166,17 @@ internal fun VisitEditor(
                     LaunchedEffect(item.startTime, item.placeId) { viewModel.loadPlaceChoices(item) }
                     val candidates by viewModel.placeChoices.collectAsStateWithLifecycle()
                     val facilities by viewModel.facilityChoices.collectAsStateWithLifecycle()
+                    val otherVisits by produceState<Int?>(null, item) { value = viewModel.otherVisits(item) }
                     AssignPlaceScreen(
-                        item = item, candidates = candidates, facilities = facilities, onClose = close,
-                        onAnswer = { answer ->
+                        item = item, candidates = candidates, facilities = facilities, onClose = close, otherVisits = otherVisits,
+                        onRename = if (item.placeId == null) null else {
+                            { open(VisitScreen.PLACE_DETAILS) }
+                        },
+                        onAnswer = { answer, everyVisit ->
                             when (answer) {
-                                is PlaceAnswer.Known -> viewModel.assignPlace(item, answer.placeId)
-                                is PlaceAnswer.Facility -> viewModel.assignFacility(item, answer.poi)
-                                PlaceAnswer.New -> viewModel.assignPlace(item, null)
+                                is PlaceAnswer.Known -> viewModel.assignPlace(item, answer.placeId, everyVisit)
+                                is PlaceAnswer.Facility -> viewModel.assignFacility(item, answer.poi, everyVisit)
+                                is PlaceAnswer.New -> viewModel.assignNewPlace(item, answer.place, everyVisit)
                                 PlaceAnswer.Correct -> viewModel.confirmPlace(item)
                                 PlaceAnswer.NotHere -> viewModel.markPlaceWrong(item)
                                 PlaceAnswer.Hold -> viewModel.holdPlace(item)
@@ -216,6 +219,7 @@ internal fun VisitEditor(
                     val poiLookupEnabled by viewModel.poiLookupEnabled.collectAsStateWithLifecycle()
                     // 場所のある国を調べ終えるまでは、初期値の検索先にしておく
                     val nearbyQuery by produceState(viewModel.initialNearbyPoiQuery, item.placeId) { value = viewModel.defaultNearbyPoiQuery(item.placeId) }
+                    val otherVisits by produceState<Int?>(null, item) { value = viewModel.otherVisits(item) }
                     var openPlacesAllowed by remember { mutableStateOf(viewModel.openPlacesAllowed) }
                     PlaceEditScreen(
                         item = item, nearbyPoi = nearbyPoi, searchOnOpen = poiLookupEnabled,
@@ -225,7 +229,12 @@ internal fun VisitEditor(
                             viewModel.renamePlace(item, name, category, external, autoPoiDismissed)
                             track(FeatureUse(Feature.CORRECT_PLACE, UseResult.OK))
                         },
-                        onAssignPlace = { leave(shown.copy(screen = VisitScreen.PLACE)) },
+                        otherVisits = otherVisits,
+                        onOnlyThisTime = { viewModel.assignNewPlace(item, it, everyVisit = false) },
+                        // 「ここはどこ？」から来たなら、戻れば選べる
+                        onChoosePlace = if (shown.from == VisitScreen.PLACE) null else {
+                            { leave(shown.copy(screen = VisitScreen.PLACE)) }
+                        },
                         openPlaces = openPlaces.takeIf { viewModel.openPlacesAvailable && item.placeId != null },
                         onOpenOpenPlaces = { item.placeId?.let(viewModel::openOpenPlaces) },
                         onSearchOpenPlaces = { category -> item.placeId?.let { viewModel.searchOpenPlaces(it, category) } },

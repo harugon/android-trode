@@ -45,24 +45,30 @@ internal sealed interface TimelineDialog {
     /**
      * 滞在の編集画面（全画面）
      *
-     * @property from この画面を開いた画面（編集メニューか滞在の確認。閉じるとそこへ戻る。null なら編集を終える）
+     * @property from この画面を開いた画面（閉じるとそこへ戻る。null なら編集を終える）
+     * @property via [from] を開いた画面（編集メニュー → ここはどこ？ → 呼び方、のように2つ進んだとき。[from] を閉じるとそこへ戻る）
      */
-    data class EditVisit(val screen: VisitScreen, val item: TimelineItem, val from: VisitScreen? = null) : TimelineDialog
+    data class EditVisit(
+        val screen: VisitScreen, val item: TimelineItem, val from: VisitScreen? = null, val via: VisitScreen? = null
+    ) : TimelineDialog
 
     /** 作り直された画面で、開いていた編集画面を開き直す（[key] は滞在の [visitKey]） */
-    data class RestoreVisit(val screen: VisitScreen, val from: VisitScreen?, val key: String) : TimelineDialog
+    data class RestoreVisit(val screen: VisitScreen, val from: VisitScreen?, val key: String, val via: VisitScreen? = null) : TimelineDialog
 
     companion object {
         /** 滞在の編集画面だけを覚える（入力した内容は、それぞれの画面が覚える） */
         val visitSaver = Saver<TimelineDialog?, List<String>>(
             save = { dialog ->
                 when (dialog) {
-                    is EditVisit -> listOf(dialog.screen.name, dialog.from?.name.orEmpty(), dialog.item.visitKey)
-                    is RestoreVisit -> listOf(dialog.screen.name, dialog.from?.name.orEmpty(), dialog.key)
+                    is EditVisit -> listOf(dialog.screen.name, dialog.from?.name.orEmpty(), dialog.item.visitKey, dialog.via?.name.orEmpty())
+                    is RestoreVisit -> listOf(dialog.screen.name, dialog.from?.name.orEmpty(), dialog.key, dialog.via?.name.orEmpty())
                     else -> null
                 }
             },
-            restore = { (screen, from, key) -> RestoreVisit(VisitScreen.valueOf(screen), VisitScreen.entries.firstOrNull { it.name == from }, key) }
+            restore = { (screen, from, key, via) ->
+                fun named(name: String) = VisitScreen.entries.firstOrNull { it.name == name }
+                RestoreVisit(VisitScreen.valueOf(screen), named(from), key, named(via))
+            }
         )
     }
 
@@ -157,7 +163,7 @@ internal fun MainScreenDialogs(
         }
 
         is TimelineDialog.RestoreVisit -> LaunchedEffect(dialog) {
-            onDialog(viewModel.resolveVisit(dialog.key)?.let { TimelineDialog.EditVisit(dialog.screen, it, dialog.from) })
+            onDialog(viewModel.resolveVisit(dialog.key)?.let { TimelineDialog.EditVisit(dialog.screen, it, dialog.from, dialog.via) })
         }
 
         is TimelineDialog.EditVisit -> {

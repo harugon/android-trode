@@ -873,6 +873,18 @@ class TimelineMaterializerTest {
         assertTrue(repository.undo(reenableId) is UndoResult.Done)
         assertNotNull(dao.getPlace(placeId)!!.poiDismissedAt)
 
+        // 別の場所として名前を付けて登録し、取り消すと、名前も施設も一度に戻る
+        repository.renamePlace(placeId, null, "NONE", autoPoiDismissed = false)
+        dao.updatePoi(placeId, "違うカフェ", "amenity=cafe", null, 5000)
+        val registerId = repository.renamePlace(placeId, "見本さんの家", "NONE", autoPoiDismissed = true)!!
+        dao.getPlace(placeId)!!.let {
+            assertEquals("見本さんの家", it.displayName)
+            assertEquals(null, it.poiName)
+        }
+        assertTrue(repository.undo(registerId) is UndoResult.Done)
+        assertEquals("違うカフェ", dao.getPlace(placeId)!!.displayName)
+        repository.renamePlace(placeId, null, "NONE", autoPoiDismissed = true)
+
         // 変えないとき（null）は、使わないのまま
         repository.renamePlace(placeId, "行きつけ", "NONE")
         assertNotNull(dao.getPlace(placeId)!!.poiDismissedAt)

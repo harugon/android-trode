@@ -105,14 +105,19 @@ sealed interface EditPayload {
      * @property range 直した範囲（取り消しで作り直す日の範囲。重なる後の編集があれば先に取り消してもらう）
      * @property removed 消した（または切り詰めた）修正の元の状態
      * @property addedIds 加えた修正
+     * @property ranges 離れた訪問をまとめて直したときの、それぞれの範囲（[range] はその全体。1つの範囲だけを直したとき・この項目がない古い記録は空）
      */
     @Serializable
     @SerialName("correct_visit")
     data class CorrectVisit(
         val range: TimeRange,
         val removed: List<VisitCorrectionData>,
-        val addedIds: List<Long>
-    ) : EditPayload
+        val addedIds: List<Long>,
+        val ranges: List<TimeRange> = emptyList()
+    ) : EditPayload {
+        /** 直した範囲（間にある、直していない時間は入れない） */
+        val spans: List<TimeRange> get() = ranges.ifEmpty { listOf(range) }
+    }
 
     /**
      * 写真を外した・付けた・戻した
@@ -369,7 +374,7 @@ object EditHistory {
                             edit.clearedCategories.containsKey(later.placeId)
                     )
             is EditPayload.CorrectMode -> later is EditPayload.CorrectMode && later.range.overlaps(edit.range)
-            is EditPayload.CorrectVisit -> later is EditPayload.CorrectVisit && later.range.overlaps(edit.range)
+            is EditPayload.CorrectVisit -> later is EditPayload.CorrectVisit && later.spans.any { a -> edit.spans.any(a::overlaps) }
             is EditPayload.EditPhotos -> later is EditPayload.EditPhotos && later.uris.any { it in edit.uris }
             // 消した日のメモを、その後で書き直していたら、取り消すと同じ日のメモが2つになる
             is EditPayload.EditNote -> later is EditPayload.EditNote &&
@@ -384,7 +389,7 @@ object EditHistory {
         return when (edit) {
             is EditPayload.EditPlace -> edit.placeId in deletion.placeIds
             is EditPayload.CorrectMode -> overlapsDeleted(edit.range)
-            is EditPayload.CorrectVisit -> overlapsDeleted(edit.range)
+            is EditPayload.CorrectVisit -> edit.spans.any(::overlapsDeleted)
             // 追加した写真の紐付けは、削除した範囲のものが一緒に消える
             is EditPayload.EditPhotos -> (edit.removed.mapNotNull { r -> r.startTime?.let { s -> r.endTime?.let { TimeRange(s, it) } } })
                 .any(::overlapsDeleted)
