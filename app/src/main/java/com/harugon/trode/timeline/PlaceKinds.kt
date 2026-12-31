@@ -2,6 +2,7 @@ package com.harugon.trode.timeline
 
 import androidx.annotation.StringRes
 import com.harugon.trode.R
+import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.i18n.localized
 import com.harugon.trode.i18n.txt
@@ -75,6 +76,16 @@ object PlaceKinds {
     /** 記録してある施設の種類のうち、この場所のものといえるもの（自動取得した施設と違う名前を付けた場所は、隣の店などの種類なので null） */
     private fun ownType(place: PlaceEntity): String? =
         recordedType(place)?.takeIf { place.poiName.isNullOrBlank() || !isNamedApart(place) }
+
+    /**
+     * 自動取得した施設の出どころ（なければ null）
+     *
+     * 「呼び方だけ変える」と答えた場所に付ける。候補から選んだ施設と同じに扱われるので、どんな名前にしても種類が残る。
+     */
+    fun autoFacility(place: PlaceEntity): ExternalPlaceRef? {
+        val type = place.poiType?.takeIf { it.isNotBlank() && !place.poiName.isNullOrBlank() } ?: return null
+        return ExternalPlaceRef(PoiSource.ofType(type).externalSource, id = null, attribution = place.poiAttribution, facilityType = type)
+    }
 
     /** 自分で付けた名前から分かる、種類の細かい言い方（例: 歯科。分からなければ null） */
     fun ownNameLabel(place: PlaceEntity): String? = ownName(place)?.label

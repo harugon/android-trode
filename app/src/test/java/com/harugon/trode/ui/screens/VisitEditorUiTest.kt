@@ -13,6 +13,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.hasClickAction
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.QualityIssue
@@ -512,15 +515,80 @@ class VisitEditorUiTest {
         compose.onNode(hasText("滞在先を変更")).assertIsNotEnabled()
     }
 
+    /** 編集画面で保存したもの */
+    private data class SavedPlace(val name: String?, val external: ExternalPlaceRef?, val dismissed: Boolean)
+
+    private val station = ExternalPlaceRef(ExternalPlaceRef.SOURCE_FSQ, null, facilityType = "fsq:travel_and_transportation/fuel_station")
+    private val automatic = cafe.copy(placeName = "見本石油", isPlaceNamed = false, autoPoiName = "見本石油", autoFacility = station, hasPoiName = true)
+    private val nameField get() = compose.onNode(androidx.compose.ui.test.hasSetTextAction())
+    private val yes = "はい、呼び方だけ変える"
+    private val no = "いいえ、別の場所として登録する"
+
+    private fun editPlace(item: TimelineItem): List<SavedPlace> {
+        val saved = mutableListOf<SavedPlace>()
+        show { PlaceEditScreen(item, NearbyPoiState.Idle, false, {}, {}, { name, _, external, dismissed -> saved += SavedPlace(name, external, dismissed) }, {}) }
+        return saved
+    }
+
     @Test
-    fun `自動取得した施設と違う名前を書くと、別の場所として扱い種類を付けないことを伝える`() {
-        val auto = cafe.copy(placeName = "見本石油", isPlaceNamed = false, placeExternal = null, autoPoiName = "見本石油", hasPoiName = true)
-        show { PlaceEditScreen(auto, NearbyPoiState.Idle, false, {}, {}, { _, _, _, _ -> }, {}) }
-        val apart = "「見本石油」とは別の場所として扱い、その施設の種類は付けません"
-        compose.onNodeWithText(apart).assertDoesNotExist()
-        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("見本さんの家")
-        compose.onNodeWithText(apart).assertExists()
-        scrollTo("付けた名前はそのまま残ります")
+    fun `施設と違う名前を書いたら、答えるまで保存できず、呼び方だけ変えるなら施設の種類を残す`() {
+        val saved = editPlace(automatic)
+        compose.onNodeWithText("ここは「見本石油」ですか？").assertIsDisplayed()
+        compose.onNodeWithText("種類（ガソリンスタンド）は残ります", substring = true).assertExists()
+        compose.onNodeWithText(yes).assertIsNotSelected()
+        compose.onNodeWithText(no).assertIsNotSelected()
+        compose.onNodeWithText("変更はありません").assertIsNotEnabled()
+        nameField.performTextInput("いつもの店")
+        compose.onNodeWithText("この施設かどうかを選んでください").assertIsNotEnabled()
+        press(yes)
+        compose.onNodeWithText(yes).assertIsSelected()
+        press("すべての訪問に反映")
+        assertEquals(listOf(SavedPlace("いつもの店", station, false)), saved)
+    }
+
+    @Test
+    fun `別の場所として登録すると、施設を外して付けた名前を保存する`() {
+        val saved = editPlace(automatic)
+        press(no)
+        compose.onNodeWithText("空欄にすると、住所で表示します").assertExists()
+        nameField.performTextInput("見本さんの家")
+        press("別の場所として登録")
+        assertEquals(listOf(SavedPlace("見本さんの家", null, true)), saved)
+    }
+
+    @Test
+    fun `施設を指す名前なら、聞かずに保存できる`() {
+        val saved = editPlace(automatic)
+        nameField.performTextInput("見本石油 駅前")
+        compose.onNodeWithText(yes).assertIsSelected()
+        press("すべての訪問に反映")
+        assertEquals(listOf(SavedPlace("見本石油 駅前", null, false)), saved)
+    }
+
+    @Test
+    fun `前の答えを見せ、前に付けた違う名前は別の場所として見せる`() {
+        var item by mutableStateOf(automatic.copy(placeId = 5, placeName = "いつもの店", isPlaceNamed = true, placeExternal = station))
+        show { PlaceEditScreen(item, NearbyPoiState.Idle, false, {}, {}, { _, _, _, _ -> }, {}) }
+        compose.onNodeWithText(yes).assertIsSelected()
+        compose.onNodeWithText("空欄にすると、施設名か住所で表示します").assertExists()
+        compose.onNodeWithText("変更はありません").assertIsNotEnabled()
+        item = automatic.copy(placeId = 6, placeName = "見本さんの家", isPlaceNamed = true)
+        compose.onNodeWithText(no).assertIsSelected()
+        compose.onNodeWithText("変更はありません").assertIsNotEnabled()
+        // 自宅・職場には施設の種類を付けないので、聞かずに保存できる
+        item = automatic.copy(placeId = 7, placeUserCategory = PlaceEntity.CATEGORY_WORK, placeCategory = PlaceEntity.CATEGORY_WORK)
+        nameField.performTextInput("見本オフィス")
+        compose.onNodeWithText("すべての訪問に反映").assertIsEnabled()
+    }
+
+    @Test
+    fun `別の場所として登録した後は、施設かどうかを聞かず、自動取得に戻せる`() {
+        val saved = editPlace(cafe.copy(placeName = "見本さんの家", isAutoPoiDismissed = true))
+        compose.onNodeWithText(yes).assertDoesNotExist()
+        scrollTo("施設名を自動で調べる")
+        press("施設名を自動で調べる")
+        press("すべての訪問に反映")
+        assertEquals(listOf(SavedPlace("見本さんの家", null, false)), saved)
     }
 
     @Test
@@ -548,7 +616,7 @@ class VisitEditorUiTest {
             Triple("滞在を分割", "で2件に分割") { SplitVisitScreen(cafe, day, noPreview, {}, { _, _ -> }) },
             Triple("滞在を結合", "の1件に結合") { JoinVisitsScreen(cafe, day.take(3), day.drop(2), {}, { _, _ -> }) },
             Triple("滞在先を変更", "滞在先を選んでください") { AssignPlaceScreen(cafe, candidates, emptyList(), {}, {}, allowNotHere = true, asking = true) },
-            Triple("場所の名前・種別", "変更はありません") { PlaceEditScreen(cafe, NearbyPoiState.Idle, false, {}, {}, { _, _, _, _ -> }, {}) }
+            Triple("場所の名前・種別", "変更はありません") { PlaceEditScreen(automatic, NearbyPoiState.Idle, false, {}, {}, { _, _, _, _ -> }, {}) }
         )
         val ends = listOf("変更できるのは", "続けて後半の滞在先を選ぶ", "後から取り消せます", "変わるのはこの滞在だけです", "この場所の名前はそのまま")
         var index by mutableStateOf(0)

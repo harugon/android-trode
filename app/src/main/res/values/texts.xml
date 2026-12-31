@@ -756,7 +756,7 @@
         <item quantity="other">Deleted %1$s days imported from Google Timeline</item>
     </plurals>
     <string name="renamed_to">Renamed \"%1$s\" to \"%2$s\"</string>
-    <string name="stopped_using_the_automatic_venue_name">Stopped using the automatic venue name for \"%1$s\"</string>
+    <string name="stopped_using_the_automatic_venue_name">Registered \"%1$s\" as a different place from the venue found automatically</string>
     <string name="started_using_the_automatic_venue_name">Started using the automatic venue name for \"%1$s\" again</string>
     <string name="changed_the_type_of">Changed the type of \"%1$s\"</string>
     <string name="set_to">Set \"%1$s\" to %2$s</string>
@@ -1797,9 +1797,19 @@
     <string name="no_changes">No changes</string>
     <string name="name">Name</string>
     <string name="example_cafe_by_the_station">Example: Cafe by the station</string>
+    <string name="example_friends_house">Example: Friend\'s house</string>
     <string name="saved_as_a_venue_from_if_you_edit_it_it">Saved as a venue from %1$s. If you edit it, it becomes a custom name</string>
-    <string name="treated_as_a_different_place_from">Treated as a different place from \"%1$s\", so that venue\'s type isn\'t used</string>
     <string name="if_empty_the_venue_name_or_address_is">If empty, the venue name or address is shown</string>
+    <string name="if_empty_the_address_is_shown">If empty, the address is shown</string>
+    <string name="is_this_place">Is this \"%1$s\"?</string>
+    <string name="a_venue_found_automatically_from_the">A venue found automatically from where you stayed</string>
+    <string name="yes_only_change_what_i_call_it">Yes, only change what I call it</string>
+    <string name="keeps_the_type">Keeps the type (%1$s)</string>
+    <string name="keeps_the_venue_type">Keeps the venue type</string>
+    <string name="no_register_as_a_different_place">No, register it as a different place</string>
+    <string name="removes_the_venue_name_and_type">Removes the venue\'s name and type and stops automatic lookup</string>
+    <string name="choose_whether_it_is_this_venue">Choose whether it\'s this venue</string>
+    <string name="register_as_a_different_place">Register as a different place</string>
     <string name="type">Type</string>
     <string name="with_automatic_home_and_work_are">With \"Automatic\", home and work are estimated from your stays</string>
     <string name="choose_a_name_from_venues">Choose a name from venues</string>
@@ -1833,11 +1843,9 @@
     <string name="open_places_api_authentication_failed">Open Places API authentication failed. Check the API key</string>
     <string name="the_open_places_api_limit_was_reached">The Open Places API limit was reached. Try again in a while</string>
     <string name="couldnt_get_venues_check_your_connection">Couldn\'t get venues. Check your connection</string>
-    <string name="removes_and_shows_the_address_the_venue">Removes \"%1$s\" and shows the address. The venue name won\'t be looked up automatically for this place anymore</string>
-    <string name="removes_and_keeps_the_name_you_gave">Removes \"%1$s\" and keeps the name you gave. The venue name won\'t be looked up automatically for this place anymore</string>
-    <string name="shown_by_address_turn_this_off_to_look">Shown by address. Turn this off to look up a venue name automatically again when there is no name</string>
     <string name="when_there_is_no_name_a_venue_name_is">When there is no name, a venue name is looked up automatically</string>
-    <string name="dont_use_the_automatic_venue_name">Don\'t use the automatic venue name</string>
+    <string name="look_up_a_venue_name_automatically">Look up a venue name automatically</string>
+    <string name="off_because_you_registered_this_as_a">Off because you registered this as a different place. Turn it on to look up a name again when there is none</string>
     <!-- ui/screens/PlacesScreen.kt -->
     <string name="no_name">No name</string>
     <string name="clear_filter_2">"  Clear filter"</string>
@@ -2796,6 +2804,6 @@
     <string name="lookup_no_country_data">There is no venue data for this country</string>
     <string name="lookup_maybe_home">You spent a long time here at night, so it may be your home</string>
     <string name="lookup_imported">This place comes from imported records</string>
-    <string name="lookup_dismissed">“%1$s” is on for this place</string>
+    <string name="lookup_dismissed">You registered this as a different place from the venue, so its name isn\'t looked up automatically</string>
     <string name="lookup_off">“%1$s” is off in Settings</string>
 </resources>

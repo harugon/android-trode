@@ -1962,6 +1962,7 @@ class MainViewModel @Inject constructor(
                 hasPoiName = place?.poiName != null,
                 placeExternal = place?.externalPlace,
                 autoPoiName = place?.poiName,
+                autoFacility = place?.let(PlaceKinds::autoFacility),
                 isAutoPoiDismissed = place?.poiDismissedAt != null,
                 isOngoing = segment.isOngoing,
                 centerLatitude = segment.latitude.takeUnless { it.isNaN() } ?: place?.latitude,

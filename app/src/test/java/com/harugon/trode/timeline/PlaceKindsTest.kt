@@ -80,6 +80,13 @@ class PlaceKindsTest {
         assertNull(placeLabel(friend))
         assertNull(placeKindText(friend))
         assertEquals(PlaceLook.PLACE, PlaceLook.of(friend))
+        // 「呼び方だけ変える」と答えた場所には、どんな名前でも種類を残す
+        val facility = PlaceKinds.autoFacility(station)!!
+        assertEquals("fsq", facility.source)
+        val renamed = station.copy(name = "いつもの店", externalPlaceSource = facility.source, externalPlaceType = facility.facilityType)
+        assertEquals("ガソリンスタンド", placeLabel(renamed))
+        assertEquals("保存した答えを見分けられる", facility, renamed.externalPlace)
+        assertNull("自動取得した施設がない", PlaceKinds.autoFacility(base))
         // 候補から選び直した施設の種類は使う
         assertEquals("カフェ", placeLabel(friend.copy(externalPlaceSource = "osm", externalPlaceType = "amenity=cafe")))
     }

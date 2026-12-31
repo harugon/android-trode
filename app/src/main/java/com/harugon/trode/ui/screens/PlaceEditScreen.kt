@@ -69,8 +69,11 @@ private val categories by localized {
  * 名前を検索の候補から選んだときは、その施設の出どころ（検索先と ID）も一緒に保存する。
  * 選んだ後に名前を書き換えた・空にしたときは自由入力として扱い、出どころは保存しない（onSave の external が null）。
  *
- * 自動取得の施設名が合っていないときは「使わない」にできる（onSave の autoPoiDismissed）。
- * 施設名と画像を消して住所で表示し、その場所は以後自動で調べない。
+ * 自動取得の施設名が付いた場所では、名前の変更と場所の作成を取り違えないよう、その施設かどうかを聞く。
+ * - 呼び方だけ変える: どんな名前にしても、施設の種類は残る（onSave の external に、自動取得した施設を渡す）
+ * - 別の場所として登録する: 施設名・種類・画像を消し、以後は自動で調べない（onSave の autoPoiDismissed）
+ *
+ * 施設と違う名前を書いたのにまだ答えていなければ、答えるまで保存できない。
  *
  * @param searchOnOpen 「施設から名前を選ぶ」を開いたら、すぐ近くの施設を探してよいか（自動取得の設定。前に位置を送った場所だけ）
  * @param onAssignPlace この滞在だけ場所が違うときに、「滞在先を変更」へ移る
@@ -104,14 +107,24 @@ internal fun PlaceEditScreen(
                 it != item.addressShort
     }
     val initialCategory = item.placeUserCategory ?: PlaceEntity.CATEGORY_NONE
-    val initialPick = initialName?.let { n -> item.placeExternal?.let { PlacePick(n, it) } }
+    val initialPick = initialName?.let { n -> item.placeExternal?.takeIf { it != item.autoFacility }?.let { PlacePick(n, it) } }
     var name by rememberSaveable(item.placeId) { mutableStateOf(initialName ?: "") }
     var category by rememberSaveable(item.placeId) { mutableStateOf(initialCategory) }
     // 候補から選んだ施設（前に選んで保存した名前なら、その出どころから始める）
     var picked by rememberSaveable(item.placeId, stateSaver = pickSaver) { mutableStateOf(initialPick) }
     // 名前の欄が選んだときのままなら、その施設として保存する
     val selected = picked?.takeIf { it.refFor(name) != null }
-    var autoPoiDismissed by rememberSaveable(item.placeId) { mutableStateOf(item.isAutoPoiDismissed) }
+    // 自動取得した施設かどうかの答え（まだ答えていなければ null）
+    val initialAnswer = savedFacilityAnswer(item, initialName)
+    var answer by rememberSaveable(item.placeId) { mutableStateOf(initialAnswer) }
+    // 施設と同じ名前なら、聞かなくても同じ施設と分かる
+    val isFacility = answer ?: true.takeIf { item.isFacilityName(name) }
+    val home = category == PlaceEntity.CATEGORY_HOME || category == PlaceEntity.CATEGORY_WORK ||
+            category == PlaceEntity.CATEGORY_NONE && initialCategory == PlaceEntity.CATEGORY_NONE && item.placeCategory in setOf(PlaceEntity.CATEGORY_HOME, PlaceEntity.CATEGORY_WORK)
+    // 自宅・職場には施設の種類を付けないので、答えなくてもよい
+    val needsAnswer = item.autoPoiName != null && isFacility == null && name.isNotBlank() && !home
+    // 別の場所として登録した後に、施設名の自動取得をまた使うか
+    var lookUpAgain by rememberSaveable(item.placeId) { mutableStateOf(false) }
     // 「近くの施設」で選んでいる検索先と半径（この画面だけの切り替え。自動取得の設定は変えない）
     var nearbyQuery by rememberSaveable(item.placeId, defaultNearbyQuery, stateSaver = querySaver) { mutableStateOf(defaultNearbyQuery) }
     var searching by rememberSaveable(item.placeId) { mutableStateOf(false) }
@@ -122,8 +135,6 @@ internal fun PlaceEditScreen(
                 it != PlaceEntity.categoryLabel(item.placeCategory ?: "") &&
                 it != item.addressShort
     }
-    // 自動取得した施設と違う名前を書いたら、別の場所として扱うこと（施設の種類を付けないこと）を伝える
-    val apartFrom = item.autoPoiName?.takeIf { !autoPoiDismissed && name.isNotBlank() && !PlaceKinds.isSameName(name, it) }
     val nearby = nearbyPoi.takeIf { it.placeIdOrNull() == item.placeId } ?: NearbyPoiState.Idle
     if (nearby is NearbyPoiState.NeedsConsent) {
         LocationConsentDialog(nearby.query.source.label, automatic = false, onConfirm = { onAllowNearby(nearby.query) }, onDismiss = onDeclineNearby)
@@ -145,16 +156,34 @@ internal fun PlaceEditScreen(
     // 自宅やその候補は位置を送らないよう、ボタンを押すまで探さない
     val searchAtOnce = searchOnOpen && item.hasPoiName && item.placeCategory != PlaceEntity.CATEGORY_HOME
     val changed = name.trim() != initialName.orEmpty() || category != initialCategory ||
-            autoPoiDismissed != item.isAutoPoiDismissed || selected?.ref != initialPick?.ref
+            answer != initialAnswer || lookUpAgain || selected?.ref != initialPick?.ref
     fun pick(choice: PlacePick) {
         name = choice.name
         picked = choice
+        // 別の施設を選んだなら、自動取得した施設ではない
+        if (item.autoPoiName != null) answer = if (item.isFacilityName(choice.name)) null else false
+    }
+    fun answerFacility(same: Boolean) {
+        answer = same
+        // 選んだ施設と答えが食い違うときは、答えの方に合わせる
+        if (same != item.isFacilityName(name)) picked = null
     }
 
     EditorScaffold(
         title = txt(R.string.place_name_or_type), subtitle = txt(R.string.applies_to_all_visits_to_the_same_place), onClose = onClose, nested = nested, changed = changed, save = save,
-        action = EditorAction(if (changed) txt(R.string.apply_to_all_visits) else txt(R.string.no_changes), enabled = changed) {
-            onSave(name.ifBlank { null }, category, selected?.ref, autoPoiDismissed)
+        action = EditorAction(
+            when {
+                needsAnswer -> txt(R.string.choose_whether_it_is_this_venue)
+                answer == false && initialAnswer != false -> txt(R.string.register_as_a_different_place)
+                changed -> txt(R.string.apply_to_all_visits)
+                else -> txt(R.string.no_changes)
+            },
+            enabled = changed && !needsAnswer
+        ) {
+            onSave(
+                name.ifBlank { null }, category, selected?.ref ?: item.autoFacility.takeIf { answer == true },
+                if (item.isAutoPoiDismissed) !lookUpAgain else answer == false
+            )
         }
     ) {
         item(key = "place") {
@@ -165,17 +194,20 @@ internal fun PlaceEditScreen(
                 supportingContent = item.address?.let { { Text(it) } }
             ) { Text(detailTitle(item)) }
         }
+        item.autoPoiName?.let { facility ->
+            editorSection(txt(R.string.is_this_place, facility), txt(R.string.a_venue_found_automatically_from_the))
+            item(key = "facility") { FacilityQuestion(item.autoFacility?.facilityType, isFacility, ::answerFacility) }
+        }
         item(key = "name") {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text(txt(R.string.name)) },
-                placeholder = { SingleLinePlaceholder(autoName.takeUnless { autoPoiDismissed } ?: txt(R.string.example_cafe_by_the_station)) },
+                placeholder = { SingleLinePlaceholder(if (answer == false) txt(R.string.example_friends_house) else autoName ?: txt(R.string.example_cafe_by_the_station)) },
                 supportingText = {
                     Text(
                         selected?.let { txt(R.string.saved_as_a_venue_from_if_you_edit_it_it, externalSourceLabel(it.ref.source)) }
-                            ?: apartFrom?.let { txt(R.string.treated_as_a_different_place_from, it) }
-                            ?: txt(R.string.if_empty_the_venue_name_or_address_is)
+                            ?: txt(if (answer == false) R.string.if_empty_the_address_is_shown else R.string.if_empty_the_venue_name_or_address_is)
                     )
                 },
                 singleLine = true,
@@ -226,10 +258,10 @@ internal fun PlaceEditScreen(
                 }
             }
         }
-        // 自動取得の施設名がある（または使わないにした）場所だけ出す
-        if (item.autoPoiName != null || item.isAutoPoiDismissed) {
+        // 別の場所として登録した場所だけ、施設名の自動取得へ戻せるようにする
+        if (item.isAutoPoiDismissed) {
             editorSection(txt(R.string.automatic_venue_name))
-            item(key = "auto") { AutoPoiDismissRow(item.autoPoiName, named = name.isNotBlank(), autoPoiDismissed) { autoPoiDismissed = it } }
+            item(key = "auto") { LookUpAgainRow(lookUpAgain) { lookUpAgain = it } }
         }
         editorSection(txt(R.string.if_only_this_stay_is_at_a_different))
         item(key = "assign") {
@@ -240,6 +272,22 @@ internal fun PlaceEditScreen(
             )
         }
     }
+}
+
+/** [name] が、自動取得した施設を指す名前か */
+private fun TimelineItem.isFacilityName(name: String): Boolean =
+    name.isNotBlank() && autoPoiName?.let { PlaceKinds.isSameName(name, it) } == true
+
+/**
+ * 保存してある、自動取得した施設かどうかの答え（まだ答えていなければ null）
+ *
+ * 聞くようになる前に付けた名前は、施設と違えば別の場所として扱っているので（[PlaceKinds.isNamedApart]）、その通りに見せる。
+ */
+private fun savedFacilityAnswer(item: TimelineItem, name: String?): Boolean? = when {
+    item.autoPoiName == null || name == null -> null
+    item.placeExternal != null && item.placeExternal == item.autoFacility -> true
+    item.isFacilityName(name) -> null
+    else -> false
 }
 
 /** いま出ている名前の決まり方 */
@@ -482,28 +530,32 @@ private fun PickList(picks: List<Pair<PlacePick, String>>, selected: PlacePick?,
 }
 
 /**
- * 編集画面の「自動取得の施設名を使わない」
+ * 自動取得した施設かどうかを選ぶ（名前の変更と、場所の作成を見分ける）
  *
- * @param autoPoiName いま付いている自動取得の施設名（使わないにした後は null）
- * @param named 名前の欄に名前があるか（施設名を消しても、住所ではなくその名前で表示する）
+ * @param type 自動取得した施設の種類（分からなければ null）
+ * @param isFacility その施設か（まだ答えていなければ null）
  */
 @Composable
-private fun AutoPoiDismissRow(autoPoiName: String?, named: Boolean, dismissed: Boolean, onChange: (Boolean) -> Unit) {
+private fun FacilityQuestion(type: String?, isFacility: Boolean?, onAnswer: (Boolean) -> Unit) {
+    val label = type?.let(PoiSource::typeLabel)?.takeIf { it != txt(R.string.venue) }
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        ChoiceItem(
+            0, 2, isFacility == true, txt(R.string.yes_only_change_what_i_call_it),
+            label?.let { txt(R.string.keeps_the_type, it) } ?: txt(R.string.keeps_the_venue_type)
+        ) { onAnswer(true) }
+        ChoiceItem(1, 2, isFacility == false, txt(R.string.no_register_as_a_different_place), txt(R.string.removes_the_venue_name_and_type)) { onAnswer(false) }
+    }
+}
+
+/** 別の場所として登録した場所の、「施設名を自動で調べる」 */
+@Composable
+private fun LookUpAgainRow(checked: Boolean, onChange: (Boolean) -> Unit) {
     SegmentedListItem(
-        checked = dismissed, onCheckedChange = onChange,
+        checked = checked, onCheckedChange = onChange,
         shapes = ListItemDefaults.segmentedShapes(0, 1), colors = editorItemColors(),
-        supportingContent = {
-            Text(
-                when {
-                    autoPoiName != null && named -> txt(R.string.removes_and_keeps_the_name_you_gave, autoPoiName)
-                    autoPoiName != null -> txt(R.string.removes_and_shows_the_address_the_venue, autoPoiName)
-                    dismissed -> txt(R.string.shown_by_address_turn_this_off_to_look)
-                    else -> txt(R.string.when_there_is_no_name_a_venue_name_is)
-                }
-            )
-        },
-        trailingContent = { Switch(dismissed, onCheckedChange = null) }
-    ) { Text(txt(R.string.dont_use_the_automatic_venue_name)) }
+        supportingContent = { Text(txt(if (checked) R.string.when_there_is_no_name_a_venue_name_is else R.string.off_because_you_registered_this_as_a)) },
+        trailingContent = { Switch(checked, onCheckedChange = null) }
+    ) { Text(txt(R.string.look_up_a_venue_name_automatically)) }
 }
 
 @Composable

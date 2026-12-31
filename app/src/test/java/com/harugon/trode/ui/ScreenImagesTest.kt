@@ -22,11 +22,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -41,6 +44,7 @@ import com.harugon.trode.ask.HistoryRecords
 import com.harugon.trode.ask.HistoryTrip
 import com.harugon.trode.ask.HistoryVocabulary
 import com.harugon.trode.ask.QuestionModelStatus
+import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.data.local.VisitEntity
@@ -285,6 +289,13 @@ class ScreenImagesTest {
         "join" -> JoinVisitsScreen(market, order.dropLast(2), order.takeLast(3), onClose = {}, onJoin = { _, _ -> }, nested = true)
         "trip" -> VisitToTripScreen(market, order, { order.filter { it !== market }.map { if (it.endTime == market.startTime) it.copy(endTime = market.endTime, distanceMeters = 640.0) else it } }, onClose = {}, onSave = {}, nested = true)
         "split" -> SplitVisitScreen(market, order, { null }, onClose = {}, onSplit = { _, _ -> }, nested = true)
+        "facility" -> PlaceEditScreen(
+            market.copy(
+                placeName = "見本石油 森のSS", isPlaceNamed = false, hasPoiName = true, autoPoiName = "見本石油 森のSS", address = "見本県見本市見本町2丁目5",
+                autoFacility = ExternalPlaceRef(ExternalPlaceRef.SOURCE_FSQ, null, facilityType = "fsq:travel_and_transportation/fuel_station")
+            ),
+            NearbyPoiState.Idle, false, {}, onClose = {}, onSave = { _, _, _, _ -> }, onAssignPlace = {}, nested = true
+        )
         else -> PlaceEditScreen(market, NearbyPoiState.Idle, false, {}, onClose = {}, onSave = { _, _, _, _ -> }, onAssignPlace = {}, nested = true)
     }
 
@@ -292,7 +303,7 @@ class ScreenImagesTest {
     private val arriveLater get() = txt(R.string.make_1_minute_later, txt(R.string.arrival))
     private val leaveEarlier get() = txt(R.string.make_1_minute_earlier, txt(R.string.departure))
 
-    private fun editor(name: String, dark: Boolean = false, suffix: String = "", press: List<String> = emptyList()) {
+    private fun editor(name: String, dark: Boolean = false, suffix: String = "", press: List<String> = emptyList(), act: () -> Unit = {}) {
         compose.mainClock.autoAdvance = false
         compose.setContent { TrodeTheme(darkTheme = dark) { Surface { Editor(name) } } }
         compose.mainClock.advanceTimeBy(400)
@@ -300,11 +311,24 @@ class ScreenImagesTest {
             compose.onNodeWithContentDescription(it).performClick()
             compose.mainClock.advanceTimeBy(400)
         }
+        act()
+        compose.mainClock.advanceTimeBy(400)
         save("editor-$name$suffix", compose.onRoot().captureToImage().asAndroidBitmap())
     }
 
     @Test
     fun `編集メニュー`() = editor("menu")
+
+    @Test
+    fun `その施設かどうかを聞く`() = editor("facility") { typeName("いつもの店") }
+
+    @Test
+    fun `別の場所として登録する（ダーク）`() = editor("facility", dark = true, suffix = "-new-dark") {
+        compose.onNodeWithText(txt(R.string.no_register_as_a_different_place)).performClick()
+        typeName("見本さんの家")
+    }
+
+    private fun typeName(name: String) = compose.onNode(hasSetTextAction()).performTextInput(name)
 
     @Test
     fun `滞在の確認`() = editor("review")
