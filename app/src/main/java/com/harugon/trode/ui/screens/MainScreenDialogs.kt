@@ -195,9 +195,11 @@ internal fun MainScreenDialogs(
                     if (choice != null) track(FeatureUse(Feature.CORRECT_TRIP, UseResult.OK, item.mode?.let(::methodOf)))
                     close()
                 },
-                onMakeStay = {
-                    viewModel.tripToStay(item)
-                    close()
+                onMakeStay = if (item.isGap) null else {
+                    {
+                        viewModel.tripToStay(item)
+                        close()
+                    }
                 },
                 onRestoreStay = if (item.hasFormerStay) {
                     {

@@ -68,7 +68,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
          * - 「電車」「車」を選んだときは、乗り物の手直しも同じ編集にする（「元に戻す」でどちらも戻る）
          * - もともと「車/電車」だった移動で乗り物だけを選んだときは、移動手段は直さない
          * - 推定した移動（「乗り物（推定）」）は、移動手段も直して推定を外す（推定のままでは乗り物を出さないため）
-         * - 「飛行機（推定）」を「飛行機」にするときは、合っていると答えたのと同じなので、判定は外さない（統計・検索でも飛行機のまま）
+         * - 「飛行機（推定）」を「飛行機」に、「船（推定）」を「船」にするときは、合っていると答えたのと同じなので、判定は外さない
          */
         fun correctionFor(item: TimelineItem, choice: TripModeChoice?): TripCorrection? {
             val kind = choice?.vehicleKind
@@ -76,7 +76,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
             val changeMode = if (choice == null) {
                 item.isModeCorrected
             } else {
-                kind == null || choice.mode != item.mode || (item.inferenceLabel != null && !(item.isFlight && kind == VehicleKind.PLANE))
+                kind == null || choice.mode != item.mode || (item.inferenceLabel != null && kind != item.carrier)
             }
             if (!changeMode && !changeKind) return null
             return TripCorrection(mode = choice?.mode, changeMode = changeMode, vehicleKind = kind, changeKind = changeKind)
@@ -85,10 +85,10 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
         /**
          * 今の移動で選ばれている手段（乗り物は手で直したときだけ）
          *
-         * 飛行機とみなした移動は「飛行機」にする（「車/電車」にすると、開いてそのまま保存しただけで飛行機でなくなる）。
+         * 飛行機・船とみなした移動は「飛行機」「船」にする（「車/電車」にすると、開いてそのまま保存しただけで判定が外れる）。
          */
         fun of(item: TimelineItem): TripModeChoice? = item.mode?.let { mode ->
-            if (item.isFlightInferred) return TripModeChoice(mode, VehicleKind.PLANE)
+            if (item.isFlightInferred || item.isShipInferred) return TripModeChoice(mode, item.carrier)
             TripModeChoice(mode, item.vehicleKind.takeIf { mode == MovementMode.VEHICLE && item.isVehicleKindCorrected })
         }
     }
@@ -144,6 +144,8 @@ fun TripModeDialog(
                         txt(R.string.you_chose_this_mode_set_back_to)
                     } else if (item.vehicleEstimate != null) {
                         txt(R.string.this_is_estimated_as_from_trips_on_the, item.tripTitle)
+                    } else if (item.isGap) {
+                        txt(R.string.pick_how_you_travelled_without_records)
                     } else {
                         txt(R.string.the_mode_you_choose_is_saved_for_the)
                     },

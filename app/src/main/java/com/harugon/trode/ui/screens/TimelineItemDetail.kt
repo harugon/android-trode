@@ -461,7 +461,7 @@ private fun LazyListScope.tripItems(
     if (!askingRail) rail(null)
     val note = inferenceNote(item)
     // 地図で見分けた乗り物・経由は、OpenStreetMap の線路と道路から求めたもの
-    if (!item.isImported && item.vehicleEstimate == null && !item.isFlight && (item.vehicleKind != null && !item.isCarLinked || item.routeVia != null)) {
+    if (!item.isImported && item.vehicleEstimate == null && item.carrier == null && (item.vehicleKind != null && !item.isCarLinked || item.routeVia != null)) {
         item(key = "trip:route-note") {
             Text(
                 text = if (item.rail?.current != null) txt(R.string.the_vehicle_is_found_from_railways_and)

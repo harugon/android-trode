@@ -764,6 +764,9 @@
     <!-- timeline/TimelineSegment.kt -->
     <string name="vehicle_estimated">Vehicle (estimated)</string>
     <string name="accurate_positions_werent_available">Accurate positions weren\'t available underground or in a tunnel, so this section is estimated from the positions before and after and from rough fixes</string>
+    <string name="boat_estimated">Boat (estimated)</string>
+    <string name="moved_over_open_sea">You crossed open sea away from the shore, so this is treated as a boat trip</string>
+    <string name="pick_how_you_travelled_without_records">If you were moving during this time, pick how. The places before and after are joined with a dotted line.</string>
     <string name="plane_estimated">Plane (estimated)</string>
     <string name="moved_too_fast_for_a_ground_vehicle">You moved faster than any ground vehicle could, so this is treated as a flight</string>
     <!-- timeline/TripRoutes.kt -->

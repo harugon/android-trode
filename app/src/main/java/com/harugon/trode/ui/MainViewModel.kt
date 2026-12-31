@@ -1885,10 +1885,10 @@ class MainViewModel @Inject constructor(
     private fun TimelineItem.withRoute(overlay: RouteOverlay, estimates: Map<Long, SectionEstimate>): TimelineItem {
         if (kind != TimelineItem.Kind.TRIP || mode != MovementMode.VEHICLE) return this
         val corrected = TripRoutes.correctedKind(overlay.corrections, startTime, endTime)
-        if (isFlightInferred) {
-            // 飛行機は地図と照らし合わせない。手で直した乗り物だけを優先する
+        if (isFlightInferred || isShipInferred) {
+            // 飛行機・船は地図と照らし合わせない。手で直した乗り物だけを優先する
             return if (corrected == null) this else copy(
-                vehicleKind = corrected, isVehicleKindCorrected = true, isFlightInferred = false, inferenceLabel = null, inferenceDescription = null
+                vehicleKind = corrected, isVehicleKindCorrected = true, isFlightInferred = false, isShipInferred = false, inferenceLabel = null, inferenceDescription = null
             )
         }
         if (inferenceLabel != null) return this
@@ -1930,7 +1930,7 @@ class MainViewModel @Inject constructor(
     private fun TimelineItem.withRail(checks: Map<Long, RailCheck>): TimelineItem {
         if (kind != TimelineItem.Kind.TRIP || mode != MovementMode.VEHICLE) return this
         val check = checks[startTime]?.takeIf { it.ride.end == endTime } ?: return this
-        if (!check.confirmed && isFlight) return this
+        if (!check.confirmed && carrier != null) return this
         if (!check.confirmed && vehicleKind == VehicleKind.ROAD_VEHICLE) return this
         val isTrain = check.confirmed || vehicleKind == VehicleKind.TRAIN
         return copy(
@@ -2010,6 +2010,7 @@ class MainViewModel @Inject constructor(
                 inferenceLabel = segment.inference?.label,
                 inferenceDescription = segment.inference?.description,
                 isFlightInferred = segment.inference == TripInference.FLIGHT,
+                isShipInferred = segment.inference == TripInference.SHIP,
                 inferredMs = segment.inferredSpans.sumOf { (a, b) -> b.fixTime - a.fixTime },
                 mode = segment.mode,
                 isModeCorrected = segment.isCorrected,

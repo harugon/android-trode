@@ -127,11 +127,11 @@ class HistoryRecordsRepository @Inject constructor(
         /** 記録中の日の更新で答え直す間隔（質問の答えは、数秒ごとに変わらなくてよい） */
         private const val LIVE_INTERVAL_MS = 60_000L
 
-        /** 移動の手段の名前（自動で飛行機とみなした移動は、手で直していなければ飛行機） */
+        /** 移動の手段の名前（自動で飛行機・船とみなした移動は、手で直していなければ飛行機・船） */
         private fun nameOf(trip: TripSegment, names: PassNames): PassName {
             val name = names.of(HerePass(trip.startTime, trip.endTime, trip.mode, emptyList()))
-            return if (trip.inference != TripInference.FLIGHT || name.vehicleKind != null) name
-            else PassName(VehicleKind.PLANE.label, trip.mode, VehicleKind.PLANE)
+            val carrier = trip.carrier?.takeIf { name.vehicleKind == null } ?: return name
+            return PassName(carrier.label, trip.mode, carrier)
         }
 
         /** 1日の区間から移動を取り出し、行き先（そのあと最初に滞在した場所）を付ける。記録のない区間の先は、行き先とみなさない */

@@ -84,7 +84,7 @@ object MovementLines {
         val vehicles = mutableListOf<VehicleTrip>()
         for (entry in entries) {
             val trip = entry.segment as? TripSegment ?: continue
-            val airborne = trip.inference == TripInference.FLIGHT || trip.averageSpeedKmh >= Flights.FLIGHT_KMH
+            val airborne = trip.carrier == VehicleKind.PLANE || trip.averageSpeedKmh >= Flights.FLIGHT_KMH
             if (trip.mode == MovementMode.VEHICLE && trip.points.size >= 2 && valid(trip.points.first()) && valid(trip.points.last())) {
                 val a = trip.points.first()
                 val b = trip.points.last()

@@ -61,6 +61,7 @@ data class TimelineItem(
     val inferenceLabel: String? = null,     // 推定した移動の表示名（例: 乗り物（推定））
     val inferenceDescription: String? = null, // 推定の説明
     val isFlightInferred: Boolean = false,  // 速さなどから飛行機とみなした移動か（Flights）
+    val isShipInferred: Boolean = false,    // 海の上を通ったので船とみなした移動か（Voyages）
     val startPlace: LocalPlace? = null,     // 始まりにいた国とタイムゾーン（端末と同じ国・時差の所だけにいた日は null）
     val endPlace: LocalPlace? = null,       // 終わりにいた国とタイムゾーン
     val inferredMs: Long = 0,               // 位置が取れず前後を直線で結んだ区間の合計時間（推定の移動でなくても、トンネルなど一部だけのこともある）
@@ -100,6 +101,14 @@ data class TimelineItem(
     val isFlight: Boolean
         get() = kind == Kind.TRIP && (isFlightInferred || vehicleKind == VehicleKind.PLANE || importedDetail == ImportedTripTypes.Detail.AIRPLANE ||
             (mode == MovementMode.VEHICLE && vehicleKind == null && !isModeCorrected && (averageSpeedKmh ?: 0.0) >= Flights.FLIGHT_KMH))
+
+    /** 船での移動か（自動で見分けた・手で選んだ・取り込み元の種類） */
+    val isShip: Boolean
+        get() = kind == Kind.TRIP && (isShipInferred || vehicleKind == VehicleKind.SHIP || importedDetail == ImportedTripTypes.Detail.SHIP)
+
+    /** 飛行機か船での移動なら、その乗り物（空と海の上では位置が途切れやすく、地図の道路・線路とも照らし合わせない） */
+    val carrier: VehicleKind?
+        get() = if (isFlight) VehicleKind.PLANE else if (isShip) VehicleKind.SHIP else null
 
     /** 出た所と着いた所で時差があるか（時刻の差が、かかった時間と合わない） */
     val changesClock: Boolean

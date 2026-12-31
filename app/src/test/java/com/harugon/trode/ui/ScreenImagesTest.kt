@@ -241,16 +241,18 @@ class ScreenImagesTest {
         LocalDateTime.of(2026, 12, 31, 0, 0).plusHours(hour.toLong()).plusMinutes(minute.toLong()).atZone(ZoneId.of("Asia/Tokyo")).toInstant().toEpochMilli()
 
     /** サンフランシスコから成田へ飛んだ日（架空） */
-    private val flightDay = listOf(
-        trip(newYearEve(16, 14), newYearEve(17, 25), MovementMode.VEHICLE, 68_000.0, 57.0, VehicleKind.TRAIN, "見本ライナー 経由").copy(startPlace = tokyoPlace, endPlace = tokyoPlace),
-        visit(newYearEve(15, 22), newYearEve(16, 14), "成田国際空港", 11, "空港", PlaceKind.TRANSIT).copy(startPlace = tokyoPlace, endPlace = tokyoPlace),
-        trip(newYearEve(4, 31), newYearEve(15, 22), MovementMode.VEHICLE, 8_222_000.0, 758.0).copy(
-            isFlightInferred = true, inferenceLabel = txt(R.string.plane_estimated), inferenceDescription = txt(R.string.moved_too_fast_for_a_ground_vehicle),
-            inferredMs = 651 * 60_000L, startPlace = westCoast, endPlace = tokyoPlace
-        ),
-        visit(newYearEve(3, 17), newYearEve(4, 31), "サンフランシスコ国際空港", 12, "空港", PlaceKind.TRANSIT).copy(startPlace = westCoast, endPlace = westCoast),
-        trip(newYearEve(2, 40), newYearEve(3, 17), MovementMode.VEHICLE, 21_000.0, 34.0, VehicleKind.ROAD_VEHICLE).copy(startPlace = westCoast, endPlace = westCoast)
-    )
+    private val flightDay by lazy {
+        listOf(
+            trip(newYearEve(16, 14), newYearEve(17, 25), MovementMode.VEHICLE, 68_000.0, 57.0, VehicleKind.TRAIN, "見本ライナー 経由").copy(startPlace = tokyoPlace, endPlace = tokyoPlace),
+            visit(newYearEve(15, 22), newYearEve(16, 14), "成田国際空港", 11, "空港", PlaceKind.TRANSIT).copy(startPlace = tokyoPlace, endPlace = tokyoPlace),
+            trip(newYearEve(4, 31), newYearEve(15, 22), MovementMode.VEHICLE, 8_222_000.0, 758.0).copy(
+                isFlightInferred = true, inferenceLabel = txt(R.string.plane_estimated), inferenceDescription = txt(R.string.moved_too_fast_for_a_ground_vehicle),
+                inferredMs = 651 * 60_000L, startPlace = westCoast, endPlace = tokyoPlace
+            ),
+            visit(newYearEve(3, 17), newYearEve(4, 31), "サンフランシスコ国際空港", 12, "空港", PlaceKind.TRANSIT).copy(startPlace = westCoast, endPlace = westCoast),
+            trip(newYearEve(2, 40), newYearEve(3, 17), MovementMode.VEHICLE, 21_000.0, 34.0, VehicleKind.ROAD_VEHICLE).copy(startPlace = westCoast, endPlace = westCoast)
+        )
+    }
 
     @Composable
     private fun FlightHome() = CompositionLocalProvider(LocalAppClock provides FakeClock.at(LocalDateTime.of(2026, 12, 31, 21, 0))) {
@@ -278,15 +280,42 @@ class ScreenImagesTest {
     @Config(qualifiers = "+w320dp-h1100dp", fontScale = 1.6f)
     fun `飛行機と国（狭い画面・大きな文字）`() = shoot("flight-large-text", dark = false) { FlightHome() }
 
+    /** 島へフェリーで渡った日（架空。帰りの船は、位置が取れず「記録なし」のまま） */
+    private val ferryDay by lazy {
+        listOf(
+            TimelineItem(kind = TimelineItem.Kind.GAP, startTime = at(16, 10), endTime = at(17, 0)),
+            visit(at(11, 5), at(16, 10), "見本島の美術館", 21, "美術館", PlaceKind.OUTING),
+            trip(at(10, 12), at(11, 5), MovementMode.VEHICLE, 24_300.0, 27.0).copy(
+                isShipInferred = true, inferenceLabel = txt(R.string.boat_estimated), inferenceDescription = txt(R.string.moved_over_open_sea), inferredMs = 18 * 60_000L
+            ),
+            visit(at(9, 40), at(10, 12), "見本港フェリーターミナル", 22, "乗り場", PlaceKind.TRANSIT),
+            trip(at(9, 5), at(9, 40), MovementMode.VEHICLE, 18_000.0, 31.0, VehicleKind.ROAD_VEHICLE, "国道 経由")
+        )
+    }
+
     @Test
-    fun `飛行機を直すダイアログ`() {
-        compose.setContent { TrodeTheme { TripModeDialog(flightDay[2], onDismiss = {}, onSelect = {}, onMakeStay = {}, onCorrect = {}) } }
+    fun `船（ライト）`() = shoot("ship-light", dark = false) { Home(ferryDay) }
+
+    @Test
+    fun `船（ダーク）`() = shoot("ship-dark", dark = true) { Home(ferryDay) }
+
+    @Test
+    fun `飛行機を直すダイアログ`() = shootDialog("flight-mode-dialog") { TripModeDialog(flightDay[2], onDismiss = {}, onSelect = {}, onMakeStay = {}, onCorrect = {}) }
+
+    @Test
+    fun `船を直すダイアログ`() = shootDialog("ship-mode-dialog") { TripModeDialog(ferryDay[2], onDismiss = {}, onSelect = {}, onMakeStay = {}, onCorrect = {}) }
+
+    @Test
+    fun `記録なしを直すダイアログ`() = shootDialog("gap-mode-dialog") { TripModeDialog(ferryDay[0], onDismiss = {}, onSelect = {}) }
+
+    private fun shootDialog(name: String, content: @Composable () -> Unit) {
+        compose.setContent { TrodeTheme { content() } }
         compose.waitForIdle()
         // ダイアログは別のウィンドウなので captureToImage には写らない。ウィンドウの中身を直接描く
         val view = checkNotNull(ShadowDialog.getLatestDialog().window).decorView
         val bitmap = createBitmap(view.width, view.height)
         view.draw(android.graphics.Canvas(bitmap))
-        save("flight-mode-dialog", bitmap)
+        save(name, bitmap)
     }
 
     @Test

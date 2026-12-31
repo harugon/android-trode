@@ -77,6 +77,7 @@ object ReplayCameraPolicy {
 
     private fun tripZoom(item: TimelineItem): Double {
         if (item.isFlight) return 9.0
+        if (item.isShip) return 12.5
         return when (item.mode) {
             MovementMode.WALKING -> 18.0
             MovementMode.RUNNING -> 17.5
@@ -85,6 +86,7 @@ object ReplayCameraPolicy {
                 VehicleKind.TRAIN -> 14.5
                 VehicleKind.ROAD_VEHICLE -> 16.0
                 VehicleKind.PLANE -> 9.0
+                VehicleKind.SHIP -> 12.5
                 null -> 15.5
             }
             null -> 16.5

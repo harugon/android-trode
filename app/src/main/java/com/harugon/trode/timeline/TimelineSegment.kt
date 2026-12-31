@@ -46,7 +46,10 @@ enum class TripInference(@param:StringRes private val labelRes: Int, @param:Stri
     UNDERGROUND(R.string.vehicle_estimated, R.string.accurate_positions_werent_available),
 
     /** 飛行機: 地上の乗り物では届かない速さで移動した区間（[Flights]。飛行中の位置が取れていることもある） */
-    FLIGHT(R.string.plane_estimated, R.string.moved_too_fast_for_a_ground_vehicle);
+    FLIGHT(R.string.plane_estimated, R.string.moved_too_fast_for_a_ground_vehicle),
+
+    /** 船: 岸から離れた海の上を続けて通った区間（[Voyages]。沖で位置が途切れた間も含む） */
+    SHIP(R.string.boat_estimated, R.string.moved_over_open_sea);
 
     val label: String get() = txt(labelRes)
     val description: String get() = txt(descriptionRes)
@@ -103,8 +106,19 @@ data class TripSegment(
     /** ユーザーが移動手段を修正した（ModeCorrections） */
     val isCorrected: Boolean = false,
     /** ユーザーが移動の一部にした滞在を含む（VisitCorrections.finishTrips） */
-    val hasFormerStay: Boolean = false
+    val hasFormerStay: Boolean = false,
+    /** ユーザーが手で直した乗り物（ModeCorrections） */
+    val correctedKind: VehicleKind? = null
 ) : TimelineSegment {
+    /** 手で直した乗り物か、自動で見分けた飛行機・船（電車か車かは、地図との照合でしか分からないので入らない） */
+    val carrier: VehicleKind?
+        get() = if (mode != MovementMode.VEHICLE) null else correctedKind ?: when (inference) {
+            TripInference.FLIGHT -> VehicleKind.PLANE
+            TripInference.SHIP -> VehicleKind.SHIP
+            TripInference.UNDERGROUND, null -> null
+        }
+
+
     /** 表示名（推定した移動は「乗り物（推定）」など） */
     val displayLabel: String
         get() = inference?.label ?: mode.label

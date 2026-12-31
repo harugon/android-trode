@@ -19,13 +19,14 @@ import kotlin.math.sqrt
  *
  * 道路を走ったことは分かっても、自家用車・バス・タクシー・バイクのどれかは分からないので、
  * 道路の乗り物はまとめて [ROAD_VEHICLE]（表示は「車」）とする。
- * [PLANE] は地図とは照らし合わせない（自動では [Flights] が見分け、手で選ぶこともできる）。
+ * [PLANE]・[SHIP] は地図とは照らし合わせない（自動では [Flights]・[Voyages] が見分け、手で選ぶこともできる）。
  * 名前は保存値（trip_routes.kind・vehicle_kind_corrections.kind）なので変えない。
  */
 enum class VehicleKind(@param:StringRes private val labelRes: Int) {
     ROAD_VEHICLE(R.string.car),
     TRAIN(R.string.train),
-    PLANE(R.string.plane);
+    PLANE(R.string.plane),
+    SHIP(R.string.boat);
 
     val label: String get() = txt(labelRes)
 
@@ -34,7 +35,7 @@ enum class VehicleKind(@param:StringRes private val labelRes: Int) {
         val GROUND = listOf(ROAD_VEHICLE, TRAIN)
 
         /** 手で選べる順 */
-        val CHOICES = listOf(TRAIN, ROAD_VEHICLE, PLANE)
+        val CHOICES = listOf(TRAIN, ROAD_VEHICLE, PLANE, SHIP)
     }
 }
 
@@ -705,7 +706,7 @@ object TripRoutes {
             railRatio >= TRAIN_MIN_RAIL_RATIO -> when (stopEvidence(coveredStops, map.stations)) {
                 VehicleKind.TRAIN -> VehicleKind.TRAIN
                 VehicleKind.ROAD_VEHICLE -> VehicleKind.ROAD_VEHICLE.takeIf { roadRatio >= CAR_MIN_ROAD_RATIO }
-                VehicleKind.PLANE, null -> null
+                VehicleKind.PLANE, VehicleKind.SHIP, null -> null
             } ?: return TripRoute.UNKNOWN to evidence
             else -> return TripRoute.UNKNOWN to evidence
         }

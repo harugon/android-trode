@@ -320,10 +320,10 @@ class TimelineMaterializer @Inject constructor(
     }
 
     /**
-     * 飛んでいる間に確定した日を、着いてから作り直すようにする
+     * 飛んでいる間・沖にいる間に確定した日を、着いてから作り直すようにする
      *
      * 日は終わって4時間たつと確定するので、夜に出る長距離便では、着陸の前に出発の日が確定し、飛行機に乗ったことが残らない。
-     * 最後の点の後、確定してから届いた点までが飛行機の離れ方なら作り直す。作り直した日は、着いた時刻より後に作ったことになるので、
+     * 最後の点の後、確定してから届いた点までが飛行機・船の離れ方なら作り直す。作り直した日は、着いた時刻より後に作ったことになるので、
      * 繰り返さない。
      */
     private suspend fun markFlownDays() {
@@ -331,7 +331,7 @@ class TimelineMaterializer @Inject constructor(
         for (day in snapshotDao.getDaysByLocalDate(today - FLOWN_DAYS, today)) {
             val last = locationDao.getAdoptedBefore(day.dayEnd + 1)?.takeIf { it.fixTime >= day.dayStart } ?: continue
             val next = locationDao.getAdoptedAfter(day.dayEnd) ?: continue
-            if (next.fixTime > day.builtAt && Flights.mayBeFlight(last, next)) snapshotDao.markStale(day.dayStart, day.dayStart)
+            if (next.fixTime > day.builtAt && (Flights.mayBeFlight(last, next) || Voyages.mayBeAtSea(last, next))) snapshotDao.markStale(day.dayStart, day.dayStart)
         }
     }
 

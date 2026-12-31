@@ -62,12 +62,14 @@ enum class ReplayMotionProfile(
     TRAIN(aheadSeconds = 45.0, minAheadM = 150.0, cruiseMps = 14.0, movingTilt = 55.0, closestZoom = 16.0, farthestZoom = 12.5, minHeadingM = 40.0, keepsStreetLevel = false),
     VEHICLE(aheadSeconds = 22.0, minAheadM = 100.0, cruiseMps = 10.0, movingTilt = 56.0, closestZoom = 17.5, farthestZoom = 14.0, minHeadingM = 30.0),
     FLIGHT(aheadSeconds = 120.0, minAheadM = 3_000.0, cruiseMps = 120.0, movingTilt = 40.0, closestZoom = 11.0, farthestZoom = 7.0, minHeadingM = 2_000.0, keepsStreetLevel = false),
+    SHIP(aheadSeconds = 120.0, minAheadM = 500.0, cruiseMps = 9.0, movingTilt = 45.0, closestZoom = 14.0, farthestZoom = 10.0, minHeadingM = 200.0, keepsStreetLevel = false),
     UNKNOWN(aheadSeconds = 40.0, minAheadM = 60.0, cruiseMps = 3.0, movingTilt = 50.0, closestZoom = 17.5, farthestZoom = 14.5, minHeadingM = 20.0);
 
     companion object {
         /** 移動の手段から（表示用の文言ではなく、手段と乗り物で決める） */
         fun of(item: TimelineItem): ReplayMotionProfile {
             if (item.isFlight) return FLIGHT
+            if (item.isShip) return SHIP
             return when (item.mode) {
                 MovementMode.WALKING -> WALK
                 MovementMode.RUNNING -> RUN
@@ -76,6 +78,7 @@ enum class ReplayMotionProfile(
                     VehicleKind.TRAIN -> TRAIN
                     VehicleKind.ROAD_VEHICLE -> ROAD
                     VehicleKind.PLANE -> FLIGHT
+                    VehicleKind.SHIP -> SHIP
                     null -> VEHICLE
                 }
                 null -> UNKNOWN

@@ -127,7 +127,7 @@ internal fun modeStyle(mode: MovementMode?, colors: ActivityColors): ActivitySty
  * 「乗り物」のアイコン（車と電車を並べた絵）のまま、淡い色にする。
  */
 internal fun tripStyle(item: TimelineItem, colors: ActivityColors): ActivityStyle =
-    if (item.isFlight) vehicleStyle(item.mode, VehicleKind.PLANE, null, colors)
+    if (item.carrier != null) vehicleStyle(item.mode, item.carrier, null, colors)
     else if (item.inferenceLabel != null) vehicleStyle(item.mode, null, null, colors)
     else vehicleStyle(item.mode, item.vehicleKind, item.importedDetail, colors)
 
@@ -151,6 +151,7 @@ internal fun vehicleStyle(
         VehicleKind.TRAIN -> colors.train.style(Icons.Default.Train)
         VehicleKind.ROAD_VEHICLE -> style.copy(icon = Icons.Default.DirectionsCar)
         VehicleKind.PLANE -> style.copy(icon = Icons.Default.Flight)
+        VehicleKind.SHIP -> style.copy(icon = Icons.Default.DirectionsBoat)
         // 取り込み元の種類（ロープウェイなど）が分かっていれば、決めきれない移動ではない
         null -> if (importedDetail != null) style else colors.unknownVehicle.style(style.icon)
     }
@@ -201,7 +202,7 @@ internal fun visitMarkerHex(colors: ActivityColors): String = colors.visitOnMap.
  *
  * 位置が取れず前後を直線で結んだ区間（トンネル・地下など。isPositionGap）は灰色の点の並びにして、実際に測った経路と区別する。
  * 推定の移動（表示名が「乗り物（推定）」）でも、途中で実際に測れた部分（駅のWi-Fiなど）は移動手段の色で描く。
- * 飛行機は、途切れた区間も飛行機の色の点の並びにする（点は地球の丸みに沿った弧に並んでいる。[FlightPaths]）。
+ * 飛行機・船は、途切れた区間もその色の点の並びにする（飛行機の点は地球の丸みに沿った弧に並んでいる。[FlightPaths]）。
  */
 internal fun buildMapRoutes(items: List<TimelineItem>, colors: ActivityColors): List<MapRoute> =
     items.filter { it.kind == TimelineItem.Kind.TRIP && it.locations.size >= 2 }
@@ -219,7 +220,7 @@ private fun routePoints(points: List<LocationEntity>): List<RoutePoint> =
 private data class RoutePoint(val latitude: Double, val longitude: Double, val time: Long, val gapAfter: Boolean)
 
 /** 位置が途切れた区間の色 */
-private fun gapHex(item: TimelineItem, colors: ActivityColors): String = if (item.isFlight) tripRouteHex(item, colors) else INFERRED_ROUTE_HEX
+private fun gapHex(item: TimelineItem, colors: ActivityColors): String = if (item.carrier != null) tripRouteHex(item, colors) else INFERRED_ROUTE_HEX
 
 /** 1つの移動の点を、測った経路（[hex] の色・[track] の形）と、位置が取れずに前後を結んだ推定の区間（点の並び）に分ける */
 private fun tripRoutes(points: List<RoutePoint>, hex: String, track: TrackShape, gapHex: String): List<MapRoute> {
@@ -471,6 +472,7 @@ private const val CURSOR_BEARING_SPAN_MS = 60_000L
 internal fun cursorIcon(item: TimelineItem): MapCursorIcon? {
     if (item.kind != TimelineItem.Kind.TRIP) return null
     if (item.isFlight) return MapCursorIcon.PLANE
+    if (item.isShip) return MapCursorIcon.SHIP
     return when (item.mode) {
         MovementMode.WALKING -> MapCursorIcon.WALK
         MovementMode.RUNNING -> MapCursorIcon.RUN
@@ -480,6 +482,7 @@ internal fun cursorIcon(item: TimelineItem): MapCursorIcon? {
             VehicleKind.TRAIN -> MapCursorIcon.TRAIN
             VehicleKind.ROAD_VEHICLE -> MapCursorIcon.CAR
             VehicleKind.PLANE -> MapCursorIcon.PLANE
+            VehicleKind.SHIP -> MapCursorIcon.SHIP
             null -> MapCursorIcon.VEHICLE
         }
         null -> null

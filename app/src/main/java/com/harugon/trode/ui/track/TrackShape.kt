@@ -115,7 +115,7 @@ enum class TrackShape(val lines: List<Line>, val stamp: Stamp?) {
                 VehicleKind.TRAIN -> RAIL
                 VehicleKind.ROAD_VEHICLE -> ROAD
                 VehicleKind.PLANE -> GAP
-                null -> VEHICLE
+                VehicleKind.SHIP, null -> VEHICLE
             }
         }
     }

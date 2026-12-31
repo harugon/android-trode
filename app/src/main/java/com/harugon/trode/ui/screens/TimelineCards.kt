@@ -245,7 +245,7 @@ fun ModernTimelineCard(
     // アイコンのある段の高さ（アイコンはその真ん中。メモや写真はこの段の下に続く）
     var iconRowHeight by remember { mutableIntStateOf(0) }
     val time = @Composable { EntryTime(durationText, timeText, emphasized = !item.isGap) }
-    val editable = onEdit != null && !item.isGap
+    val editable = onEdit != null
 
     Column(
         modifier = modifier
@@ -645,16 +645,19 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
     }
 }
 
-/** 移動の距離（飛行機は、位置の途切れた区間が最短の弧の長さなので「約」を付ける） */
+/** 移動の距離（飛行機・船は、位置の途切れた区間が最短の線の長さなので「約」を付ける） */
 internal fun tripDistance(item: TimelineItem): String =
-    if (item.isFlight && item.inferredMs > 0) txt(R.string.about_distance, UiFormats.wholeKilometers(item.distanceMeters / 1000))
+    if (item.carrier != null && item.inferredMs > 0) txt(
+        R.string.about_distance,
+        if (item.distanceMeters >= 10_000) UiFormats.wholeKilometers(item.distanceMeters / 1000) else UiFormats.distance(item.distanceMeters)
+    )
     else UiFormats.distance(item.distanceMeters)
 
 /** 推定した移動・途中で位置が取れなかった移動の説明（なければ null） */
 internal fun inferenceNote(item: TimelineItem): String? {
     val inferredMinutes = item.inferredMs / 60_000
     return when {
-        item.isFlight -> listOfNotNull(
+        item.carrier != null -> listOfNotNull(
             item.inferenceDescription, txt(R.string.dotted_line_joins_where_there_was_no_location).takeIf { inferredMinutes >= 1 }
         ).joinToString(txt(R.string.sentence_separator)).ifEmpty { null }
         item.inferenceDescription != null -> txt(R.string.straight_line_distance_where_there_was, item.inferenceDescription)
@@ -886,7 +889,7 @@ internal fun trackShares(summary: DaySummary, items: List<TimelineItem>): List<T
         if (mode != MovementMode.VEHICLE) return@flatMap listOf(TrackShare(mode, null, mode.label, meters))
         val known = VehicleKind.entries.mapNotNull { kind ->
             val of = items.filter {
-                if (it.isFlight) kind == VehicleKind.PLANE
+                if (it.carrier != null) kind == it.carrier
                 else it.mode == mode && it.vehicleKind == kind && it.inferenceLabel == null && it.importedDetail == null
             }
                 .sumOf { it.distanceMeters }

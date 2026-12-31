@@ -176,7 +176,7 @@ object Flights {
     }
 
     /**
-     * 1日の計算のために読んだ位置 [locations]（[loadStart]〜[loadEnd]）に、その外で飛行機に乗った続きの点を足す
+     * 1日の計算のために読んだ位置 [locations]（[loadStart]〜[loadEnd]）に、その外で飛行機・船に乗っていた続きの点を足す
      *
      * 日の前後の余裕（TimelineConfig.DAY_LOOKBACK_MS・DAY_LOOKAHEAD_MS）より長い便では、離陸の前か着陸の後の点が範囲に入らず、
      * 飛んだことが分からない。範囲のすぐ外の点を1つだけ見て、飛んだかもしれない離れ方のときだけ足す（ふだんの日の計算は変えない）。
@@ -194,8 +194,8 @@ object Flights {
         val recorded = locations.filter { !it.isImported }
         val first = recorded.minByOrNull { it.fixTime } ?: return locations
         val last = recorded.maxBy { it.fixTime }
-        val previous = before(loadStart).takeIf { it != null && mayBeFlight(it, first) }
-        val next = after(loadEnd).takeIf { it != null && mayBeFlight(last, it) }
+        val previous = before(loadStart).takeIf { it != null && (mayBeFlight(it, first) || Voyages.mayBeAtSea(it, first)) }
+        val next = after(loadEnd).takeIf { it != null && (mayBeFlight(last, it) || Voyages.mayBeAtSea(last, it)) }
         return if (previous == null && next == null) locations else listOfNotNull(previous) + locations + listOfNotNull(next)
     }
 }

@@ -367,7 +367,9 @@ private fun ModesPage(recap: YearRecap) {
     PageTitle(Icons.Default.Explore, txt(R.string.travel_mode))
     val colors = LocalActivityColors.current
     val modes = (recap.total.byGroundMode.map { (mode, total) -> Triple(mode.label, modeStyle(mode, colors), total) } +
-        Triple(VehicleKind.PLANE.label, vehicleStyle(MovementMode.VEHICLE, VehicleKind.PLANE, null, colors), recap.total.flight))
+        listOf(VehicleKind.PLANE to recap.total.flight, VehicleKind.SHIP to recap.total.voyage).map { (kind, total) ->
+            Triple(kind.label, vehicleStyle(MovementMode.VEHICLE, kind, null, colors), total)
+        })
         .filter { (_, _, total) -> total.distanceMeters > 0 || total.durationMs > 0 }
     val maxDistance = modes.maxOfOrNull { (_, _, total) -> total.distanceMeters }?.takeIf { it > 0 } ?: 1.0
     if (modes.isEmpty()) Caption(txt(R.string.no_trips))

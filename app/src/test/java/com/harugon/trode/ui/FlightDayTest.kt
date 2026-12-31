@@ -32,7 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.ZoneId
 
-/** 飛行機に乗った日が、位置の記録 → 保存 → タイムラインの一覧まで正しく届くこと（本物の DB と ViewModel） */
+/** 飛行機・船に乗った日が、位置の記録 → 保存 → タイムラインの一覧まで正しく届くこと（本物の DB と ViewModel） */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class FlightDayTest {
@@ -124,6 +124,61 @@ class FlightDayTest {
         val sure = items { all -> all.any { it.vehicleKind == VehicleKind.PLANE } }.single { it.isFlight }
         assertNull("推定とは書かない", sure.inferenceLabel)
         assertEquals("統計では飛行機に数える", flight.distanceMeters, model!!.daySummary.first { it.flight.distanceMeters > 0 }.flight.distanceMeters, 1.0)
+    }
+
+    /** 13日 8:00 に博多港を出て、11:40 に釜山へ着いた日（[lost] なら、船の間は位置が一度も取れない） */
+    private suspend fun recordFerry(lost: Boolean) {
+        val (from, to) = f.at(f.date(13), 8) to f.at(f.date(13), 11, 40)
+        stay(33.6060, 130.4010, f.at(f.date(12), 22), from)
+        val path = listOf(33.6060 to 130.4010, 33.68 to 130.28, 34.80 to 129.65, 35.1030 to 129.0420)
+        if (!lost) for (time in from + minute until to step minute) {
+            val share = (time - from).toDouble() / (to - from)
+            // 港の近く・沖・釜山の手前を、ほぼ同じ速さで進む
+            val (a, b, t) = when {
+                share < 0.07 -> Triple(path[0], path[1], share / 0.07)
+                share < 0.70 -> Triple(path[1], path[2], (share - 0.07) / 0.63)
+                else -> Triple(path[2], path[3], (share - 0.70) / 0.30)
+            }
+            f.db.locationDao().insert(LocationEntity(
+                fixTime = time, receivedAt = time, savedAt = time, accuracy = 10f, provider = "fused", isAdopted = true,
+                latitude = a.first + (b.first - a.first) * t, longitude = a.second + (b.second - a.second) * t
+            ))
+        }
+        stay(35.1030, 129.0420, to, f.at(f.date(14), 6))
+    }
+
+    @Test
+    fun `国際フェリーの日は、船と両方の国が付き、自転車や車に直して元に戻せる`() = runBlocking<Unit> {
+        recordFerry(lost = false)
+        val items = open(13) { all -> all.any { it.isShip } && all.size == 3 }
+        val ship = items.single { it.isShip }
+        assertTrue(ship.isShipInferred && !ship.isFlight)
+        assertEquals("JP" to "KR", ship.startPlace?.country to ship.endPlace?.country)
+        assertEquals(VehicleKind.SHIP, TripModeChoice.of(ship)?.vehicleKind)
+        assertEquals(ship.distanceMeters, model!!.daySummary.first { it.voyage.distanceMeters > 0 }.voyage.distanceMeters, 1.0)
+
+        model!!.correctTripMode(ship, TripModeChoice(MovementMode.VEHICLE, VehicleKind.ROAD_VEHICLE))
+        val car = items { all -> all.any { it.vehicleKind == VehicleKind.ROAD_VEHICLE && it.isModeCorrected } }.single { it.kind == TimelineItem.Kind.TRIP }
+        assertFalse(car.isShip)
+        assertNull(car.inferenceLabel)
+        model!!.correctTripMode(car, null)
+        items { all -> all.any { it.isShipInferred } }
+    }
+
+    @Test
+    fun `位置が一度も取れなかった船は、記録なしから船に直せて、記録なしに戻せる`() = runBlocking<Unit> {
+        recordFerry(lost = true)
+        val gap = open(13) { all -> all.any { it.isGap } && all.size == 3 }.single { it.isGap }
+        assertNull(TripModeChoice.of(gap))
+        model!!.correctTripMode(gap, TripModeChoice(MovementMode.VEHICLE, VehicleKind.SHIP))
+        val ship = items { all -> all.any { it.isShip && it.isModeCorrected } }.single { it.isShip }
+        assertEquals(VehicleKind.SHIP.label, ship.tripTitle)
+        assertEquals(gap.startTime to gap.endTime, ship.startTime to ship.endTime)
+        assertEquals(208_000.0, ship.distanceMeters, 5_000.0)
+        assertEquals("統計でも船に数える", ship.distanceMeters, model!!.daySummary.first { it.voyage.distanceMeters > 0 }.voyage.distanceMeters, 1.0)
+
+        model!!.correctTripMode(ship, null)
+        items { all -> all.any { it.isGap } }
     }
 
     @Test

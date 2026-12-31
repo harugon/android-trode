@@ -49,8 +49,9 @@ object TimelineEngine {
      * 4: 走っている途中で衛星が途切れた間（トンネルなど）に届く、前後の走りと合わない古い位置を除く（StaleFixes）。
      * 5: 同じ場所の滞在にはさまれた、精度の悪い点だけの短い滞在を、位置のずれとみなす（[dropDriftStays]）。
      * 6: 地上の乗り物では届かない速さの移動を、飛行機とみなす（[Flights]。それまでは記録なしと「車/電車」に分かれていた）。
+     * 7: 岸から離れた海の上を続けて通った移動を、船とみなす（[Voyages]。それまでは速さで「自転車」や「車/電車」になっていた）。
      */
-    const val VERSION = 6
+    const val VERSION = 7
 
     /** 範囲クリップ後に残す滞在の最小時間 */
     private const val MIN_CLIPPED_VISIT_MS = 60 * 1000L
@@ -106,11 +107,11 @@ object TimelineEngine {
         val arIndex = ActivityIndex(activities)
         val coarseIndex = CoarseIndex(coarseLocations)
         val stepRule = steps?.let { SteplessWalkRule(it, modeCorrections, decisions) }
-        val segments = dropTinyTrips(
+        val segments = Voyages.apply(dropTinyTrips(
             assemble(points, stays, arIndex, coarseIndex, params.smoothing, stepRule, pressure),
             separated.borders,
             decisions
-        )
+        ))
         val clipped = clipToRange(segments, rangeStart, rangeEnd, now, points.last().fixTime)
         return withDensePaths(clipped, points, DenseFixes.restore(points, usable), params.smoothing)
     }
@@ -1669,6 +1670,7 @@ object TimelineEngine {
     ): List<LocationEntity> {
         val inRange = points.filter { it.fixTime in startTime..endTime }
         if (inference == TripInference.FLIGHT) return flightPath(points, startTime, endTime)
+        if (inference == TripInference.SHIP) return flightPath(points, startTime, endTime).let { if (smoothing) smoothPath(it, mode) else it }
         // 区間内の点が足りなければ、前後の点で補って線にする（日付で切った短い移動など）。
         // 0時をまたぐ推定の移動（23:55〜翌0:10 の地下鉄など）は、片方の端点が日付の外にある
         val path = if (inRange.size >= 2) {
@@ -1681,9 +1683,9 @@ object TimelineEngine {
     }
 
     /**
-     * 飛行機の経路（日付で切った端では、その外側の点まで結ぶ）
+     * 飛行機・船の経路（日付で切った端では、その外側の点まで結ぶ）
      *
-     * 飛んでいる間は何時間も位置がないので、日の中の点だけにすると、どこから来てどこへ行ったのかが分からなくなる。
+     * 飛んでいる間・沖にいる間は何時間も位置がないので、日の中の点だけにすると、どこから来てどこへ行ったのかが分からなくなる。
      */
     private fun flightPath(points: List<LocationEntity>, startTime: Long, endTime: Long): List<LocationEntity> {
         val inRange = points.filter { it.fixTime in startTime..endTime }
@@ -1749,7 +1751,7 @@ object TimelineEngine {
                 is TripSegment -> {
                     val inRange = segment.points.filter { it.fixTime in rangeStart..rangeEnd }
                     val clippedPoints = when {
-                        segment.inference == TripInference.FLIGHT -> flightPath(segment.points, start, clippedEnd)
+                        segment.inference == TripInference.FLIGHT || segment.inference == TripInference.SHIP -> flightPath(segment.points, start, clippedEnd)
                         inRange.size >= 2 -> inRange
                         else -> segment.points
                     }

@@ -757,6 +757,9 @@
     <!-- timeline/TimelineSegment.kt -->
     <string name="vehicle_estimated">乗り物（推定）</string>
     <string name="accurate_positions_werent_available">地下やトンネルで正確な位置が取れなかった区間を、前後の位置と粗い測位から推定しています</string>
+    <string name="boat_estimated">船（推定）</string>
+    <string name="moved_over_open_sea">岸から離れた海の上を通ったため、船とみなしています</string>
+    <string name="pick_how_you_travelled_without_records">この間に移動していたら、手段を選んでください。前後の位置を点線で結びます。</string>
     <string name="plane_estimated">飛行機（推定）</string>
     <string name="moved_too_fast_for_a_ground_vehicle">地上の乗り物では届かない速さで移動したため、飛行機とみなしています</string>
     <!-- timeline/TripRoutes.kt -->
