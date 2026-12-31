@@ -40,12 +40,7 @@ data class PoiCandidate(
 ) {
     /** ユーザーがこの候補を選んだときに、場所の名前と一緒に保存する出どころ（[source] は問い合わせた検索先） */
     fun externalRef(source: PoiSource): ExternalPlaceRef = ExternalPlaceRef(
-        source = when (source) {
-            PoiSource.OPEN_POI -> ExternalPlaceRef.SOURCE_OPEN_POI
-            PoiSource.OPEN_STREET_MAP -> ExternalPlaceRef.SOURCE_OPEN_STREET_MAP
-            PoiSource.WIKIPEDIA -> ExternalPlaceRef.SOURCE_WIKIPEDIA
-            PoiSource.FSQ_OS_PLACES -> ExternalPlaceRef.SOURCE_FSQ
-        },
+        source = source.externalSource,
         id = externalId,
         attribution = attribution,
         facilityType = type

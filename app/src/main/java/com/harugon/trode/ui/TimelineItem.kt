@@ -52,7 +52,8 @@ data class TimelineItem(
     val hasPoiName: Boolean = false,        // 周辺施設の名前を自動取得済みか（位置を送信済みの場所）
     val placeExternal: ExternalPlaceRef? = null, // ユーザーが名前を候補から選んだ施設の出どころ（自由入力なら null）
     val autoPoiName: String? = null,        // 自動取得した周辺施設の名前（ユーザー命名があっても持つ）
-    val isAutoPoiDismissed: Boolean = false, // ユーザーが自動取得の施設名を「使わない」にしたか
+    val autoFacility: ExternalPlaceRef? = null, // 自動取得した周辺施設の出どころ（「呼び方だけ変える」ときに名前へ付ける）
+    val isAutoPoiDismissed: Boolean = false, // ユーザーが、自動取得した施設とは別の場所として登録したか
     val isOngoing: Boolean = false,         // 現在進行中か
     val centerLatitude: Double? = null,     // 滞在中心
     val centerLongitude: Double? = null,

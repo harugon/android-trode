@@ -147,13 +147,14 @@ class TimelineReviewUiTest {
         var restored: TimelineDialog? = null
         restoration.setContent {
             val dialog = rememberSaveable(stateSaver = TimelineDialog.visitSaver) {
-                mutableStateOf<TimelineDialog?>(TimelineDialog.EditVisit(VisitScreen.TIME, visit, from = VisitScreen.REVIEW))
+                mutableStateOf<TimelineDialog?>(TimelineDialog.EditVisit(VisitScreen.TIME, visit, from = VisitScreen.REVIEW, via = VisitScreen.MENU))
             }
             restored = dialog.value
         }
         restoration.emulateSavedInstanceStateRestore()
-        val (screen, from, key) = restored as TimelineDialog.RestoreVisit
+        val (screen, from, key, via) = restored as TimelineDialog.RestoreVisit
         assertEquals(VisitScreen.TIME to VisitScreen.REVIEW, screen to from)
+        assertEquals(VisitScreen.MENU, via)
         assertEquals(visit.copy(endTime = 300L).visitKey, key)
         assertNotEquals(visit.copy(placeId = 99).visitKey, key)
         assertNotEquals(visit.copy(startTime = 10L).visitKey, key)

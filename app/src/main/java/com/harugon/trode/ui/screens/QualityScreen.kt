@@ -65,6 +65,7 @@ import com.harugon.trode.ui.Picked
 import com.harugon.trode.ui.QualityFilter
 import com.harugon.trode.ui.QualityState
 import com.harugon.trode.ui.QualityViewModel
+import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.UiFormats
 import com.harugon.trode.ui.VisitSave
 import com.harugon.trode.ui.components.AppLoadingIndicator
@@ -238,13 +239,20 @@ private fun QualityTopBar(problems: Boolean, selection: QualitySelection, onBack
 private fun FixDialog(one: Picked, viewModel: QualityViewModel, save: VisitSave, asking: Boolean, close: () -> Unit) {
     val issue = one.issue
     when (issue.kind) {
-        QualityKind.PLACE -> EditorDialog(onDismiss = { if (!save.isBusy) close() }) {
-            val choices by produceState<List<Pair<PlaceEntity, Double>>?>(null, issue) { value = viewModel.placeChoices(issue) }
-            val facilities by produceState(emptyList<PoiCandidate>(), issue) { value = viewModel.facilityChoices(issue) }
-            AssignPlaceScreen(
-                issue.toItem(), choices, facilities, onClose = close, onAnswer = { viewModel.answerPlace(one, it) },
-                allowNotHere = issue.placeId != null, asking = asking, save = save, map = CandidateMap
-            )
+        QualityKind.PLACE -> {
+            // 施設名を読み終えるまでは開かない（聞くはずのことを聞かずに、保存できてしまわないように）
+            val stay by produceState<TimelineItem?>(null, issue) { value = viewModel.placeItem(issue) }
+            stay?.let { item ->
+                EditorDialog(onDismiss = { if (!save.isBusy) close() }) {
+                    val choices by produceState<List<Pair<PlaceEntity, Double>>?>(null, issue) { value = viewModel.placeChoices(issue) }
+                    val facilities by produceState(emptyList<PoiCandidate>(), issue) { value = viewModel.facilityChoices(issue) }
+                    val otherVisits by produceState<Int?>(null, issue) { value = viewModel.otherVisits(issue) }
+                    AssignPlaceScreen(
+                        item, choices, facilities, onClose = close, onAnswer = { answer, everyVisit -> viewModel.answerPlace(one, answer, everyVisit) }, otherVisits = otherVisits,
+                        allowNotHere = issue.placeId != null, asking = asking, save = save, map = CandidateMap
+                    )
+                }
+            }
         }
         QualityKind.MODE -> TripModeDialog(
             issue.toItem(), onDismiss = close, onSelect = { choice -> choice?.let { viewModel.correctTrip(issue, it) }; close() }

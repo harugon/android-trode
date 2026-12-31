@@ -100,7 +100,7 @@
     <string name="current_logic">今の判定</string>
     <string name="with_drift_considered">ずれも考慮</string>
     <!-- diagnostics/Confirmations.kt -->
-    <string name="place_stayed">滞在先</string>
+    <string name="place_stayed">場所</string>
     <string name="travel_mode">移動手段</string>
     <string name="time_range">時間帯</string>
     <!-- diagnostics/EventLog.kt -->
@@ -749,7 +749,7 @@
         <item quantity="other">Google タイムラインから取り込んだ%1$s日分を削除した</item>
     </plurals>
     <string name="renamed_to">「%1$s」を「%2$s」にした</string>
-    <string name="stopped_using_the_automatic_venue_name">「%1$s」で自動の施設名を使わないようにした</string>
+    <string name="stopped_using_the_automatic_venue_name">「%1$s」を、自動で見つけた施設とは別の場所として登録した</string>
     <string name="started_using_the_automatic_venue_name">「%1$s」で自動の施設名を再び使うようにした</string>
     <string name="changed_the_type_of">「%1$s」の種別を変えた</string>
     <string name="set_to">「%1$s」を%2$sにした</string>
@@ -842,7 +842,8 @@
     <string name="n2_stays_1">"%1$s　滞在2件 → 1件（%2$s）"</string>
     <string name="turned_the_trip_into_a_stay">移動を滞在にしました</string>
     <string name="trip_stay">"%1$s　移動 → 滞在（%2$s）"</string>
-    <string name="changed_the_place_of_the_stay">滞在先を変更しました</string>
+    <string name="changed_the_place_of_the_stay">場所を変更しました</string>
+    <string name="moved_all_visits">「%1$s」への%2$s回の訪問 → %3$s</string>
     <string name="confirmed_as_correct">「%1$s」で合っていると記録しました</string>
     <string name="confirmed_this_stay_as_correct">この滞在で合っていると記録しました</string>
     <string name="put_off_for_later">確認を保留にしました</string>
@@ -906,7 +907,7 @@
     <string name="no_checked_records_in_this_period">この期間に確認済みの記録はありません</string>
     <string name="on_hold">保留</string>
     <string name="no_records_on_hold_in_this_period">この期間に保留にした記録はありません</string>
-    <string name="marked_as_checked_without_choosing_a">滞在先を決めずに、確認済みにしました</string>
+    <string name="marked_as_checked_without_choosing_a">場所を決めずに、確認済みにしました</string>
     <string name="marked_as_correct">合っていると記録しました</string>
     <string name="marked_as_checked">%1$s件を確認済みにしました</string>
     <string name="that_need_a_choice_were_left">（選んで決める%1$s件は残しました）</string>
@@ -1086,7 +1087,7 @@
     <string name="min_2">%1$s分%2$s</string>
     <!-- ui/screens/AssignPlaceScreen.kt -->
     <string name="new_place">新しい場所</string>
-    <string name="create_a_new_place_at_the_position_of">この滞在の位置に、新しく場所を作ります</string>
+    <string name="register_a_new_place_here">ここを、新しい場所として登録します</string>
     <string name="change_to_a_new_place">新しい場所に変更</string>
     <string name="none_of_the_current_candidates">現在の候補ではない</string>
     <string name="record_that_it_wasnt_and_choose_again">「%1$s」ではないと記録して、自動で選び直します</string>
@@ -1096,18 +1097,23 @@
     <string name="choose_this_if_you_dont_need_to_decide">%1$s。決めなくてよければ、これを選んでください</string>
     <string name="choose_this_if_it_is_correct">%1$s ・ 合っているときは、これを選んでください</string>
     <string name="is_correct">「%1$s」で合っている</string>
-    <string name="change_place">滞在先を変更</string>
-    <string name="choose_where_you_stayed">滞在先を選んでください</string>
-    <string name="current_place">現在の滞在先</string>
+    <string name="where_is_this">ここはどこ？</string>
+    <string name="choose_a_place">場所を選んでください</string>
+    <string name="current_place">現在の場所</string>
     <string name="looking_for_candidates">候補を探しています…</string>
     <string name="nearby_candidates">近くの候補</string>
-    <string name="no_candidates_match_if_you_choose_a_new">「%1$s」に合う候補はありません。新しい場所を選ぶと、後で名前を付けられます。</string>
+    <string name="no_candidates_match">「%1$s」に合う候補はありません。下の「新しい場所」を選ぶと、この名前で登録できます。</string>
     <string name="there_are_no_other_recorded_places">1km 以内に、ほかの場所の記録はありません。</string>
     <string name="other_places">ほかの場所</string>
     <string name="places_recorded_within_1_km_nearest">1km 以内で記録した場所を、近い順に出しています</string>
+    <string name="change_name_or_type">呼び方・種別を変える</string>
     <string name="not_in_the_list">候補にないとき</string>
-    <string name="only_this_stay_changes_the_places_name">変わるのはこの滞在だけです。場所の名前や、ほかの日の訪問は変わりません。</string>
     <string name="show_the_other">残りの%1$s件を表示</string>
+    <string name="were_the_other_visits_at_too">ほかの%1$s回も「%2$s」ですか？</string>
+    <string name="change_the_other_visits_too">ほかの%1$s回も変えますか？</string>
+    <string name="you_have_been_to_other_times">「%1$s」には、ほかに%2$s回来ています。</string>
+    <string name="yes_change_all">はい、全部変える</string>
+    <string name="no_only_this_time">いいえ、今回だけ変える</string>
     <string name="about_m">約%1$sm</string>
     <string name="nearby_venues">近くの施設（%1$s）</string>
     <string name="dot_separator_wide">" ・ "</string>
@@ -1774,13 +1780,27 @@
     <string name="date_range_duration">%1$s、%2$s、%3$s</string>
     <!-- ui/screens/PlaceEditScreen.kt -->
     <string name="automatic_2">自動</string>
-    <string name="applies_to_all_visits_to_the_same_place">同じ場所への訪問すべてに反映します</string>
-    <string name="apply_to_all_visits">すべての訪問に反映</string>
     <string name="no_changes">変更はありません</string>
     <string name="name">名前</string>
     <string name="example_cafe_by_the_station">例: 駅前のカフェ</string>
+    <string name="example_friends_house">例: 友人の家</string>
+    <string name="also_changes_the_other_visits">ほかの%1$s回の表示も変わります</string>
+    <string name="save_changes">変更を保存</string>
+    <string name="if_it_was_another_place">別の場所だったとき</string>
+    <string name="choose_from_other_places">ほかの場所から選ぶ</string>
+    <string name="places_you_have_been_and_nearby_venues">前に行った場所や、近くの施設から選びます</string>
     <string name="saved_as_a_venue_from_if_you_edit_it_it">%1$sの施設として保存します。書き換えると自由入力になります</string>
     <string name="if_empty_the_venue_name_or_address_is">空欄にすると、施設名か住所で表示します</string>
+    <string name="if_empty_the_address_is_shown">空欄にすると、住所で表示します</string>
+    <string name="is_this_place">ここは「%1$s」ですか？</string>
+    <string name="a_venue_found_automatically_from_the">滞在した位置から、自動で見つけた施設です</string>
+    <string name="yes_only_change_what_i_call_it">はい、呼び方だけ変える</string>
+    <string name="keeps_the_type">種類（%1$s）は残ります</string>
+    <string name="keeps_the_venue_type">施設の種類は残ります</string>
+    <string name="no_register_as_a_different_place">いいえ、別の場所として登録する</string>
+    <string name="removes_the_venue_name_and_type">施設名と種類を外し、今後も付けません</string>
+    <string name="choose_whether_it_is_this_venue">この施設かどうかを選んでください</string>
+    <string name="register_as_a_different_place">別の場所として登録</string>
     <string name="type">種別</string>
     <string name="with_automatic_home_and_work_are">「自動」にすると、滞在の履歴から自宅と職場を推定します</string>
     <string name="choose_a_name_from_venues">施設から名前を選ぶ</string>
@@ -1788,9 +1808,7 @@
     <string name="searches">%1$sで探します</string>
     <string name="search_for_a_venue_and_choose_its_name">施設名を検索して選べます</string>
     <string name="automatic_venue_name">自動取得の施設名</string>
-    <string name="if_only_this_stay_is_at_a_different">この滞在だけ場所が違うとき</string>
     <string name="apply_or_undo_the_changes_on_this_screen">先に、この画面の変更を反映するか元に戻してください</string>
-    <string name="keeps_this_places_name_and_chooses">この場所の名前はそのまま、この滞在の場所だけを選び直します</string>
     <string name="name_you_gave_it">自分で付けた名前</string>
     <string name="shown_by_type">種別で表示しています</string>
     <string name="estimated_from_your_stays">滞在の履歴からの推定</string>
@@ -1814,10 +1832,9 @@
     <string name="open_places_api_authentication_failed">Open Places API の認証に失敗しました。APIキーを確認してください</string>
     <string name="the_open_places_api_limit_was_reached">Open Places API の利用制限に達しました。しばらくしてからお試しください</string>
     <string name="couldnt_get_venues_check_your_connection">施設を取得できませんでした。通信状況を確認してください</string>
-    <string name="removes_and_shows_the_address_the_venue">「%1$s」を消して住所で表示します。この場所は、今後も施設名を自動で調べません</string>
-    <string name="shown_by_address_turn_this_off_to_look">住所で表示しています。オフにすると、名前がないときに施設名を自動で調べ直します</string>
     <string name="when_there_is_no_name_a_venue_name_is">名前がないときに、施設名を自動で調べ直します</string>
-    <string name="dont_use_the_automatic_venue_name">自動取得の施設名を使わない</string>
+    <string name="look_up_a_venue_name_automatically">施設名を自動で調べる</string>
+    <string name="off_because_you_registered_this_as_a">別の場所として登録したので、止めています。オンにすると、名前がないときに調べ直します</string>
     <!-- ui/screens/PlacesScreen.kt -->
     <string name="no_name">名前なし</string>
     <string name="clear_filter_2">"　絞り込みを解除"</string>
@@ -1887,7 +1904,7 @@
     <string name="choose_line">路線を選ぶ</string>
     <string name="other_answer">ほかの答え</string>
     <string name="were_you_staying_here">ここに滞在していましたか？</string>
-    <string name="is_this_the_right_place">滞在先は合っていますか？</string>
+    <string name="is_this_the_right_place">場所は合っていますか？</string>
     <string name="is_the_travel_mode_correct">移動手段は合っていますか？</string>
     <string name="was_it_a_train_or_a_car">電車と車、どちらでしたか？</string>
     <string name="which_line_did_you_ride">どの路線に乗りましたか？</string>
@@ -2055,8 +2072,8 @@
     <string name="edit_2">%1$s（%2$s）を編集</string>
     <string name="check_with_kind_and_time">%1$s（%2$s、%3$s）</string>
     <string name="check_stay_2">滞在を確認</string>
-    <string name="choose_place">滞在先を選ぶ</string>
-    <string name="check_place_2">滞在先を確認</string>
+    <string name="choose_place">場所を選ぶ</string>
+    <string name="check_place_2">場所を確認</string>
     <string name="check_car_or_train">電車か車かを確認</string>
     <string name="check_rail_line_2">路線を確認</string>
     <string name="check_travel_mode_2">移動手段を確認</string>
@@ -2174,15 +2191,14 @@
     <string name="no_rail_line_is_attached_to_this_trip">この移動には、鉄道の路線を付けていません</string>
     <string name="if_you_know_which_line_you_rode_you_can">どの路線に乗ったか分かれば選べます</string>
     <string name="couldnt_decide_which_line_you_rode">どの路線に乗ったか決めきれませんでした</string>
-    <string name="where_you_were_isnt_known">滞在先を特定できていません</string>
+    <string name="where_you_were_isnt_known">場所を特定できていません</string>
     <string name="choose_place_2">場所を選ぶ</string>
     <string name="leave_it_as_is">このままでよい</string>
     <string name="correct">合っている</string>
     <!-- ui/screens/VisitMenuScreen.kt -->
-    <string name="place_chosen">滞在先を選択済み</string>
+    <string name="place_chosen">場所を選択済み</string>
     <string name="before">前: %1$s（%2$s）</string>
     <string name="after">次: %1$s（%2$s）</string>
-    <string name="choose_again_where_you_were_at_this_time">この時間にいた場所を選び直します</string>
     <string name="change_time">時刻を変更</string>
     <string name="you_are_still_here_so_only_the_arrival">滞在中なので、到着だけ変更できます</string>
     <string name="arrival_and_departure_times">到着と出発の時刻</string>
@@ -2199,29 +2215,27 @@
     <string name="add_photos">写真を追加</string>
     <string name="can_be_added_regardless_of_when_they">撮った時刻に関係なく付けられます</string>
     <string name="restore_removed_photos">外した写真を戻す</string>
+    <string name="fix_the_place">場所を直す</string>
+    <string name="change_the_place_or_its_name">場所を選び直す・呼び方を変える</string>
+    <string name="fix_the_time">時間を直す</string>
+    <string name="note_and_photos">メモ・写真</string>
     <string name="photos_taken_during_this_time_that_you">この時間に撮った写真のうち、外したもの</string>
-    <string name="change_only_this_stay">この滞在だけを変更</string>
-    <string name="visits_on_other_days_dont_change">ほかの日の訪問は変わりません</string>
-    <string name="note_and_photos_for_this_stay">この滞在のメモ・写真</string>
-    <string name="change_the_place_itself">場所そのものを変更</string>
-    <string name="applies_to_all_visits_to_the_same_place_2">過去の訪問も含めて、同じ場所への訪問すべてに反映します</string>
-    <string name="the_place_isnt_decided_yet_choose_a">場所がまだ決まっていません。先に「滞在先を変更」で場所を選んでください</string>
     <string name="what_you_changed">変更した内容</string>
     <string name="review_earlier_changes_and_undo_them">これまでの変更を確かめて、取り消せます</string>
     <string name="set_back_to_automatic_5">自動判定に戻しますか？</string>
-    <string name="undoes_the_changes_you_made_to_split">%1$s に手で変えた内容（分割・結合・時刻・滞在先）を取り消して、自動判定の結果に戻します。場所の名前と種別は変わりません。</string>
+    <string name="undoes_the_changes_you_made_to_split">%1$s に手で変えた内容（分割・結合・時刻・場所）を取り消して、自動判定の結果に戻します。場所の名前と種別は変わりません。</string>
     <!-- ui/screens/VisitReviewScreen.kt -->
     <string name="checking_what_to_confirm">確かめることを調べています…</string>
     <string name="marks_it_as_checked_with_the_same_place">場所も時刻も、このままで確認済みにします</string>
     <string name="fix_what_is_wrong">違うところを直す</string>
     <string name="you_can_check_on_the_next_screen_before">次の画面で確かめてから保存します</string>
     <string name="i_was_at_another_place">別の場所にいた</string>
-    <string name="choose_the_place_again">滞在先を選び直します</string>
+    <string name="choose_the_place_again">場所を選び直します</string>
     <string name="the_time_is_wrong">滞在時間が違う</string>
     <string name="you_are_still_here_so_only_the_arrival_2">滞在中なので、到着の時刻だけ直せます</string>
     <string name="change_the_arrival_and_departure_times">到着と出発の時刻を直します</string>
     <string name="i_moved_to_another_place_partway">途中で別の場所へ移った</string>
-    <string name="split_into_two_at_the_time_you_moved">移った時刻で2件に分け、後半の滞在先を選びます</string>
+    <string name="split_into_two_at_the_time_you_moved">移った時刻で2件に分け、後半の場所を選びます</string>
     <string name="it_was_part_of_the_stay_before_or_after">前後の滞在の続きだった</string>
     <string name="join_with">%1$sとまとめます</string>
     <string name="or">か</string>
@@ -2260,9 +2274,9 @@
     <string name="after_the_split">分割した後</string>
     <string name="first_part">前半</string>
     <string name="second_part">後半</string>
-    <string name="the_first_part_keeps_the_current_place">前半はいまの滞在先のまま、後半は位置から滞在先を決め直します。後半も同じ場所になることがあります。</string>
-    <string name="after_saving_opens_the_screen_to_change">保存した後に、滞在先を変更する画面を開きます</string>
-    <string name="then_choose_the_place_of_the_second_part">続けて後半の滞在先を選ぶ</string>
+    <string name="the_first_part_keeps_the_current_place">前半はいまの場所のまま、後半は位置から場所を決め直します。後半も同じ場所になることがあります。</string>
+    <string name="after_saving_opens_the_screen_to_change">保存した後に、場所を変更する画面を開きます</string>
+    <string name="then_choose_the_place_of_the_second_part">続けて後半の場所を選ぶ</string>
     <string name="split_2">分ける</string>
     <!-- ui/screens/VisitToTripScreen.kt -->
     <string name="add_this_stay_to_a_trip">この滞在を移動に含める</string>
@@ -2759,7 +2773,7 @@
     <string name="lookup_no_country_data">この国の施設データは用意されていません</string>
     <string name="lookup_maybe_home">夜に長く過ごした場所で、自宅かもしれないためです</string>
     <string name="lookup_imported">取り込んだ記録の場所のためです</string>
-    <string name="lookup_dismissed">「%1$s」を選んでいます</string>
+    <string name="lookup_dismissed">施設とは別の場所として登録したので、施設名を自動では調べません</string>
     <string name="lookup_off">設定の「%1$s」がオフです</string>
     <!-- 飛行機と、国・時差（ui/screens/CountryMarks.kt） -->
     <string name="about_distance">約%1$s</string>

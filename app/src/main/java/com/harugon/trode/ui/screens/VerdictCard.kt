@@ -196,7 +196,7 @@ private fun lookupNote(lookup: PlaceLookup?, zone: ZoneId): String? = when (look
     PlaceLookup.NoCountryData -> txt(R.string.lookup_no_country_data)
     PlaceLookup.MaybeHome -> txt(R.string.lookup_maybe_home)
     PlaceLookup.Imported -> txt(R.string.lookup_imported)
-    PlaceLookup.Dismissed -> txt(R.string.lookup_dismissed, txt(R.string.dont_use_the_automatic_venue_name))
+    PlaceLookup.Dismissed -> txt(R.string.lookup_dismissed)
     PlaceLookup.Off -> txt(R.string.lookup_off, txt(R.string.get_venue_names_automatically))
 }
 

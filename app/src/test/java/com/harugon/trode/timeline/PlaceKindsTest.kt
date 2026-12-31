@@ -65,9 +65,39 @@ class PlaceKindsTest {
         }
         assertNull("隣の店の種類は使わない", PlaceKinds.typeOf(named("見本歯科医院")))
         for (name in listOf("いつもの店", "公園前の店", "病院の隣", "会社のそば")) {
-            assertEquals("名前から分からなければ、施設の種類: $name", PlaceKind.SHOPPING, PlaceKinds.of(named(name)))
-            assertEquals("shop=convenience", PlaceKinds.typeOf(named(name)))
+            assertNull("名前から分からなくても、隣の店の種類は使わない: $name", PlaceKinds.of(named(name)))
+            assertNull(PlaceKinds.typeOf(named(name)))
+            assertEquals("言葉で探すときは手がかりに残す: $name", PlaceKind.SHOPPING, PlaceKinds.searchKindOf(named(name)))
+            assertEquals("shop=convenience", PlaceKinds.searchTypeOf(named(name)))
         }
+    }
+
+    @Test
+    fun `友人の家に、隣のガソリンスタンドのラベル・絵を付けない`() {
+        val station = base.copy(poiName = "見本石油 森のSS", poiType = "fsq:travel_and_transportation/fuel_station")
+        assertEquals("ガソリンスタンド", placeLabel(station))
+        val friend = station.copy(name = "見本さんの家")
+        assertNull(placeLabel(friend))
+        assertNull(placeKindText(friend))
+        assertEquals(PlaceLook.PLACE, PlaceLook.of(friend))
+        // 「呼び方だけ変える」と答えた場所には、どんな名前でも種類を残す
+        val facility = PlaceKinds.autoFacility(station)!!
+        assertEquals("fsq", facility.source)
+        val renamed = station.copy(name = "いつもの店", externalPlaceSource = facility.source, externalPlaceType = facility.facilityType)
+        assertEquals("ガソリンスタンド", placeLabel(renamed))
+        assertEquals("保存した答えを見分けられる", facility, renamed.externalPlace)
+        assertNull("自動取得した施設がない", PlaceKinds.autoFacility(base))
+        // 候補から選び直した施設の種類は使う
+        assertEquals("カフェ", placeLabel(friend.copy(externalPlaceSource = "osm", externalPlaceType = "amenity=cafe")))
+    }
+
+    @Test
+    fun `同じ施設を指す名前なら、空白・記号・大文字と小文字が違っても種類を残す`() {
+        val shop = base.copy(poiName = "MIHON マート 駅前店", poiType = "shop=convenience")
+        for (name in listOf("mihonマート", "ＭＩＨＯＮマート駅前", "MIHON・マート 駅前店 2階")) {
+            assertEquals(name, "コンビニ", placeLabel(shop.copy(name = name)))
+        }
+        assertNull("記号だけの名前は、同じ施設とみなさない", placeLabel(shop.copy(name = "★")))
     }
 
     @Test

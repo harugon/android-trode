@@ -148,7 +148,7 @@ class HeatAndQualityUiTest {
         )
         var state by mutableStateOf(
             QualityState(
-                1, date, issues = mapOf(date to listOf(place)), changed = mapOf(Picked(date, place) to "滞在先"),
+                1, date, issues = mapOf(date to listOf(place)), changed = mapOf(Picked(date, place) to "場所"),
                 reviews = mapOf(date to DayReview(Confirmations.DayState.NONE, visits = 2, trips = 1, candidates = 1, undecided = 1))
             )
         )
@@ -160,7 +160,7 @@ class HeatAndQualityUiTest {
             list.performScrollToNode(hasText(label))
             compose.onNodeWithText(label).performClick()
         }
-        for (text in listOf("滞在先は合っていますか？", "駅の中の店", "ほかの日に3回訪れている", "確認後に滞在先が変わりました")) {
+        for (text in listOf("場所は合っていますか？", "駅の中の店", "ほかの日に3回訪れている", "確認後に場所が変わりました")) {
             compose.onNodeWithText(text, useUnmergedTree = true).assertExists()
         }
         for (label in listOf("合っている", "修正する", "今回は保留する", "この日をまとめて確認")) press(label)
@@ -193,7 +193,7 @@ class HeatAndQualityUiTest {
         }
         val list = compose.onNode(hasScrollToNodeAction())
         compose.onNodeWithText("どこにいましたか？", useUnmergedTree = true).assertExists()
-        for (text in listOf("滞在先は合っていますか？", "合っている", "修正する")) compose.onNodeWithText(text, useUnmergedTree = true).assertDoesNotExist()
+        for (text in listOf("場所は合っていますか？", "合っている", "修正する")) compose.onNodeWithText(text, useUnmergedTree = true).assertDoesNotExist()
         for (label in listOf("場所を選ぶ", "このままでよい", "今回は保留する")) {
             list.performScrollToNode(hasText(label))
             compose.onNodeWithText(label).performClick()

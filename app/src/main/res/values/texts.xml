@@ -756,7 +756,7 @@
         <item quantity="other">Deleted %1$s days imported from Google Timeline</item>
     </plurals>
     <string name="renamed_to">Renamed \"%1$s\" to \"%2$s\"</string>
-    <string name="stopped_using_the_automatic_venue_name">Stopped using the automatic venue name for \"%1$s\"</string>
+    <string name="stopped_using_the_automatic_venue_name">Registered \"%1$s\" as a different place from the venue found automatically</string>
     <string name="started_using_the_automatic_venue_name">Started using the automatic venue name for \"%1$s\" again</string>
     <string name="changed_the_type_of">Changed the type of \"%1$s\"</string>
     <string name="set_to">Set \"%1$s\" to %2$s</string>
@@ -850,6 +850,7 @@
     <string name="turned_the_trip_into_a_stay">Turned the trip into a stay</string>
     <string name="trip_stay">"%1$s  Trip → stay (%2$s)"</string>
     <string name="changed_the_place_of_the_stay">Changed the place of the stay</string>
+    <string name="moved_all_visits">Visits to \"%1$s\" (%2$s) → %3$s</string>
     <string name="confirmed_as_correct">Confirmed \"%1$s\" as correct</string>
     <string name="confirmed_this_stay_as_correct">Confirmed this stay as correct</string>
     <string name="put_off_for_later">Put off for later</string>
@@ -1098,7 +1099,7 @@
     <string name="min_2">%1$s min %2$s</string>
     <!-- ui/screens/AssignPlaceScreen.kt -->
     <string name="new_place">New place</string>
-    <string name="create_a_new_place_at_the_position_of">Create a new place at the position of this stay</string>
+    <string name="register_a_new_place_here">Registers a new place here</string>
     <string name="change_to_a_new_place">Change to a new place</string>
     <string name="none_of_the_current_candidates">None of the current candidates</string>
     <string name="record_that_it_wasnt_and_choose_again">Record that it wasn\'t \"%1$s\" and choose again automatically</string>
@@ -1108,18 +1109,23 @@
     <string name="choose_this_if_you_dont_need_to_decide">%1$s. Choose this if you don\'t need to decide</string>
     <string name="choose_this_if_it_is_correct">%1$s · Choose this if it is correct</string>
     <string name="is_correct">\"%1$s\" is correct</string>
-    <string name="change_place">Change place</string>
-    <string name="choose_where_you_stayed">Choose where you stayed</string>
+    <string name="where_is_this">Where is this?</string>
+    <string name="choose_a_place">Choose a place</string>
     <string name="current_place">Current place</string>
     <string name="looking_for_candidates">Looking for candidates…</string>
     <string name="nearby_candidates">Nearby candidates</string>
-    <string name="no_candidates_match_if_you_choose_a_new">No candidates match \"%1$s\". If you choose a new place, you can name it later.</string>
+    <string name="no_candidates_match">No candidates match \"%1$s\". Choose \"New place\" below to register it with this name.</string>
     <string name="there_are_no_other_recorded_places">There are no other recorded places within 1 km.</string>
     <string name="other_places">Other places</string>
     <string name="places_recorded_within_1_km_nearest">Places recorded within 1 km, nearest first</string>
+    <string name="change_name_or_type">Change name or type</string>
     <string name="not_in_the_list">Not in the list</string>
-    <string name="only_this_stay_changes_the_places_name">Only this stay changes. The place\'s name and visits on other days stay the same.</string>
     <string name="show_the_other">Show the other %1$s</string>
+    <string name="were_the_other_visits_at_too">Were your other visits (%1$s) to \"%2$s\" too?</string>
+    <string name="change_the_other_visits_too">Change your other visits (%1$s) too?</string>
+    <string name="you_have_been_to_other_times">Other visits to \"%1$s\": %2$s.</string>
+    <string name="yes_change_all">Yes, change all</string>
+    <string name="no_only_this_time">No, change only this one</string>
     <string name="about_m">About %1$s m</string>
     <string name="nearby_venues">Nearby venues (%1$s)</string>
     <string name="dot_separator_wide">" · "</string>
@@ -1797,13 +1803,27 @@
     <string name="date_range_duration">%1$s, %2$s, %3$s</string>
     <!-- ui/screens/PlaceEditScreen.kt -->
     <string name="automatic_2">Automatic</string>
-    <string name="applies_to_all_visits_to_the_same_place">Applies to all visits to the same place</string>
-    <string name="apply_to_all_visits">Apply to all visits</string>
     <string name="no_changes">No changes</string>
     <string name="name">Name</string>
     <string name="example_cafe_by_the_station">Example: Cafe by the station</string>
+    <string name="example_friends_house">Example: Friend\'s house</string>
+    <string name="also_changes_the_other_visits">Also changes how your other visits (%1$s) are shown</string>
+    <string name="save_changes">Save changes</string>
+    <string name="if_it_was_another_place">If it was another place</string>
+    <string name="choose_from_other_places">Choose from other places</string>
+    <string name="places_you_have_been_and_nearby_venues">Choose from places you have been to and nearby venues</string>
     <string name="saved_as_a_venue_from_if_you_edit_it_it">Saved as a venue from %1$s. If you edit it, it becomes a custom name</string>
     <string name="if_empty_the_venue_name_or_address_is">If empty, the venue name or address is shown</string>
+    <string name="if_empty_the_address_is_shown">If empty, the address is shown</string>
+    <string name="is_this_place">Is this \"%1$s\"?</string>
+    <string name="a_venue_found_automatically_from_the">A venue found automatically from where you stayed</string>
+    <string name="yes_only_change_what_i_call_it">Yes, only change what I call it</string>
+    <string name="keeps_the_type">Keeps the type (%1$s)</string>
+    <string name="keeps_the_venue_type">Keeps the venue type</string>
+    <string name="no_register_as_a_different_place">No, register it as a different place</string>
+    <string name="removes_the_venue_name_and_type">Removes the venue\'s name and type and stops automatic lookup</string>
+    <string name="choose_whether_it_is_this_venue">Choose whether it\'s this venue</string>
+    <string name="register_as_a_different_place">Register as a different place</string>
     <string name="type">Type</string>
     <string name="with_automatic_home_and_work_are">With \"Automatic\", home and work are estimated from your stays</string>
     <string name="choose_a_name_from_venues">Choose a name from venues</string>
@@ -1811,9 +1831,7 @@
     <string name="searches">Searches %1$s</string>
     <string name="search_for_a_venue_and_choose_its_name">Search for a venue and choose its name</string>
     <string name="automatic_venue_name">Automatic venue name</string>
-    <string name="if_only_this_stay_is_at_a_different">If only this stay is at a different place</string>
     <string name="apply_or_undo_the_changes_on_this_screen">Apply or undo the changes on this screen first</string>
-    <string name="keeps_this_places_name_and_chooses">Keeps this place\'s name and chooses another place only for this stay</string>
     <string name="name_you_gave_it">Name you gave it</string>
     <string name="shown_by_type">Shown by type</string>
     <string name="estimated_from_your_stays">Estimated from your stays</string>
@@ -1837,10 +1855,9 @@
     <string name="open_places_api_authentication_failed">Open Places API authentication failed. Check the API key</string>
     <string name="the_open_places_api_limit_was_reached">The Open Places API limit was reached. Try again in a while</string>
     <string name="couldnt_get_venues_check_your_connection">Couldn\'t get venues. Check your connection</string>
-    <string name="removes_and_shows_the_address_the_venue">Removes \"%1$s\" and shows the address. The venue name won\'t be looked up automatically for this place anymore</string>
-    <string name="shown_by_address_turn_this_off_to_look">Shown by address. Turn this off to look up a venue name automatically again when there is no name</string>
     <string name="when_there_is_no_name_a_venue_name_is">When there is no name, a venue name is looked up automatically</string>
-    <string name="dont_use_the_automatic_venue_name">Don\'t use the automatic venue name</string>
+    <string name="look_up_a_venue_name_automatically">Look up a venue name automatically</string>
+    <string name="off_because_you_registered_this_as_a">Off because you registered this as a different place. Turn it on to look up a name again when there is none</string>
     <!-- ui/screens/PlacesScreen.kt -->
     <string name="no_name">No name</string>
     <string name="clear_filter_2">"  Clear filter"</string>
@@ -2209,7 +2226,6 @@
     <string name="place_chosen">Place chosen</string>
     <string name="before">Before: %1$s (%2$s)</string>
     <string name="after">After: %1$s (%2$s)</string>
-    <string name="choose_again_where_you_were_at_this_time">Choose again where you were at this time</string>
     <string name="change_time">Change time</string>
     <string name="you_are_still_here_so_only_the_arrival">You are still here, so only the arrival can be changed</string>
     <string name="arrival_and_departure_times">Arrival and departure times</string>
@@ -2226,13 +2242,11 @@
     <string name="add_photos">Add photos</string>
     <string name="can_be_added_regardless_of_when_they">Can be added regardless of when they were taken</string>
     <string name="restore_removed_photos">Restore removed photos</string>
+    <string name="fix_the_place">Fix the place</string>
+    <string name="change_the_place_or_its_name">Choose the place again or change its name</string>
+    <string name="fix_the_time">Fix the time</string>
+    <string name="note_and_photos">Note and photos</string>
     <string name="photos_taken_during_this_time_that_you">Photos taken during this time that you removed</string>
-    <string name="change_only_this_stay">Change only this stay</string>
-    <string name="visits_on_other_days_dont_change">Visits on other days don\'t change</string>
-    <string name="note_and_photos_for_this_stay">Note and photos for this stay</string>
-    <string name="change_the_place_itself">Change the place itself</string>
-    <string name="applies_to_all_visits_to_the_same_place_2">Applies to all visits to the same place, including past ones</string>
-    <string name="the_place_isnt_decided_yet_choose_a">The place isn\'t decided yet. Choose a place with \"Change place\" first</string>
     <string name="what_you_changed">What you changed</string>
     <string name="review_earlier_changes_and_undo_them">Review earlier changes and undo them</string>
     <string name="set_back_to_automatic_5">Set back to automatic?</string>
@@ -2801,7 +2815,7 @@
     <string name="lookup_no_country_data">There is no venue data for this country</string>
     <string name="lookup_maybe_home">You spent a long time here at night, so it may be your home</string>
     <string name="lookup_imported">This place comes from imported records</string>
-    <string name="lookup_dismissed">“%1$s” is on for this place</string>
+    <string name="lookup_dismissed">You registered this as a different place from the venue, so its name isn\'t looked up automatically</string>
     <string name="lookup_off">“%1$s” is off in Settings</string>
     <!-- Flights, countries and time differences (ui/screens/CountryMarks.kt) -->
     <string name="about_distance">about %1$s</string>

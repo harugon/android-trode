@@ -282,7 +282,7 @@ object HistoryAnswers {
         // 同じ名前の場所（チェーン店など）は1つにまとめ、よく行く場所から順に見せる
         val places = counts.entries.sortedByDescending { it.value }.mapNotNull { (place, _) ->
             val name = listOf(place.name, place.poiName).firstOrNull { !it.isNullOrBlank() }?.trim()
-            val kind = PlaceKinds.trustedKind(place)
+            val kind = PlaceKinds.of(place)
             if (name == null || place.effectiveCategory in BASES || query.kind != null && kind != null && kind != query.kind) null else HistoryCandidate(name, kind)
         }.distinctBy { it.name }
         if (target == null || places.isEmpty()) return null

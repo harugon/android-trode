@@ -2,6 +2,7 @@ package com.harugon.trode.timeline
 
 import androidx.annotation.StringRes
 import com.harugon.trode.R
+import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.i18n.isJapaneseText
 import com.harugon.trode.i18n.txt
 
@@ -79,6 +80,15 @@ enum class PoiSource(
     val shortLabel: String get() = txt(shortLabelRes)
     val description: String get() = txt(descriptionRes)
     val credit: String get() = txt(creditRes)
+
+    /** 名前と一緒に保存する、施設の出どころの検索先（ExternalPlaceRef.SOURCE_*） */
+    val externalSource: String
+        get() = when (this) {
+            OPEN_POI -> ExternalPlaceRef.SOURCE_OPEN_POI
+            OPEN_STREET_MAP -> ExternalPlaceRef.SOURCE_OPEN_STREET_MAP
+            WIKIPEDIA -> ExternalPlaceRef.SOURCE_WIKIPEDIA
+            FSQ_OS_PLACES -> ExternalPlaceRef.SOURCE_FSQ
+        }
     val creditUrl: String
         get() = if (this == WIKIPEDIA && !isJapaneseText()) "https://en.wikipedia.org/wiki/Wikipedia:Copyrights" else creditPage
 
