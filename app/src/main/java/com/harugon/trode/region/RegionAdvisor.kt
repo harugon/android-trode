@@ -138,13 +138,11 @@ class RegionAdvisor @Inject constructor(
             var osm: RegionSuggestion? = null
             for ((country, spots) in presences) {
                 if (skip(country)) continue
-                val available = catalog.packsFor(country)
-                if (available.isEmpty()) {
+                if (catalog.packsFor(country).isEmpty()) {
                     if (osm == null && !osmAllowed && OSM !in declined) osm = RegionSuggestion.UseOpenStreetMap(country)
                     continue
                 }
-                val certain = spots.isNotEmpty() || available.size == 1
-                val needed = if (spots.isEmpty()) available else available.filter { pack -> spots.any(pack::covers) }
+                val (needed, certain) = catalog.packsFor(country, spots)
                 // どれが要るか分からないときは、1つでも入れているか、一度答えていれば勧めない
                 if (!certain && (needed.any(has) || choiceKey(country) in declined)) continue
                 val missing = needed.filter { !has(it) && it.id !in declined }

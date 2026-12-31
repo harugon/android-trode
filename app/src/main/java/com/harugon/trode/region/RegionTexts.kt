@@ -17,7 +17,8 @@ object RegionTexts {
 
     private fun withPart(shown: String, pack: RegionPack): String =
         when (pack.part) {
-            "west" -> txt(R.string.west, shown)
+            // トルコの西部（マルマラ・エーゲ海）。前に経度で分けた tr-west とは範囲が違うので、名前を分けてある
+            "west", "marmara-aegean" -> txt(R.string.west, shown)
             "central" -> txt(R.string.central, shown)
             "east" -> txt(R.string.east, shown)
             "midwest" -> txt(R.string.midwest, shown)

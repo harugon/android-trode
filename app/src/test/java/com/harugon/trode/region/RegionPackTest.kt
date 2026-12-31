@@ -75,7 +75,9 @@ class RegionPackTest {
         assertEquals("ニューヨーク", listOf(northeast), packs(40.7128, -74.0060))
         assertTrue("用意していない州（テキサス）", packs(30.2672, -97.7431).isEmpty())
         assertEquals(listOf(west, northeast), catalog.packsFor("US"))
-        assertEquals("地方が分からなければ、国だけで見る", listOf(west, northeast), catalog.packsFor(spot("US", -100.0)))
+        val unknown = spot("US", -100.0)
+        assertFalse("地方が分からなければ、入っているとはみなさない", west.covers(unknown))
+        assertEquals("ありうるのは国のパック全部", listOf(west, northeast), catalog.packsFor(unknown))
     }
 
     /** 施設データの分け方（tools/fsq/regions.json）と、アプリの地方の名前 */
@@ -125,6 +127,26 @@ class RegionPackTest {
         assertEquals(listOf(west, northeast), unknown.packs)
         assertFalse(unknown.certain)
         assertNull("どれかを入れていれば、残りは勧めない", suggest(Presence("US", emptyList()), installed = setOf("us-west")))
+    }
+
+    @Test
+    fun `行った場所の地方が分からなければ、全部は選ばず、選んでもらう`() {
+        val unknown = spot("US", -100.0)
+        assertEquals(RegionSuggestion.Install("US", listOf(west, northeast), certain = false), suggest(Presence("US", listOf(unknown))))
+        assertNull(suggest(Presence("US", listOf(unknown)), installed = setOf("us-west")))
+        assertEquals("分かる場所があれば、その分だけ", RegionSuggestion.Install("US", listOf(west), certain = true),
+            suggest(Presence("US", listOf(unknown, spot("US", -122.4, "US-CA")))))
+    }
+
+    @Test
+    fun `前に配ったパックと、入っている範囲の違うパックに、同じ名前を使わない`() {
+        val groups = Json.parseToJsonElement(File("../tools/fsq/regions.json").readText()).jsonObject.getValue("groups").jsonArray.map { it.jsonObject }
+        val ids = groups.flatMap { group ->
+            group["parts"]?.jsonArray.orEmpty().map { "${group.getValue("id").jsonPrimitive.content}-${it.jsonObject.getValue("id").jsonPrimitive.content}" }
+        }
+        assertTrue(ids.isNotEmpty())
+        // 経度で分けて配ったもの
+        assertEquals(emptySet<String>(), ids.toSet() intersect setOf("us-1", "us-2", "us-3", "us-4", "id-west", "id-east", "tr-west", "tr-east"))
     }
 
     @Test

@@ -32,7 +32,7 @@
     {"id": "southeast-europe", "countries": ["UA", "GR", "RO", "HR", "BG", "RS", "MK", "CY", "BA", "AL", "MD", "ME", "XK"]},
     {"id": "ru", "countries": ["RU", "BY"]},
     {"id": "tr", "countries": ["TR"], "parts": [
-      {"id": "west", "areas": ["TR-MR", "TR-EG"]},
+      {"id": "marmara-aegean", "areas": ["TR-MR", "TR-EG"]},
       {"id": "central-east", "areas": ["TR-CA", "TR-MD", "TR-BS", "TR-SE", "TR-EA"]}
     ]},
     {"id": "middle-east", "countries": ["SA", "IR", "AE", "KW", "IL", "LB", "QA", "OM", "JO", "BH", "IQ", "SY", "YE", "PS", "KZ", "AZ", "GE", "AM", "UZ", "KG", "TJ", "TM"]},

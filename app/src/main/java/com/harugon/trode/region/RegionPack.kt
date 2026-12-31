@@ -14,7 +14,8 @@ import javax.inject.Singleton
 /**
  * 地域ごとの施設データ（FSQ OS Places を tools/fsq で切り出したもの）
  *
- * @property id 名前（例: jp・us-west）。ファイル名と、Play の Asset Pack の名前（[assetPackName]）になる
+ * @property id 名前（例: jp・us-west）。ファイル名と、Play の Asset Pack の名前（[assetPackName]）になる。
+ *   端末に入っているデータや、勧めに答えたかも、この名前で見分ける。入っている範囲を変えるときは、新しい名前にする
  * @property countries 入っている国（ISO 3166-1 の2文字）
  * @property west 1つの国を経度で分けたときの範囲（分けていなければ null）。日付変更線をまたぐ国は -180 より小さい値で持つ
  * @property east 東の端（含まない）
@@ -44,14 +45,19 @@ data class RegionPack(
     /** Asset Pack の名前には英数字と _ だけが使える */
     val assetPackName: String get() = "region_" + id.replace('-', '_')
 
-    /** その場所が入っているか */
+    /** その場所が入っているか（地方で分けたパックでは、地方の分からない場所は入っているとみなさない。[mayCover]） */
     fun covers(spot: CountrySpot): Boolean {
         if (spot.country !in countries) return false
-        // 地方が分からなければ、国だけで見る
-        if (areas.isNotEmpty()) return spot.area == null || spot.area in areas
+        if (areas.isNotEmpty()) return spot.area in areas
         if (west == null || east == null) return true
         return sequenceOf(spot.longitude, spot.longitude - 360, spot.longitude + 360).any { it >= west && it < east }
     }
+
+    /** その場所が入っているかもしれないか（地方で分けた国で、場所の地方が分からないときは、その国のどのパックもありうる） */
+    fun mayCover(spot: CountrySpot): Boolean = covers(spot) || unsure(spot)
+
+    /** 国は合うが、場所の地方が分からないので、入っているか決められない */
+    fun unsure(spot: CountrySpot): Boolean = areas.isNotEmpty() && spot.area == null && spot.country in countries
 }
 
 /** 用意している地域データの一覧（assets/regions.json） */
@@ -62,8 +68,23 @@ class RegionCatalog(val packs: List<RegionPack>) {
     /** その国のパック（分けた国は全部）。用意していなければ空 */
     fun packsFor(country: String): List<RegionPack> = packs.filter { country in it.countries }
 
-    /** その場所が入っているパック */
-    fun packsFor(spot: CountrySpot): List<RegionPack> = packs.filter { it.covers(spot) }
+    /** その場所が入っている（地方が分からなければ、入っているかもしれない）パック */
+    fun packsFor(spot: CountrySpot): List<RegionPack> = packs.filter { it.mayCover(spot) }
+
+    /**
+     * ある国で行った場所に要るパック
+     *
+     * 地方の分からない場所は、ほかに分かる場所があれば数えない。どこも分からなければ、その国のパックを全部返し、[Needed.certain] を false にする。
+     */
+    fun packsFor(country: String, spots: List<CountrySpot>): Needed {
+        val available = packsFor(country)
+        val located = spots.filter { spot -> available.none { it.unsure(spot) } }
+        if (located.isEmpty()) return Needed(available, certain = available.size == 1)
+        return Needed(available.filter { pack -> located.any(pack::covers) }, certain = true)
+    }
+
+    /** @property certain どれが要るか分かっているか（false なら、選んでもらう） */
+    data class Needed(val packs: List<RegionPack>, val certain: Boolean)
 
     companion object {
         @Serializable

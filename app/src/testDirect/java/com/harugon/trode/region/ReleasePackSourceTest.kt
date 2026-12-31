@@ -107,7 +107,7 @@ class ReleasePackSourceTest {
     fun `分け方が変わって一覧からなくなったパックは、起動したときに消す`() {
         dir.mkdirs()
         File(dir, "jp.fsqp").writeBytes(data)
-        File(dir, "us-1.fsqp").writeBytes(data)
+        for (name in listOf("us-1.fsqp", "us-1.fsqp.installing", "jp.fsqp.installing")) File(dir, name).writeBytes(data)
         val old = manager.enqueue(DownloadManager.Request("https://example.com/us-2.fsqp".toUri()))
         val prefs = context.getSharedPreferences("region_packs", Context.MODE_PRIVATE)
         prefs.edit().putString("jp_sha256", pack.sha256).putString("us-1_sha256", "old").putLong("us-2_download", old).commit()

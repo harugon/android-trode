@@ -103,13 +103,17 @@ class FsqPlacesStore @Inject constructor(
      */
     suspend fun coverage(spot: CountrySpot?, latitude: Double, longitude: Double): FsqCoverage {
         val manual = _manual.value
+        val packs = if (spot == null) emptyList() else catalog.packsFor(spot)
         return when {
             spot == null -> if (isAvailable) FsqCoverage.READY else FsqCoverage.NOT_INSTALLED
             regions.installed.any { it.pack.covers(spot) } -> FsqCoverage.READY
             // 国の記録がない古いデータは日本のもの。ほかの国のデータかもしれないときは、近くに施設があるかで決める
             manual != null && (spot.country == (manual.country ?: CountryMap.JAPAN) ||
                     !queryNearby(latitude, longitude, COVERAGE_RADIUS_M).isNullOrEmpty()) -> FsqCoverage.READY
-            catalog.packsFor(spot).isNotEmpty() -> FsqCoverage.NOT_INSTALLED
+            // 地方が分からないとき。その国のパックを全部入れているか、入れたパックで近くに施設が見つかれば、調べられる
+            packs.isNotEmpty() && regions.installed.map { it.pack.id }.containsAll(packs.map { it.id }) -> FsqCoverage.READY
+            regions.installed.any { it.pack.unsure(spot) } && !queryNearby(latitude, longitude, COVERAGE_RADIUS_M).isNullOrEmpty() -> FsqCoverage.READY
+            packs.isNotEmpty() -> FsqCoverage.NOT_INSTALLED
             else -> FsqCoverage.NO_DATA
         }
     }

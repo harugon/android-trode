@@ -171,6 +171,16 @@ class MergeTest(unittest.TestCase):
         merged = merge_catalog.merge(old, built, "new", groups)
         self.assertEqual([("jp", "old"), ("us-west", "new"), ("us-east", "new"), ("kr", "old")], [(p["id"], p["tag"]) for p in merged])
 
+    def test_同じ名前のまま地方を変えたら止める(self):
+        groups = [{"id": "tr", "countries": ["TR"]}]
+        old = [{"id": "tr-west", "countries": ["TR"], "west": 25, "east": 30.3}]
+        new = {"id": "tr-west", "countries": ["TR"], "areas": ["TR-MR", "TR-EG"]}
+        with self.assertRaises(SystemExit):
+            merge_catalog.merge(old, {"tr": [new]}, "new", groups)
+        with self.assertRaises(SystemExit):
+            merge_catalog.merge([new], {"tr": [{**new, "areas": ["TR-MR"]}]}, "new", groups)
+        self.assertEqual(1, len(merge_catalog.merge([new], {"tr": [{**new, "areas": ["TR-EG", "TR-MR"]}]}, "new", groups)))
+
     def test_まとまりの定義に_国の重なりがない(self):
         groups = json.loads(build_regions.GROUPS.read_text(encoding="utf-8"))["groups"]
         countries = [c for g in groups for c in g["countries"]]
