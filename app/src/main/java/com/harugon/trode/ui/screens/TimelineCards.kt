@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import com.harugon.trode.R
 import com.harugon.trode.i18n.txt
@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +69,7 @@ import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.UiFormats
 import com.harugon.trode.ui.track.TrackBar
+import com.harugon.trode.ui.track.TrackPart
 import com.harugon.trode.ui.track.TrackShape
 import com.harugon.trode.ui.track.drawTrack
 import com.harugon.trode.ui.theme.LocalActivityColors
@@ -115,9 +117,11 @@ fun TimelineList(
         header()
         // 区間は時刻順に重ならずに並び、長さのない区間は最後（進行中）にしか残らないので、種類と開始時刻で一意になる。
         // 終了時刻は含めない（進行中の滞在が伸びても同じ項目のままにするため）
-        items(items, key = { timelineKey(it) }) { item ->
+        itemsIndexed(items, key = { _, item -> timelineKey(item) }) { index, item ->
             ModernTimelineCard(
                 item = item,
+                above = items.getOrNull(index - 1),
+                below = items.getOrNull(index + 1),
                 onOpenDetail = onOpenDetail,
                 onPhotoClick = onPhotoClick,
                 onNoteClick = onNoteClick,
@@ -150,7 +154,10 @@ fun ModernTimelineCard(
     onEdit: ((TimelineItem) -> Unit)? = null,
     // まだ確かめていないこと（なければ null）
     check: QualityKind? = null,
-    onCheck: (TimelineItem, QualityKind) -> Unit = { _, _ -> }
+    onCheck: (TimelineItem, QualityKind) -> Unit = { _, _ -> },
+    // 一覧ですぐ上（次）と、すぐ下（前）に並ぶ区間。滞在の行に、つながる移動の跡をアイコンの手前まで延ばすのに使う
+    above: TimelineItem? = null,
+    below: TimelineItem? = null
 ) {
     // 進行中で、位置も新しく届いている（「現在」「滞在中」「移動中」と言い切ってよい）
     val live = item.isOngoing && locationIsCurrent
@@ -210,9 +217,14 @@ fun ModernTimelineCard(
         TimelineItem.Kind.GAP -> Modifier.semantics(mergeDescendants = true) { }
     }
 
-    // 移動は、左の列の上から下まで跡の形を描く。滞在は土の色の丸だけを置く（上下の跡が、滞在から滞在へつながって見える）
+    // 移動は、左の列の上から下まで跡の形を描く。滞在は土の色の丸を置き、上下の移動の跡をその手前まで延ばす
+    // （住所の折り返しや写真で滞在の行が高くなっても、滞在から滞在へ跡がつながって見えるようにする）
     val railWidth = railColumnWidth()
-    val track = if (item.isVisit) null else trackShape(item)
+    val track = if (item.isVisit) null else railTrack(item)
+    val trackAbove = above?.takeIf { item.isVisit && !it.isVisit }?.let { railTrack(it) }
+    val trackBelow = below?.takeIf { item.isVisit && !it.isVisit }?.let { railTrack(it) }
+    // アイコンのある段の高さ（アイコンはその真ん中。メモや写真はこの段の下に続く）
+    var iconRowHeight by remember { mutableIntStateOf(0) }
     val time = @Composable { EntryTime(durationText, timeText, emphasized = !item.isGap) }
     val editable = onEdit != null && !item.isGap
 
@@ -234,16 +246,27 @@ fun ModernTimelineCard(
             // 編集アイコンは押せる範囲（48dp）の中に余白を持つので、右の余白を詰めて名前の幅に回す
             .padding(start = 16.dp, end = if (editable) 4.dp else 16.dp)
             .drawBehind {
-                if (track != null) {
-                    val x = railWidth.toPx() / 2
-                    val gap = TRACK_END_GAP.toPx()
-                    // 一覧は新しいものが上なので、跡も下から上へ進む
-                    drawTrack(track, Offset(x, size.height - gap), Offset(x, gap), style.color, TRACK_UNIT)
+                val x = railWidth.toPx() / 2
+                // 一覧は新しいものが上なので、跡も下から上へ進む
+                fun draw(track: RailTrack, bottom: Float, top: Float, part: TrackPart) {
+                    if (bottom > top) drawTrack(track.shape, Offset(x, bottom), Offset(x, top), track.color, TRACK_UNIT, part)
                 }
+                // 滞在の行へ続く端は、行の境で切らない
+                val gap = TRACK_END_GAP.toPx()
+                track?.let {
+                    draw(it, size.height - if (below?.isVisit == true) 0f else gap, if (above?.isVisit == true) 0f else gap, TrackPart.MIDDLE)
+                }
+                val icon = iconRowHeight / 2f
+                val clear = (ICON_SIZE / 2 + TRACK_ICON_GAP).toPx()
+                trackAbove?.let { draw(it, icon - clear, 0f, TrackPart.START) }
+                trackBelow?.let { draw(it, size.height, icon + clear, TrackPart.END) }
             }
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = if (item.isVisit) VISIT_MIN_HEIGHT else TRIP_MIN_HEIGHT),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (item.isVisit) VISIT_MIN_HEIGHT else TRIP_MIN_HEIGHT)
+                .onSizeChanged { iconRowHeight = it.height },
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 左の列は、TalkBack では「種類、何時から何時まで」の1文として読む
@@ -328,9 +351,17 @@ private val ICON_SIZE = 36.dp
 /** 左の列と中身の間 */
 private val RAIL_CONTENT_GAP = 12.dp
 
-/** 跡の形の大きさ（[TrackShape] の単位1つ分）と、行の上下の端との間 */
+/** 跡の形の大きさ（[TrackShape] の単位1つ分）と、移動どうしが並ぶ行の境との間、滞在のアイコンとの間 */
 private val TRACK_UNIT = 1.25.dp
 private val TRACK_END_GAP = 2.dp
+private val TRACK_ICON_GAP = 4.dp
+
+/** 左の列に描く、移動・記録なしの跡の形と色 */
+private data class RailTrack(val shape: TrackShape, val color: Color)
+
+@Composable
+@ReadOnlyComposable
+private fun railTrack(item: TimelineItem) = RailTrack(trackShape(item), activityStyle(item).color)
 
 /** 左の列の幅。文字を大きくした端末では少し広げる（右の内容を狭めすぎない範囲で） */
 @Composable

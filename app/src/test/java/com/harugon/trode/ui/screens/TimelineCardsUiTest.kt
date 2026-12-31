@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.timeline.ContinuedStay
@@ -272,6 +273,41 @@ class TimelineCardsUiTest {
         assertEquals("ラベルと名前", label.center.y, name.center.y, with(compose.density) { 1.dp.toPx() })
         assertTrue("ラベルは名前の右", label.left > name.right)
         assertCentered(iconCenter(), "見本公園", "東京都千代田区見本1-2-3")
+    }
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w360dp-h900dp-xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `滞在の行が高くても、上下の移動の跡がアイコンの手前まで続く`() {
+        val car = train.copy(vehicleKind = VehicleKind.ROAD_VEHICLE)
+        val bicycle = train.copy(startTime = at(8), endTime = at(9), mode = MovementMode.BICYCLE, vehicleKind = null)
+        // 折り返す住所・手で直した印・メモで、行を高くする
+        val tall = visit.copy(
+            address = "東京都千代田区見本1-2-3 とても長い名前の見本ビルディング 12階 南側", isVisitCorrected = true,
+            notes = listOf(NoteEntity(noteId = 1, target = NoteEntity.VISIT, text = "見本のメモ", createdAt = 0, updatedAt = 0))
+        )
+        val home = visit.copy(startTime = at(7), endTime = at(8), placeName = "自宅")
+        compose.setContent {
+            TrodeTheme(darkTheme = false) {
+                Box(Modifier.testTag("list").background(MaterialTheme.colorScheme.background)) {
+                    TimelineList(items = listOf(home.copy(startTime = at(13), endTime = at(14)), car.copy(startTime = at(12), endTime = at(13)), tall, bicycle, home))
+                }
+            }
+        }
+        val image = compose.onNodeWithTag("list").captureToImage().asAndroidBitmap()
+        val background = image.getPixel(1, 1)
+        // アイコンの中の絵を避けて、跡の線の中（中心から2dp）を縦にたどる
+        val x = with(compose.density) { (16.dp + 22.dp - 2.dp).roundToPx() }
+        val column = (0 until image.height).map { image.getPixel(x, it) }
+        val drawn = column.subList(column.indexOfFirst { it != background }, column.indexOfLast { it != background } + 1)
+        // 同じ色の続きにまとめる（色と長さ）
+        val runs = drawn.fold(mutableListOf<Pair<Int, Int>>()) { runs, color ->
+            if (runs.lastOrNull()?.first == color) runs[runs.lastIndex] = color to runs.last().second + 1 else runs += color to 1
+            runs
+        }
+        val gaps = runs.filter { it.first == background }.map { it.second / compose.density.density }
+        assertEquals("すき間は、アイコンと跡の間だけ: $gaps", 4, gaps.size)
+        gaps.forEach { assertEquals("アイコンと跡の間", 4f, it, 1f) }
     }
 
     @Test

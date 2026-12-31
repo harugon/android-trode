@@ -16,8 +16,9 @@ import kotlin.math.hypot
  * まっすぐな跡を [from] から [to] へ描く（タイムラインの縦の線・1日の距離の帯）
  *
  * @param unit 跡の形の単位1つ分の大きさ
+ * @param part 行ごとに分けて描く跡の、どの部分か（null なら、これだけで1本の跡）
  */
-fun DrawScope.drawTrack(shape: TrackShape, from: Offset, to: Offset, color: Color, unit: Dp = 1.dp) {
+fun DrawScope.drawTrack(shape: TrackShape, from: Offset, to: Offset, color: Color, unit: Dp = 1.dp, part: TrackPart? = null) {
     val total = hypot(to.x - from.x, to.y - from.y)
     if (total <= 0f) return
     val k = unit.toPx()
@@ -30,11 +31,14 @@ fun DrawScope.drawTrack(shape: TrackShape, from: Offset, to: Offset, color: Colo
     }
     val stamp = shape.stamp ?: return
     val marks = Path()
-    stamp.centers(total / k).forEachIndexed { i, center ->
+    val centers = if (part == null) stamp.centers(total / k) else stamp.fittedCenters(total / k, even = part == TrackPart.MIDDLE)
+    // 移動の行は左の刻みで始まるので、その手前の跡は右の刻みで終える
+    val first = if (part == TrackPart.START) centers.size % 2 else 0
+    centers.forEachIndexed { i, center ->
         if (stamp.round) {
             drawCircle(color, radius = stamp.width / 2 * k, center = at(center * k, 0f))
         } else {
-            val corners = stamp.corners(i)
+            val corners = stamp.corners(first + i)
             for (c in 0 until 4) {
                 // 端の刻みが、線の端より先へはみ出さないようにする
                 val p = at(((center + corners[c * 2]) * k).coerceIn(0f, total), corners[c * 2 + 1] * k)
