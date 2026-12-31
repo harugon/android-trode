@@ -118,8 +118,8 @@ internal fun AboutSettingsScreen(
                 SettingsDivider()
                 SettingsClickableItem(
                     icon = Icons.Default.Map,
-                    title = txt(R.string.us_state_borders),
-                    subtitle = txt(R.string.made_with_us_census_borders),
+                    title = txt(R.string.area_borders),
+                    subtitle = txt(R.string.made_with_area_borders),
                     onClick = { uriHandler.openUri("https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html") },
                     showChevron = false
                 )

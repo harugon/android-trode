@@ -21,18 +21,18 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class RegionPackTest {
-    private fun pack(id: String, vararg countries: String, west: Double? = null, east: Double? = null, part: String? = null, states: List<String> = emptyList()) =
-        RegionPack(id, countries.toList(), west, east, part, states, tag = "t", sha256 = "s", size = 147_158_529, places = 1, release = "2026-12-17")
+    private fun pack(id: String, vararg countries: String, west: Double? = null, east: Double? = null, part: String? = null, areas: List<String> = emptyList()) =
+        RegionPack(id, countries.toList(), west, east, part, areas, tag = "t", sha256 = "s", size = 147_158_529, places = 1, release = "2026-12-17")
 
     private val jp = pack("jp", "JP")
-    private val west = pack("us-west", "US", part = "west", states = listOf("CA", "WA", "AK"))
-    private val northeast = pack("us-northeast", "US", part = "northeast", states = listOf("NY", "DC"))
+    private val west = pack("us-west", "US", part = "west", areas = listOf("US-CA", "US-WA", "US-AK"))
+    private val northeast = pack("us-northeast", "US", part = "northeast", areas = listOf("US-NY", "US-DC"))
     private val idWest = pack("id-west", "ID", west = 91.0, east = 107.6, part = "west")
     private val idEast = pack("id-east", "ID", west = 107.6, east = 142.0, part = "east")
     private val catalog = RegionCatalog(listOf(jp, west, northeast, idWest, idEast))
     private val finder = CountryFinder()
 
-    private fun spot(country: String, longitude: Double, state: String? = null) = CountrySpot(country, longitude, state)
+    private fun spot(country: String, longitude: Double, area: String? = null) = CountrySpot(country, longitude, area)
 
     private fun suggest(
         vararg presences: Presence,
@@ -52,7 +52,7 @@ class RegionPackTest {
             assertTrue(it.id, it.sha256.matches(Regex("[0-9a-f]{64}")))
             assertTrue("${it.id} は 200MB 未満にする", it.size in 1 until 200_000_000)
             assertTrue(it.id, it.countries.isNotEmpty() && (it.west == null) == (it.east == null))
-            assertTrue(it.id, UsStates.codes.containsAll(it.states))
+            assertTrue(it.id, RegionAreas.codes.containsAll(it.areas))
         }
     }
 
@@ -67,25 +67,26 @@ class RegionPackTest {
     }
 
     @Test
-    fun `州で分けた国は、その州のパックだけが当てはまる`() {
+    fun `地方で分けた国は、その地方のパックだけが当てはまる`() {
         fun packs(latitude: Double, longitude: Double) = catalog.packsFor(finder.spot(latitude, longitude)!!)
         assertEquals("サンフランシスコ", listOf(west), packs(37.7749, -122.4194))
         assertEquals("アリューシャン列島（日付変更線の西）", listOf(west), packs(52.9, 173.0))
         assertEquals("ニューヨーク", listOf(northeast), packs(40.7128, -74.0060))
         assertTrue("用意していない州（テキサス）", packs(30.2672, -97.7431).isEmpty())
         assertEquals(listOf(west, northeast), catalog.packsFor("US"))
-        assertEquals("州が分からなければ、国だけで見る", listOf(west, northeast), catalog.packsFor(spot("US", -100.0)))
+        assertEquals("地方が分からなければ、国だけで見る", listOf(west, northeast), catalog.packsFor(spot("US", -100.0)))
     }
 
-    /** 施設データの分け方（tools/fsq/regions.json）と、アプリの州の名前 */
+    /** 施設データの分け方（tools/fsq/regions.json）と、アプリの地方の名前 */
     @Test
-    fun `どの州も名前があり、施設データのどれか1つのまとまりに入っている`() {
+    fun `どの地方も名前があり、施設データのどれか1つのまとまりに入っている`() {
         val groups = Json.parseToJsonElement(File("../tools/fsq/regions.json").readText()).jsonObject.getValue("groups").jsonArray.map { it.jsonObject }
-        val parts = groups.single { it.getValue("id").jsonPrimitive.content == "us" }.getValue("parts").jsonArray.map { it.jsonObject }
-        val states = parts.flatMap { part -> part.getValue("states").jsonArray.map { it.jsonPrimitive.content } }
-        assertEquals(states.size, states.toSet().size)
-        assertEquals(UsStates.codes, states.toSet())
-        assertEquals(UsStates.codes, CountryMap.loadStates().codes.toSet())
+        val parts = groups.flatMap { it["parts"]?.jsonArray.orEmpty() }.map { it.jsonObject }
+        val areas = parts.flatMap { part -> part.getValue("areas").jsonArray.map { it.jsonPrimitive.content } }
+        assertEquals(areas.size, areas.toSet().size)
+        assertEquals(RegionAreas.codes, areas.toSet())
+        assertEquals(RegionAreas.codes, CountryMap.loadAreas().codes.toSet())
+        assertEquals(CountryMap.WITH_AREAS, areas.map { it.take(2) }.toSet())
         for (part in parts) {
             val id = part.getValue("id").jsonPrimitive.content
             assertFalse("$id の名前を用意する", "西から" in RegionTexts.name(west.copy(part = id)))
@@ -98,8 +99,8 @@ class RegionPackTest {
         assertEquals("アメリカ合衆国（西部）", RegionTexts.name(west))
         assertEquals("アメリカ合衆国（西から 1/4）", RegionTexts.name(west.copy(part = "1/4")))
         assertEquals("アメリカ合衆国（北東部）", RegionTexts.name(northeast))
-        assertEquals("ニューヨーク・ワシントンD.C.", RegionTexts.states(northeast))
-        assertNull(RegionTexts.states(jp))
+        assertEquals("ニューヨーク・ワシントンD.C.", RegionTexts.areas(northeast))
+        assertNull(RegionTexts.areas(jp))
         val many = pack("oceania", "AU", "NZ", "GU", "FJ", "NC", "TO")
         assertEquals("オーストラリア・ニュージーランド・グアム・フィジーなど", RegionTexts.name(many))
         assertTrue(RegionTexts.hasMore(many) && !RegionTexts.hasMore(pack("uk", "GB", "IE", "IM", "JE")))
@@ -118,7 +119,7 @@ class RegionPackTest {
 
     @Test
     fun `分けた国は、行った場所の分だけを勧め、分からなければ選んでもらう`() {
-        assertEquals(RegionSuggestion.Install("US", listOf(west), certain = true), suggest(Presence("US", listOf(spot("US", -122.4, "CA"), spot("US", -122.3, "WA")))))
+        assertEquals(RegionSuggestion.Install("US", listOf(west), certain = true), suggest(Presence("US", listOf(spot("US", -122.4, "US-CA"), spot("US", -122.3, "US-WA")))))
         val unknown = suggest(Presence("US", emptyList())) as RegionSuggestion.Install
         assertEquals(listOf(west, northeast), unknown.packs)
         assertFalse(unknown.certain)

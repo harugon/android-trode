@@ -1,6 +1,6 @@
-"""アメリカの施設を、州のまとまりごとに分ける。
+"""大きい国の施設を、地方（アメリカは州、インドネシアは島など）のまとまりごとに分ける。
 
-州の境目は、アプリが「どの州にいるか」を調べるのと同じファイル（us_state_borders.bin）を読む。
+地方の境目は、アプリが「どの地方にいるか」を調べるのと同じファイル（area_borders.bin）を読む。
 データの州の欄は、書き方がまちまちで抜けもあるので使わない。
 """
 from __future__ import annotations
@@ -11,21 +11,21 @@ from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 
-BORDERS = Path(__file__).resolve().parents[2] / "app/src/main/resources/us_state_borders.bin"
+BORDERS = Path(__file__).resolve().parents[2] / "app/src/main/resources/area_borders.bin"
 
 # build_regions.py の区画（0.02 度）。境目のファイルの座標は 1/10000 度
 STEP = 200
 COLUMNS = 20_000
 # 境目の近くにいても両側の施設が見つかるよう、となりへはみ出して入れる区画の数（0.05 度以上）
 MARGIN = 3
-# 間引いた海岸線の外（港・小さな島）は、この区画の数（約30km）までなら近くの州のものとみなす
-COAST = 15
+# 間引いた海岸線の外（港・小さな島）は、近くの地方のものとみなす。どこにも入らなければ、この区画の数（約30km・120km）まで順に広げる
+COASTS = (15, 60)
 
 Spans = dict[int, list[tuple[int, int]]]
 
 
 def read_borders(path: Path = BORDERS) -> dict[str, list[list[tuple[int, int]]]]:
-    """州の符号 → 縁の線（点の並び）。形式は tools/municipalities/pack.py の説明を参照"""
+    """地方の符号（例: US-CA）→ 縁の線（点の並び）。形式は tools/municipalities/pack.py の説明を参照"""
     data = zlib.decompress(path.read_bytes())
     at = 0
 
@@ -63,7 +63,7 @@ def read_borders(path: Path = BORDERS) -> dict[str, list[list[tuple[int, int]]]]
             y += signed()
             line.append((x, y))
         lines.append(line)
-    states = {}
+    areas = {}
     for _ in range(number()):
         number()
         name = text()
@@ -74,8 +74,8 @@ def read_borders(path: Path = BORDERS) -> dict[str, list[list[tuple[int, int]]]]
                 for _ in range(number()):
                     ref = signed()
                     edges.append(lines[ref if ref >= 0 else ~ref])
-        states[name] = edges
-    return states
+        areas[name] = edges
+    return areas
 
 
 def fill(edges: Iterable[list[tuple[int, int]]]) -> Spans:
@@ -136,21 +136,26 @@ def contains(spans: Spans, tile: int) -> bool:
 def split(tiles: Iterable[int], parts: list[dict], borders: Path = BORDERS) -> tuple[dict[str, list[int]], list[int]]:
     """区画を、まとまりごとに分ける。境目の近くの区画は両側に入れる
 
-    @return まとまりの名前 → 区画、どの州からも遠い区画
+    @return まとまりの名前 → 区画、どの地方からも遠い区画
     """
-    lines = read_borders(borders)
-    wanted = [s for p in parts for s in p["states"]]
+    wanted = [a for p in parts for a in p["areas"]]
+    countries = {a[:2] for a in wanted}
+    lines = {a: edges for a, edges in read_borders(borders).items() if a[:2] in countries}
     if sorted(wanted) != sorted(lines):
-        raise ValueError(f"どの州も、ちょうど1つのまとまりに入れてください: {sorted(set(wanted) ^ set(lines)) or '重なりがあります'}")
-    shapes = {p["id"]: [fill(lines[s]) for s in p["states"]] for p in parts}
-    near = {name: widen(s, MARGIN) for name, s in shapes.items()}
-    coast = {name: widen(s, COAST) for name, s in shapes.items()}
+        raise ValueError(f"どの地方も、ちょうど1つのまとまりに入れてください: {sorted(set(wanted) ^ set(lines)) or '重なりがあります'}")
+    shapes = {p["id"]: [fill(lines[a]) for a in p["areas"]] for p in parts}
     result: dict[str, list[int]] = {name: [] for name in shapes}
-    far = []
-    for tile in tiles:
-        names = [n for n, s in near.items() if contains(s, tile)] or [n for n, s in coast.items() if contains(s, tile)]
-        for name in names:
-            result[name].append(tile)
-        if not names:
-            far.append(tile)
-    return result, far
+    left = list(tiles)
+    for margin in (MARGIN, *COASTS):
+        if not left:
+            break
+        near = {name: widen(s, margin) for name, s in shapes.items()}
+        far = []
+        for tile in left:
+            names = [n for n, s in near.items() if contains(s, tile)]
+            for name in names:
+                result[name].append(tile)
+            if not names:
+                far.append(tile)
+        left = far
+    return result, left

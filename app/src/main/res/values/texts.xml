@@ -358,7 +358,7 @@
     <string name="power_saving_settings_for_your_device">Power-saving settings for your device</string>
     <string name="venue_data">Venue data</string>
     <string name="start_recording">Start recording</string>
-    <!-- region/UsStates.kt -->
+    <!-- region/RegionAreas.kt -->
     <string name="state_al">Alabama</string>
     <string name="state_ak">Alaska</string>
     <string name="state_az">Arizona</string>
@@ -410,7 +410,26 @@
     <string name="state_wv">West Virginia</string>
     <string name="state_wi">Wisconsin</string>
     <string name="state_wy">Wyoming</string>
+    <string name="area_id_jw">Jakarta, Bandung, Surabaya and more</string>
+    <string name="area_id_ba">Bali</string>
+    <string name="area_id_sm">Sumatra</string>
+    <string name="area_id_sl">Sulawesi</string>
+    <string name="area_id_ka">Kalimantan</string>
+    <string name="area_id_nu">Nusa Tenggara (Lombok)</string>
+    <string name="area_id_pp">Papua</string>
+    <string name="area_id_ml">Maluku</string>
+    <string name="area_tl_tl">Timor-Leste</string>
+    <string name="area_tr_mr">Marmara (Istanbul)</string>
+    <string name="area_tr_eg">Aegean (İzmir)</string>
+    <string name="area_tr_ca">Central Anatolia (Ankara)</string>
+    <string name="area_tr_md">Mediterranean (Antalya)</string>
+    <string name="area_tr_bs">Black Sea (Trabzon)</string>
+    <string name="area_tr_se">Southeastern Anatolia (Gaziantep)</string>
+    <string name="area_tr_ea">Eastern Anatolia (Van)</string>
     <!-- region/RegionTexts.kt -->
+    <string name="central_east">%1$s (Central and East)</string>
+    <string name="java">%1$s (Java)</string>
+    <string name="outside_java">%1$s (outside Java)</string>
     <string name="midwest">%1$s (Midwest)</string>
     <string name="south">%1$s (South)</string>
     <string name="southeast">%1$s (Southeast)</string>
@@ -420,7 +439,7 @@
     <string name="east">%1$s (East)</string>
     <string name="part_from_the_west">%1$s (part %2$s from the west)</string>
     <string name="show_all_countries">Show all %1$d countries and regions</string>
-    <string name="show_all_states">Show all %1$d states</string>
+    <string name="show_all_areas">Show all %1$d areas</string>
     <string name="couldnt_download_check_your_connection">Couldn\'t download. Check your connection</string>
     <string name="there_isnt_enough_free_space_on_the">There isn\'t enough free space on the device</string>
     <string name="the_downloaded_data_was_damaged_try">The downloaded data was damaged. Try again</string>
@@ -2438,8 +2457,8 @@
     <string name="based_on_mlit_national_land_numerical_2">Based on MLIT \"National Land Numerical Information (Administrative Areas)\" (used on this device)</string>
     <string name="country_borders_natural_earth">Country borders (Natural Earth)</string>
     <string name="made_with_natural_earth_public_domain">Made with Natural Earth (public domain), modified (used on this device)</string>
-    <string name="us_state_borders">US state borders (U.S. Census Bureau)</string>
-    <string name="made_with_us_census_borders">Made with U.S. Census Bureau Cartographic Boundary Files (public domain), modified (used on this device)</string>
+    <string name="area_borders">Borders of states and regions (U.S. Census Bureau, Natural Earth)</string>
+    <string name="made_with_area_borders">Made with U.S. Census Bureau Cartographic Boundary Files and Natural Earth (both public domain), modified (used on this device)</string>
     <string name="railways_and_stations_in_japan_national">Railways and stations in Japan (National Land Numerical Information)</string>
     <string name="based_on_mlit_national_land_numerical_3">Based on MLIT \"National Land Numerical Information (Railways)\" (CC BY 4.0) (used on this device)</string>
     <string name="gemini_nano_ml_kit">Gemini Nano (ML Kit)</string>

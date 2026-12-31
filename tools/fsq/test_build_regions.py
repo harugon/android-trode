@@ -6,9 +6,9 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
+import areas
 import build_regions
 import merge_catalog
-import states
 
 try:
     import duckdb
@@ -118,7 +118,7 @@ class BuildTest(unittest.TestCase):
         self.assertIn("Attu", [row[3] for row in read(self.dir / "us-west.fsqp")])
         self.assertFalse((self.dir / "us.fsqp").exists())
 
-    def test_州のまとまりを書いた国は_そのとおりに分ける(self):
+    def test_地方のまとまりを書いた国は_そのとおりに分ける(self):
         parts = json.loads(build_regions.GROUPS.read_text(encoding="utf-8"))["groups"][1]["parts"]
         # ポートランドの川の両岸と、州境のセントルイス（東はイリノイ）・メンフィス（南はミシシッピ）
         spots = {"1": (45.5152, -122.6784), "2": (45.6387, -122.6615), "3": (38.6270, -90.1994), "4": (35.1495, -90.0490),
@@ -130,7 +130,7 @@ class BuildTest(unittest.TestCase):
         with mock.patch.object(build_regions, "MAX_SKIPPED_RATIO", 0.5):
             packs = build_regions.build(self.con, group, "2026-12-17", self.dir, 10**9)
         self.assertEqual(["us-west", "us-midwest", "us-south", "us-southeast", "us-northeast"], [p["id"] for p in packs])
-        self.assertEqual([p["states"] for p in parts], [p["states"] for p in packs])
+        self.assertEqual([p["areas"] for p in parts], [p["areas"] for p in packs])
         found = {p["part"]: {row[3] for row in read(self.dir / f"{p['id']}.fsqp")} for p in packs}
         self.assertEqual({"west": {"Attu", "1", "2"}, "midwest": {"3"}, "south": {"4", "8"}, "southeast": {"5", "6", "7"}, "northeast": {"7"}},
                          found, "境目の近く（ワシントンD.C.）は両側に入れ、沖の施設は除く")
@@ -140,9 +140,20 @@ class BuildTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "見直して"):
             build_regions.build(self.con, group, "2026-12-17", self.dir, 1)
 
-    def test_州のまとまりは_どの州も1度だけ(self):
+    def test_地方のまとまりは_どの地方も1度だけ(self):
         with self.assertRaisesRegex(ValueError, "WA"):
-            states.split([], [{"id": "west", "states": [s for s in states.read_borders() if s != "WA"]}])
+            areas.split([], [{"id": "west", "areas": [a for a in areas.read_borders() if a != "US-WA"]}])
+
+    def test_地方のまとまりには_その国だけを書く(self):
+        spots = {"1": ("ID", -6.2088, 106.8456), "2": ("ID", -8.6705, 115.2126), "3": ("TL", -8.5569, 125.5603), "4": ("ID", -5.60, 106.56)}
+        self.con.execute("DELETE FROM places")
+        for i, (country, lat, lng) in spots.items():
+            self.con.execute("INSERT INTO places VALUES (?, ?, ?, ?, NULL, ?, ?)", [lat, lng, i * 24, i, country, lng])
+        java, others = build_regions.build(self.con, build_regions.group_of("id"), "2026-12-17", self.dir, 10**9)
+        self.assertEqual([["ID"], ["ID", "TL"]], [java["countries"], others["countries"]])
+        found = [{row[3] for row in read(self.dir / f"{p['id']}.fsqp")} for p in (java, others)]
+        self.assertLessEqual({"1", "4"}, found[0], "沖のプラウスリブ（ジャカルタの島）も入れる")
+        self.assertEqual({"2", "3"}, found[1] - {"4"})
 
     def test_3つで足りなければ番号で分ける(self):
         whole = self.build(10**9)[0]["size"]

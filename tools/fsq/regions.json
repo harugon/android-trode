@@ -2,16 +2,19 @@
   "groups": [
     {"id": "jp", "countries": ["JP"]},
     {"id": "us", "countries": ["US"], "parts": [
-      {"id": "west", "states": ["CA", "WA", "NV", "HI", "AZ", "CO", "OR", "UT", "NM", "ID", "MT", "AK", "WY"]},
-      {"id": "midwest", "states": ["IL", "OH", "MI", "MN", "IN", "WI", "MO", "IA", "KS", "NE", "SD", "ND"]},
-      {"id": "south", "states": ["TX", "TN", "LA", "AL", "OK", "KY", "AR", "MS"]},
-      {"id": "southeast", "states": ["FL", "GA", "NC", "VA", "SC", "WV"]},
-      {"id": "northeast", "states": ["NY", "MA", "PA", "DC", "NJ", "MD", "CT", "ME", "NH", "RI", "DE", "VT"]}
+      {"id": "west", "areas": ["US-CA", "US-WA", "US-NV", "US-HI", "US-AZ", "US-CO", "US-OR", "US-UT", "US-NM", "US-ID", "US-MT", "US-AK", "US-WY"]},
+      {"id": "midwest", "areas": ["US-IL", "US-OH", "US-MI", "US-MN", "US-IN", "US-WI", "US-MO", "US-IA", "US-KS", "US-NE", "US-SD", "US-ND"]},
+      {"id": "south", "areas": ["US-TX", "US-TN", "US-LA", "US-AL", "US-OK", "US-KY", "US-AR", "US-MS"]},
+      {"id": "southeast", "areas": ["US-FL", "US-GA", "US-NC", "US-VA", "US-SC", "US-WV"]},
+      {"id": "northeast", "areas": ["US-NY", "US-MA", "US-PA", "US-DC", "US-NJ", "US-MD", "US-CT", "US-ME", "US-NH", "US-RI", "US-DE", "US-VT"]}
     ]},
     {"id": "east-asia", "countries": ["KR", "TW", "HK", "CN", "MO", "MN", "KP"]},
     {"id": "southeast-asia", "countries": ["TH", "VN", "KH", "LA", "MM"]},
     {"id": "malay", "countries": ["MY", "PH", "SG", "BN"]},
-    {"id": "id", "countries": ["ID", "TL"]},
+    {"id": "id", "countries": ["ID", "TL"], "parts": [
+      {"id": "java", "areas": ["ID-JW"]},
+      {"id": "outside-java", "areas": ["ID-BA", "ID-SM", "ID-SL", "ID-KA", "ID-NU", "ID-PP", "ID-ML", "TL-TL"]}
+    ]},
     {"id": "south-asia", "countries": ["IN", "LK", "PK", "MV", "NP", "BD", "BT", "AF", "IO"]},
     {"id": "oceania", "countries": ["AU", "NZ", "GU", "FJ", "NC", "PF", "MP", "PG", "VU", "WS", "SB", "PW", "FM", "TO", "CK", "AS", "KI", "MH", "NR", "TV", "NU", "NF", "CX", "CC", "WF", "TK", "PN", "UM", "HM", "AQ"]},
     {"id": "ca", "countries": ["CA", "PM"]},
@@ -28,7 +31,10 @@
     {"id": "nordic", "countries": ["SE", "FI", "DK", "NO", "LV", "EE", "LT", "IS", "FO", "GL", "AX", "SJ", "BV"]},
     {"id": "southeast-europe", "countries": ["UA", "GR", "RO", "HR", "BG", "RS", "MK", "CY", "BA", "AL", "MD", "ME", "XK"]},
     {"id": "ru", "countries": ["RU", "BY"]},
-    {"id": "tr", "countries": ["TR"]},
+    {"id": "tr", "countries": ["TR"], "parts": [
+      {"id": "west", "areas": ["TR-MR", "TR-EG"]},
+      {"id": "central-east", "areas": ["TR-CA", "TR-MD", "TR-BS", "TR-SE", "TR-EA"]}
+    ]},
     {"id": "middle-east", "countries": ["SA", "IR", "AE", "KW", "IL", "LB", "QA", "OM", "JO", "BH", "IQ", "SY", "YE", "PS", "KZ", "AZ", "GE", "AM", "UZ", "KG", "TJ", "TM"]},
     {"id": "africa", "countries": ["ZA", "EG", "TN", "KE", "MA", "NG", "MU", "GH", "TZ", "DZ", "SN", "UG", "CI", "ZW", "ZM", "MZ", "AO", "NA", "BW", "ET", "CM", "RW", "SC", "CV", "MG", "LY", "SD", "SS", "SO", "DJ", "ER", "BJ", "BF", "TG", "ML", "NE", "GN", "GM", "SL", "LR", "GW", "GA", "CG", "CD", "GQ", "ST", "CF", "TD", "BI", "MW", "LS", "SZ", "KM", "MR", "SH", "EH", "TF"]}
   ]

@@ -353,7 +353,7 @@
     <string name="power_saving_settings_for_your_device">端末ごとの省電力の設定</string>
     <string name="venue_data">施設データ</string>
     <string name="start_recording">記録を始める</string>
-    <!-- region/UsStates.kt -->
+    <!-- region/RegionAreas.kt -->
     <string name="state_al">アラバマ</string>
     <string name="state_ak">アラスカ</string>
     <string name="state_az">アリゾナ</string>
@@ -405,7 +405,26 @@
     <string name="state_wv">ウェストバージニア</string>
     <string name="state_wi">ウィスコンシン</string>
     <string name="state_wy">ワイオミング</string>
+    <string name="area_id_jw">ジャカルタ・バンドン・スラバヤなど</string>
+    <string name="area_id_ba">バリ</string>
+    <string name="area_id_sm">スマトラ</string>
+    <string name="area_id_sl">スラウェシ</string>
+    <string name="area_id_ka">カリマンタン</string>
+    <string name="area_id_nu">ヌサトゥンガラ（ロンボクなど）</string>
+    <string name="area_id_pp">パプア</string>
+    <string name="area_id_ml">マルク</string>
+    <string name="area_tl_tl">東ティモール</string>
+    <string name="area_tr_mr">マルマラ（イスタンブールなど）</string>
+    <string name="area_tr_eg">エーゲ海（イズミルなど）</string>
+    <string name="area_tr_ca">中央アナトリア（アンカラなど）</string>
+    <string name="area_tr_md">地中海（アンタルヤなど）</string>
+    <string name="area_tr_bs">黒海（トラブゾンなど）</string>
+    <string name="area_tr_se">南東アナトリア（ガズィアンテプなど）</string>
+    <string name="area_tr_ea">東アナトリア（ワンなど）</string>
     <!-- region/RegionTexts.kt -->
+    <string name="central_east">%1$s（中部・東部）</string>
+    <string name="java">%1$s（ジャワ島）</string>
+    <string name="outside_java">%1$s（ジャワ島以外）</string>
     <string name="midwest">%1$s（中西部）</string>
     <string name="south">%1$s（南部）</string>
     <string name="southeast">%1$s（南東部）</string>
@@ -415,7 +434,7 @@
     <string name="east">%1$s（東部）</string>
     <string name="part_from_the_west">%1$s（西から %2$s）</string>
     <string name="show_all_countries">入っている国と地域をすべて見る（%1$d）</string>
-    <string name="show_all_states">入っている州をすべて見る（%1$d）</string>
+    <string name="show_all_areas">入っている地方をすべて見る（%1$d）</string>
     <string name="couldnt_download_check_your_connection">ダウンロードできませんでした。通信状況を確認してください</string>
     <string name="there_isnt_enough_free_space_on_the">端末の空き容量が足りません</string>
     <string name="the_downloaded_data_was_damaged_try">受け取ったデータが壊れていました。もう一度お試しください</string>
@@ -2408,8 +2427,8 @@
     <string name="based_on_mlit_national_land_numerical_2">国土交通省「国土数値情報（行政区域データ）」を加工（端末の中で使う）</string>
     <string name="country_borders_natural_earth">国の境界（Natural Earth）</string>
     <string name="made_with_natural_earth_public_domain">Made with Natural Earth（パブリックドメイン）を加工（端末の中で使う）</string>
-    <string name="us_state_borders">アメリカの州の境界（米国国勢調査局）</string>
-    <string name="made_with_us_census_borders">U.S. Census Bureau の Cartographic Boundary Files（パブリックドメイン）を加工（端末の中で使う）</string>
+    <string name="area_borders">州と地方の境界（米国国勢調査局・Natural Earth）</string>
+    <string name="made_with_area_borders">U.S. Census Bureau の Cartographic Boundary Files と Natural Earth（どちらもパブリックドメイン）を加工（端末の中で使う）</string>
     <string name="railways_and_stations_in_japan_national">鉄道の線路と駅（国土数値情報）</string>
     <string name="based_on_mlit_national_land_numerical_3">国土交通省「国土数値情報（鉄道データ）」（CC BY 4.0）を加工（端末の中で使う）</string>
     <string name="gemini_nano_ml_kit">Gemini Nano（ML Kit）</string>

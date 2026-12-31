@@ -56,7 +56,7 @@ fun RegionChoiceFields(choice: RegionChoice) {
     if (choice.packs.isEmpty()) return
     Column {
         if (choice.packs.size > 1) choice.packs.forEach { pack ->
-            CheckRow(txt(R.string.pack_and_size, RegionTexts.name(pack), RegionTexts.size(pack.size)), pack.id in choice.selected, RegionTexts.states(pack)) {
+            CheckRow(txt(R.string.pack_and_size, RegionTexts.name(pack), RegionTexts.size(pack.size)), pack.id in choice.selected, RegionTexts.areas(pack)) {
                 choice.selected = if (it) choice.selected + pack.id else choice.selected - pack.id
             }
         }

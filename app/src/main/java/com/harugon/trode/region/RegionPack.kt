@@ -19,7 +19,7 @@ import javax.inject.Singleton
  * @property west 1つの国を経度で分けたときの範囲（分けていなければ null）。日付変更線をまたぐ国は -180 より小さい値で持つ
  * @property east 東の端（含まない）
  * @property part 国の中のどこか（west・midwest など。経度で4つ以上に分けたら「1/4」のような西からの番号。分けていなければ null）
- * @property states 州で分けたときの、入っている州（例: CA。分けていなければ空）
+ * @property areas 地方で分けたときの、入っている地方（例: US-CA。名前は [RegionAreas]。分けていなければ空）
  * @property tag 置いてある GitHub Releases のタグ
  * @property size ファイルの大きさ（バイト）
  * @property places 施設の数
@@ -32,7 +32,7 @@ data class RegionPack(
     val west: Double? = null,
     val east: Double? = null,
     val part: String? = null,
-    val states: List<String> = emptyList(),
+    val areas: List<String> = emptyList(),
     val tag: String,
     val sha256: String,
     val size: Long,
@@ -47,8 +47,8 @@ data class RegionPack(
     /** その場所が入っているか */
     fun covers(spot: CountrySpot): Boolean {
         if (spot.country !in countries) return false
-        // 州が分からなければ、国だけで見る
-        if (states.isNotEmpty()) return spot.state == null || spot.state in states
+        // 地方が分からなければ、国だけで見る
+        if (areas.isNotEmpty()) return spot.area == null || spot.area in areas
         if (west == null || east == null) return true
         return sequenceOf(spot.longitude, spot.longitude - 360, spot.longitude + 360).any { it >= west && it < east }
     }
