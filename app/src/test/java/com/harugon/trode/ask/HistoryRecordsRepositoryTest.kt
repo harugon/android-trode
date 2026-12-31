@@ -2,6 +2,7 @@ package com.harugon.trode.ask
 
 import com.harugon.trode.data.local.NoteEntity
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.data.local.TripRouteEntity
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.NoteTags
 import com.harugon.trode.timeline.VehicleKind
@@ -48,6 +49,16 @@ class HistoryRecordsRepositoryTest {
 
         val walk = answer(HistoryQuery(HistorySubject.TRIP, HistoryAsk.DISTANCE, mode = MovementMode.WALKING))
         assertNull("記録のない時間をはさんだ先は、行き先とみなさない", walk.hits.single().place)
+    }
+
+    @Test
+    fun `自動判別がオフの間は、前に地図で調べた路線の名前を使わない`() = runBlocking {
+        val query = HistoryQuery(HistorySubject.TRIP, mode = MovementMode.VEHICLE)
+        val trip = answer(query).hits.single()
+        fixture.db.tripRouteDao().insert(TripRouteEntity(startTime = trip.start, endTime = trip.end, kind = VehicleKind.TRAIN.name, names = "見本線", checkedAt = 0))
+        assertEquals(trip.trip!!.name, answer(query).hits.single().trip!!.name)
+        fixture.settings.setRouteLookupEnabled(true)
+        assertEquals("見本線", answer(query).hits.single().trip!!.name.title)
     }
 
     @Test

@@ -59,7 +59,7 @@ abstract class TripRouteDao {
     @Query("SELECT * FROM trip_routes WHERE endTime > :start AND startTime < :end ORDER BY startTime")
     abstract suspend fun getOverlapping(start: Long, end: Long): List<TripRouteEntity>
 
-    /** すべての照合結果の、乗り物と名前（経路と手がかりは大きいので読まない。「ここにいつ来た」の通過の行に使う） */
+    /** すべての照合結果の、乗り物と名前（経路と手がかりは大きいので読まない。画面からは、設定を確かめる SectionKindRepository.savedRoutes で読む） */
     @Query("SELECT routeId, startTime, endTime, kind, names, checkedAt, NULL AS path, NULL AS evidence FROM trip_routes ORDER BY startTime")
     abstract suspend fun getAllNames(): List<TripRouteEntity>
 

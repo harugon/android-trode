@@ -62,7 +62,7 @@ class CommuteFixture(useWifi: Boolean = false) : AutoCloseable {
         }
     }
 
-    val rails = RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock)
+    val rails = RailRepository(sections, db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock)
 
     val quality = QualityRepository(
         timeline, db.locationDao(),

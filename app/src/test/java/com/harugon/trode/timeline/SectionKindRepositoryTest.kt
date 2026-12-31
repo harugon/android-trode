@@ -77,6 +77,21 @@ class SectionKindRepositoryTest {
     }
 
     @Test
+    fun `鉄道の画面も、自動判別がオフの間は前に調べた結果を使わず、端末の中の照合だけで決める`() = runBlocking {
+        val day = RailFixtures.day(f.morning(11) to listOf(RailFixtures.Ride("江ノ島電鉄線", "江ノ島電鉄", "藤沢", "鎌倉")))
+        val trip = day.vehicles.single()
+        // 地図との照合で車とした移動は、線路に沿っていても塗らない
+        f.db.tripRouteDao().insert(TripRouteEntity(startTime = trip.startTime, endTime = trip.endTime, kind = VehicleKind.ROAD_VEHICLE.name, names = "", checkedAt = 0))
+        suspend fun ridden() = f.rails.match(listOf(day)) { _, _ -> }.flatMap { it.match.legs }.map { it.from to it.to }
+        assertEquals(emptyList<Any>(), ridden())
+        f.settings.setRouteLookupEnabled(false)
+        assertEquals(listOf("藤沢" to "鎌倉"), ridden())
+        // オンに戻せば、また使う
+        f.settings.setRouteLookupEnabled(true)
+        assertEquals(emptyList<Any>(), ridden())
+    }
+
+    @Test
     fun `調べ直して決めきれなかった移動の、前の結果を根拠に使わない`() = runBlocking {
         fun checked(from: Int, kind: VehicleKind?, at: Long) = TripRouteEntity(
             startTime = f.morning(9) + from * 60_000L, endTime = f.morning(9) + (from + 20) * 60_000L, kind = kind?.name, names = "", checkedAt = at

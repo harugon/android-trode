@@ -266,7 +266,7 @@ class TimelineMaterializerTest {
         recordTrainDay(date)
         materializer.catchUp(maxDays = 31)
         val maps = HeatmapRepository(repository, db.timelineSnapshotDao(), clock)
-        val rails = RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock)
+        val rails = RailRepository(sections(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock)
         suspend fun records() = RailRides.records(rails.network(), rails.match(maps.load(PlacesPeriod.ALL) { _, _ -> }) { _, _ -> }, rails.observeDecisions().first())
 
         val line = records().lines.single()
@@ -318,7 +318,7 @@ class TimelineMaterializerTest {
         val date = LocalDate.now(zone).minusDays(3)
         recordTrainDay(date)
         materializer.catchUp(maxDays = 31)
-        val rails = RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock)
+        val rails = RailRepository(sections(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock)
         kotlinx.coroutines.Dispatchers.setMain(kotlinx.coroutines.Dispatchers.Unconfined)
         try {
             val vm = RailwaysViewModel(androidx.lifecycle.SavedStateHandle(), repository, rails, HeatmapRepository(repository, db.timelineSnapshotDao(), clock))
@@ -349,14 +349,16 @@ class TimelineMaterializerTest {
         }
     }
 
+    private fun sections() = SectionKindRepository(repository, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock)
+
     @Test
     fun `開いた日から戻ると、鉄道・市区町村・ここにいつ来たの一覧を空にせずに、直したことを反映する`() = runBlocking {
         val date = LocalDate.now(zone).minusDays(3)
         recordTrainDay(date)
         materializer.catchUp(maxDays = 31)
-        val rails = RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock)
+        val rails = RailRepository(sections(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock)
         val heatmaps = HeatmapRepository(repository, db.timelineSnapshotDao(), clock)
-        val sections = SectionKindRepository(repository, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock)
+        val sections = sections()
         kotlinx.coroutines.Dispatchers.setMain(kotlinx.coroutines.Dispatchers.Unconfined)
         val collecting = mutableListOf<kotlinx.coroutines.Job>()
         fun <T> watch(states: kotlinx.coroutines.flow.Flow<T>): List<T> = java.util.concurrent.CopyOnWriteArrayList<T>().also { seen ->
@@ -379,10 +381,19 @@ class TimelineMaterializerTest {
                 .let { it.segment as TripSegment }.points.let { it[it.size / 2] }
             val here = HereViewModel(
                 androidx.lifecycle.SavedStateHandle(mapOf(HereViewModel.ARG_LATITUDE to "${middle.latitude}", HereViewModel.ARG_LONGITUDE to "${middle.longitude}")),
-                repository, heatmaps, db.placeDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), sections, clock
+                repository, heatmaps, db.placeDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), sections, clock
             )
             collecting += scope.launch { here.uiState.collect {} }
             val pass = withTimeout(30_000) { here.uiState.first { it.progress == null && it.passCount == 1 } }.rows!!.single { !it.day.isStay }
+            // 前に地図で調べた路線の名前は、自動判別がオンの間だけ使う
+            db.tripRouteDao().insert(com.harugon.trode.data.local.TripRouteEntity(startTime = ride.start, endTime = ride.end, kind = VehicleKind.TRAIN.name, names = "見本線", checkedAt = 0))
+            suspend fun until(names: List<String>) = withTimeout(30_000) { here.uiState.first { state -> state.rows.orEmpty().any { row -> row.passNames.map { it.title } == names } } }
+            settings.setRouteLookupEnabled(true)
+            here.loadPaths()
+            until(listOf("見本線"))
+            settings.setRouteLookupEnabled(false)
+            here.loadPaths()
+            until(pass.passNames.map { it.title })
             var opened: LocalDate? = null
             here.openDay(pass.day) { opened = it.date }
             withTimeout(10_000) { while (opened == null) kotlinx.coroutines.delay(10) }
@@ -418,8 +429,8 @@ class TimelineMaterializerTest {
             StepIntervalRepository(diagnostics), db.vehicleKindCorrectionDao(), db.confirmationDao(),
             com.harugon.trode.diagnostics.JudgementRepository(
                 db.placeDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(),
-                SectionKindRepository(repository, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock),
-                RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), settings, clock, placeMatching(db, clock)
+                sections(),
+                RailRepository(sections(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), settings, clock, placeMatching(db, clock)
             ))
         repeat(5) { i ->
             val time = day.start + i * 60_000L
