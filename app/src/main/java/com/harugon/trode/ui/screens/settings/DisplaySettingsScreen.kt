@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ internal fun DisplaySettingsScreen(
     // 実際に表示しているスタイル（ダークの切り替えを含む）
     val appliedMap = LocalMapSettings.current
     val photosEnabled by viewModel.photosEnabled.collectAsStateWithLifecycle()
+    val screenshotsShown by viewModel.screenshotsShown.collectAsStateWithLifecycle()
 
     var showThemeDialog by rememberSaveable { mutableStateOf(section == SettingsSection.THEME) }
     if (showThemeDialog) {
@@ -153,6 +155,16 @@ internal fun DisplaySettingsScreen(
                         else photoPermissionLauncher.launch(DevicePhotos.PERMISSIONS)
                     }
                 )
+                if (photosEnabled) {
+                    SettingsDivider()
+                    SettingsToggleItem(
+                        icon = Icons.Default.Screenshot,
+                        title = txt(R.string.show_screenshots_too),
+                        subtitle = txt(R.string.show_screenshots_too_note),
+                        checked = screenshotsShown,
+                        onCheckedChange = viewModel::setScreenshotsShown
+                    )
+                }
             }
         }
     }

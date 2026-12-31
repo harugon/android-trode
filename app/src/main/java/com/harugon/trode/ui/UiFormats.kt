@@ -3,6 +3,7 @@ package com.harugon.trode.ui
 import com.harugon.trode.R
 import com.harugon.trode.i18n.txt
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * 画面に出す時間の長さ・距離の書式（タイムライン・区間の詳細・統計・場所の詳細で共通）
@@ -30,6 +31,11 @@ object UiFormats {
             else -> txt(R.string.h_min, minutes / 60, minutes % 60)
         }
     }
+
+    /** 速さの数字（km/h。10 未満は小数1桁、それより速ければ整数に四捨五入。例: 5.6、64） */
+    fun speed(kmh: Double): String =
+        // 四捨五入して 10.0 になる速さは、10 と書く
+        if (kmh < 9.95) String.format(Locale.US, "%.1f", kmh) else kmh.roundToInt().toString()
 
     /**
      * 距離（1km 未満は m の整数、それより長ければ km の小数1桁。例: 850m、4.2km）

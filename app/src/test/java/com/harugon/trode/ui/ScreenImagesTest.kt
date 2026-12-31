@@ -324,6 +324,32 @@ class ScreenImagesTest {
         save(name, bitmap)
     }
 
+    /** 駅で乗り降りする1日（住所・乗った駅と降りた駅・名前なし・確認のボタンが出る） */
+    private val commute = listOf(
+        visit(at(8, 21), at(12, 10), "見本市港町２丁目", 6).copy(isPlaceNamed = false, needsPlaceName = true, address = "千葉県見本市港町２丁目３−１０"),
+        trip(at(8, 17), at(8, 21), MovementMode.WALKING, 332.0, 5.6),
+        trip(at(7, 51), at(8, 17), MovementMode.VEHICLE, 24_300.0, 56.0, VehicleKind.TRAIN, "しおさい線 → みなと線 経由").copy(railSpan = "見本中央 → 見本国際空港"),
+        trip(at(7, 36), at(7, 46), MovementMode.VEHICLE, 10_600.0, 63.6, VehicleKind.TRAIN, "しおさい線 経由").copy(railSpan = "西見本 → 見本中央"),
+        visit(at(7, 25), at(7, 36), "西見本駅", 7, "駅", PlaceKind.TRANSIT).copy(isPlaceNamed = false, address = "千葉県見本市市橋４丁目１４−２０"),
+        trip(at(7, 20), at(7, 25), MovementMode.VEHICLE, 2_300.0, 29.0),
+        visit(at(6, 0), at(7, 20), "自宅", 1, category = "HOME").copy(address = "千葉県見本市大菅北２１−７")
+    )
+
+    @Composable
+    private fun Commute() = Surface {
+        TimelineList(items = commute, onEdit = {}, checks = commute.filter { it.mode == MovementMode.VEHICLE && it.vehicleKind == null }.associate { (it.kind to it.startTime) to QualityKind.VEHICLE })
+    }
+
+    @Test
+    fun `駅で乗り降りする1日`() = shoot("commute", dark = false) { Commute() }
+
+    @Test
+    fun `駅で乗り降りする1日（ダーク）`() = shoot("commute-dark", dark = true) { Commute() }
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w320dp-h1200dp-xhdpi", fontScale = 2f)
+    fun `狭い画面と大きな文字の、駅で乗り降りする1日`() = shoot("commute-narrow", dark = false) { Commute() }
+
     @Test
     fun `移動手段ごとの跡`() = shoot("tracks", dark = false) {
         Home(

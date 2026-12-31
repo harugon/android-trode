@@ -233,6 +233,17 @@ class MainViewModelSectionTest {
     }
 
     @Test
+    fun `施設の名前が付いた滞在には、名前を付けるよう促さない`() = runBlocking<Unit> {
+        f.db.placeDao().updatePoi(1, "見本駅", "railway=station", null, attemptedAt = 1)
+        open()
+        val stays = withTimeout(20_000) {
+            model.timelineItems.first { items -> items.filter { it.isVisit }.mapNotNull { it.placeId }.containsAll(listOf(1L, 2L)) }
+        }.filter { it.isVisit }.associateBy { it.placeId }
+        assertEquals("見本駅" to false, stays.getValue(1L).let { it.placeName to it.needsPlaceName })
+        assertTrue(stays.getValue(2L).needsPlaceName)
+    }
+
+    @Test
     fun `滞在から付けた名前を元に戻すと、一緒に付けた「正しい」も外れる`() = runBlocking<Unit> {
         val notices = Channel<EditNotice>(Channel.UNLIMITED)
         f.scope.launch(Dispatchers.Unconfined) { model.notices.collect { notices.send(it) } }

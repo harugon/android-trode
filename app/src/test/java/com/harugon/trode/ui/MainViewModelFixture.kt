@@ -39,7 +39,7 @@ fun CommuteFixture.mainViewModel(saved: SavedStateHandle, requests: TimelineRequ
         DevicePhotos(context, db.photoOverrideDao(), photos), photos,
         TripRouteNamer(context, db.tripRouteDao(), settings, scope, clock, offlineOverpass(clock), db.vehicleKindCorrectionDao(), PressureSampleStore(db.pressureSampleDao(), clock)),
         sections, clock, ReplayPreferencesStore(context), NoteRepository(db.noteDao(), materializer), PlaceImageFetcher(db.placeDao(), clock),
-        RailRepository(db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), WifiTrialSettings(context),
+        RailRepository(sections, db.vehicleKindCorrectionDao(), db.importedSegmentDao(), db.railDecisionDao(), clock), WifiTrialSettings(context),
         PressureSampleStore(db.pressureSampleDao(), clock), LocalZones(CountryFinder())
     )
 }

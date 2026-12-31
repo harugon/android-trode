@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.harugon.trode.R
 import com.harugon.trode.data.local.ImportedSegmentDao
 import com.harugon.trode.data.local.PlaceDao
-import com.harugon.trode.data.local.TripRouteDao
 import com.harugon.trode.data.local.VehicleKindCorrectionDao
 import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.AppClock
@@ -82,7 +81,6 @@ class HereViewModel @Inject constructor(
     private val timelineRepository: TimelineRepository,
     private val heatmaps: HeatmapRepository,
     private val placeDao: PlaceDao,
-    private val tripRouteDao: TripRouteDao,
     private val correctionDao: VehicleKindCorrectionDao,
     private val importedSegmentDao: ImportedSegmentDao,
     private val sectionKinds: SectionKindRepository,
@@ -146,7 +144,7 @@ class HereViewModel @Inject constructor(
                         if (before == null) paths.value = Loading.Running(txt(R.string.checking_the_days_you_passed_days, done, total))
                     }
                     val names = PassNames(
-                        tripRouteDao.getAllNames(),
+                        sectionKinds.savedRoutes(),
                         correctionDao.getOverlapping(0, Long.MAX_VALUE),
                         importedSegmentDao.getAllTrips(),
                         sectionEstimates(),

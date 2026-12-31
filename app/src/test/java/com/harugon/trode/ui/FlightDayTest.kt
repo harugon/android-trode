@@ -249,7 +249,7 @@ class FlightDayTest {
     @Test
     fun `取り込んだ船・飛行機は、統計でも検索でも船・飛行機になり、0時をまたいでも1回と数える`() = runBlocking<Unit> {
         val history = HistoryRecordsRepository(
-            f.timeline, f.db.placeDao(), f.db.noteDao(), f.db.tripRouteDao(), f.db.vehicleKindCorrectionDao(), f.db.importedSegmentDao(), f.sections, f.clock
+            f.timeline, f.db.placeDao(), f.db.noteDao(), f.db.vehicleKindCorrectionDao(), f.db.importedSegmentDao(), f.sections, f.clock
         )
         suspend fun found(kind: VehicleKind) =
             history.answer(HistoryQuery(HistorySubject.TRIP, period = HistoryPeriod.of("期間", f.date(1), f.date(5)), vehicle = kind)).hits.size

@@ -2232,6 +2232,7 @@
     <string name="time_label">Time</string>
     <string name="distance">Distance</string>
     <string name="via_3">Via</string>
+    <string name="rail_section">Section</string>
     <string name="car_or_train_2">Car or train</string>
     <string name="not_decided_from_the_map">Not decided from the map</string>
     <string name="car_from_the_android_auto_connection">Car, from the Android Auto connection</string>
@@ -2545,6 +2546,8 @@
     <string name="shows_photos_with_the_stays_and_trips">Shows photos with the stays and trips when they were taken (the location in photos isn\'t used)</string>
     <string name="only_the_photos_you_selected_are_allowed">Only the photos you selected are allowed. To show others too, choose \"Allow all\" in the app permissions</string>
     <string name="photos_are_shown_with_the_stays_and">Photos are shown with the stays and trips when they were taken. Tap a photo to remove it</string>
+    <string name="show_screenshots_too">Show screenshots too</string>
+    <string name="show_screenshots_too_note">Also shows images in the Screenshots folder. When off, only other photos such as camera shots are shown</string>
     <!-- ui/screens/settings/MapStyleScreen.kt -->
     <string name="the_samples_show_the_area_around_tokyo">The samples show the area around Tokyo Station (zoom %1$s). Your location isn\'t used for samples. The source on the map (i button) and the Mapbox logo are always shown because the map terms require it.</string>
     <string name="current_map">Current map</string>
@@ -2717,7 +2720,7 @@
     <string name="color_palette_dynamic_color">color palette dynamic color</string>
     <string name="mapbox_token_access_key_gsi_dark_map">Mapbox token access key GSI dark map color</string>
     <string name="place_names_japanese_local_language">place names Japanese local language English device language</string>
-    <string name="photo_image_album">photo image album</string>
+    <string name="photo_image_album">photo image album screenshot</string>
     <string name="house_office_company">house office company</string>
     <string name="automatic_venue_names_and_search_source">Automatic venue names and search source</string>
     <string name="poi_openstreetmap_openpoi_fsq_foursquare">POI OpenStreetMap OpenPOI FSQ Foursquare on device shop station</string>

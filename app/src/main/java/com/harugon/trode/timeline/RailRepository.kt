@@ -3,7 +3,6 @@ package com.harugon.trode.timeline
 import com.harugon.trode.data.local.ImportedSegmentDao
 import com.harugon.trode.data.local.RailDecisionDao
 import com.harugon.trode.data.local.RailDecisionEntity
-import com.harugon.trode.data.local.TripRouteDao
 import com.harugon.trode.data.local.VehicleKindCorrectionDao
 import com.harugon.trode.time.AppClock
 import dagger.hilt.android.scopes.ActivityRetainedScoped
@@ -22,10 +21,11 @@ import javax.inject.Inject
  * 同梱した線路と、日ごとに乗った鉄道
  *
  * 線路との照らし合わせはすべて端末の中で行い、何も送らない。結果は画面を開いている間だけメモリに持つ。
+ * 「電車・車の自動判別」がオフでも調べる（前に地図で見分けた結果を材料に使わないだけ）。
  */
 @ActivityRetainedScoped
 class RailRepository @Inject constructor(
-    private val routes: TripRouteDao,
+    private val sections: SectionKindRepository,
     private val corrections: VehicleKindCorrectionDao,
     private val imported: ImportedSegmentDao,
     private val decisions: RailDecisionDao,
@@ -96,7 +96,7 @@ class RailRepository @Inject constructor(
         val matcher = RailMatcher(network())
         val zone = clock.zone()
         val kinds = VehicleKinds(
-            routes.getAllNames(), corrections.getAll(), imported.getAllTrips(), CarLinks(corrections.getCarLinks(0, Long.MAX_VALUE))
+            sections.savedRoutes(), corrections.getAll(), imported.getAllTrips(), CarLinks(corrections.getCarLinks(0, Long.MAX_VALUE))
         )
         return lock.withLock {
             withContext(Dispatchers.Default) {

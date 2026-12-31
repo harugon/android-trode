@@ -104,6 +104,11 @@ class SettingsViewModel @Inject constructor(
     /** 写真をタイムラインに出すか */
     val photosEnabled: StateFlow<Boolean> = photoSettingsStore.enabled
 
+    /** スクリーンショットもタイムラインに出すか */
+    val screenshotsShown: StateFlow<Boolean> = photoSettingsStore.screenshots
+
+    fun setScreenshotsShown(shown: Boolean) = photoSettingsStore.setScreenshots(shown)
+
     /** 写真を読む権限（すべて・選んだものだけ）。画面に戻るたびに読み直す */
     fun photoAccess(): PhotoAccess = when {
         !devicePhotos.hasAccess() -> PhotoAccess.NONE
