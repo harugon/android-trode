@@ -87,7 +87,9 @@ internal fun regionSuggestionTitle(suggestion: RegionSuggestion?): String = when
 internal fun regionSuggestionBody(suggestion: RegionSuggestion?): String = when (suggestion) {
     is RegionSuggestion.Install -> {
         val single = suggestion.packs.singleOrNull()
-        txt(R.string.with_the_venue_data_for_trode_finds_the, countryName(suggestion.country)) +
+        // 国の一部のデータを勧めるときは、国全体のデータに見えないよう、どこかと、入っている州や地方も書く
+        txt(R.string.with_the_venue_data_for_trode_finds_the, single?.let { RegionTexts.name(it, suggestion.country) } ?: countryName(suggestion.country)) +
+                (single?.let(RegionTexts::mainAreas)?.let { txt(R.string.the_data_covers, it) } ?: "") +
                 (if (single != null) txt(R.string.the_download_is, RegionTexts.size(single.size)) else txt(R.string.choose_the_areas_you_go_to)) +
                 txt(R.string.it_downloads_in_the_background_so_you)
     }

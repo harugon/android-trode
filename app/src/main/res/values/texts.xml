@@ -427,6 +427,10 @@
     <string name="area_tr_se">Southeastern Anatolia (Gaziantep)</string>
     <string name="area_tr_ea">Eastern Anatolia (Van)</string>
     <!-- region/RegionTexts.kt -->
+    <string name="search_regions">Search countries and states</string>
+    <string name="no_regions_match">No data matches. Search by the name of a country, state or area.</string>
+    <string name="region_includes">Includes %1$s</string>
+    <string name="the_data_covers">"It covers %1$s. "</string>
     <string name="central_east">%1$s (Central and East)</string>
     <string name="java">%1$s (Java)</string>
     <string name="outside_java">%1$s (outside Java)</string>

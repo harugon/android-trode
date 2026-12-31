@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.region.RegionAdvisor.Presence
 import com.harugon.trode.timeline.CountryFinder
 import com.harugon.trode.timeline.CountrySpot
+import com.harugon.trode.ui.components.regionSuggestionBody
 import com.harugon.trode.timeline.CountryMap
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -124,6 +125,46 @@ class RegionPackTest {
         assertEquals(listOf(west, northeast), unknown.packs)
         assertFalse(unknown.certain)
         assertNull("どれかを入れていれば、残りは勧めない", suggest(Presence("US", emptyList()), installed = setOf("us-west")))
+    }
+
+    @Test
+    fun `どれが要るか分からずに答えたら、もう選ばせず、行った場所の分だけを一度勧める`() {
+        val unknown = suggest(Presence("US", emptyList())) as RegionSuggestion.Install
+        val inNewYork = Presence("US", listOf(spot("US", -74.0, "US-NY")))
+        for (chosen in listOf(listOf(west), emptyList())) {
+            val answered = RegionAdvisor.answerKeys(unknown, chosen)
+            assertNull("同じ選択は出さない", suggest(Presence("US", emptyList()), declined = answered))
+            val next = suggest(inNewYork, declined = answered, installed = chosen.map { it.id }.toSet())
+            assertEquals(RegionSuggestion.Install("US", listOf(northeast), certain = true), next)
+            assertNull("あとで と答えたら、もう勧めない", suggest(inNewYork, declined = answered + RegionAdvisor.answerKeys(next!!, emptyList())))
+        }
+        assertNull("選んで入れ、あとで消したものは勧めない", suggest(Presence("US", listOf(spot("US", -122.4, "US-CA"))), declined = RegionAdvisor.answerKeys(unknown, listOf(west))))
+    }
+
+    @Test
+    fun `国の一部のデータを勧めるときは、どこのデータかと、入っている州を書く`() {
+        val us = regionSuggestionBody(RegionSuggestion.Install("US", listOf(west), certain = true))
+        assertTrue(us, us.startsWith("「アメリカ合衆国（西部）」の施設データ"))
+        assertTrue(us, "入っているのはカリフォルニア・ワシントン州・アラスカです。ダウンロードは 147MB です。" in us)
+        val asia = pack("southeast-asia", "TH", "VN", "KH")
+        assertTrue(regionSuggestionBody(RegionSuggestion.Install("VN", listOf(asia), certain = true)).startsWith("「ベトナム」の施設データ"))
+        assertTrue(regionSuggestionBody(RegionSuggestion.Install("US", listOf(west, northeast), certain = false)).startsWith("「アメリカ合衆国」の施設データ"))
+    }
+
+    @Test
+    fun `国や州の名前で探せる`() {
+        val europe = pack("southeast-europe", "UA", "GR", "RO", "HR", "BG", "CY")
+        val asia = pack("south-asia", "IN", "LK", "IO")
+        val search = RegionSearch(listOf(jp, west, northeast, idWest, asia, europe))
+        fun ids(query: String) = search.search(query).map { it.pack.id }
+        for (query in listOf("アメリカ", "あめりか", "米国", "united states", "USA")) assertEquals(query, listOf("us-west", "us-northeast"), ids(query))
+        assertEquals("名前に出ている国は繰り返さない", emptyList<String>(), search.search("アメリカ").first().names)
+        assertEquals(listOf(RegionSearch.Hit(europe, listOf("キプロス"))), search.search("キプロス"))
+        assertEquals(listOf(RegionSearch.Hit(west, listOf("アラスカ"))), search.search(" ｱﾗｽｶ "))
+        assertEquals("名前が同じ国を先に出す", listOf("south-asia", "id-west"), ids("インド"))
+        val africa = pack("central-africa", "GQ", "CM", "GA", "CG", "GN")
+        assertEquals("赤道ギニアの一部とは見なさない", listOf("ギニア"), RegionSearch(listOf(africa)).search("ギニア").single().names)
+        for (query in listOf("", "・", "存在しない国")) assertEquals(query, emptyList<String>(), ids(query))
     }
 
     @Test

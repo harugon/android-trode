@@ -324,6 +324,8 @@ SIMULATION_RENDER=1 ./gradlew :app:testDebugUnitTest --tests '*TimelineSimulatio
     - 分け方が変わって一覧からなくなったパックは、次に起動したときに端末から消し、新しいパックを勧めます（GitHub 版。Google Play 版は Play に任せます）
     - どこから受け取るかは `RegionPackSource` だけを差し替えます。APK を直接配る版は GitHub Releases（`src/direct`）、Google Play 版は Play Asset Delivery のオンデマンドのパック（`src/play`。`-Ptrode.play=true`）
     - 何を勧めるかは `RegionAdvisor` が、ふだんの国（SIM・言語）と記録した場所のある国から決めます。初回の案内と、アプリを開いたときに一度だけ出し、選ぶまで何も受け取りません
+    - 分けた国で、まだどこへ行くか分からないときは、使う人に選んでもらいます。選ばなかった地方へ行ったら、その地方のデータを一度だけ勧めます
+    - 地域データの画面では、国・州・地方の名前で検索できます（`RegionSearch`）。設定の検索に国の名前を入れても、この画面へ案内します
     - 新しく入ったら、それまでに名前が見つからなかった場所を調べ直します。自分で取り込んだ SQLite があれば、そちらを優先します。
       取り込みは APK を直接配る版だけに出します（`RegionPackSourceFactory.MANUAL_IMPORT`。Google Play 版では、前に取り込んだデータを消すことだけできます）
   - 検索先が FSQ OS Places のとき、どのデータで調べるかは、ユーザーの国ではなく**場所のある国**で決めます（`PlacePoiNamer.sourceFor`）。

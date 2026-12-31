@@ -422,6 +422,10 @@
     <string name="area_tr_se">南東アナトリア（ガズィアンテプなど）</string>
     <string name="area_tr_ea">東アナトリア（ワンなど）</string>
     <!-- region/RegionTexts.kt -->
+    <string name="search_regions">国・州・地方の名前で検索</string>
+    <string name="no_regions_match">一致するデータがありません。国・州・地方の名前で検索してください。</string>
+    <string name="region_includes">%1$sが入っています</string>
+    <string name="the_data_covers">入っているのは%1$sです。</string>
     <string name="central_east">%1$s（中部・東部）</string>
     <string name="java">%1$s（ジャワ島）</string>
     <string name="outside_java">%1$s（ジャワ島以外）</string>

@@ -8,9 +8,15 @@ import java.text.Collator
 object RegionTexts {
     /** 例: 日本・アメリカ合衆国（西部）。国が多ければ、施設の多い [MAX_NAMES] か国だけを出す */
     fun name(pack: RegionPack): String {
-        val names = pack.countries.take(MAX_NAMES).joinToString(txt(R.string.dot_separator)) { countryName(it) }
-        val shown = if (hasMore(pack)) txt(R.string.names_and_others, names) else names
-        return when (pack.part) {
+        val names = shownCountries(pack).joinToString(txt(R.string.dot_separator))
+        return withPart(if (hasMore(pack)) txt(R.string.names_and_others, names) else names, pack)
+    }
+
+    /** ある国に勧めるときの名前。国をまとめたパックでもその国だけを出し、国の一部なら、どこかも添える（例: アメリカ合衆国（西部）） */
+    fun name(pack: RegionPack, country: String): String = withPart(countryName(country), pack)
+
+    private fun withPart(shown: String, pack: RegionPack): String =
+        when (pack.part) {
             "west" -> txt(R.string.west, shown)
             "central" -> txt(R.string.central, shown)
             "east" -> txt(R.string.east, shown)
@@ -25,7 +31,9 @@ object RegionTexts {
             // 4つ以上に分けたとき（例: 1/4）
             else -> txt(R.string.part_from_the_west, shown, pack.part)
         }
-    }
+
+    /** [name] に出す国の名前 */
+    fun shownCountries(pack: RegionPack): List<String> = pack.countries.take(MAX_NAMES).map { countryName(it) }
 
     /** [name] に出していない国があるか */
     fun hasMore(pack: RegionPack): Boolean = pack.countries.size > MAX_NAMES
@@ -46,6 +54,12 @@ object RegionTexts {
 
     /** [mainAreas] に出していない地方があるか */
     fun hasMoreAreas(pack: RegionPack): Boolean = pack.areas.size > MAX_NAMES
+
+    /** 検索で見つかった国や地方（例: キプロスが入っています）。多ければ先頭の [MAX_NAMES] つだけを出す */
+    fun found(names: List<String>): String {
+        val shown = names.take(MAX_NAMES).joinToString(txt(R.string.dot_separator))
+        return txt(R.string.region_includes, if (names.size > MAX_NAMES) txt(R.string.names_and_others, shown) else shown)
+    }
 
     /** 例: 147MB */
     fun size(bytes: Long): String = "${((bytes + 500_000) / 1_000_000).coerceAtLeast(1)}MB"
