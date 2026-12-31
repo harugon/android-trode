@@ -649,6 +649,12 @@ class TimelineRepository @Inject constructor(
     /** [VisitEdits] で作った編集を保存する */
     suspend fun correctVisits(edit: VisitEdit, summary: String): Long = correctVisits(edit.range, edit.corrections, summary)
 
+    /** 離れた滞在をまとめて直す（1件の編集になる） */
+    suspend fun correctVisits(edits: List<VisitEdit>, summary: String): Long = materializer.correctVisits(edits, summary)
+
+    /** 場所の訪問（順不同。0時をまたぐ訪問は、日ごとに分かれている） */
+    suspend fun visitsOf(placeId: Long): List<VisitEntity> = placeDao.getVisitsForPlace(placeId)
+
     /**
      * [range] の移動の一部にした滞在を、滞在に戻す（自動判定に戻す）
      *
@@ -904,16 +910,21 @@ class TimelineRepository @Inject constructor(
      * @return 場所と、名前を付けた編集の ID（もとからある場所なら null）
      */
     suspend fun placeForFacility(latitude: Double, longitude: Double, stayStart: Long, facility: PoiCandidate): Pair<PlaceEntity, Long?> {
+        findFacilityPlace(latitude, longitude, facility)?.let { return it to null }
+        val place = createPlaceAt(latitude, longitude, stayStart)
+        val editId = renamePlace(place.placeId, facility.name, PlaceEntity.CATEGORY_NONE, facility.externalRef(PoiSource.ofType(facility.type)))
+        return (getPlace(place.placeId) ?: place) to editId
+    }
+
+    /** 近くにある、同じ施設 [facility] の場所（なければ null） */
+    suspend fun findFacilityPlace(latitude: Double, longitude: Double, facility: PoiCandidate): PlaceEntity? {
         val source = PoiSource.ofType(facility.type)
         val external = facility.externalRef(source)
         // OpenPOI の ID は座標で、同じ座標の別の施設と重なるので、名前だけで見分ける
         val id = external.id.takeIf { source != PoiSource.OPEN_POI }
-        placesNear(latitude, longitude, SAME_FACILITY_M).firstOrNull { (place, _) ->
+        return placesNear(latitude, longitude, SAME_FACILITY_M).firstOrNull { (place, _) ->
             place.name == facility.name || id != null && place.externalPlace?.let { it.source == external.source && it.id == id } == true
-        }?.let { return it.first to null }
-        val place = createPlaceAt(latitude, longitude, stayStart)
-        val editId = renamePlace(place.placeId, facility.name, PlaceEntity.CATEGORY_NONE, external)
-        return (getPlace(place.placeId) ?: place) to editId
+        }?.first
     }
 
     /** Open Places API の手動検索が使えるか（APIキーが設定されているか） */

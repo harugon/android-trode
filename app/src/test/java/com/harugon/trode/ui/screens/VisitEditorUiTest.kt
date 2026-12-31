@@ -45,6 +45,7 @@ import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.TimeRange
 import com.harugon.trode.timeline.VisitEdit
 import com.harugon.trode.ui.NearbyPoiState
+import com.harugon.trode.ui.NewPlace
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.VisitNeighbors
 import com.harugon.trode.ui.VisitSave
@@ -97,7 +98,7 @@ class VisitEditorUiTest {
     private fun back() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
     @Test
-    fun `編集メニューは変わる範囲ごとに分け、使えない操作はわけを書く`() {
+    fun `編集メニューは場所のことを1つにまとめ、使えない操作はわけを書く`() {
         val log = mutableListOf<String>()
         var item by mutableStateOf(cafe)
         var neighbors by mutableStateOf(VisitNeighbors(home, office))
@@ -106,18 +107,17 @@ class VisitEditorUiTest {
                 item, neighbors,
                 VisitMenuActions(
                     assignPlace = { log += "滞在先" }, retime = { log += "時刻" }, join = { log += "結合" }, split = { log += "分割" }, makeTrip = { log += "移動" },
-                    reset = { log += "自動" }, note = { log += "メモ" }, editPlace = { log += "名前" }, history = { log += "履歴" }
+                    reset = { log += "自動" }, note = { log += "メモ" }, history = { log += "履歴" }
                 ),
                 onClose = { log += "閉じる" }
             )
         }
-        val entries = listOf("滞在先を変更", "時刻を変更", "前後の滞在と結合", "滞在を分割", "移動の一部にする", "メモを書く", "場所の名前・種別", "編集の履歴")
+        val entries = listOf("ここはどこ？", "時刻を変更", "前後の滞在と結合", "滞在を分割", "移動の一部にする", "メモを書く", "編集の履歴")
         for (label in entries) {
             scrollTo(label)
             compose.onNodeWithText(label).assertHeightIsAtLeast(48.dp).performClick()
         }
-        assertEquals(listOf("滞在先", "時刻", "結合", "分割", "移動", "メモ", "名前", "履歴"), log)
-        for (text in listOf("ほかの日の訪問は変わりません", "同じ場所への訪問すべてに反映します")) scrollTo(text)
+        assertEquals(listOf("滞在先", "時刻", "結合", "分割", "移動", "メモ", "履歴"), log)
         compose.onNodeWithText("自動判定に戻す").assertDoesNotExist()
         compose.onNodeWithText("写真を追加").assertDoesNotExist()
 
@@ -131,7 +131,7 @@ class VisitEditorUiTest {
         press("キャンセル")
         assertTrue(log.isEmpty())
         for ((label, reason) in listOf(
-            "前後の滞在と結合" to "結合できる滞在がありません", "滞在を分割" to "2分に満たない滞在は分割できません", "場所の名前・種別" to "場所がまだ決まっていません"
+            "前後の滞在と結合" to "結合できる滞在がありません", "滞在を分割" to "2分に満たない滞在は分割できません"
         )) {
             scrollTo(label)
             compose.onNode(hasText(label) and hasText(reason, substring = true)).assertIsNotEnabled()
@@ -260,7 +260,7 @@ class VisitEditorUiTest {
         val candidates = listOf(place(11, "前の店") to 30.0, place(20, "遠い店").copy(latitude = 35.004) to 440.0)
         val facilities = listOf(PoiCandidate("甲", "fsq:shop", 35.0002, 139.0, 20.0))
         var item by mutableStateOf(cafe)
-        show { AssignPlaceScreen(item, candidates, facilities, onClose = {}, onAnswer = {}, map = map) }
+        show { AssignPlaceScreen(item, candidates, facilities, onClose = {}, onAnswer = { _, _ -> }, map = map) }
         fun pins() = compose.runOnIdle { shown!!.pins.map { it.name to it.number } }
         assertEquals("ほかの場所は、選ぶまで地図に出さない", listOf<Pair<String, Int?>>("前の店" to 1, "甲" to 2), pins())
         assertEquals(listOf(35.0, 139.0, null), shown!!.run { listOf(latitude, longitude, selected) })
@@ -311,7 +311,7 @@ class VisitEditorUiTest {
         var place by mutableStateOf(false)
         tester.setContent {
             Themed {
-                if (place) AssignPlaceScreen(cafe, listOf(place(9, "となりの店") to 40.0), emptyList(), onClose = {}, onAnswer = {})
+                if (place) AssignPlaceScreen(cafe, listOf(place(9, "となりの店") to 40.0), emptyList(), onClose = {}, onAnswer = { _, _ -> })
                 else RetimeVisitScreen(cafe, day, allowed, noPreview, onClose = {}, onSave = { _, _ -> })
             }
         }
@@ -365,8 +365,8 @@ class VisitEditorUiTest {
         // つまみを止めて少し待つと、計算できなかったことが分かる
         compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithText("保存後に自動で決めます").assertExists()
-        scrollTo("続けて後半の滞在先を選ぶ")
-        press("続けて後半の滞在先を選ぶ")
+        scrollTo("続けて後半の場所を選ぶ")
+        press("続けて後半の場所を選ぶ")
         press("11:30 で2件に分割")
         assertEquals(listOf(at(11, 30) to true), done)
     }
@@ -399,8 +399,8 @@ class VisitEditorUiTest {
         val done = mutableListOf<PlaceAnswer>()
         val candidates = listOf(place(11, "前の店") to 30.0, place(12, null) to 40.0) + (13L..20L).map { place(it, "遠い店$it") to it * 50.0 }
         val facilities = listOf("前の店", "甲", "乙", "丙", "丁", "戊").map { PoiCandidate(it, "fsq:shop", 35.0, 139.0, 20.0) }
-        show { AssignPlaceScreen(cafe, candidates, facilities, onClose = {}, onAnswer = { done += it }, allowNotHere = true) }
-        compose.onNodeWithText("滞在先を選んでください").assertIsNotEnabled()
+        show { AssignPlaceScreen(cafe, candidates, facilities, onClose = {}, onAnswer = { answer, _ -> done += answer }, allowNotHere = true) }
+        compose.onNodeWithText("場所を選んでください").assertIsNotEnabled()
         for (name in listOf("前の店", "甲", "乙", "丙")) scrollTo(name)
         compose.onNodeWithText("丁").assertDoesNotExist()
         scrollTo("乙")
@@ -430,7 +430,7 @@ class VisitEditorUiTest {
             PoiCandidate("甲", "openpoi:cafe", 35.0, 139.0, 20.0, isHeld = true), PoiCandidate("乙", "shop=books", 35.0, 139.0, 60.0, isArea = true, isHeld = true),
             PoiCandidate("丙", "openpoi:cafe", 35.0, 139.0, 30.0, isHeld = true), PoiCandidate("丁", "openpoi:cafe", 35.0, 139.0, 40.0, isHeld = true)
         )
-        show { AssignPlaceScreen(cafe, candidates, facilities, onClose = {}, onAnswer = {}) }
+        show { AssignPlaceScreen(cafe, candidates, facilities, onClose = {}, onAnswer = { _, _ -> }) }
         for (text in listOf("甲", "約20m ・ 近くの施設（OpenPOI", "乙", "ほかの場所", "前の店15")) scrollTo(text)
         compose.onNodeWithText("丙").assertDoesNotExist()
     }
@@ -443,7 +443,7 @@ class VisitEditorUiTest {
             Box(modifier.testTag("map"))
         }
         val facilities = (1..9).map { PoiCandidate("店$it", "fsq:shop", 35.0, 139.0, it * 5.0) }
-        show { AssignPlaceScreen(cafe, emptyList(), facilities, onClose = {}, onAnswer = {}, map = map) }
+        show { AssignPlaceScreen(cafe, emptyList(), facilities, onClose = {}, onAnswer = { _, _ -> }, map = map) }
         fun pins() = compose.runOnIdle { shown!!.pins.map { it.name to it.number } }
         val first = (1..4).map { "店$it" to it }
         assertEquals(first, pins())
@@ -469,7 +469,7 @@ class VisitEditorUiTest {
     @Test
     fun `確かめている途中の滞在先には、合っているとも保留するとも答えられる`() {
         val done = mutableListOf<PlaceAnswer>()
-        show { AssignPlaceScreen(cafe, null, emptyList(), onClose = {}, onAnswer = { done += it }, allowNotHere = true, asking = true) }
+        show { AssignPlaceScreen(cafe, null, emptyList(), onClose = {}, onAnswer = { answer, _ -> done += answer }, allowNotHere = true, asking = true) }
         // 候補を読み終える前でも答えられ、「候補なし」とは見せない
         compose.onNodeWithText("候補を探しています…").assertExists()
         compose.onNodeWithText("ほかの場所の記録はありません", substring = true).assertDoesNotExist()
@@ -485,7 +485,7 @@ class VisitEditorUiTest {
     fun `特定できていない滞在先には、合っているとは答えさせず、このままにできる`() {
         val done = mutableListOf<PlaceAnswer>()
         val unknown = cafe.copy(placeName = "見本市見本町", isPlaceUnknown = true)
-        show { AssignPlaceScreen(unknown, emptyList(), emptyList(), onClose = {}, onAnswer = { done += it }, allowNotHere = true, asking = true) }
+        show { AssignPlaceScreen(unknown, emptyList(), emptyList(), onClose = {}, onAnswer = { answer, _ -> done += answer }, allowNotHere = true, asking = true) }
         for (text in listOf("合っている", "現在の候補ではない")) compose.onNodeWithText(text, substring = true).assertDoesNotExist()
         press("見本市見本町")
         press("このままでよい")
@@ -493,26 +493,27 @@ class VisitEditorUiTest {
     }
 
     @Test
-    fun `場所の名前は、同じ場所への訪問すべてに反映することを示し、開いただけでは外へ問い合わせない`() {
+    fun `呼び方は、ほかの訪問も変わることを聞かずに示し、開いただけでは外へ問い合わせない`() {
         val saved = mutableListOf<String?>()
         var searched = 0
         show {
             PlaceEditScreen(
                 cafe, NearbyPoiState.Idle, searchOnOpen = true, onSearchNearby = { searched++ }, onClose = {},
-                onSave = { name, _, _, _ -> saved += name }, onAssignPlace = {}
+                onSave = { name, _, _, _ -> saved += name }, onChoosePlace = {}, otherVisits = 3
             )
         }
         compose.onNodeWithText("変更はありません").assertIsNotEnabled()
+        compose.onAllNodes(hasText("ほかの3回の表示も変わります")).let { assertTrue(it.fetchSemanticsNodes().isNotEmpty()) }
         scrollTo("近くの施設を検索")
         assertEquals(0, searched)
         scrollTo("名前")
         compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("新")
-        press("すべての訪問に反映")
+        press("変更を保存")
         assertEquals(1, saved.size)
         assertTrue("${saved.single()}", saved.single()!!.contains("新"))
         // 名前を直している間は、別の画面へ移って入力を失わないようにする
         scrollTo("この画面の変更を反映するか")
-        compose.onNode(hasText("滞在先を変更")).assertIsNotEnabled()
+        compose.onNode(hasText("ほかの場所から選ぶ")).assertIsNotEnabled()
     }
 
     /** 編集画面で保存したもの */
@@ -542,7 +543,7 @@ class VisitEditorUiTest {
         compose.onNodeWithText("この施設かどうかを選んでください").assertIsNotEnabled()
         press(yes)
         compose.onNodeWithText(yes).assertIsSelected()
-        press("すべての訪問に反映")
+        press("変更を保存")
         assertEquals(listOf(SavedPlace("いつもの店", station, false)), saved)
     }
 
@@ -557,11 +558,93 @@ class VisitEditorUiTest {
     }
 
     @Test
+    fun `前にも来ている場所を別の場所にするときだけ、ほかの訪問も変えるかを聞く`() {
+        val done = mutableListOf<Pair<PlaceAnswer, Boolean?>>()
+        val item = automatic.copy(placeId = 9)
+        var others by mutableStateOf<Int?>(null)
+        show {
+            AssignPlaceScreen(
+                item, listOf(place(11, "前の店") to 30.0), emptyList(), onClose = {}, onAnswer = { answer, every -> done += answer to every },
+                allowNotHere = true, otherVisits = others, onRename = {}
+            )
+        }
+        scrollTo("前の店")
+        press("前の店")
+        compose.onNodeWithText("「前の店」に変更").assertIsNotEnabled()
+        others = 3
+        press("「前の店」に変更")
+        compose.onNodeWithText("ほかの3回も「前の店」ですか？").assertIsDisplayed()
+        compose.onNodeWithText("「見本石油」には、ほかに3回来ています。").assertIsDisplayed()
+        // やめれば、選んだものを残したまま戻る
+        press("キャンセル")
+        assertTrue(done.isEmpty())
+        press("「前の店」に変更")
+        press("はい、全部変える")
+
+        // 新しい場所は、その場で名前を付けられる
+        scrollTo("新しい場所")
+        press("新しい場所")
+        nameField.performTextInput("見本さんの家")
+        press("「見本さんの家」に変更")
+        compose.onNodeWithText("ほかの3回も「見本さんの家」ですか？").assertIsDisplayed()
+        press("いいえ、今回だけ変える")
+
+        // この場所ではない、とだけ答えるときと、来たのが今回だけのときは聞かない
+        scrollTo("現在の候補ではない")
+        press("現在の候補ではない")
+        press("「見本石油」ではないと記録")
+        others = 0
+        scrollTo("前の店")
+        press("前の店")
+        press("「前の店」に変更")
+        assertEquals(
+            listOf(PlaceAnswer.Known(11) to true, PlaceAnswer.New(NewPlace("見本さんの家")) to false, PlaceAnswer.NotHere to null, PlaceAnswer.Known(11) to null), done
+        )
+    }
+
+    @Test
+    fun `一覧にない名前を探してから新しい場所を選ぶと、その名前で登録できる`() {
+        val done = mutableListOf<PlaceAnswer>()
+        val candidates = (11L..16L).map { place(it, "店$it") to it * 20.0 }
+        show { AssignPlaceScreen(cafe, candidates, emptyList(), onClose = {}, onAnswer = { answer, _ -> done += answer }) }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("名前や住所で候補を絞り込む"))
+        nameField.performTextInput("見本さんの家")
+        scrollTo("「見本さんの家」に合う候補はありません")
+        scrollTo("ここを、新しい場所として登録します")
+        compose.onNodeWithText("新しい場所").performClick()
+        press("「見本さんの家」に変更")
+        assertEquals(listOf<PlaceAnswer>(PlaceAnswer.New(NewPlace("見本さんの家"))), done)
+    }
+
+    @Test
+    fun `呼び方の画面でも、別の場所として登録するなら、ほかの訪問も変えるかを聞く`() {
+        val saved = mutableListOf<SavedPlace>()
+        val only = mutableListOf<NewPlace>()
+        show {
+            PlaceEditScreen(
+                automatic, NearbyPoiState.Idle, false, {}, {}, { name, _, external, dismissed -> saved += SavedPlace(name, external, dismissed) },
+                onChoosePlace = null, otherVisits = 2, onOnlyThisTime = { only += it }
+            )
+        }
+        press(no)
+        nameField.performTextInput("見本さんの家")
+        press("別の場所として登録")
+        press("いいえ、今回だけ変える")
+        assertEquals(listOf(NewPlace("見本さんの家")), only)
+        assertTrue(saved.isEmpty())
+        press("別の場所として登録")
+        press("はい、全部変える")
+        assertEquals(listOf(SavedPlace("見本さんの家", null, true)), saved)
+        // 「ここはどこ？」から来たときは、戻れば選べるので出さない
+        compose.onNodeWithText("別の場所だったとき").assertDoesNotExist()
+    }
+
+    @Test
     fun `施設を指す名前なら、聞かずに保存できる`() {
         val saved = editPlace(automatic)
         nameField.performTextInput("見本石油 駅前")
         compose.onNodeWithText(yes).assertIsSelected()
-        press("すべての訪問に反映")
+        press("変更を保存")
         assertEquals(listOf(SavedPlace("見本石油 駅前", null, false)), saved)
     }
 
@@ -578,7 +661,7 @@ class VisitEditorUiTest {
         // 自宅・職場には施設の種類を付けないので、聞かずに保存できる
         item = automatic.copy(placeId = 7, placeUserCategory = PlaceEntity.CATEGORY_WORK, placeCategory = PlaceEntity.CATEGORY_WORK)
         nameField.performTextInput("見本オフィス")
-        compose.onNodeWithText("すべての訪問に反映").assertIsEnabled()
+        compose.onNodeWithText("変更を保存").assertIsEnabled()
     }
 
     @Test
@@ -587,7 +670,7 @@ class VisitEditorUiTest {
         compose.onNodeWithText(yes).assertDoesNotExist()
         scrollTo("施設名を自動で調べる")
         press("施設名を自動で調べる")
-        press("すべての訪問に反映")
+        press("変更を保存")
         assertEquals(listOf(SavedPlace("見本さんの家", null, false)), saved)
     }
 
@@ -602,7 +685,7 @@ class VisitEditorUiTest {
         }
         val edit = compose.onNode(androidx.compose.ui.test.hasContentDescription("喫茶ノラ（", substring = true) and androidx.compose.ui.test.hasClickAction())
         edit.assertTouchHeightIsEqualTo(48.dp).assertTouchWidthIsEqualTo(48.dp).performClick()
-        compose.onNodeWithText("滞在先を確認", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("場所を確認", useUnmergedTree = true).performClick()
         compose.onNode(hasText("喫茶ノラ")).performClick()
         assertEquals(listOf("編集 VISIT", "確認 喫茶ノラ PLACE", "詳細 VISIT"), log)
         compose.onNodeWithText("移動手段を確認").assertDoesNotExist()
@@ -615,10 +698,10 @@ class VisitEditorUiTest {
             Triple("時刻を変更", "変更はありません") { RetimeVisitScreen(cafe, day, allowed, noPreview, {}, { _, _ -> }) },
             Triple("滞在を分割", "で2件に分割") { SplitVisitScreen(cafe, day, noPreview, {}, { _, _ -> }) },
             Triple("滞在を結合", "の1件に結合") { JoinVisitsScreen(cafe, day.take(3), day.drop(2), {}, { _, _ -> }) },
-            Triple("滞在先を変更", "滞在先を選んでください") { AssignPlaceScreen(cafe, candidates, emptyList(), {}, {}, allowNotHere = true, asking = true) },
-            Triple("場所の名前・種別", "変更はありません") { PlaceEditScreen(automatic, NearbyPoiState.Idle, false, {}, {}, { _, _, _, _ -> }, {}) }
+            Triple("ここはどこ？", "場所を選んでください") { AssignPlaceScreen(cafe, candidates, emptyList(), {}, { _, _ -> }, allowNotHere = true, asking = true) },
+            Triple("呼び方・種別を変える", "変更はありません") { PlaceEditScreen(automatic, NearbyPoiState.Idle, false, {}, {}, { _, _, _, _ -> }, {}) }
         )
-        val ends = listOf("変更できるのは", "続けて後半の滞在先を選ぶ", "後から取り消せます", "変わるのはこの滞在だけです", "この場所の名前はそのまま")
+        val ends = listOf("変更できるのは", "続けて後半の場所を選ぶ", "後から取り消せます", "今回は保留する", "前に行った場所や")
         var index by mutableStateOf(0)
         show { androidx.compose.runtime.key(index) { screens[index].third() } }
         for ((scale, i) in listOf(1f, 1.6f, 2f).flatMap { scale -> screens.indices.map { scale to it } }) {

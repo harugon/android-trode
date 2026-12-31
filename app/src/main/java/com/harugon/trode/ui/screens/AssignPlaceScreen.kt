@@ -1,14 +1,19 @@
 package com.harugon.trode.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -19,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +41,7 @@ import com.harugon.trode.i18n.txt
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.PoiSource
+import com.harugon.trode.ui.NewPlace
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.UiFormats
 import com.harugon.trode.ui.VisitSave
@@ -50,8 +57,8 @@ internal sealed interface PlaceAnswer {
     /** 端末内のデータの、近くの施設 */
     data class Facility(val poi: PoiCandidate) : PlaceAnswer
 
-    /** 滞在の位置に作る、新しい場所 */
-    data object New : PlaceAnswer
+    /** 滞在の位置に登録する、新しい場所 */
+    data class New(val place: NewPlace = NewPlace()) : PlaceAnswer
 
     /** 自動で決めた、現在の滞在先で合っている（特定できていなければ、このままでよい） */
     data object Correct : PlaceAnswer
@@ -70,10 +77,14 @@ private class PlaceRow(
 )
 
 /**
- * 滞在先を変更（タイムラインの編集・「修正する」・記録の確認の、どこから開いても同じもの）
+ * ここはどこ？（タイムラインの編集・「修正する」・記録の確認の、どこから開いても同じもの）
  *
  * 選んだだけでは変わらず、下のボタンで1回だけ保存する。候補の絞り込みは出ている候補の中だけで行い、外へ問い合わせない。
+ * どの訪問を変えるかは先に選ばせず、前にも来ている場所を別の場所にするときだけ、保存する前に聞く（[EveryVisitDialog]）。
  *
+ * @param onAnswer 答えと、ほかの訪問も変えるか（聞かなかったら null）
+ * @param otherVisits 同じ場所へ、ほかに来た回数（null なら数えている途中）
+ * @param onRename 今の場所のまま、呼び方・種別を変える画面へ進む（場所が決まっていないときなどは null）
  * @param candidates 近くの場所と距離（近い順）。null なら読み込み中
  * @param allowNotHere 「今の候補ではない」と答えられるか（自動で決めた場所のときだけ。特定できていない場所には出さない）
  * @param map 候補の上に出す地図（滞在の位置と近くの候補。選んだ候補は、ほかの場所のものでも出す。null なら出さない）
@@ -85,13 +96,15 @@ internal fun AssignPlaceScreen(
     candidates: List<Pair<PlaceEntity, Double>>?,
     facilities: List<PoiCandidate>,
     onClose: () -> Unit,
-    onAnswer: (PlaceAnswer) -> Unit,
+    onAnswer: (PlaceAnswer, everyVisit: Boolean?) -> Unit,
     allowNotHere: Boolean = false,
     asking: Boolean = false,
     save: VisitSave = VisitSave.Idle,
     onReload: () -> Unit = {},
     nested: Boolean = false,
-    map: PlaceMap? = null
+    map: PlaceMap? = null,
+    otherVisits: Int? = 0,
+    onRename: (() -> Unit)? = null
 ) {
     val zone = LocalAppClock.current.zone()
     val current = detailTitle(item)
@@ -99,13 +112,19 @@ internal fun AssignPlaceScreen(
     var query by rememberSaveable(item.startTime) { mutableStateOf("") }
     var showAll by rememberSaveable(item.startTime) { mutableStateOf(false) }
     var showAllNear by rememberSaveable(item.startTime) { mutableStateOf(false) }
+    // 新しい場所の名前（空欄なら、住所で表示する）
+    var newName by rememberSaveable(item.startTime) { mutableStateOf("") }
+    var askEveryVisit by rememberSaveable(item.startTime) { mutableStateOf(false) }
 
     val near = remember(candidates, facilities, item.placeName) { nearRows(candidates, facilities, item.placeName) }
     val others = remember(candidates, near) {
         candidates.orEmpty().map { (place, distance) -> placeRow(place, distance) }.filterNot { row -> near.any { it.key == row.key } }
     }
     val fallback = listOfNotNull(
-        PlaceRow(NEW, txt(R.string.new_place), txt(R.string.create_a_new_place_at_the_position_of), PlaceAnswer.New, txt(R.string.change_to_a_new_place)).takeIf { item.centerLatitude != null },
+        PlaceRow(
+            NEW, txt(R.string.new_place), txt(R.string.register_a_new_place_here), PlaceAnswer.New(NewPlace(newName.trim().ifEmpty { null })),
+            if (newName.isBlank()) txt(R.string.change_to_a_new_place) else txt(R.string.change_to, newName.trim())
+        ).takeIf { item.centerLatitude != null },
         PlaceRow(NOT_HERE, txt(R.string.none_of_the_current_candidates), txt(R.string.record_that_it_wasnt_and_choose_again, current), PlaceAnswer.NotHere, txt(R.string.record_that_it_wasnt, current)).takeIf { allowNotHere && !item.isPlaceUnknown },
         PlaceRow(HOLD, txt(R.string.put_off_for_now), txt(R.string.records_arent_changed_you_can_check_it), PlaceAnswer.Hold, txt(R.string.put_off_for_now)).takeIf { asking }
     )
@@ -131,45 +150,90 @@ internal fun AssignPlaceScreen(
         }
     }
     val radius = remember(item) { stayRadius(item) }
+    fun select(key: String) {
+        // 探した名前が一覧になかったなら、その名前で登録できるようにしておく
+        if (key == NEW && newName.isBlank()) newName = query.trim()
+        selected = key
+    }
 
     EditorScaffold(
-        title = txt(R.string.change_place), subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, changed = picked != null, save = save, onReload = onReload,
-        action = EditorAction(picked?.confirm ?: txt(R.string.choose_where_you_stayed), enabled = picked != null) { picked?.let { onAnswer(it.answer) } },
+        title = txt(R.string.where_is_this), subtitle = visitCaption(item, zone), onClose = onClose, nested = nested, changed = picked != null, save = save, onReload = onReload,
+        // ほかに来た回数を数え終えるまでは、聞かずに保存しないよう待つ
+        action = EditorAction(picked?.confirm ?: txt(R.string.choose_a_place), enabled = picked != null && (otherVisits != null || !movesPlace(picked.answer, item))) {
+            picked?.let { if ((otherVisits ?: 0) > 0 && movesPlace(it.answer, item)) askEveryVisit = true else onAnswer(it.answer, null) }
+        },
         pane = if (map == null || stay == null) null else {
-            { modifier -> map(PlaceMapState(stay.first, stay.second, radius, pins, selected) { if (!save.isBusy) selected = it }, modifier) }
+            { modifier -> map(PlaceMapState(stay.first, stay.second, radius, pins, selected) { if (!save.isBusy) select(it) }, modifier) }
         }
     ) {
         editorSection(txt(R.string.current_place))
-        if (keep != null) rows(listOf(keep), selected) { selected = it }
+        val under = if (onRename != null) 1 else 0
+        if (keep != null) rows(listOf(keep), selected, extra = under) { select(it) }
         else item(key = "current") {
             SegmentedListItem(
-                shapes = ListItemDefaults.segmentedShapes(0, 1), colors = editorItemColors(),
+                shapes = ListItemDefaults.segmentedShapes(0, 1 + under), colors = editorItemColors(),
                 leadingContent = { Icon(placeIcon(item.placeCategory), contentDescription = null, tint = activityStyle(item).contentColor()) },
                 supportingContent = { Text(visitStatus(item)) }
             ) { Text(current) }
+        }
+        if (onRename != null) item(key = "rename") {
+            EditorItem(1, 2, Icons.Default.Edit, txt(R.string.change_name_or_type), null, onRename, trailing = {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+            })
         }
         if (near.size + others.size >= FILTER_FROM) item(key = "filter") { FilterField(query, { query = it }) }
         if (candidates == null) item(key = "loading") { LoadingRow(txt(R.string.looking_for_candidates)) }
         if (nearShown.isNotEmpty()) {
             editorSection(txt(R.string.nearby_candidates))
-            foldedRows(nearShown, if (query.isBlank()) nearVisible else nearShown, selected, "more-near", { showAllNear = true }, ::numberOf) { selected = it }
+            foldedRows(nearShown, if (query.isBlank()) nearVisible else nearShown, selected, "more-near", { showAllNear = true }, ::numberOf) { select(it) }
         }
         if (candidates != null && query.isNotBlank() && nearShown.isEmpty() && othersShown.isEmpty()) {
-            item(key = "none") { EditorNote(txt(R.string.no_candidates_match_if_you_choose_a_new, query.trim())) }
+            item(key = "none") { EditorNote(txt(R.string.no_candidates_match, query.trim())) }
         }
         if (candidates != null && others.isEmpty() && near.isEmpty()) {
             item(key = "empty") { EditorNote(txt(R.string.there_are_no_other_recorded_places)) }
         }
         if (othersShown.isNotEmpty()) {
             editorSection(txt(R.string.other_places), txt(R.string.places_recorded_within_1_km_nearest))
-            foldedRows(othersShown, collapse(othersShown, OTHERS_COUNT, showAll || query.isNotBlank(), selected), selected, "more", { showAll = true }) { selected = it }
+            foldedRows(othersShown, collapse(othersShown, OTHERS_COUNT, showAll || query.isNotBlank(), selected), selected, "more", { showAll = true }) { select(it) }
         }
         if (fallback.isNotEmpty()) {
             editorSection(txt(R.string.not_in_the_list))
-            rows(fallback, selected) { selected = it }
+            rows(fallback, selected, below = { if (it.key == NEW && selected == NEW) NewNameField(newName) { name -> newName = name } }) { select(it) }
         }
-        item(key = "scope") { EditorNote(txt(R.string.only_this_stay_changes_the_places_name)) }
     }
+    if (askEveryVisit && picked != null) EveryVisitDialog(
+        from = current, to = (picked.answer as? PlaceAnswer.New)?.let { it.place.name ?: "" } ?: picked.title, count = otherVisits ?: 0,
+        onDismiss = { askEveryVisit = false }
+    ) { every ->
+        askEveryVisit = false
+        onAnswer(picked.answer, every)
+    }
+}
+
+/** ほかの訪問も変えるかを、聞くことのある答えか（名前のない新しい場所は、外す施設名があるときだけ） */
+private fun movesPlace(answer: PlaceAnswer, item: TimelineItem): Boolean = item.placeId != null && when (answer) {
+    is PlaceAnswer.Known, is PlaceAnswer.Facility -> true
+    is PlaceAnswer.New -> answer.place.name != null || item.autoPoiName != null
+    PlaceAnswer.Correct, PlaceAnswer.NotHere, PlaceAnswer.Hold -> false
+}
+
+/** 新しい場所の名前（登録するときに一緒に付けられるようにする） */
+@Composable
+private fun NewNameField(name: String, onChange: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    // 画面の下の端で選んでも、欄が出たことが分かるように見える所まで送る
+    val shown = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) { shown.bringIntoView() }
+    OutlinedTextField(
+        value = name, onValueChange = onChange, singleLine = true,
+        label = { Text(txt(R.string.name)) },
+        placeholder = { SingleLinePlaceholder(txt(R.string.example_friends_house)) },
+        supportingText = { Text(txt(R.string.if_empty_the_address_is_shown)) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+        modifier = Modifier.bringIntoViewRequester(shown).fillMaxWidth().padding(vertical = 12.dp)
+    )
 }
 
 /** 折りたたんでいる間に出す行（[count] 件と、選んだ行。残りが1件だけなら折りたたまない） */
@@ -192,9 +256,15 @@ private fun LazyListScope.foldedRows(
 }
 
 private fun LazyListScope.rows(
-    rows: List<PlaceRow>, selected: String?, extra: Int = 0, number: (PlaceRow) -> Int? = { null }, onSelect: (String) -> Unit
+    rows: List<PlaceRow>, selected: String?, extra: Int = 0, number: (PlaceRow) -> Int? = { null },
+    below: @Composable (PlaceRow) -> Unit = {}, onSelect: (String) -> Unit
 ) = rows.forEachIndexed { i, row ->
-    item(key = row.key) { ChoiceItem(i, rows.size + extra, row.key == selected, row.title, row.detail, number(row)) { onSelect(row.key) } }
+    item(key = row.key) {
+        Column {
+            ChoiceItem(i, rows.size + extra, row.key == selected, row.title, row.detail, number(row)) { onSelect(row.key) }
+            below(row)
+        }
+    }
 }
 
 /**

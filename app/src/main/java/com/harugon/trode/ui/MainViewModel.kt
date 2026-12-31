@@ -1320,17 +1320,26 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 滞在先を別の場所にする（[placeId] が null なら、滞在の位置に新しい場所を作る）
-     */
-    fun assignPlace(item: TimelineItem, placeId: Long?) = saveVisit(listOf(item)) { (current) ->
-        stayFixes.assignPlace(current, placeId)?.let { EditNotice(txt(R.string.changed_the_place_of_the_stay), it) }
-    }
+    /** [item] と同じ場所へ、ほかに来た回数 */
+    suspend fun otherVisits(item: TimelineItem): Int = stayFixes.otherVisits(item)
 
-    /** 滞在先を、近くの施設 [facility] にする（その施設の場所がなければ作る。元に戻すと、付けた名前も外す） */
-    fun assignFacility(item: TimelineItem, facility: PoiCandidate) = saveVisit(listOf(item)) { (current) ->
-        val edits = stayFixes.assignFacility(current, facility)
-        if (edits.isEmpty()) null else revertible(txt(R.string.changed_the_place_of_the_stay)) { edits.forEach { undoQuietly(it) } }
+    /** 前に行った場所 [placeId] にする（[everyVisit] は、同じ場所へのほかの訪問も変えるか。[StayFixes] を参照） */
+    fun assignPlace(item: TimelineItem, placeId: Long, everyVisit: Boolean? = null) = fixPlace(item) { stayFixes.assignPlace(it, placeId, everyVisit) }
+
+    /** 近くの施設 [facility] にする */
+    fun assignFacility(item: TimelineItem, facility: PoiCandidate, everyVisit: Boolean? = null) =
+        fixPlace(item) { stayFixes.assignFacility(it, facility, everyVisit, shownDateNow()) }
+
+    /** 新しい場所 [place] にする */
+    fun assignNewPlace(item: TimelineItem, place: NewPlace, everyVisit: Boolean? = null) =
+        fixPlace(item) { stayFixes.assignNew(it, place, everyVisit, shownDateNow()) }
+
+    private fun fixPlace(item: TimelineItem, fix: suspend (TimelineItem) -> PlaceFix?) = saveVisit(listOf(item)) { (current) ->
+        fix(current)?.let { done ->
+            revertible(txt(R.string.changed_the_place_of_the_stay)) {
+                _notices.emit(EditNotice(stayFixes.revert(done)?.reason ?: txt(R.string.undone)))
+            }
+        }
     }
 
     /** 編集を取り消す（取り消せないときだけ、理由を知らせる。取り消せたか） */

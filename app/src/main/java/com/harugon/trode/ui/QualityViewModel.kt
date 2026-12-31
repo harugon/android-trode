@@ -177,7 +177,7 @@ class QualityViewModel @Inject constructor(
 
     private val _placeSave = MutableStateFlow<VisitSave>(VisitSave.Idle)
 
-    /** 「滞在先を変更」の画面の保存の状態 */
+    /** 「ここはどこ？」の画面の保存の状態 */
     val placeSave: StateFlow<VisitSave> = _placeSave.asStateFlow()
 
     /** 「滞在先を変更」の画面を閉じた（前の保存の結果を残さない） */
@@ -286,16 +286,19 @@ class QualityViewModel @Inject constructor(
         emptyList()
     }
 
-    /** 「滞在先を変更」の画面で選んだことを保存する（続けて押しても1回だけ。結果は [placeSave] で知らせる） */
-    internal fun answerPlace(one: Picked, answer: PlaceAnswer) {
+    /** 同じ場所へ、ほかに来た回数 */
+    suspend fun otherVisits(issue: QualityIssue): Int = stayFixes.otherVisits(issue.toItem())
+
+    /** 「ここはどこ？」の画面で選んだことを保存する（続けて押しても1回だけ。結果は [placeSave] で知らせる。[everyVisit] は [StayFixes] を参照） */
+    internal fun answerPlace(one: Picked, answer: PlaceAnswer, everyVisit: Boolean? = null) {
         if (_placeSave.value.isBusy) return
         _placeSave.value = VisitSave.Saving
         viewModelScope.launch {
             _placeSave.value = try {
                 val message = when (answer) {
-                    is PlaceAnswer.Known -> assignPlace(one.issue, answer.placeId)
-                    is PlaceAnswer.Facility -> assignFacility(one.issue, answer.poi)
-                    PlaceAnswer.New -> assignPlace(one.issue, null)
+                    is PlaceAnswer.Known -> fixed(stayFixes.assignPlace(one.issue.toItem(), answer.placeId, everyVisit))
+                    is PlaceAnswer.Facility -> fixed(stayFixes.assignFacility(one.issue.toItem(), answer.poi, everyVisit, one.date))
+                    is PlaceAnswer.New -> fixed(stayFixes.assignNew(one.issue.toItem(), answer.place, everyVisit, one.date))
                     PlaceAnswer.NotHere -> rejectPlace(one)
                     PlaceAnswer.Correct -> if (one.issue.isPlaceUnknown) keptUnknown(one) else confirmed(listOf(one))
                     PlaceAnswer.Hold -> held(listOf(one))
@@ -313,10 +316,9 @@ class QualityViewModel @Inject constructor(
         }
     }
 
-    /** 滞在先を、近くの施設 [facility] にする（元に戻すと、付けた名前も外す） */
-    private suspend fun assignFacility(issue: QualityIssue, facility: PoiCandidate): QualityMessage? {
-        val edits = stayFixes.assignFacility(issue.toItem(), facility)
-        return if (edits.isEmpty()) null else changed(txt(R.string.changed_the_place_of_the_stay)) { edits.forEach { undo(it) } }
+    /** 場所を直した知らせ（元に戻すと、一緒に付けた名前と印も外す） */
+    private fun fixed(fix: PlaceFix?): QualityMessage? = fix?.let {
+        changed(txt(R.string.changed_the_place_of_the_stay)) { stayFixes.revert(it)?.let { blocked -> _messages.emit(QualityMessage(blocked.reason)) } }
     }
 
     /** 現在の候補ではない（どこかは分からない）、と決めて選び直す */
@@ -325,10 +327,6 @@ class QualityViewModel @Inject constructor(
         val rejection = issue.placeId?.let { timeline.rejectPlace(one.date, TimeRange(issue.start, issue.end), it) } ?: return null
         return changed(txt(R.string.noted_that_it_wasnt, issue.title)) { timeline.undoRejection(rejection) }
     }
-
-    /** 滞在先を選び直す（[placeId] が null なら、滞在の位置に新しい場所を作る） */
-    private suspend fun assignPlace(issue: QualityIssue, placeId: Long?): QualityMessage? =
-        stayFixes.assignPlace(issue.toItem(), placeId)?.let { changed(txt(R.string.changed_the_place_of_the_stay), it) }
 
     /** 移動手段（電車・車）を直す */
     fun correctTrip(issue: QualityIssue, choice: TripModeChoice) = edit {

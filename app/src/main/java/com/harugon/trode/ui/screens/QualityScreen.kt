@@ -241,8 +241,9 @@ private fun FixDialog(one: Picked, viewModel: QualityViewModel, save: VisitSave,
         QualityKind.PLACE -> EditorDialog(onDismiss = { if (!save.isBusy) close() }) {
             val choices by produceState<List<Pair<PlaceEntity, Double>>?>(null, issue) { value = viewModel.placeChoices(issue) }
             val facilities by produceState(emptyList<PoiCandidate>(), issue) { value = viewModel.facilityChoices(issue) }
+            val otherVisits by produceState<Int?>(null, issue) { value = viewModel.otherVisits(issue) }
             AssignPlaceScreen(
-                issue.toItem(), choices, facilities, onClose = close, onAnswer = { viewModel.answerPlace(one, it) },
+                issue.toItem(), choices, facilities, onClose = close, onAnswer = { answer, everyVisit -> viewModel.answerPlace(one, answer, everyVisit) }, otherVisits = otherVisits,
                 allowNotHere = issue.placeId != null, asking = asking, save = save, map = CandidateMap
             )
         }

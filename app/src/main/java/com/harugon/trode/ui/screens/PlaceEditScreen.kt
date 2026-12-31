@@ -38,6 +38,7 @@ import com.harugon.trode.ui.components.LocationConsentDialog
 import com.harugon.trode.ui.NearbyPoiState
 import com.harugon.trode.ui.OpenPlacesSearch
 import com.harugon.trode.ui.OpenPlacesState
+import com.harugon.trode.ui.NewPlace
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.VisitSave
 import kotlin.math.roundToInt
@@ -64,19 +65,22 @@ private val categories by localized {
 }
 
 /**
- * 場所の名前・種別を編集
+ * 呼び方・種別を変える
  *
  * 名前を検索の候補から選んだときは、その施設の出どころ（検索先と ID）も一緒に保存する。
  * 選んだ後に名前を書き換えた・空にしたときは自由入力として扱い、出どころは保存しない（onSave の external が null）。
  *
  * 自動取得の施設名が付いた場所では、名前の変更と場所の作成を取り違えないよう、その施設かどうかを聞く。
  * - 呼び方だけ変える: どんな名前にしても、施設の種類は残る（onSave の external に、自動取得した施設を渡す）
- * - 別の場所として登録する: 施設名・種類・画像を消し、以後は自動で調べない（onSave の autoPoiDismissed）
+ * - 別の場所として登録する: 施設名・種類・画像を消し、以後は自動で調べない（onSave の autoPoiDismissed）。
+ *   前にも来ている場所なら、ほかの訪問も変えるかを保存する前に聞き、今回だけなら onOnlyThisTime に渡す
  *
  * 施設と違う名前を書いたのにまだ答えていなければ、答えるまで保存できない。
  *
  * @param searchOnOpen 「施設から名前を選ぶ」を開いたら、すぐ近くの施設を探してよいか（自動取得の設定。前に位置を送った場所だけ）
- * @param onAssignPlace この滞在だけ場所が違うときに、「滞在先を変更」へ移る
+ * @param onChoosePlace ほかの場所から選ぶ「ここはどこ？」へ移る（そこから開いたなら null）
+ * @param otherVisits 同じ場所へ、ほかに来た回数（null なら数えている途中）
+ * @param onOnlyThisTime 今回だけ、新しい場所にする
  * @param onAllowNearby 座標を外へ送る検索先を初めて使うときに、説明を読んで同意した
  * @param openPlacesAllowed Open Places へ座標を送ることに、もう同意しているか
  */
@@ -88,7 +92,7 @@ internal fun PlaceEditScreen(
     onSearchNearby: (NearbyPoiQuery) -> Unit,
     onClose: () -> Unit,
     onSave: (name: String?, category: String, external: ExternalPlaceRef?, autoPoiDismissed: Boolean) -> Unit,
-    onAssignPlace: () -> Unit,
+    onChoosePlace: (() -> Unit)?,
     openPlaces: OpenPlacesState? = null,
     onOpenOpenPlaces: () -> Unit = {},
     onSearchOpenPlaces: (category: String) -> Unit = {},
@@ -98,7 +102,9 @@ internal fun PlaceEditScreen(
     onAllowNearby: (NearbyPoiQuery) -> Unit = {},
     onDeclineNearby: () -> Unit = {},
     openPlacesAllowed: Boolean = true,
-    onAllowOpenPlaces: () -> Unit = {}
+    onAllowOpenPlaces: () -> Unit = {},
+    otherVisits: Int? = 0,
+    onOnlyThisTime: (NewPlace) -> Unit = {}
 ) {
     // 表示名が種別ラベル（自宅/職場）や住所の場合は、ユーザー命名ではないので空欄から始める
     val initialName = item.placeName?.takeIf {
@@ -169,22 +175,30 @@ internal fun PlaceEditScreen(
         if (same != item.isFacilityName(name)) picked = null
     }
 
+    // 今までこの施設として記録していた場所を、別の場所にするか
+    val apart = answer == false && initialAnswer != false
+    var askEveryVisit by rememberSaveable(item.placeId) { mutableStateOf(false) }
+    val external = selected?.ref ?: item.autoFacility.takeIf { answer == true }
+    val saveAll = { onSave(name.ifBlank { null }, category, external, if (item.isAutoPoiDismissed) !lookUpAgain else answer == false) }
+    if (askEveryVisit) EveryVisitDialog(from = detailTitle(item), to = name.trim(), count = otherVisits ?: 0, onDismiss = { askEveryVisit = false }) { every ->
+        askEveryVisit = false
+        if (every) saveAll() else onOnlyThisTime(NewPlace(name.trim().ifEmpty { null }, category, external))
+    }
+
     EditorScaffold(
-        title = txt(R.string.place_name_or_type), subtitle = txt(R.string.applies_to_all_visits_to_the_same_place), onClose = onClose, nested = nested, changed = changed, save = save,
+        title = txt(R.string.change_name_or_type),
+        // 呼び方は、いつ来たときも同じになる（選ばせずに、変わる回数だけを伝える）
+        subtitle = if (apart || otherVisits == null || otherVisits == 0) null else txt(R.string.also_changes_the_other_visits, otherVisits),
+        onClose = onClose, nested = nested, changed = changed, save = save,
         action = EditorAction(
             when {
                 needsAnswer -> txt(R.string.choose_whether_it_is_this_venue)
-                answer == false && initialAnswer != false -> txt(R.string.register_as_a_different_place)
-                changed -> txt(R.string.apply_to_all_visits)
+                apart -> txt(R.string.register_as_a_different_place)
+                changed -> txt(R.string.save_changes)
                 else -> txt(R.string.no_changes)
             },
-            enabled = changed && !needsAnswer
-        ) {
-            onSave(
-                name.ifBlank { null }, category, selected?.ref ?: item.autoFacility.takeIf { answer == true },
-                if (item.isAutoPoiDismissed) !lookUpAgain else answer == false
-            )
-        }
+            enabled = changed && !needsAnswer && (!apart || otherVisits != null)
+        ) { if (apart && (otherVisits ?: 0) > 0) askEveryVisit = true else saveAll() }
     ) {
         item(key = "place") {
             SegmentedListItem(
@@ -263,13 +277,15 @@ internal fun PlaceEditScreen(
             editorSection(txt(R.string.automatic_venue_name))
             item(key = "auto") { LookUpAgainRow(lookUpAgain) { lookUpAgain = it } }
         }
-        editorSection(txt(R.string.if_only_this_stay_is_at_a_different))
-        item(key = "assign") {
-            EditorItem(
-                0, 1, Icons.Default.AddLocationAlt, txt(R.string.change_place),
-                if (changed) txt(R.string.apply_or_undo_the_changes_on_this_screen) else txt(R.string.keeps_this_places_name_and_chooses),
-                onAssignPlace.takeUnless { changed }
-            )
+        if (onChoosePlace != null) {
+            editorSection(txt(R.string.if_it_was_another_place))
+            item(key = "assign") {
+                EditorItem(
+                    0, 1, Icons.Default.AddLocationAlt, txt(R.string.choose_from_other_places),
+                    if (changed) txt(R.string.apply_or_undo_the_changes_on_this_screen) else txt(R.string.places_you_have_been_and_nearby_venues),
+                    onChoosePlace.takeUnless { changed }
+                )
+            }
         }
     }
 }

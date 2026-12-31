@@ -14,7 +14,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.JoinFull
@@ -52,7 +51,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-// 滞在の編集メニュー（何を変えるかを、変わる範囲ごとに分けて並べる）
+// 滞在の編集メニュー（何を直すかを並べる）
 
 private val hourMinute = DateTimeFormatter.ofPattern("H:mm")
 
@@ -87,7 +86,6 @@ internal class VisitMenuActions(
     val note: () -> Unit = {},
     val photos: (() -> Unit)? = null,
     val restorePhotos: (() -> Unit)? = null,
-    val editPlace: () -> Unit = {},
     val history: () -> Unit = {}
 )
 
@@ -105,7 +103,8 @@ private fun LazyListScope.entries(entries: List<MenuEntry>) = entries.forEachInd
 /**
  * 滞在を編集
  *
- * 「この滞在だけ」と「同じ場所への訪問すべて」を分けて並べ、使えない操作も隠さずにわけを添える。
+ * 場所のことは「ここはどこ？」の1つにまとめ、変わる範囲（今回だけか、ほかの訪問もか）は選ばせない。
+ * 場所を選んだ後、前にも来ているときだけ聞く（[EveryVisitDialog]）。使えない操作は隠さずにわけを添える。
  */
 @Composable
 internal fun VisitMenuScreen(
@@ -122,8 +121,7 @@ internal fun VisitMenuScreen(
         neighbors.previous?.let { txt(R.string.before, detailTitle(it), timeRangeText(it, zone)) },
         neighbors.next?.let { txt(R.string.after, detailTitle(it), timeRangeText(it, zone)) }
     )
-    val visit = listOfNotNull(
-        MenuEntry(Icons.Default.AddLocationAlt, txt(R.string.change_place), txt(R.string.choose_again_where_you_were_at_this_time), actions.assignPlace),
+    val time = listOf(
         MenuEntry(
             Icons.Default.AccessTime, txt(R.string.change_time),
             if (item.isOngoing) txt(R.string.you_are_still_here_so_only_the_arrival) else txt(R.string.arrival_and_departure_times), actions.retime
@@ -142,8 +140,7 @@ internal fun VisitMenuScreen(
             Icons.AutoMirrored.Filled.DirectionsWalk, txt(R.string.make_it_part_of_a_trip),
             if (item.isOngoing) txt(R.string.cant_be_changed_during_the_stay_you_can) else txt(R.string.adds_time_you_dont_want_to_call_a_stay),
             actions.makeTrip.takeUnless { item.isOngoing }
-        ),
-        MenuEntry(Icons.Default.Restore, txt(R.string.set_back_to_automatic_3), txt(R.string.undoes_the_changes_you_made_to_this_time)) { confirmReset = true }.takeIf { item.isVisitCorrected }
+        )
     )
     val extras = listOfNotNull(
         MenuEntry(Icons.Default.EditNote, if (item.notes.isEmpty()) txt(R.string.write_a_note) else txt(R.string.edit_note), txt(R.string.attached_only_to_the_visit_at_this_date), actions.note),
@@ -154,19 +151,19 @@ internal fun VisitMenuScreen(
         title = txt(R.string.edit_stay), subtitle = null, onClose = onClose, save = save, onReload = onReload
     ) {
         item(key = "visit") { VisitHeader(item, zone) }
-        editorSection(txt(R.string.change_only_this_stay), txt(R.string.visits_on_other_days_dont_change))
-        entries(visit)
-        editorSection(txt(R.string.note_and_photos_for_this_stay))
+        editorSection(txt(R.string.fix_the_place))
+        entries(listOf(MenuEntry(Icons.Default.AddLocationAlt, txt(R.string.where_is_this), txt(R.string.change_the_place_or_its_name), actions.assignPlace)))
+        editorSection(txt(R.string.fix_the_time))
+        entries(time)
+        editorSection(txt(R.string.note_and_photos))
         entries(extras)
-        editorSection(txt(R.string.change_the_place_itself), txt(R.string.applies_to_all_visits_to_the_same_place_2))
+        editorSection(txt(R.string.what_you_changed))
         entries(
-            listOf(
-                if (item.placeId != null) MenuEntry(Icons.Default.Edit, txt(R.string.place_name_or_type), detailTitle(item), actions.editPlace)
-                else MenuEntry(Icons.Default.Edit, txt(R.string.place_name_or_type), txt(R.string.the_place_isnt_decided_yet_choose_a), null)
+            listOfNotNull(
+                MenuEntry(Icons.Default.Restore, txt(R.string.set_back_to_automatic_3), txt(R.string.undoes_the_changes_you_made_to_this_time)) { confirmReset = true }.takeIf { item.isVisitCorrected },
+                MenuEntry(Icons.Default.History, txt(R.string.edit_history), txt(R.string.review_earlier_changes_and_undo_them), actions.history)
             )
         )
-        editorSection(txt(R.string.what_you_changed))
-        entries(listOf(MenuEntry(Icons.Default.History, txt(R.string.edit_history), txt(R.string.review_earlier_changes_and_undo_them), actions.history)))
     }
     if (confirmReset) ResetVisitDialog(item, onDismiss = { confirmReset = false }) {
         confirmReset = false
