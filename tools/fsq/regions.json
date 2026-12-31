@@ -1,7 +1,13 @@
 {
   "groups": [
     {"id": "jp", "countries": ["JP"]},
-    {"id": "us", "countries": ["US"]},
+    {"id": "us", "countries": ["US"], "parts": [
+      {"id": "west", "states": ["CA", "WA", "NV", "HI", "AZ", "CO", "OR", "UT", "NM", "ID", "MT", "AK", "WY"]},
+      {"id": "midwest", "states": ["IL", "OH", "MI", "MN", "IN", "WI", "MO", "IA", "KS", "NE", "SD", "ND"]},
+      {"id": "south", "states": ["TX", "TN", "LA", "AL", "OK", "KY", "AR", "MS"]},
+      {"id": "southeast", "states": ["FL", "GA", "NC", "VA", "SC", "WV"]},
+      {"id": "northeast", "states": ["NY", "MA", "PA", "DC", "NJ", "MD", "CT", "ME", "NH", "RI", "DE", "VT"]}
+    ]},
     {"id": "east-asia", "countries": ["KR", "TW", "HK", "CN", "MO", "MN", "KP"]},
     {"id": "southeast-asia", "countries": ["TH", "VN", "KH", "LA", "MM"]},
     {"id": "malay", "countries": ["MY", "PH", "SG", "BN"]},

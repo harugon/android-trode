@@ -2,6 +2,7 @@ package com.harugon.trode.region
 
 import android.app.DownloadManager
 import android.content.Context
+import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import com.harugon.trode.region.RegionDownload.Step
 import com.harugon.trode.timeline.fsqpFile
@@ -100,6 +101,20 @@ class ReleasePackSourceTest {
         assertNotNull(status.file)
         assertEquals(data.size.toLong(), File(dir, "jp.fsqp").length())
         assertEquals("途中のファイルを残さない", 1, dir.listFiles()?.size)
+    }
+
+    @Test
+    fun `分け方が変わって一覧からなくなったパックは、起動したときに消す`() {
+        dir.mkdirs()
+        File(dir, "jp.fsqp").writeBytes(data)
+        File(dir, "us-1.fsqp").writeBytes(data)
+        val old = manager.enqueue(DownloadManager.Request("https://example.com/us-2.fsqp".toUri()))
+        val prefs = context.getSharedPreferences("region_packs", Context.MODE_PRIVATE)
+        prefs.edit().putString("jp_sha256", pack.sha256).putString("us-1_sha256", "old").putLong("us-2_download", old).commit()
+        assertFalse(source().states.value.getValue("jp").outdated)
+        assertEquals(listOf("jp.fsqp"), dir.list()?.toList())
+        assertEquals(setOf("jp_sha256"), prefs.all.keys)
+        assertNull("受け取りもやめる", shadowOf(manager).getRequest(old))
     }
 
     @Test

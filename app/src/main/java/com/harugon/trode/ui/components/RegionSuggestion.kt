@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -55,7 +56,7 @@ fun RegionChoiceFields(choice: RegionChoice) {
     if (choice.packs.isEmpty()) return
     Column {
         if (choice.packs.size > 1) choice.packs.forEach { pack ->
-            CheckRow(txt(R.string.pack_and_size, RegionTexts.name(pack), RegionTexts.size(pack.size)), pack.id in choice.selected) {
+            CheckRow(txt(R.string.pack_and_size, RegionTexts.name(pack), RegionTexts.size(pack.size)), pack.id in choice.selected, RegionTexts.states(pack)) {
                 choice.selected = if (it) choice.selected + pack.id else choice.selected - pack.id
             }
         }
@@ -64,14 +65,17 @@ fun RegionChoiceFields(choice: RegionChoice) {
 }
 
 @Composable
-private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun CheckRow(label: String, checked: Boolean, detail: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.padding(vertical = 6.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
     }
 }
 

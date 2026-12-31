@@ -208,6 +208,12 @@ internal fun RegionPackItem(
         supportingContent = {
             Column {
                 Text(txt(R.string.release_2, RegionTexts.size(pack.size), pack.release))
+                (if (showAll) RegionTexts.states(pack) else RegionTexts.mainStates(pack))?.let { Text(it) }
+                if (RegionTexts.hasMoreStates(pack) && !showAll) {
+                    TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(0.dp)) {
+                        Text(txt(R.string.show_all_states, pack.states.size))
+                    }
+                }
                 if (RegionTexts.hasMore(pack)) {
                     if (showAll) Text(RegionTexts.countries(pack))
                     else TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(0.dp)) {

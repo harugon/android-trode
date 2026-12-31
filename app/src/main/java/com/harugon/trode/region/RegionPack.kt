@@ -2,6 +2,7 @@ package com.harugon.trode.region
 
 import android.content.Context
 import com.harugon.trode.timeline.CountryMap
+import com.harugon.trode.timeline.CountrySpot
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -17,7 +18,8 @@ import javax.inject.Singleton
  * @property countries 入っている国（ISO 3166-1 の2文字）
  * @property west 1つの国を経度で分けたときの範囲（分けていなければ null）。日付変更線をまたぐ国は -180 より小さい値で持つ
  * @property east 東の端（含まない）
- * @property part 国の中のどこか（west・central・east か、「1/4」のような西からの番号。分けていなければ null）
+ * @property part 国の中のどこか（west・midwest など。経度で4つ以上に分けたら「1/4」のような西からの番号。分けていなければ null）
+ * @property states 州で分けたときの、入っている州（例: CA。分けていなければ空）
  * @property tag 置いてある GitHub Releases のタグ
  * @property size ファイルの大きさ（バイト）
  * @property places 施設の数
@@ -30,6 +32,7 @@ data class RegionPack(
     val west: Double? = null,
     val east: Double? = null,
     val part: String? = null,
+    val states: List<String> = emptyList(),
     val tag: String,
     val sha256: String,
     val size: Long,
@@ -41,11 +44,13 @@ data class RegionPack(
     /** Asset Pack の名前には英数字と _ だけが使える */
     val assetPackName: String get() = "region_" + id.replace('-', '_')
 
-    /** その国の、その経度の場所が入っているか（[longitude] が null なら国だけで見る） */
-    fun covers(country: String, longitude: Double?): Boolean {
-        if (country !in countries) return false
-        if (west == null || east == null || longitude == null) return true
-        return sequenceOf(longitude, longitude - 360, longitude + 360).any { it >= west && it < east }
+    /** その場所が入っているか */
+    fun covers(spot: CountrySpot): Boolean {
+        if (spot.country !in countries) return false
+        // 州が分からなければ、国だけで見る
+        if (states.isNotEmpty()) return spot.state == null || spot.state in states
+        if (west == null || east == null) return true
+        return sequenceOf(spot.longitude, spot.longitude - 360, spot.longitude + 360).any { it >= west && it < east }
     }
 }
 
@@ -54,8 +59,11 @@ data class RegionPack(
 class RegionCatalog(val packs: List<RegionPack>) {
     @Inject constructor(@ApplicationContext context: Context) : this(load(context))
 
-    /** その国（その経度）の場所が入っているパック。用意していなければ空 */
-    fun packsFor(country: String, longitude: Double? = null): List<RegionPack> = packs.filter { it.covers(country, longitude) }
+    /** その国のパック（分けた国は全部）。用意していなければ空 */
+    fun packsFor(country: String): List<RegionPack> = packs.filter { country in it.countries }
+
+    /** その場所が入っているパック */
+    fun packsFor(spot: CountrySpot): List<RegionPack> = packs.filter { it.covers(spot) }
 
     companion object {
         @Serializable

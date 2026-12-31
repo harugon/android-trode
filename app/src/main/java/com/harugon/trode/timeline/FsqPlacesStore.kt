@@ -99,17 +99,17 @@ class FsqPlacesStore @Inject constructor(
     /**
      * その場所を端末内のデータで調べられるか
      *
-     * @param country 場所のある国（ISO 3166-1 の2文字）。海の上などで分からなければ null
+     * @param spot 場所のある国と、国の中のどこか。海の上などで分からなければ null
      */
-    suspend fun coverage(country: String?, latitude: Double, longitude: Double): FsqCoverage {
+    suspend fun coverage(spot: CountrySpot?, latitude: Double, longitude: Double): FsqCoverage {
         val manual = _manual.value
         return when {
-            country == null -> if (isAvailable) FsqCoverage.READY else FsqCoverage.NOT_INSTALLED
-            regions.installed.any { it.pack.covers(country, longitude) } -> FsqCoverage.READY
+            spot == null -> if (isAvailable) FsqCoverage.READY else FsqCoverage.NOT_INSTALLED
+            regions.installed.any { it.pack.covers(spot) } -> FsqCoverage.READY
             // 国の記録がない古いデータは日本のもの。ほかの国のデータかもしれないときは、近くに施設があるかで決める
-            manual != null && (country == (manual.country ?: CountryMap.JAPAN) ||
+            manual != null && (spot.country == (manual.country ?: CountryMap.JAPAN) ||
                     !queryNearby(latitude, longitude, COVERAGE_RADIUS_M).isNullOrEmpty()) -> FsqCoverage.READY
-            catalog.packsFor(country, longitude).isNotEmpty() -> FsqCoverage.NOT_INSTALLED
+            catalog.packsFor(spot).isNotEmpty() -> FsqCoverage.NOT_INSTALLED
             else -> FsqCoverage.NO_DATA
         }
     }

@@ -90,7 +90,7 @@ class PoiSourceByCountryTest {
         )
         val store = FsqPlacesStore(context, object : RegionFiles { override val installed = files }, RegionCatalog(listOf(jp, us, jp.copy(id = "kr", countries = listOf("KR")))))
         fun names(lat: Double, lng: Double) = runBlocking { store.queryNearby(lat, lng, 100.0)?.map { it.name } }
-        fun coverage(country: String, lat: Double, lng: Double) = runBlocking { store.coverage(country, lat, lng) }
+        fun coverage(country: String, lat: Double, lng: Double) = runBlocking { store.coverage(CountrySpot(country, lng), lat, lng) }
         assertEquals(listOf("東京の店"), names(35.68, 139.76))
         assertEquals(listOf("NY Shop"), names(40.75, -73.99))
         assertEquals(emptyList<String>(), names(48.85, 2.35))

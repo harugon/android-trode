@@ -14,6 +14,10 @@ object RegionTexts {
             "west" -> txt(R.string.west, shown)
             "central" -> txt(R.string.central, shown)
             "east" -> txt(R.string.east, shown)
+            "midwest" -> txt(R.string.midwest, shown)
+            "south" -> txt(R.string.south, shown)
+            "southeast" -> txt(R.string.southeast, shown)
+            "northeast" -> txt(R.string.northeast, shown)
             null -> shown
             // 4つ以上に分けたとき（例: 1/4）
             else -> txt(R.string.part_from_the_west, shown, pack.part)
@@ -26,6 +30,19 @@ object RegionTexts {
     /** 入っている国の全部（探しやすいよう、名前の順） */
     fun countries(pack: RegionPack): String =
         pack.countries.map { countryName(it) }.sortedWith(Collator.getInstance()).joinToString(txt(R.string.dot_separator))
+
+    /** 州で分けたパックに入っている州の全部（一覧の順。分けていなければ null）。どれを選べばよいか分かるように、名前に添える */
+    fun states(pack: RegionPack): String? =
+        pack.states.takeIf { it.isNotEmpty() }?.joinToString(txt(R.string.dot_separator), transform = UsStates::name)
+
+    /** 主な州だけ（例: カリフォルニア・ワシントン州・ネバダ・ハワイなど） */
+    fun mainStates(pack: RegionPack): String? {
+        if (pack.states.size <= MAX_NAMES) return states(pack)
+        return txt(R.string.names_and_others, pack.states.take(MAX_NAMES).joinToString(txt(R.string.dot_separator), transform = UsStates::name))
+    }
+
+    /** [mainStates] に出していない州があるか */
+    fun hasMoreStates(pack: RegionPack): Boolean = pack.states.size > MAX_NAMES
 
     /** 例: 147MB */
     fun size(bytes: Long): String = "${((bytes + 500_000) / 1_000_000).coerceAtLeast(1)}MB"

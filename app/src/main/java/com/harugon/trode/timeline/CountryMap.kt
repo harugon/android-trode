@@ -37,6 +37,7 @@ class CountryMap internal constructor(internal val borders: MunicipalityMap) {
         private const val ANTARCTICA = "AQ"
 
         const val JAPAN = "JP"
+        const val UNITED_STATES = "US"
 
         /** 岸からこの距離までは、その国にいるとみなす（メートル。小さな島は間引いてある） */
         const val COAST_M = 30_000.0
@@ -48,18 +49,36 @@ class CountryMap internal constructor(internal val borders: MunicipalityMap) {
         fun codeOf(country: String): Int = (country[0] - 'A') * 26 + (country[1] - 'A')
 
         /** 同梱した境界を読む（圧縮を解いて組み立てるので、メインスレッドでは呼ばない） */
-        fun load(): CountryMap =
-            CountryMap(checkNotNull(CountryMap::class.java.getResourceAsStream("/country_borders.bin")).use { MunicipalityMap.read(it, CELL) })
+        fun load(): CountryMap = load("/country_borders.bin")
+
+        /** アメリカの州の境界（国の代わりに州を並べたもの。[at] は CA のような州の符号を返す） */
+        fun loadStates(): CountryMap = load("/us_state_borders.bin")
+
+        private fun load(resource: String): CountryMap =
+            CountryMap(checkNotNull(CountryMap::class.java.getResourceAsStream(resource)).use { MunicipalityMap.read(it, CELL) })
     }
 }
+
+/**
+ * 場所のある国と、国の中のどこか（分けて配る地域データの、どれに入っているかを決める）
+ *
+ * @property state 州の符号（例: CA。アメリカだけ。分からなければ null）
+ */
+data class CountrySpot(val country: String, val longitude: Double, val state: String? = null)
 
 /** 点のある国を調べる（境界は、初めて使うときに読んで持ち続ける） */
 @Singleton
 class CountryFinder @Inject constructor() {
     private val loaded by lazy(CountryMap::load)
+    private val states by lazy(CountryMap::loadStates)
 
     /** 境界を読んでいなければ読むので、メインスレッドでは呼ばない */
     fun at(latitude: Double, longitude: Double): String? = loaded.at(latitude, longitude)
+
+    /** 国と、国の中のどこか（海の上などで国が分からなければ null。メインスレッドでは呼ばない） */
+    fun spot(latitude: Double, longitude: Double): CountrySpot? = at(latitude, longitude)?.let { country ->
+        CountrySpot(country, longitude, if (country == CountryMap.UNITED_STATES) states.at(latitude, longitude) else null)
+    }
 
     fun map(): CountryMap = loaded
 }

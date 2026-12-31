@@ -15,7 +15,7 @@ from pathlib import Path
 from build_regions import GROUPS
 
 CATALOG = Path(__file__).resolve().parents[2] / "app/src/main/assets/regions.json"
-ORDER = ("id", "countries", "west", "east", "part", "tag", "sha256", "size", "places", "release")
+ORDER = ("id", "countries", "west", "east", "part", "states", "tag", "sha256", "size", "places", "release")
 
 
 def merge(catalog: list[dict], built: dict[str, list[dict]], tag: str, groups: list[dict]) -> list[dict]:

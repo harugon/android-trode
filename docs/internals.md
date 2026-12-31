@@ -319,7 +319,9 @@ SIMULATION_RENDER=1 ./gradlew :app:testDebugUnitTest --tests '*TimelineSimulatio
   | OpenStreetMap の [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | 世界中で使え、駅の名前に強い。種類が細かい | 公開サーバーが混んでいて応答が遅いことがある |
 
   - 施設データ（地域データ）はアプリに入れず、使う人が選んでダウンロードします（`region/`）。
-    - 用意しているパックの一覧は `app/src/main/assets/regions.json`（国・容量・SHA-256・置いてあるリリース）。近い国をまとめ、大きい国は経度で分けて、1つを200MB未満にします（分け方は `tools/fsq/regions.json`）
+    - 用意しているパックの一覧は `app/src/main/assets/regions.json`（国・容量・SHA-256・置いてあるリリース）。近い国をまとめ、大きい国は分けて、1つを200MB未満にします（分け方は `tools/fsq/regions.json`）
+    - アメリカは「西部」「北東部」のような州のまとまりで分け、入っている州を画面に出します。場所がどの州かは、同梱した州の境界（作り方は [tools/us-states](../tools/us-states/README.md)）で端末の中だけで調べます。ほかの大きい国は経度で分けます
+    - 分け方が変わって一覧からなくなったパックは、次に起動したときに端末から消し、新しいパックを勧めます（GitHub 版。Google Play 版は Play に任せます）
     - どこから受け取るかは `RegionPackSource` だけを差し替えます。APK を直接配る版は GitHub Releases（`src/direct`）、Google Play 版は Play Asset Delivery のオンデマンドのパック（`src/play`。`-Ptrode.play=true`）
     - 何を勧めるかは `RegionAdvisor` が、ふだんの国（SIM・言語）と記録した場所のある国から決めます。初回の案内と、アプリを開いたときに一度だけ出し、選ぶまで何も受け取りません
     - 新しく入ったら、それまでに名前が見つからなかった場所を調べ直します。自分で取り込んだ SQLite があれば、そちらを優先します。

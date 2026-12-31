@@ -55,6 +55,20 @@ class CountryMapTest {
         assertEquals("どのパックにも入っていない国", emptySet<String>(), map.codes.toSet() - countries.toSet())
     }
 
+    @Test
+    fun `アメリカでは州も分かり、ほかの国では州を付けない`() {
+        val finder = CountryFinder()
+        val cities = mapOf(
+            "CA" to (34.0522 to -118.2437), "NV" to (36.1147 to -115.1728), "TX" to (29.4241 to -98.4936), "FL" to (25.7617 to -80.1918),
+            "NY" to (40.6413 to -73.7781), "NJ" to (40.6895 to -74.1745), "DC" to (38.8977 to -77.0365), "HI" to (21.2767 to -157.8275),
+            "AK" to (61.2181 to -149.9003), "IL" to (41.8781 to -87.6298), "MO" to (38.6270 to -90.1994),
+            "OH" to (39.1031 to -84.5120), "KY" to (39.0837 to -84.5086), "VA" to (38.8512 to -77.0402)
+        )
+        for ((state, at) in cities) assertEquals(CountrySpot("US", at.second, state), finder.spot(at.first, at.second))
+        assertEquals(CountrySpot("JP", 139.7671), finder.spot(35.6812, 139.7671))
+        assertNull(finder.spot(30.0, 160.0))
+    }
+
     /** 境界では本国に含まれる海外の領土は、データでは別の符号になっている。本国のパックに入れないと、入れても見つからない */
     @Test
     fun `境界で本国に含まれる海外の領土は、本国と同じパックに入っている`() {

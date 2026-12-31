@@ -5,6 +5,7 @@ import android.location.LocationManager
 import com.harugon.trode.data.local.PlaceDao
 import com.harugon.trode.timeline.CountryFinder
 import com.harugon.trode.timeline.CountryMap
+import com.harugon.trode.timeline.CountrySpot
 import com.harugon.trode.timeline.FsqPlacesStore
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.timeline.TimelineSettingsStore
@@ -21,7 +22,7 @@ sealed interface RegionSuggestion {
     /**
      * 地域データを入れる
      *
-     * @property packs その国のパック（経度で分けた国は、まだ行った場所が分からなければ全部を挙げ、ユーザーに選んでもらう）
+     * @property packs その国のパック（いくつかに分けた国は、まだ行った場所が分からなければ全部を挙げ、ユーザーに選んでもらう）
      * @property certain どれが要るか分かっているか（false なら、初めは何も選んでおかない）
      */
     data class Install(override val country: String, val packs: List<RegionPack>, val certain: Boolean) : RegionSuggestion
@@ -46,8 +47,8 @@ class RegionAdvisor @Inject constructor(
     private val countries: CountryFinder,
     private val home: HomeCountry
 ) {
-    /** ある国にいたことと、その経度（分からなければ空） */
-    data class Presence(val country: String, val longitudes: List<Double>)
+    /** ある国にいたことと、その場所（分からなければ空） */
+    data class Presence(val country: String, val spots: List<CountrySpot>)
 
     private val prefs = context.getSharedPreferences("region_prompt", Context.MODE_PRIVATE)
 
@@ -72,7 +73,7 @@ class RegionAdvisor @Inject constructor(
     /** ふだんの国を先頭に、行った国を場所の多い順に並べる */
     suspend fun presences(here: Pair<Double, Double>? = null): List<Presence> = withContext(Dispatchers.Default) {
         val points = placeDao.getPlaces().filter { it.importedAt == null }.map { it.latitude to it.longitude } + listOfNotNull(here)
-        val visited = points.mapNotNull { (lat, lng) -> countries.at(lat, lng)?.let { it to lng } }.groupBy({ it.first }, { it.second })
+        val visited = points.mapNotNull { (lat, lng) -> countries.spot(lat, lng) }.groupBy { it.country }
         val homeCode = home.code()
         buildList {
             homeCode?.let { add(Presence(it, visited[it].orEmpty())) }
@@ -126,15 +127,15 @@ class RegionAdvisor @Inject constructor(
             osmAllowed: Boolean
         ): RegionSuggestion? {
             var osm: RegionSuggestion? = null
-            for ((country, longitudes) in presences) {
+            for ((country, spots) in presences) {
                 if (skip(country)) continue
                 val available = catalog.packsFor(country)
                 if (available.isEmpty()) {
                     if (osm == null && !osmAllowed && OSM !in declined) osm = RegionSuggestion.UseOpenStreetMap(country)
                     continue
                 }
-                val certain = longitudes.isNotEmpty() || available.size == 1
-                val needed = if (longitudes.isEmpty()) available else available.filter { pack -> longitudes.any { pack.covers(country, it) } }
+                val certain = spots.isNotEmpty() || available.size == 1
+                val needed = if (spots.isEmpty()) available else available.filter { pack -> spots.any(pack::covers) }
                 // どれが要るか分からないときは、1つでも入れていれば勧めない
                 if (!certain && needed.any(has)) continue
                 val missing = needed.filter { !has(it) && it.id !in declined }

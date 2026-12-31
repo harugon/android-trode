@@ -70,6 +70,17 @@ class RegionSettingsUiTest {
     }
 
     @Test
+    fun 州で分けた国は_どの州が入っているかを出す() {
+        val west = RegionFixture.JP.copy(id = "us-west", countries = listOf("US"), part = "west", states = listOf("CA", "WA", "NV", "HI", "AK"))
+        regions = RegionFixture(ApplicationProvider.getApplicationContext(), catalog = RegionCatalog(listOf(RegionFixture.JP, west)))
+        show()
+        compose.onNodeWithText("アメリカ合衆国（西部）").assertExists()
+        compose.onNodeWithText("カリフォルニア・ワシントン州・ネバダ・ハワイなど").assertExists()
+        compose.onNodeWithText("入っている州をすべて見る（5）").performClick()
+        compose.onNodeWithText("カリフォルニア・ワシントン州・ネバダ・ハワイ・アラスカ").assertExists()
+    }
+
+    @Test
     fun データのない国の検索は_送る内容を説明して同意したときだけオンになる() {
         show()
         val toggle = compose.onNodeWithText("データのない国は OpenStreetMap で調べる")

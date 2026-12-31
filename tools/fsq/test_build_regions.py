@@ -4,9 +4,11 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 import build_regions
 import merge_catalog
+import states
 
 try:
     import duckdb
@@ -115,6 +117,32 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(30001, len({row[2] for row in found}))
         self.assertIn("Attu", [row[3] for row in read(self.dir / "us-west.fsqp")])
         self.assertFalse((self.dir / "us.fsqp").exists())
+
+    def test_州のまとまりを書いた国は_そのとおりに分ける(self):
+        parts = json.loads(build_regions.GROUPS.read_text(encoding="utf-8"))["groups"][1]["parts"]
+        # ポートランドの川の両岸と、州境のセントルイス（東はイリノイ）・メンフィス（南はミシシッピ）
+        spots = {"1": (45.5152, -122.6784), "2": (45.6387, -122.6615), "3": (38.6270, -90.1994), "4": (35.1495, -90.0490),
+                 "5": (25.7617, -80.1918), "6": (26.7153, -80.0534), "7": (38.8977, -77.0365), "8": (30.2672, -97.7431), "9": (40.0, -60.0)}
+        self.con.execute("DELETE FROM places WHERE lng < 0")
+        for i, (lat, lng) in spots.items():
+            self.con.execute("INSERT INTO places VALUES (?, ?, ?, ?, NULL, 'US', ?)", [lat, lng, i * 24, i, lng])
+        group = {"id": "us", "countries": ["US"], "parts": parts}
+        with mock.patch.object(build_regions, "MAX_SKIPPED_RATIO", 0.5):
+            packs = build_regions.build(self.con, group, "2026-12-17", self.dir, 10**9)
+        self.assertEqual(["us-west", "us-midwest", "us-south", "us-southeast", "us-northeast"], [p["id"] for p in packs])
+        self.assertEqual([p["states"] for p in parts], [p["states"] for p in packs])
+        found = {p["part"]: {row[3] for row in read(self.dir / f"{p['id']}.fsqp")} for p in packs}
+        self.assertEqual({"west": {"Attu", "1", "2"}, "midwest": {"3"}, "south": {"4", "8"}, "southeast": {"5", "6", "7"}, "northeast": {"7"}},
+                         found, "境目の近く（ワシントンD.C.）は両側に入れ、沖の施設は除く")
+        with self.assertRaisesRegex(ValueError, "多すぎます"):
+            build_regions.build(self.con, group, "2026-12-17", self.dir, 10**9)
+        self.con.execute("DELETE FROM places WHERE id = ?", ["9" * 24])
+        with self.assertRaisesRegex(ValueError, "見直して"):
+            build_regions.build(self.con, group, "2026-12-17", self.dir, 1)
+
+    def test_州のまとまりは_どの州も1度だけ(self):
+        with self.assertRaisesRegex(ValueError, "WA"):
+            states.split([], [{"id": "west", "states": [s for s in states.read_borders() if s != "WA"]}])
 
     def test_3つで足りなければ番号で分ける(self):
         whole = self.build(10**9)[0]["size"]

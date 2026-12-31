@@ -31,6 +31,7 @@ import java.security.MessageDigest
  * - 受け取ったファイルは SHA-256 と中身の形を確かめてから noBackupFilesDir に入れる
  *   （いつでも受け取り直せるので、バックアップや機種変更の転送に含めない）
  * - 新しい版を受け取っている間・受け取れなかったときは、前の版をそのまま使う
+ * - 分け方が変わって一覧からなくなったパックは、使われず容量だけを取るので、起動したときに消す
  */
 internal class ReleasePackSource(
     private val context: Context,
@@ -73,6 +74,10 @@ internal class ReleasePackSource(
     private val mutex = Mutex()
     private var polling: Job? = null
 
+    init {
+        removeUnlisted()
+    }
+
     private val _states = MutableStateFlow(catalog.packs.associate { it.id to installedStatus(it) })
     override val states: StateFlow<Map<String, RegionStatus>> = _states.asStateFlow()
 
@@ -84,6 +89,17 @@ internal class ReleasePackSource(
     private fun installedStatus(pack: RegionPack): RegionStatus {
         val file = file(pack).takeIf { it.exists() } ?: return RegionStatus()
         return RegionStatus(file, outdated = prefs.getString(shaKey(pack), null) != pack.sha256)
+    }
+
+    /** 一覧にないパックのファイルと、受け取りの途中のものを消す（中身はいつでも受け取り直せる） */
+    private fun removeUnlisted() {
+        val files = catalog.packs.map { it.fileName }.toSet()
+        dir.listFiles { file -> file.name.endsWith(".fsqp") && file.name !in files }?.forEach { it.delete() }
+        val ids = catalog.packs.map { it.id }.toSet()
+        val keys = prefs.all.keys.filter { it.removeSuffix("_download").removeSuffix("_sha256") !in ids }
+        if (keys.isEmpty()) return
+        keys.filter { it.endsWith("_download") }.forEach { manager?.remove(prefs.getLong(it, -1L)) }
+        prefs.edit().apply { keys.forEach(::remove) }.apply()
     }
 
     private fun set(pack: RegionPack, status: RegionStatus) = _states.update { it + (pack.id to status) }

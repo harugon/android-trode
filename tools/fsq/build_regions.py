@@ -4,7 +4,8 @@
   pip install duckdb
   python3 tools/fsq/build_regions.py --parquet us.parquet --release 2026-12-17 --group us --out dist
 
-- どの国をまとめるかは regions.json。1つが --max-mb を超えたら、経度で等分して分ける（例: us-west・us-central・us-east）
+- どの国をまとめるかは regions.json。州のまとまり（parts）を書いた国は、そのとおりに分ける（例: us-west・us-midwest）
+- ほかは、1つが --max-mb を超えたら、経度で等分して分ける（例: id-west・id-east）
 - 作ったファイルの一覧（entries-<まとまり>.json）も同じ場所に書く。merge_catalog.py がアプリの一覧へ入れる
 - 残す施設は build_jp_sqlite.py と同じ（閉店・重複などを除く）
 """
@@ -24,6 +25,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 
+import states
 from build_jp_sqlite import EXCLUDED_FLAGS
 
 GROUPS = Path(__file__).with_name("regions.json")
@@ -126,9 +128,47 @@ def load(con, parquet: str, countries: list[str]) -> None:
 def rows(con, west: float | None = None, east: float | None = None):
     where = "" if west is None else f"WHERE x >= {west - OVERLAP!r} AND x < {east + OVERLAP!r}"
     # 区画の行（0.02 度）の順なら、行の中の並びは問わない。結果が毎回同じになるよう、ID まで決めておく
-    result = con.execute(f"SELECT lat, lng, id, name, category FROM places {where} ORDER BY lat, lng, id")
+    yield from fetch(con, f"SELECT lat, lng, id, name, category FROM places {where} ORDER BY lat, lng, id")
+
+
+def fetch(con, sql: str):
+    result = con.execute(sql)
     while batch := result.fetchmany(100_000):
         yield from batch
+
+
+def build_states(con, group: dict, countries: list[str], release: str, out: Path, max_bytes: int) -> list[dict]:
+    """regions.json に書いた州のまとまりごとに書き出す（表 places を読む）"""
+    con.execute(f"""
+        CREATE OR REPLACE TEMP VIEW tiled AS
+        SELECT *, CAST(floor((round(lat * 1000000) + 90000000) / {STEP}) * {COLUMNS} + floor((round(lng * 1000000) + 180000000) / {STEP}) AS BIGINT) AS tile
+        FROM places
+    """)
+    total = con.execute("SELECT count(*) FROM places").fetchone()[0]
+    parts, far = states.split([t for (t,) in con.execute("SELECT DISTINCT tile FROM tiled").fetchall()], group["parts"])
+    con.execute("CREATE OR REPLACE TEMP TABLE chosen (tile BIGINT)")
+
+    def choose(tiles: list[int]) -> None:
+        con.execute("DELETE FROM chosen")
+        con.execute("INSERT INTO chosen SELECT unnest(?::BIGINT[])", [tiles])
+
+    # 沖合いなど、どの州にも入らない施設。アプリはそこを州として引かないので除くが、多ければ座標か境目がおかしい
+    choose(far)
+    skipped = con.execute("SELECT count(*) FROM tiled SEMI JOIN chosen USING (tile)").fetchone()[0]
+    if skipped > total * MAX_SKIPPED_RATIO:
+        raise ValueError(f"どの州にも入らない施設が多すぎます（{skipped} 件）")
+    if skipped:
+        print(f"どの州からも遠い {skipped} 件を除きました", file=sys.stderr)
+    entries = []
+    for part in group["parts"]:
+        choose(parts[part["id"]])
+        name = f"{group['id']}-{part['id']}"
+        path = out / f"{name}.fsqp"
+        count = write_pack(fetch(con, "SELECT lat, lng, id, name, category FROM tiled SEMI JOIN chosen USING (tile) ORDER BY lat, lng, id"), release, path)
+        entries.append(entry(path, name, countries, count, release, part=part["id"], states=part["states"]))
+    if large := [f"{e['id']}（{e['size'] / 1_000_000:.0f}MB）" for e in entries if e["size"] > max_bytes]:
+        raise ValueError(f"大きすぎるので、regions.json の州の分け方を見直してください: {'・'.join(large)}")
+    return entries
 
 
 def boundaries(con, parts: int) -> list[float]:
@@ -153,6 +193,8 @@ def build(con, group: dict, release: str, out: Path, max_bytes: int) -> list[dic
     # 施設のない国は一覧に書かない（「データがある」と案内しないように）
     found = {c for (c,) in con.execute("SELECT DISTINCT country FROM places").fetchall()}
     countries = [c for c in group["countries"] if c in found]
+    if "parts" in group:
+        return build_states(con, group, countries, release, out, max_bytes)
     whole = out / f"{group['id']}.fsqp"
     count = write_pack(rows(con), release, whole)
     size = whole.stat().st_size
