@@ -60,6 +60,7 @@ import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.DayIndex
 import com.harugon.trode.timeline.DaySummary
 import com.harugon.trode.timeline.FsqOsPlaces
+import com.harugon.trode.timeline.LocalPlace
 import com.harugon.trode.timeline.ModeTotal
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.PassName
@@ -93,6 +94,7 @@ import com.harugon.trode.ui.screens.SplitVisitScreen
 import com.harugon.trode.ui.screens.SummaryCard
 import com.harugon.trode.ui.screens.TimelineItemDetail
 import com.harugon.trode.ui.screens.TimelineList
+import com.harugon.trode.ui.screens.TripModeDialog
 import com.harugon.trode.ui.screens.VerdictActions
 import com.harugon.trode.ui.screens.VisitMenuActions
 import com.harugon.trode.ui.screens.VisitMenuScreen
@@ -122,6 +124,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /**
  * 画面の見た目を画像に書き出す（架空の1日。値の確かめはほかのテストで行う）
@@ -227,6 +230,64 @@ class ScreenImagesTest {
 
     @Test
     fun `タイムライン（ダーク）`() = shoot("timeline-dark", dark = true) { Home(day) }
+
+    // ---- 飛行機と国 ----
+
+    private val tokyoPlace = LocalPlace("JP", ZoneId.of("Asia/Tokyo"))
+    private val westCoast = LocalPlace("US", ZoneId.of("America/Los_Angeles"))
+
+    /** 日本時間の 2026-12-31 の [hour]:[minute]（前の日は、負の時間で書く） */
+    private fun newYearEve(hour: Int, minute: Int): Long =
+        LocalDateTime.of(2026, 12, 31, 0, 0).plusHours(hour.toLong()).plusMinutes(minute.toLong()).atZone(ZoneId.of("Asia/Tokyo")).toInstant().toEpochMilli()
+
+    /** サンフランシスコから成田へ飛んだ日（架空） */
+    private val flightDay = listOf(
+        trip(newYearEve(16, 14), newYearEve(17, 25), MovementMode.VEHICLE, 68_000.0, 57.0, VehicleKind.TRAIN, "見本ライナー 経由").copy(startPlace = tokyoPlace, endPlace = tokyoPlace),
+        visit(newYearEve(15, 22), newYearEve(16, 14), "成田国際空港", 11, "空港", PlaceKind.TRANSIT).copy(startPlace = tokyoPlace, endPlace = tokyoPlace),
+        trip(newYearEve(4, 31), newYearEve(15, 22), MovementMode.VEHICLE, 8_222_000.0, 758.0).copy(
+            isFlightInferred = true, inferenceLabel = txt(R.string.plane_estimated), inferenceDescription = txt(R.string.moved_too_fast_for_a_ground_vehicle),
+            inferredMs = 651 * 60_000L, startPlace = westCoast, endPlace = tokyoPlace
+        ),
+        visit(newYearEve(3, 17), newYearEve(4, 31), "サンフランシスコ国際空港", 12, "空港", PlaceKind.TRANSIT).copy(startPlace = westCoast, endPlace = westCoast),
+        trip(newYearEve(2, 40), newYearEve(3, 17), MovementMode.VEHICLE, 21_000.0, 34.0, VehicleKind.ROAD_VEHICLE).copy(startPlace = westCoast, endPlace = westCoast)
+    )
+
+    @Composable
+    private fun FlightHome() = CompositionLocalProvider(LocalAppClock provides FakeClock.at(LocalDateTime.of(2026, 12, 31, 21, 0))) {
+        AdaptiveAppScaffold(
+            showNavigation = true, items = listOf(Screen.Timeline, Screen.Places, Screen.Stats, Screen.Settings),
+            isSelected = { it == Screen.Timeline }, onSelect = {}
+        ) { modifier ->
+            Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                ModernDateSelector(
+                    selectedDate = LocalDate.of(2026, 12, 31), isToday = true, onPreviousDay = {}, onNextDay = {}, onOpenDatePicker = {},
+                    onToday = {}, showMoreMenu = false, onMoreMenuToggle = {}, onReplay = {}, onDayNote = {}
+                )
+                TimelineList(items = flightDay)
+            }
+        }
+    }
+
+    @Test
+    fun `飛行機と国（ライト）`() = shoot("flight-light", dark = false) { FlightHome() }
+
+    @Test
+    fun `飛行機と国（ダーク）`() = shoot("flight-dark", dark = true) { FlightHome() }
+
+    @Test
+    @Config(qualifiers = "+w320dp-h1100dp", fontScale = 1.6f)
+    fun `飛行機と国（狭い画面・大きな文字）`() = shoot("flight-large-text", dark = false) { FlightHome() }
+
+    @Test
+    fun `飛行機を直すダイアログ`() {
+        compose.setContent { TrodeTheme { TripModeDialog(flightDay[2], onDismiss = {}, onSelect = {}, onMakeStay = {}, onCorrect = {}) } }
+        compose.waitForIdle()
+        // ダイアログは別のウィンドウなので captureToImage には写らない。ウィンドウの中身を直接描く
+        val view = checkNotNull(ShadowDialog.getLatestDialog().window).decorView
+        val bitmap = createBitmap(view.width, view.height)
+        view.draw(android.graphics.Canvas(bitmap))
+        save("flight-mode-dialog", bitmap)
+    }
 
     @Test
     fun `移動手段ごとの跡`() = shoot("tracks", dark = false) {

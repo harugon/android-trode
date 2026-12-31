@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Storefront
@@ -113,6 +114,14 @@ internal fun AboutSettingsScreen(
                     title = txt(R.string.country_borders_natural_earth),
                     subtitle = txt(R.string.made_with_natural_earth_public_domain),
                     onClick = { uriHandler.openUri("https://www.naturalearthdata.com") },
+                    showChevron = false
+                )
+                SettingsDivider()
+                SettingsClickableItem(
+                    icon = Icons.Default.Flight,
+                    title = txt(R.string.airports_airportsdata),
+                    subtitle = txt(R.string.airportsdata_mit),
+                    onClick = { uriHandler.openUri("https://github.com/mborsetti/airportsdata") },
                     showChevron = false
                 )
                 SettingsDivider()

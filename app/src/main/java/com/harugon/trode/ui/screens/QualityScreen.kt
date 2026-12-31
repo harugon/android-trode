@@ -426,7 +426,7 @@ private fun IssueButtons(one: Picked, spoken: String, filter: QualityFilter, act
                     quiet(KEEP_UNKNOWN) { actions.keepUnknown(one) }
                 }
                 issue.hasAnswer -> AnswerButtons(spoken, onCorrect = { actions.confirm(listOf(one)) }, onFix = { actions.fix(date, issue) })
-                issue.kind == QualityKind.VEHICLE -> VehicleKind.entries.forEach { kind -> choose(kind.label) { actions.vehicle(issue, kind) } }
+                issue.kind == QualityKind.VEHICLE -> VehicleKind.GROUND.forEach { kind -> choose(kind.label) { actions.vehicle(issue, kind) } }
                 else -> {
                     val choices = issue.rail?.choices.orEmpty()
                     choices.take(RAIL_CHOICES_SHOWN).forEachIndexed { i, (name, _) -> choose(name) { actions.rail(issue, i) } }

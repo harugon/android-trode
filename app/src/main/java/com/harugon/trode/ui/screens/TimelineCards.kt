@@ -109,6 +109,24 @@ fun TimelineList(
     // 一覧の先頭に置く項目（警告・権限の案内・1日のサマリー）。固定せず、スクロールすると一覧と一緒に隠れる
     header: LazyListScope.() -> Unit = {}
 ) {
+    // 国や時差が変わった所に、国の名前を挟む（ふだんの日は何も挟まない）
+    val marks = remember(items) { countryMarks(items) }
+    val card: @Composable (TimelineItem, Int, Modifier) -> Unit = { item, index, itemModifier ->
+        ModernTimelineCard(
+            item = item,
+            above = items.getOrNull(index - 1),
+            below = items.getOrNull(index + 1),
+            onOpenDetail = onOpenDetail,
+            onPhotoClick = onPhotoClick,
+            onNoteClick = onNoteClick,
+            locationIsCurrent = locationIsCurrent,
+            highlighted = highlightedKey == timelineKey(item),
+            onEdit = onEdit,
+            check = checks[item.kind to item.startTime],
+            onCheck = onCheck,
+            modifier = itemModifier
+        )
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         state = state,
@@ -118,24 +136,21 @@ fun TimelineList(
         // 区間は時刻順に重ならずに並び、長さのない区間は最後（進行中）にしか残らないので、種類と開始時刻で一意になる。
         // 終了時刻は含めない（進行中の滞在が伸びても同じ項目のままにするため）
         itemsIndexed(items, key = { _, item -> timelineKey(item) }) { index, item ->
-            ModernTimelineCard(
-                item = item,
-                above = items.getOrNull(index - 1),
-                below = items.getOrNull(index + 1),
-                onOpenDetail = onOpenDetail,
-                onPhotoClick = onPhotoClick,
-                onNoteClick = onNoteClick,
-                locationIsCurrent = locationIsCurrent,
-                highlighted = highlightedKey == timelineKey(item),
-                onEdit = onEdit,
-                check = checks[item.kind to item.startTime],
-                onCheck = onCheck,
-                // 同じ日の中で区間が増減したときは、その区間だけふわっと出し入れする。
-                // 日を移ったときは一覧ごと入れ替える（DaySwitchMotion）ので、項目ごとには薄く出し入れしない
-                // （前の日の区間が薄く残ったまま、新しい日の区間に重なって見えるため）
-                modifier = if (switchingDay) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
-                else Modifier.animateItem()
-            )
+            val mark = marks[index]
+            // 同じ日の中で区間が増減したときは、その区間だけふわっと出し入れする。
+            // 日を移ったときは一覧ごと入れ替える（DaySwitchMotion）ので、項目ごとには薄く出し入れしない
+            // （前の日の区間が薄く残ったまま、新しい日の区間に重なって見えるため）。
+            // 国の名前は区間と同じ項目に入れる（一覧の番号と区間の番号がずれると、リプレイ・詳細から戻るときの位置が合わない）
+            val motion = if (switchingDay) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()
+            if (mark != null) {
+                Column(motion) {
+                    mark.above?.let { CountryMarkRow(it) }
+                    card(item, index, Modifier)
+                    mark.below?.let { CountryMarkRow(it) }
+                }
+            } else {
+                card(item, index, motion)
+            }
         }
     }
 }
@@ -172,8 +187,12 @@ fun ModernTimelineCard(
     )
     // 言語の設定を変えたら作り直す（Locale.getDefault() は Compose が変化を追えない）
     val locale = LocalLocale.current.platformLocale
-    val zone = LocalAppClock.current.zone()
-    val timeFormat = remember(locale, zone) { SimpleDateFormat("H:mm", locale).inZone(zone) }
+    // 時刻は、その区間にいた所の現地時間で出す（飛行機は、出た時刻と着いた時刻でタイムゾーンが違う）
+    val device = LocalAppClock.current.zone()
+    val startZone = item.startZone(device)
+    val endZone = item.endZone(device)
+    val startFormat = remember(locale, startZone) { SimpleDateFormat("H:mm", locale).inZone(startZone) }
+    val endFormat = remember(locale, endZone) { SimpleDateFormat("H:mm", locale).inZone(endZone) }
     val style = activityStyle(item)
 
     // 1分に満たない区間は時間を出さない
@@ -181,8 +200,8 @@ fun ModernTimelineCard(
         // 前後の日へ続く滞在の長さは、通しの長さと取り違えないようにする（通しの長さは詳細に出す）
         .let { if (item.continued != null && it.isNotEmpty()) txt(R.string.this_day_2, it) else it }
 
-    val start = timeFormat.format(Date(item.startTime))
-    val end = timeFormat.format(Date(item.endTime))
+    val start = startFormat.format(Date(item.startTime))
+    val end = endFormat.format(Date(item.endTime))
     // 日付の変わり目で切っただけの端は、来た・出た時刻のように「00:00」「23:59」とは出さない
     val openEnd = item.isOngoing || item.continuesToNextDay
     val timeText = when {
@@ -592,7 +611,7 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
     val distance = item.distanceMeters
     if (distance > 0) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SupportingText(UiFormats.distance(distance))
+            SupportingText(tripDistance(item))
             val speed = item.averageSpeedKmh
             if (speed != null && speed >= 1.0 && item.getDurationMinutes() >= 1) {
                 // 幅が足りないとき（文字を大きくした端末）は、「88km/」「h」と単位の途中で折り返さず、少し小さくして1行に収める
@@ -609,21 +628,38 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
         }
     }
 
+    if (item.changesPlace) SupportingText(txt(R.string.local_times))
+
     if (item.isModeCorrected) EntryNote(Icons.Default.Edit, txt(R.string.travel_mode_edited_by_you))
     if (item.hasFormerStay) EntryNote(Icons.Default.EditCalendar, txt(R.string.includes_a_stay_merged_into_the_trip))
 
     // 推定した移動の説明（推定の区間の距離は直線距離である旨も伝える。途中で測れた部分は実際の経路で測っている）。
     // 測った移動の一部だけ推定したとき（トンネルなど）はその長さを伝える
-    val inferredMinutes = item.inferredMs / 60_000
-    val inferenceNote = item.inferenceDescription?.let { txt(R.string.straight_line_distance_where_there_was, it) }
-        ?: if (inferredMinutes >= 1) txt(R.string.for_about_min_there_was_no_location_so, inferredMinutes) else null
-    inferenceNote?.let {
+    inferenceNote(item)?.let {
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = it,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+/** 移動の距離（飛行機は、位置の途切れた区間が最短の弧の長さなので「約」を付ける） */
+internal fun tripDistance(item: TimelineItem): String =
+    if (item.isFlight && item.inferredMs > 0) txt(R.string.about_distance, UiFormats.wholeKilometers(item.distanceMeters / 1000))
+    else UiFormats.distance(item.distanceMeters)
+
+/** 推定した移動・途中で位置が取れなかった移動の説明（なければ null） */
+internal fun inferenceNote(item: TimelineItem): String? {
+    val inferredMinutes = item.inferredMs / 60_000
+    return when {
+        item.isFlight -> listOfNotNull(
+            item.inferenceDescription, txt(R.string.dotted_line_joins_where_there_was_no_location).takeIf { inferredMinutes >= 1 }
+        ).joinToString(txt(R.string.sentence_separator)).ifEmpty { null }
+        item.inferenceDescription != null -> txt(R.string.straight_line_distance_where_there_was, item.inferenceDescription)
+        inferredMinutes >= 1 -> txt(R.string.for_about_min_there_was_no_location_so, inferredMinutes)
+        else -> null
     }
 }
 
@@ -849,7 +885,10 @@ internal fun trackShares(summary: DaySummary, items: List<TimelineItem>): List<T
     modeDistanceShares(summary).flatMap { (mode, meters) ->
         if (mode != MovementMode.VEHICLE) return@flatMap listOf(TrackShare(mode, null, mode.label, meters))
         val known = VehicleKind.entries.mapNotNull { kind ->
-            val of = items.filter { it.mode == mode && it.vehicleKind == kind && it.inferenceLabel == null && it.importedDetail == null }
+            val of = items.filter {
+                if (it.isFlight) kind == VehicleKind.PLANE
+                else it.mode == mode && it.vehicleKind == kind && it.inferenceLabel == null && it.importedDetail == null
+            }
                 .sumOf { it.distanceMeters }
             if (of < 1.0) null else TrackShare(mode, kind, kind.label, of)
         }

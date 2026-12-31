@@ -73,6 +73,7 @@ import com.harugon.trode.ui.replay.ReplayStats
 import com.harugon.trode.ui.replay.ReplayStatsFrame
 import kotlin.math.roundToInt
 import java.text.SimpleDateFormat
+import java.time.ZoneId
 import java.util.Date
 
 /**
@@ -134,8 +135,10 @@ fun DayReplayControls(
     modifier: Modifier = Modifier,
     onSpeedChange: (ReplaySpeed) -> Unit = { state.speed = it }
 ) {
-    val zone = LocalAppClock.current.zone()
-    val timeFormat = remember(zone) { SimpleDateFormat("H:mm", textLocale()).inZone(zone) }
+    // 時刻は、その区間にいた所の現地時間で出す（一覧と同じ。飛行機の途中は、出た所の時刻のまま進める）
+    val device = LocalAppClock.current.zone()
+    val formats = remember(device) { HashMap<ZoneId, SimpleDateFormat>() }
+    fun clockTime(time: Long, zone: ZoneId) = formats.getOrPut(zone) { SimpleDateFormat("H:mm", textLocale()).inZone(zone) }.format(Date(time))
     val frame = state.frame(replay)
     val progress = frame?.let { (replay.progressOf(it.time) / replay.totalPlayMs).toFloat() } ?: 0f
     val finished = frame != null && !state.playing && frame.time >= replay.endTime
@@ -186,7 +189,7 @@ fun DayReplayControls(
                         .padding(horizontal = 12.dp)
                 ) {
                     Text(
-                        text = frame?.let { timeFormat.format(Date(it.time)) } ?: "",
+                        text = frame?.let { clockTime(it.time, it.item.startZone(device)) } ?: "",
                         style = MaterialTheme.typography.titleLargeEmphasized
                     )
                     val labelStyle = MaterialTheme.typography.bodySmall
@@ -253,7 +256,7 @@ fun DayReplayControls(
                     .padding(end = CARD_PADDING - CARD_PADDING_END)
                     .semantics {
                         contentDescription = txt(R.string.playback_position)
-                        frame?.let { stateDescription = txt(R.string.pack_and_size, timeFormat.format(Date(it.time)), replayLabel(it.item)) }
+                        frame?.let { stateDescription = txt(R.string.pack_and_size, clockTime(it.time, it.item.startZone(device)), replayLabel(it.item)) }
                     }
             )
             Row(
@@ -262,9 +265,9 @@ fun DayReplayControls(
                     .padding(end = CARD_PADDING - CARD_PADDING_END),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(timeFormat.format(Date(replay.startTime)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(clockTime(replay.startTime, replay.items.firstOrNull()?.startZone(device) ?: device), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(txt(R.string.fast_forward_stays), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(timeFormat.format(Date(replay.endTime)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(clockTime(replay.endTime, replay.items.lastOrNull()?.endZone(device) ?: device), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

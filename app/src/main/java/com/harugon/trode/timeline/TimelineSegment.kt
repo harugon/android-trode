@@ -43,7 +43,10 @@ enum class TripInference(@param:StringRes private val labelRes: Int, @param:Stri
      * 電車か車かは区別できない（トンネルを抜ける車もある）ので、表示名では乗り物の種類を言わない。
      * 名前は保存値（TimelineItemEntity.inference）なので変えない。
      */
-    UNDERGROUND(R.string.vehicle_estimated, R.string.accurate_positions_werent_available);
+    UNDERGROUND(R.string.vehicle_estimated, R.string.accurate_positions_werent_available),
+
+    /** 飛行機: 地上の乗り物では届かない速さで移動した区間（[Flights]。飛行中の位置が取れていることもある） */
+    FLIGHT(R.string.plane_estimated, R.string.moved_too_fast_for_a_ground_vehicle);
 
     val label: String get() = txt(labelRes)
     val description: String get() = txt(descriptionRes)

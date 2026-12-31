@@ -127,7 +127,8 @@ internal fun modeStyle(mode: MovementMode?, colors: ActivityColors): ActivitySty
  * 「乗り物」のアイコン（車と電車を並べた絵）のまま、淡い色にする。
  */
 internal fun tripStyle(item: TimelineItem, colors: ActivityColors): ActivityStyle =
-    if (item.inferenceLabel != null) vehicleStyle(item.mode, null, null, colors)
+    if (item.isFlight) vehicleStyle(item.mode, VehicleKind.PLANE, null, colors)
+    else if (item.inferenceLabel != null) vehicleStyle(item.mode, null, null, colors)
     else vehicleStyle(item.mode, item.vehicleKind, item.importedDetail, colors)
 
 /** 移動手段と、分かっていれば乗り物の種類から決める配色とアイコン（[tripStyle] と「ここにいつ来た」の通過の行） */
@@ -149,6 +150,7 @@ internal fun vehicleStyle(
     return when (vehicleKind) {
         VehicleKind.TRAIN -> colors.train.style(Icons.Default.Train)
         VehicleKind.ROAD_VEHICLE -> style.copy(icon = Icons.Default.DirectionsCar)
+        VehicleKind.PLANE -> style.copy(icon = Icons.Default.Flight)
         // 取り込み元の種類（ロープウェイなど）が分かっていれば、決めきれない移動ではない
         null -> if (importedDetail != null) style else colors.unknownVehicle.style(style.icon)
     }
@@ -160,15 +162,19 @@ internal fun vehicleStyle(
  * 地図で見分けた・手で直した乗り物は線路か車の線にし、決めきれない・推定の移動は細めの1本の線にする。
  */
 internal fun trackShape(item: TimelineItem): TrackShape = when {
-    item.isGap -> TrackShape.GAP
+    item.isGap || item.isFlight -> TrackShape.GAP
     item.inferenceLabel != null -> TrackShape.of(item.mode)
     else -> trackShape(item.mode, item.vehicleKind, item.importedDetail)
 }
 
 /** 移動手段と、分かっていれば乗り物の種類から決める跡の形（色は [vehicleStyle]） */
 internal fun trackShape(mode: MovementMode?, vehicleKind: VehicleKind?, importedDetail: ImportedTripTypes.Detail?): TrackShape =
-    if (importedDetail == ImportedTripTypes.Detail.BUS || importedDetail == ImportedTripTypes.Detail.MOTORCYCLE) TrackShape.ROAD
+    if (importedDetail == ImportedTripTypes.Detail.AIRPLANE) TrackShape.GAP
+    else if (importedDetail == ImportedTripTypes.Detail.BUS || importedDetail == ImportedTripTypes.Detail.MOTORCYCLE) TrackShape.ROAD
     else TrackShape.of(mode, vehicleKind)
+
+/** 地図の線の形（飛行機は、位置が測れた区間を1本の線にし、途切れた区間だけを点の並びにする） */
+private fun mapTrackShape(item: TimelineItem): TrackShape = if (item.isFlight) TrackShape.VEHICLE else trackShape(item)
 
 /** タイムラインの1区間の配色（滞在・移動手段・記録なし） */
 @Composable
@@ -195,10 +201,11 @@ internal fun visitMarkerHex(colors: ActivityColors): String = colors.visitOnMap.
  *
  * 位置が取れず前後を直線で結んだ区間（トンネル・地下など。isPositionGap）は灰色の点の並びにして、実際に測った経路と区別する。
  * 推定の移動（表示名が「乗り物（推定）」）でも、途中で実際に測れた部分（駅のWi-Fiなど）は移動手段の色で描く。
+ * 飛行機は、途切れた区間も飛行機の色の点の並びにする（点は地球の丸みに沿った弧に並んでいる。[FlightPaths]）。
  */
 internal fun buildMapRoutes(items: List<TimelineItem>, colors: ActivityColors): List<MapRoute> =
     items.filter { it.kind == TimelineItem.Kind.TRIP && it.locations.size >= 2 }
-        .flatMap { item -> tripRoutes(routePoints(item.locations), tripRouteHex(item, colors), trackShape(item)) }
+        .flatMap { item -> tripRoutes(routePoints(item.locations), tripRouteHex(item, colors), mapTrackShape(item), gapHex(item, colors)) }
 
 /** 記録の点を経路の点にする（次の点との間が推定の区間かどうかも求める） */
 private fun routePoints(points: List<LocationEntity>): List<RoutePoint> =
@@ -211,8 +218,11 @@ private fun routePoints(points: List<LocationEntity>): List<RoutePoint> =
  */
 private data class RoutePoint(val latitude: Double, val longitude: Double, val time: Long, val gapAfter: Boolean)
 
+/** 位置が途切れた区間の色 */
+private fun gapHex(item: TimelineItem, colors: ActivityColors): String = if (item.isFlight) tripRouteHex(item, colors) else INFERRED_ROUTE_HEX
+
 /** 1つの移動の点を、測った経路（[hex] の色・[track] の形）と、位置が取れずに前後を結んだ推定の区間（点の並び）に分ける */
-private fun tripRoutes(points: List<RoutePoint>, hex: String, track: TrackShape): List<MapRoute> {
+private fun tripRoutes(points: List<RoutePoint>, hex: String, track: TrackShape, gapHex: String): List<MapRoute> {
     val routes = ArrayList<MapRoute>()
     var part = ArrayList<LatLng>()
     for (i in points.indices) {
@@ -223,15 +233,16 @@ private fun tripRoutes(points: List<RoutePoint>, hex: String, track: TrackShape)
             part = ArrayList()
         }
     }
-    for (i in 0 until points.lastIndex) {
-        val a = points[i]
-        if (!a.gapAfter) continue
-        val b = points[i + 1]
-        routes += MapRoute(
-            points = listOf(LatLng(a.latitude, a.longitude), LatLng(b.latitude, b.longitude)),
-            colorHex = INFERRED_ROUTE_HEX,
-            isInferred = true
-        )
+    // 続けて途切れた区間は1本につなぐ（点の間が、継ぎ目で乱れないようにする）
+    var i = 0
+    while (i < points.lastIndex) {
+        if (!points[i].gapAfter) {
+            i++
+            continue
+        }
+        val from = i
+        while (i < points.lastIndex && points[i].gapAfter) i++
+        routes += MapRoute(points.subList(from, i + 1).map { LatLng(it.latitude, it.longitude) }, gapHex, isInferred = true)
     }
     return routes
 }
@@ -254,9 +265,10 @@ internal class ReplayRoutes(items: List<TimelineItem>, colors: ActivityColors) {
         .sortedBy { it.startTime }
         .mapNotNull { item -> clip(item)?.let { item to it } }
     private val hexes = trips.map { (item, _) -> tripRouteHex(item, colors) }
-    private val tracks = trips.map { (item, _) -> trackShape(item) }
+    private val tracks = trips.map { (item, _) -> mapTrackShape(item) }
+    private val gapHexes = trips.map { (item, _) -> gapHex(item, colors) }
     private val clipped = trips.map { it.second }
-    private val routes = clipped.mapIndexed { i, points -> tripRoutes(points, hexes[i], tracks[i]) }
+    private val routes = clipped.mapIndexed { i, points -> tripRoutes(points, hexes[i], tracks[i], gapHexes[i]) }
     private val later = SuffixCache { from -> routes.drop(from).flatten() }
     private val earlier = SuffixCache { until -> routes.take(until).flatten() }
     private var lastTime: Long? = null
@@ -298,7 +310,7 @@ internal class ReplayRoutes(items: List<TimelineItem>, colors: ActivityColors) {
         }
         val far = farRoutes(index, block, points, aheadEnd, passedStart)
         val track = tracks[index]
-        return progress(index + 1, index, tripRoutes(ahead, hexes[index], track), tripRoutes(passed, hexes[index], track), block, far)
+        return progress(index + 1, index, tripRoutes(ahead, hexes[index], track, gapHexes[index]), tripRoutes(passed, hexes[index], track, gapHexes[index]), block, far)
     }
 
     /** 今の移動のうち、今いる位置から遠い部分（先・通った側） */
@@ -308,9 +320,9 @@ internal class ReplayRoutes(items: List<TimelineItem>, colors: ActivityColors) {
 
     private fun farRoutes(index: Int, block: Int, points: List<RoutePoint>, aheadEnd: Int, passedStart: Int): FarRoutes {
         farCache?.let { if (it.index == index && it.block == block) return it }
-        val ahead = if (aheadEnd < points.lastIndex) tripRoutes(points.subList(aheadEnd, points.size), hexes[index], tracks[index]) else emptyList()
+        val ahead = if (aheadEnd < points.lastIndex) tripRoutes(points.subList(aheadEnd, points.size), hexes[index], tracks[index], gapHexes[index]) else emptyList()
         val passed = if (passedStart > 0) {
-            tripRoutes(points.subList(0, passedStart) + points[passedStart].copy(gapAfter = false), hexes[index], tracks[index])
+            tripRoutes(points.subList(0, passedStart) + points[passedStart].copy(gapAfter = false), hexes[index], tracks[index], gapHexes[index])
         } else {
             emptyList()
         }
@@ -454,14 +466,11 @@ private const val CURSOR_BEARING_SPAN_MS = 60_000L
 /**
  * 移動の印に入れる移動手段のアイコン（移動でない・手段が分からなければ null で、丸い点のまま）
  *
- * タイムラインのアイコン（[tripStyle]）と同じ見分け方にする。飛行機の手段はないので、平均の速さで見分ける
- * （リプレイのカメラと同じ ReplayCameraPolicy.FLIGHT_SPEED_KMH）。
+ * タイムラインのアイコン（[tripStyle]）と同じ見分け方にする。
  */
 internal fun cursorIcon(item: TimelineItem): MapCursorIcon? {
     if (item.kind != TimelineItem.Kind.TRIP) return null
-    val speed = item.averageSpeedKmh
-    if (speed != null && speed >= ReplayCameraPolicy.FLIGHT_SPEED_KMH) return MapCursorIcon.PLANE
-    if (item.importedDetail == ImportedTripTypes.Detail.AIRPLANE) return MapCursorIcon.PLANE
+    if (item.isFlight) return MapCursorIcon.PLANE
     return when (item.mode) {
         MovementMode.WALKING -> MapCursorIcon.WALK
         MovementMode.RUNNING -> MapCursorIcon.RUN
@@ -470,6 +479,7 @@ internal fun cursorIcon(item: TimelineItem): MapCursorIcon? {
         MovementMode.VEHICLE -> when (item.vehicleKind.takeIf { item.inferenceLabel == null }) {
             VehicleKind.TRAIN -> MapCursorIcon.TRAIN
             VehicleKind.ROAD_VEHICLE -> MapCursorIcon.CAR
+            VehicleKind.PLANE -> MapCursorIcon.PLANE
             null -> MapCursorIcon.VEHICLE
         }
         null -> null

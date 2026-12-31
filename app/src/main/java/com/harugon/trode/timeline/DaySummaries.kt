@@ -17,6 +17,7 @@ data class ModeTotal(
  * @property visitMs 滞在の合計時間
  * @property gapMs 記録なしの合計時間
  * @property byMode 移動手段ごとの合計（MovementMode の定義順。移動のない手段は含まない）
+ * @property flight [byMode] の「車/電車」のうち、飛行機とみなした移動の合計（[Flights]。画面では車・電車と分けて出す）
  * @property visitMsByCategory 場所の種別ごとの滞在時間（HOME / WORK / OTHER の名前順。種別のない場所は OTHER）
  * @property placeCount 滞在した場所の数（同じ場所は1つ。場所が決まっていない滞在は1回ずつ数える）
  */
@@ -29,8 +30,17 @@ data class DaySummary(
     val gapMs: Long = 0L,
     val byMode: Map<MovementMode, ModeTotal> = emptyMap(),
     val visitMsByCategory: Map<String, Long> = emptyMap(),
-    val placeCount: Int = 0
-)
+    val placeCount: Int = 0,
+    val flight: ModeTotal = ModeTotal()
+) {
+    /** 地上の移動だけの、移動手段ごとの合計（飛行機しか乗っていなければ「車/電車」は含まない） */
+    val byGroundMode: Map<MovementMode, ModeTotal>
+        get() = if (flight == ModeTotal()) byMode else byMode.mapNotNull { (mode, total) ->
+            if (mode != MovementMode.VEHICLE) return@mapNotNull mode to total
+            val rest = ModeTotal(total.durationMs - flight.durationMs, (total.distanceMeters - flight.distanceMeters).coerceAtLeast(0.0))
+            (mode to rest).takeIf { rest.durationMs > 0 }
+        }.toMap()
+}
 
 /**
  * 1日のタイムラインを集計する（画面・統計・Webhook で共通）
@@ -68,6 +78,7 @@ object DaySummaries {
         var visitMs = 0L
         var gapMs = 0L
         val byMode = sortedMapOf<MovementMode, ModeTotal>(compareBy { it.ordinal })
+        var flight = ModeTotal()
         val byCategory = sortedMapOf<String, Long>()
         val placeIds = mutableSetOf<Long>()
         var unknownPlaces = 0
@@ -93,6 +104,9 @@ object DaySummaries {
                     distance += segment.distanceMeters
                     val total = byMode[segment.mode] ?: ModeTotal()
                     byMode[segment.mode] = ModeTotal(total.durationMs + ms, total.distanceMeters + segment.distanceMeters)
+                    if (segment.inference == TripInference.FLIGHT) {
+                        flight = ModeTotal(flight.durationMs + ms, flight.distanceMeters + segment.distanceMeters)
+                    }
                 }
                 is GapSegment -> gapMs += duration(segment)
             }
@@ -107,7 +121,8 @@ object DaySummaries {
             gapMs = gapMs,
             byMode = LinkedHashMap(byMode),
             visitMsByCategory = LinkedHashMap(byCategory),
-            placeCount = placeIds.size + unknownPlaces
+            placeCount = placeIds.size + unknownPlaces,
+            flight = flight
         )
     }
 }

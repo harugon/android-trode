@@ -65,10 +65,9 @@ enum class ReplayMotionProfile(
     UNKNOWN(aheadSeconds = 40.0, minAheadM = 60.0, cruiseMps = 3.0, movingTilt = 50.0, closestZoom = 17.5, farthestZoom = 14.5, minHeadingM = 20.0);
 
     companion object {
-        /** 移動の手段から（表示用の文言ではなく、手段と乗り物で決める。飛行機は平均の速さで見分ける） */
+        /** 移動の手段から（表示用の文言ではなく、手段と乗り物で決める） */
         fun of(item: TimelineItem): ReplayMotionProfile {
-            val speed = item.averageSpeedKmh
-            if (speed != null && speed >= ReplayCameraPolicy.FLIGHT_SPEED_KMH) return FLIGHT
+            if (item.isFlight) return FLIGHT
             return when (item.mode) {
                 MovementMode.WALKING -> WALK
                 MovementMode.RUNNING -> RUN
@@ -76,6 +75,7 @@ enum class ReplayMotionProfile(
                 MovementMode.VEHICLE -> when (item.vehicleKind) {
                     VehicleKind.TRAIN -> TRAIN
                     VehicleKind.ROAD_VEHICLE -> ROAD
+                    VehicleKind.PLANE -> FLIGHT
                     null -> VEHICLE
                 }
                 null -> UNKNOWN

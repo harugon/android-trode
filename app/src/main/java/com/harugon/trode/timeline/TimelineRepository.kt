@@ -12,6 +12,8 @@ import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.ImportedSegmentDao
 import com.harugon.trode.data.local.ImportedSegmentEntity
 import com.harugon.trode.data.local.LocationDao
+import com.harugon.trode.data.local.getDayLocations
+import com.harugon.trode.data.local.withFlightEdges
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.ModeCorrectionEntity
 import com.harugon.trode.data.local.PlaceDao
@@ -346,14 +348,15 @@ class TimelineRepository @Inject constructor(
             .coalesceAfterFirst(LIVE_COALESCE_MS)
             .mapLatest { (input, corrections, imported) ->
                 val now = clock.millis()
+                val locations = locationDao.withFlightEdges(input.locations, loadStart, loadEnd)
                 // 歩数・気圧は計算し直すたびに DB から読む（範囲の前後の値も要るので、監視した値は使わない）
                 val steps = StepEvidence.load(diagnosticsDao, loadStart, loadEnd)
                 val pressure = PressureEvidence.load(pressureSampleStore, loadStart, loadEnd)
                 val wifi = placeMatching.wifi.held(TimeRange(dayStart, dayEnd))
                 val segments = VisitCorrections.apply(
                     // 取り込んだ日は、取り込んだ区間から組み立てる（確定処理と同じ）
-                    if (imported.isNotEmpty()) ImportedTimeline.build(imported, input.locations, dayStart, dayEnd) else TimelineEngine.build(
-                        locations = input.locations.recorded(),
+                    if (imported.isNotEmpty()) ImportedTimeline.build(imported, locations, dayStart, dayEnd) else TimelineEngine.build(
+                        locations = locations.recorded(),
                         activities = input.activities,
                         rangeStart = dayStart,
                         rangeEnd = dayEnd,
@@ -446,7 +449,7 @@ class TimelineRepository @Inject constructor(
 
         val loadStart = dayStart - TimelineConfig.DAY_LOOKBACK_MS
         val loadEnd = dayEnd + TimelineConfig.DAY_LOOKAHEAD_MS
-        val locations = locationDao.getAdoptedLocationsBetween(loadStart, loadEnd)
+        val locations = locationDao.getDayLocations(loadStart, loadEnd)
         val imported = importedSegmentDao.getBetween(dayStart, dayEnd)
         val activities = activityDao.getActivitiesBetween(loadStart, loadEnd)
         val coarse = locationDao.getCoarseLocations(loadStart, loadEnd, TimelineConfig.COARSE_MAX_ACCURACY_M)
@@ -481,10 +484,12 @@ class TimelineRepository @Inject constructor(
         places: List<PlaceEntity>,
         corrections: Corrections
     ): List<TimelineEntry> {
-        val locations = locationDao.getAdoptedLocationsBetween(
-            day.dayStart - TimelineConfig.DAY_LOOKBACK_MS,
-            day.dayEnd + TimelineConfig.DAY_LOOKAHEAD_MS
-        )
+        val loadStart = day.dayStart - TimelineConfig.DAY_LOOKBACK_MS
+        val loadEnd = day.dayEnd + TimelineConfig.DAY_LOOKAHEAD_MS
+        val loaded = locationDao.getAdoptedLocationsBetween(loadStart, loadEnd)
+        // 何年分もの日を続けて読むことがあるので、外側の点は、飛行機に乗った日だけ探す
+        val flew = items.any { it.inference == TripInference.FLIGHT.name }
+        val locations = if (flew) locationDao.withFlightEdges(loaded, loadStart, loadEnd) else loaded
         return withContext(Dispatchers.Default) {
             val entries = TimelineSnapshot.render(
                 items, locations, TimelineSnapshot.paramsOf(day), places.associateBy { it.placeId }
@@ -503,7 +508,7 @@ class TimelineRepository @Inject constructor(
     suspend fun speedAccuracyReport(dayStart: Long, dayEnd: Long): SpeedAccuracyReport {
         val loadStart = dayStart - TimelineConfig.DAY_LOOKBACK_MS
         val loadEnd = dayEnd + TimelineConfig.DAY_LOOKAHEAD_MS
-        val locations = locationDao.getAdoptedLocationsBetween(loadStart, loadEnd).recorded()
+        val locations = locationDao.getDayLocations(loadStart, loadEnd).recorded()
         val activities = activityDao.getActivitiesBetween(loadStart, loadEnd)
         val coarse = locationDao.getCoarseLocations(loadStart, loadEnd, TimelineConfig.COARSE_MAX_ACCURACY_M)
         val all = locationDao.getAllLocationsBetween(dayStart, dayEnd).recorded()

@@ -162,23 +162,26 @@ internal fun MainScreenDialogs(
 
         is TimelineDialog.EditVisit -> {
             val photosEnabled by viewModel.photosEnabled.collectAsStateWithLifecycle()
-            VisitEditor(
-                dialog = dialog,
-                onDialog = onDialog,
-                viewModel = viewModel,
-                timelineItems = timelineItems,
-                links = VisitEditorLinks(
-                    history = onOpenEditHistory,
-                    note = { viewModel.editItemNote(it, it.notes.firstOrNull()) },
-                    photos = if (photosEnabled) {
-                        {
-                            attachingTo = it.visitKey
-                            pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
-                    } else null,
-                    restorePhotos = if (photosEnabled) viewModel::restoreExcludedPhotos else null
+            // 時刻は一覧と同じ現地時間で出し、選んだ時刻も現地時間として読む
+            ItemClock(dialog.item) {
+                VisitEditor(
+                    dialog = dialog,
+                    onDialog = onDialog,
+                    viewModel = viewModel,
+                    timelineItems = timelineItems,
+                    links = VisitEditorLinks(
+                        history = onOpenEditHistory,
+                        note = { viewModel.editItemNote(it, it.notes.firstOrNull()) },
+                        photos = if (photosEnabled) {
+                            {
+                                attachingTo = it.visitKey
+                                pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }
+                        } else null,
+                        restorePhotos = if (photosEnabled) viewModel::restoreExcludedPhotos else null
+                    )
                 )
-            )
+            }
         }
 
         is TimelineDialog.EditTrip -> {

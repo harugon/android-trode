@@ -28,6 +28,7 @@ enum class TrackPart {
  * - 車: 太い1本の線（2本に分けると、同じ道を往復したときに線がからまる）
  * - 電車: 線路（1本の線と枕木）
  * - 車か電車か決めきれない乗り物: 車より少し細い1本の線（色も淡くして見分ける）
+ * - 飛行機: 点の並び（空の上に道はなく、位置も取れないことが多い。記録なしとは色で見分ける。地図では、測れた区間だけを1本の線にする）
  * - 記録なし: 点の並び
  *
  * 大きさの単位は、描く側が決める倍率を掛ける前の値（地図では縮尺 14 の px、画面では dp）。
@@ -113,6 +114,7 @@ enum class TrackShape(val lines: List<Line>, val stamp: Stamp?) {
             MovementMode.VEHICLE, null -> when (vehicleKind) {
                 VehicleKind.TRAIN -> RAIL
                 VehicleKind.ROAD_VEHICLE -> ROAD
+                VehicleKind.PLANE -> GAP
                 null -> VEHICLE
             }
         }

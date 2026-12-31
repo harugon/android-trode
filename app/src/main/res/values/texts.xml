@@ -764,6 +764,8 @@
     <!-- timeline/TimelineSegment.kt -->
     <string name="vehicle_estimated">Vehicle (estimated)</string>
     <string name="accurate_positions_werent_available">Accurate positions weren\'t available underground or in a tunnel, so this section is estimated from the positions before and after and from rough fixes</string>
+    <string name="plane_estimated">Plane (estimated)</string>
+    <string name="moved_too_fast_for_a_ground_vehicle">You moved faster than any ground vehicle could, so this is treated as a flight</string>
     <!-- timeline/TripRoutes.kt -->
     <string name="car">Car</string>
     <string name="train">Train</string>
@@ -2379,6 +2381,8 @@
     <string name="used_on_this_device">%1$s (used on this device)</string>
     <string name="municipality_borders_in_japan_national">Municipality borders in Japan (National Land Numerical Information)</string>
     <string name="based_on_mlit_national_land_numerical_2">Based on MLIT \"National Land Numerical Information (Administrative Areas)\" (used on this device)</string>
+    <string name="airports_airportsdata">Airport locations and time zones (airportsdata)</string>
+    <string name="airportsdata_mit">Copyright (c) 2020- Mike Borsetti (MIT License), modified (used on this device)</string>
     <string name="country_borders_natural_earth">Country borders (Natural Earth)</string>
     <string name="made_with_natural_earth_public_domain">Made with Natural Earth (public domain), modified (used on this device)</string>
     <string name="railways_and_stations_in_japan_national">Railways and stations in Japan (National Land Numerical Information)</string>
@@ -2796,4 +2800,14 @@
     <string name="lookup_imported">This place comes from imported records</string>
     <string name="lookup_dismissed">“%1$s” is on for this place</string>
     <string name="lookup_off">“%1$s” is off in Settings</string>
+    <!-- Flights, countries and time differences (ui/screens/CountryMarks.kt) -->
+    <string name="about_distance">about %1$s</string>
+    <string name="dotted_line_joins_where_there_was_no_location">Where there was no location, a dotted line joins the positions before and after</string>
+    <string name="local_times">Times are local</string>
+    <string name="range_in_local_time">%1$s (local time)</string>
+    <string name="time_behind">%2$s behind %1$s</string>
+    <string name="time_ahead">%2$s ahead of %1$s</string>
+    <string name="time_behind_device">%1$s behind this phone</string>
+    <string name="time_ahead_device">%1$s ahead of this phone</string>
+    <string name="unknown_country">Unknown country</string>
 </resources>

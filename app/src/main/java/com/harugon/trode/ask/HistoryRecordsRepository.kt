@@ -1,5 +1,8 @@
 package com.harugon.trode.ask
 
+import com.harugon.trode.timeline.VehicleKind
+import com.harugon.trode.timeline.TripInference
+import com.harugon.trode.timeline.PassName
 import com.harugon.trode.data.local.ImportedSegmentDao
 import com.harugon.trode.data.local.NoteDao
 import com.harugon.trode.data.local.NoteEntity
@@ -124,6 +127,13 @@ class HistoryRecordsRepository @Inject constructor(
         /** 記録中の日の更新で答え直す間隔（質問の答えは、数秒ごとに変わらなくてよい） */
         private const val LIVE_INTERVAL_MS = 60_000L
 
+        /** 移動の手段の名前（自動で飛行機とみなした移動は、手で直していなければ飛行機） */
+        private fun nameOf(trip: TripSegment, names: PassNames): PassName {
+            val name = names.of(HerePass(trip.startTime, trip.endTime, trip.mode, emptyList()))
+            return if (trip.inference != TripInference.FLIGHT || name.vehicleKind != null) name
+            else PassName(VehicleKind.PLANE.label, trip.mode, VehicleKind.PLANE)
+        }
+
         /** 1日の区間から移動を取り出し、行き先（そのあと最初に滞在した場所）を付ける。記録のない区間の先は、行き先とみなさない */
         internal fun tripsOf(date: LocalDate, entries: List<TimelineEntry>, names: PassNames): List<HistoryTrip> {
             var next: PlaceEntity? = null
@@ -134,7 +144,7 @@ class HistoryRecordsRepository @Inject constructor(
                     is GapSegment -> next = null
                     is TripSegment -> result += HistoryTrip(
                         date, segment.startTime, segment.endTime, segment.mode, segment.distanceMeters,
-                        names.of(HerePass(segment.startTime, segment.endTime, segment.mode, emptyList())), next
+                        nameOf(segment, names), next
                     )
                 }
             }

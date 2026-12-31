@@ -54,8 +54,6 @@ object MovementLines {
     /** 測位が飛んだとみなす距離。これより離れた点の間は線でつながない */
     private const val MAX_STEP_METERS = 100_000.0
 
-    /** 平均でこれより速い移動は飛行機とみなす（新幹線の最高速度より速い） */
-    private const val AIRBORNE_KMH = 350.0
 
     /**
      * 車・電車の移動の両端（鉄道の乗りつぶしで使う）
@@ -86,14 +84,14 @@ object MovementLines {
         val vehicles = mutableListOf<VehicleTrip>()
         for (entry in entries) {
             val trip = entry.segment as? TripSegment ?: continue
-            val airborne = trip.averageSpeedKmh >= AIRBORNE_KMH
+            val airborne = trip.inference == TripInference.FLIGHT || trip.averageSpeedKmh >= Flights.FLIGHT_KMH
             if (trip.mode == MovementMode.VEHICLE && trip.points.size >= 2 && valid(trip.points.first()) && valid(trip.points.last())) {
                 val a = trip.points.first()
                 val b = trip.points.last()
                 vehicles += VehicleTrip(trip.startTime, trip.endTime, trip.distanceMeters, a.latitude, a.longitude, b.latitude, b.longitude, airborne, TripRoutes.findStops(trip.points))
             }
             // 地下と地上の移動をまとめた経路では、空白の前後の実測部分だけを残す。
-            if (trip.inference != null && trip.inferredSpans.isEmpty()) continue
+            if (trip.inference == TripInference.UNDERGROUND && trip.inferredSpans.isEmpty()) continue
             var run = mutableListOf<DoubleArray>()
             fun flush() {
                 if (run.size >= 2) {

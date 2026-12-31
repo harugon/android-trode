@@ -757,6 +757,8 @@
     <!-- timeline/TimelineSegment.kt -->
     <string name="vehicle_estimated">乗り物（推定）</string>
     <string name="accurate_positions_werent_available">地下やトンネルで正確な位置が取れなかった区間を、前後の位置と粗い測位から推定しています</string>
+    <string name="plane_estimated">飛行機（推定）</string>
+    <string name="moved_too_fast_for_a_ground_vehicle">地上の乗り物では届かない速さで移動したため、飛行機とみなしています</string>
     <!-- timeline/TripRoutes.kt -->
     <string name="car">車</string>
     <string name="train">電車</string>
@@ -2349,6 +2351,8 @@
     <string name="used_on_this_device">%1$s（端末の中で使う）</string>
     <string name="municipality_borders_in_japan_national">市区町村の境界（国土数値情報）</string>
     <string name="based_on_mlit_national_land_numerical_2">国土交通省「国土数値情報（行政区域データ）」を加工（端末の中で使う）</string>
+    <string name="airports_airportsdata">空港の位置とタイムゾーン（airportsdata）</string>
+    <string name="airportsdata_mit">Copyright (c) 2020- Mike Borsetti（MIT License）を加工（端末の中で使う）</string>
     <string name="country_borders_natural_earth">国の境界（Natural Earth）</string>
     <string name="made_with_natural_earth_public_domain">Made with Natural Earth（パブリックドメイン）を加工（端末の中で使う）</string>
     <string name="railways_and_stations_in_japan_national">鉄道の線路と駅（国土数値情報）</string>
@@ -2754,4 +2758,14 @@
     <string name="lookup_imported">取り込んだ記録の場所のためです</string>
     <string name="lookup_dismissed">「%1$s」を選んでいます</string>
     <string name="lookup_off">設定の「%1$s」がオフです</string>
+    <!-- 飛行機と、国・時差（ui/screens/CountryMarks.kt） -->
+    <string name="about_distance">約%1$s</string>
+    <string name="dotted_line_joins_where_there_was_no_location">位置が取れなかった区間は、前後の位置を点線で結んでいます</string>
+    <string name="local_times">時刻は現地時間</string>
+    <string name="range_in_local_time">%1$s（現地時間）</string>
+    <string name="time_behind">%1$sより%2$s遅れ</string>
+    <string name="time_ahead">%1$sより%2$s進んでいる</string>
+    <string name="time_behind_device">端末の時計より%1$s遅れ</string>
+    <string name="time_ahead_device">端末の時計より%1$s進んでいる</string>
+    <string name="unknown_country">国は不明</string>
 </resources>

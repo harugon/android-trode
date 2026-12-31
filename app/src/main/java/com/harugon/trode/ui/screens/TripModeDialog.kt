@@ -56,7 +56,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
     companion object {
         val all: List<TripModeChoice> = MovementMode.entries.flatMap { mode ->
             if (mode == MovementMode.VEHICLE) {
-                listOf(TripModeChoice(mode)) + VehicleKind.entries.reversed().map { TripModeChoice(mode, it) }
+                listOf(TripModeChoice(mode)) + VehicleKind.CHOICES.map { TripModeChoice(mode, it) }
             } else {
                 listOf(TripModeChoice(mode))
             }
@@ -68,6 +68,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
          * - 「電車」「車」を選んだときは、乗り物の手直しも同じ編集にする（「元に戻す」でどちらも戻る）
          * - もともと「車/電車」だった移動で乗り物だけを選んだときは、移動手段は直さない
          * - 推定した移動（「乗り物（推定）」）は、移動手段も直して推定を外す（推定のままでは乗り物を出さないため）
+         * - 「飛行機（推定）」を「飛行機」にするときは、合っていると答えたのと同じなので、判定は外さない（統計・検索でも飛行機のまま）
          */
         fun correctionFor(item: TimelineItem, choice: TripModeChoice?): TripCorrection? {
             val kind = choice?.vehicleKind
@@ -75,14 +76,19 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
             val changeMode = if (choice == null) {
                 item.isModeCorrected
             } else {
-                kind == null || choice.mode != item.mode || item.inferenceLabel != null
+                kind == null || choice.mode != item.mode || (item.inferenceLabel != null && !(item.isFlight && kind == VehicleKind.PLANE))
             }
             if (!changeMode && !changeKind) return null
             return TripCorrection(mode = choice?.mode, changeMode = changeMode, vehicleKind = kind, changeKind = changeKind)
         }
 
-        /** 今の移動で選ばれている手段（乗り物は手で直したときだけ） */
+        /**
+         * 今の移動で選ばれている手段（乗り物は手で直したときだけ）
+         *
+         * 飛行機とみなした移動は「飛行機」にする（「車/電車」にすると、開いてそのまま保存しただけで飛行機でなくなる）。
+         */
         fun of(item: TimelineItem): TripModeChoice? = item.mode?.let { mode ->
+            if (item.isFlightInferred) return TripModeChoice(mode, VehicleKind.PLANE)
             TripModeChoice(mode, item.vehicleKind.takeIf { mode == MovementMode.VEHICLE && item.isVehicleKindCorrected })
         }
     }

@@ -43,6 +43,15 @@ class TripModeChoiceTest {
     }
 
     @Test
+    fun `飛行機とみなした移動は「飛行機」が選ばれていて、そのまま保存しても判定が外れない`() {
+        val flight = trip(inferenceLabel = "飛行機（推定）").copy(isFlightInferred = true)
+        val plane = TripModeChoice(MovementMode.VEHICLE, VehicleKind.PLANE)
+        assertEquals(plane, TripModeChoice.of(flight))
+        assertEquals(TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.PLANE, changeKind = true), TripModeChoice.correctionFor(flight, plane))
+        assertEquals(TripCorrection(MovementMode.VEHICLE, changeMode = true, VehicleKind.TRAIN, changeKind = true), TripModeChoice.correctionFor(flight, train))
+    }
+
+    @Test
     fun `歩行と判定された移動を車に直すときは、移動手段も直す`() {
         assertEquals(
             TripCorrection(MovementMode.VEHICLE, changeMode = true, VehicleKind.ROAD_VEHICLE, changeKind = true),

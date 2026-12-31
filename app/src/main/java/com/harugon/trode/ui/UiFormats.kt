@@ -44,6 +44,9 @@ object UiFormats {
     /** km の小数1桁（小数点は [distance] と同じくいつも「.」） */
     fun kilometers(km: Double): String = txt(R.string.distance_in_kilometers, String.format(Locale.US, "%.1f", km))
 
+    /** km の整数（桁の区切りあり。例: 8,222km。飛行機の距離など、1km より細かくは分からないもの） */
+    fun wholeKilometers(km: Double): String = txt(R.string.distance_in_kilometers, String.format(Locale.US, "%,d", Math.round(km)))
+
     /**
      * 全体に占める割合（例: 42%）。全体が0なら null
      *

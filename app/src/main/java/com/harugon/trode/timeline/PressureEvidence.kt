@@ -164,6 +164,21 @@ class PressureEvidence(samples: List<PressureSampleEntity>) {
         return weightedMedian(differences)
     }
 
+    /**
+     * [start]〜[end] の間に、前後の地上よりどれだけ気圧が下がっていたか（hPa。飛行機の客室を見分ける。分からなければ null）
+     *
+     * 客室は高さ 2000m ほどの気圧（地上より 150〜250hPa 低い）に保たれる。端末ごとのずれ（数 hPa）や天気の変化よりずっと大きいので、
+     * 登録が途中で変わっていても比べられる。空港の高さは両端で違うことがあるので、低い方の気圧（高い空港）と比べる。
+     */
+    fun dropDuring(start: Long, end: Long): Double? {
+        val inside = sorted.filter { it.time in start..end }.map { it.pressure.toDouble() }
+        if (inside.size < MIN_CABIN_SAMPLES) return null
+        val before = sorted.lastOrNull { it.time <= start && it.time >= start - CABIN_BASELINE_MS } ?: return null
+        val after = sorted.firstOrNull { it.time >= end && it.time <= end + CABIN_BASELINE_MS } ?: return null
+        // 上昇・下降の間も含むので、低い方から4分の1の値を見る（1つだけの外れ値には左右されない）
+        return minOf(before.pressure, after.pressure) - GeoMath.percentile(inside.sorted(), 0.25)
+    }
+
     /** [start]〜[end] にいた高さの区切り（[StayLevels]。登録が途中で変わったら、端末のずれが変わりうるので空） */
     internal fun levels(start: Long, end: Long): List<StayLevels.Level> {
         val inside = sorted.filter { it.time in start..end }
@@ -191,6 +206,10 @@ class PressureEvidence(samples: List<PressureSampleEntity>) {
     }
 
     companion object {
+        /** 客室の気圧を見るのに要る値の数と、前後の地上の気圧を探す時間 */
+        private const val MIN_CABIN_SAMPLES = 3
+        private const val CABIN_BASELINE_MS = 30 * 60 * 1000L
+
         /**
          * 地下にいたとみなす気圧の上がり方（hPa）
          *
