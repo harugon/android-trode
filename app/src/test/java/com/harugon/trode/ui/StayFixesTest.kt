@@ -1,13 +1,18 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.PlaceEntity
+import com.harugon.trode.data.local.VisitCorrectionEntity
 import com.harugon.trode.data.local.VisitEntity
 import com.harugon.trode.timeline.CommuteFixture
+import com.harugon.trode.timeline.PlacePoiNamer
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.TimeRange
+import com.harugon.trode.timeline.VisitSegment
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -95,7 +100,8 @@ class StayFixesTest {
         visitedNow()
         visitedBefore()
         val whole = TimeRange(f.at(f.date(6), 20), f.at(f.date(7), 5))
-        f.timeline.correctVisits(whole, listOf(com.harugon.trode.data.local.VisitCorrectionEntity(startTime = whole.start, endTime = whole.end, placeId = 2, createdAt = 0)), "前の修正")
+        // 編集として保存すると、裏で日を作り直して訪問の記録も変わるので、修正だけを入れる
+        f.db.timelineSnapshotDao().insertVisitCorrection(VisitCorrectionEntity(startTime = whole.start, endTime = whole.end, placeId = 2, createdAt = 0))
         val before = corrections()
         val fix = fixes.assignPlace(stay, 1, everyVisit = true)!!
         assertEquals("訪問の外は、前の修正のまま残る", listOf(TimeRange(whole.start, f.at(f.date(6), 22)), TimeRange(f.at(f.date(7), 3), whole.end)), corrections().filter { it.second == 2L }.map { it.first })
@@ -116,6 +122,50 @@ class StayFixesTest {
 
         assertNull(fixes.revert(fix))
         assertTrue(corrections().isEmpty())
+    }
+
+    @Test
+    fun `今回だけ新しい場所にしたら、違うと言われた施設の名前を、その場所にまた自動で付けない`() = runBlocking<Unit> {
+        visitedNow()
+        visitedBefore()
+        val fix = fixes.assignNew(stay, NewPlace(), everyVisit = false, date)!!
+        val made = corrections().single().second!!
+        assertNotNull(place(made).poiDismissedAt)
+        assertFalse(PlacePoiNamer.needsLookup(place(made), f.clock.millis() + 30L * 24 * 3_600_000))
+        assertEquals("今の場所の施設名はそのまま", "見本石油" to null, place(2).let { it.poiName to it.poiDismissedAt })
+        assertNull(fixes.revert(fix))
+        assertTrue(corrections().isEmpty())
+
+        // 外した施設がなければ、今までどおり自動で調べる
+        places.updatePoi(2, null, null, null, 0)
+        fixes.assignNew(stay, NewPlace(), everyVisit = false, date)!!
+        assertNull(place(corrections().single().second!!).poiDismissedAt)
+    }
+
+    @Test
+    fun `過去の滞在から全部変えるとき、今もその場所にいれば、保存した後の分も移る`() = runBlocking<Unit> {
+        val today = f.date(14)
+        suspend fun stayUntil(from: Int, to: Int) {
+            for (minute in from..to step 2) f.at(today, 10, 0).plus(minute * 60_000L).let { time ->
+                f.db.locationDao().insert(
+                    LocationEntity(fixTime = time, receivedAt = time, savedAt = time, latitude = 35.2, longitude = 139.0, accuracy = 10f, provider = "fused", isAdopted = true)
+                )
+            }
+            f.clock.now = f.at(today, 10, 0) + to * 60_000L + 5_000
+        }
+        stayUntil(0, 40)
+        visitedNow()
+        // 訪問の記録は、今の滞在の途中までしか書かれていない
+        visited(f.at(today, 10) to f.at(today, 10, 20))
+        assertEquals(2L, f.timeline.ongoingStay()!!.place!!.placeId)
+        fixes.assignPlace(stay, 1, everyVisit = true)!!
+        val saved = f.db.timelineSnapshotDao().getVisitCorrections(0, Long.MAX_VALUE)
+        assertEquals("終わった滞在は伸ばさない", listOf(false, true), saved.map { it.openEnd })
+
+        stayUntil(42, 100)
+        val visits = f.timeline.buildDay(today, places.getPlaces(), f.zone).filter { it.segment is VisitSegment }
+        assertEquals(listOf<Long?>(1), visits.map { it.place?.placeId })
+        assertTrue(visits.single().segment.endTime >= f.at(today, 11, 40))
     }
 
     @Test

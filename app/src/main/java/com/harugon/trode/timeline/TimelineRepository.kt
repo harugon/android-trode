@@ -401,6 +401,12 @@ class TimelineRepository @Inject constructor(
         }
     }
 
+    /** 今いる滞在と、その場所（移動中や、記録が途切れているときは null） */
+    suspend fun ongoingStay(): TimelineEntry? = withContext(Dispatchers.Default) {
+        val zone = clock.zone()
+        buildDay(today(zone), placeDao.getPlaces(), zone).lastOrNull { (it.segment as? VisitSegment)?.isOngoing == true }
+    }
+
     /** 判定した区間に、保存しない修正（移動手段）と、滞在をやめた前後の移動のまとめを重ねる */
     private fun overlay(entries: List<TimelineEntry>, corrections: Corrections): List<TimelineEntry> =
         VisitCorrections.finishTrips(ModeCorrections.apply(entries, corrections.modes), corrections.visits)

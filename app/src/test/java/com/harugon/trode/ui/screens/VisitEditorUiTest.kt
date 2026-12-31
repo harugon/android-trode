@@ -665,6 +665,51 @@ class VisitEditorUiTest {
     }
 
     @Test
+    fun `前に付けた違う名前の場所は、別の場所と選び直したときだけ、施設の情報を外す`() {
+        val named = automatic.copy(placeName = "見本さんの家", isPlaceNamed = true)
+        val saved = mutableListOf<SavedPlace>()
+        var item by mutableStateOf(named)
+        show {
+            PlaceEditScreen(
+                item, NearbyPoiState.Idle, false, {}, {}, { name, _, external, dismissed -> saved += SavedPlace(name, external, dismissed) }, {}, otherVisits = 3
+            )
+        }
+        // 名前から推測しただけの答えでは外さない
+        nameField.performTextInput("新")
+        press("変更を保存")
+        assertEquals(false, saved.single().dismissed)
+        // 呼び方は変わらないので、ほかの訪問も変えるかは聞かない
+        saved.clear()
+        item = named.copy(placeId = 8)
+        compose.onNodeWithText(no).assertIsSelected()
+        press(no)
+        press("変更を保存")
+        assertEquals(listOf(SavedPlace("見本さんの家", null, true)), saved)
+        // 名前を消すと、違う施設だと分かる手がかりもなくなるので、どちらとも見せない
+        item = named.copy(placeId = 9)
+        nameField.performTextClearance()
+        compose.onNodeWithText(no).assertIsNotSelected()
+        compose.onNodeWithText("空欄にすると、施設名か住所で表示します").assertExists()
+    }
+
+    @Test
+    fun `名前のない新しい場所にするときは、外す施設名があれば、ほかの訪問も変えるかを聞く`() {
+        val done = mutableListOf<Boolean?>()
+        var item by mutableStateOf(automatic)
+        show { AssignPlaceScreen(item, emptyList(), emptyList(), onClose = {}, onAnswer = { _, every -> done += every }, otherVisits = 3) }
+        fun choose() {
+            scrollTo("新しい場所")
+            press("新しい場所")
+            press("新しい場所に変更")
+        }
+        choose()
+        press("いいえ、今回だけ変える")
+        item = automatic.copy(autoPoiName = null)
+        press("新しい場所に変更")
+        assertEquals(listOf(false, null), done)
+    }
+
+    @Test
     fun `別の場所として登録した後は、施設かどうかを聞かず、自動取得に戻せる`() {
         val saved = editPlace(cafe.copy(placeName = "見本さんの家", isAutoPoiDismissed = true))
         compose.onNodeWithText(yes).assertDoesNotExist()

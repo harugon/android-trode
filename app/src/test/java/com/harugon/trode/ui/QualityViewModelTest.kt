@@ -154,6 +154,13 @@ class QualityViewModelTest {
     }
 
     @Test
+    fun `場所を選び直す画面には、自動の施設名も渡し、タイムラインから直すときと同じ条件で聞けるようにする`() = runBlocking<Unit> {
+        val place = state { QualityKind.PLACE in it.kinds(QualityFilter.OPEN) }.picked(QualityFilter.OPEN).single { it.issue.kind == QualityKind.PLACE }
+        assertEquals("着いた店", model.placeItem(place.issue).autoPoiName)
+        assertEquals("場所が消されていても開ける", null, model.placeItem(place.issue.copy(placeId = 99)).autoPoiName)
+    }
+
+    @Test
     fun `近くの施設を選ぶと名前の付いた場所になり、同じ施設は使い回し、元に戻せる`() = runBlocking<Unit> {
         val place = state { QualityKind.PLACE in it.kinds(QualityFilter.OPEN) }.picked(QualityFilter.OPEN).single { it.issue.kind == QualityKind.PLACE }
         val shop = PoiCandidate("上の階の店", "fsq:dining_and_drinking/restaurant", 35.2, 139.0, 10.0, externalId = "abc")

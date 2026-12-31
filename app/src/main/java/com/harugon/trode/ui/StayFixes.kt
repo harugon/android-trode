@@ -100,7 +100,10 @@ class StayFixes(private val timeline: TimelineRepository, private val clock: App
         renamable(item, everyVisit)?.takeIf { place.name != null || it.poiName != null }?.let { return rename(item, it, place, date) }
         val (latitude, longitude) = item.position ?: return null
         val made = timeline.createPlaceAt(latitude, longitude, stayStart = item.startTime)
-        val naming = if (place == NewPlace()) null else timeline.renamePlace(made.placeId, place.name, place.category, place.external)
+        // 同じ位置なので、施設名を自動で調べさせると、違うと言われた施設がまた付いてしまう
+        val apart = item.placeId?.let { timeline.getPlace(it) }?.let { it.poiDismissedAt != null || isApart(it, place.name) } == true
+        val naming = if (place == NewPlace() && !apart) null
+        else timeline.renamePlace(made.placeId, place.name, place.category, place.external, true.takeIf { apart })
         return PlaceFix(listOfNotNull(correct(item, timeline.getPlace(made.placeId) ?: made), naming))
     }
 
@@ -124,7 +127,7 @@ class StayFixes(private val timeline: TimelineRepository, private val clock: App
 
     /** 今の場所 [place] の名前を変えて、別の場所として登録する（自動取得した施設と違えば、施設名を外す） */
     private suspend fun rename(item: TimelineItem, place: PlaceEntity, new: NewPlace, date: LocalDate): PlaceFix? {
-        val apart = place.poiName?.let { poi -> new.name == null || !PlaceKinds.isSameName(new.name, poi) } == true
+        val apart = isApart(place, new.name)
         // 自宅・職場だった場所を別の場所にするなら、その種別も外す
         val category = when {
             new.category != PlaceEntity.CATEGORY_NONE -> new.category
@@ -139,15 +142,30 @@ class StayFixes(private val timeline: TimelineRepository, private val clock: App
         return PlaceFix(listOf(editId), mark)
     }
 
+    /** [name] の場所は、[place] に自動で付いた施設とは別の場所か（自動の施設名がなければ false） */
+    private fun isApart(place: PlaceEntity, name: String?): Boolean =
+        place.poiName?.let { poi -> name == null || !PlaceKinds.isSameName(name, poi) } == true
+
     private suspend fun correct(item: TimelineItem, place: PlaceEntity): Long = timeline.correctVisits(
         correction(item, place), "${EditHistory.timeRangeLabel(item.startTime, item.endTime, clock.zone())}　${label(item)} → ${place.displayName}"
     )
 
-    /** [item] と、同じ場所へのほかの訪問を、すべて [place] に移す（1件の編集になる） */
+    /**
+     * [item] と、同じ場所へのほかの訪問を、すべて [place] に移す（1件の編集になる）
+     *
+     * 今もその場所にいるなら、これから伸びる分も移す。訪問の記録には続いているかどうかがなく、書き込みも遅れるので、
+     * 今いる滞在だけは今日のタイムラインから求める。
+     */
     private suspend fun moveVisits(item: TimelineItem, place: PlaceEntity): Long {
-        val others = item.placeId?.let { timeline.visitsOf(it) }.orEmpty().filter { it.endTime > it.startTime && !item.overlaps(it.startTime, it.endTime) }
+        val live = timeline.ongoingStay()?.takeIf { it.place != null && it.place.placeId == item.placeId }?.segment
+            ?.takeUnless { item.overlaps(it.startTime, it.endTime) }
+        val others = item.placeId?.let { timeline.visitsOf(it) }.orEmpty().filter {
+            it.endTime > it.startTime && !item.overlaps(it.startTime, it.endTime) &&
+                    (live == null || it.endTime <= live.startTime || it.startTime >= live.endTime)
+        }
         return timeline.correctVisits(
-            others.map { visit(it.startTime, it.endTime, place) } + correction(item, place),
+            others.map { visit(it.startTime, it.endTime, place) } +
+                    listOfNotNull(live?.let { visit(it.startTime, it.endTime, place, openEnd = true) }, correction(item, place)),
             txt(R.string.moved_all_visits, label(item), countOthers(item) + 1, place.displayName)
         )
     }

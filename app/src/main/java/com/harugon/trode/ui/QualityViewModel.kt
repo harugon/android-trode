@@ -286,6 +286,18 @@ class QualityViewModel @Inject constructor(
         emptyList()
     }
 
+    /** 「ここはどこ？」の画面に渡す滞在（ほかの訪問も変えるかを、タイムラインから直すときと同じ条件で聞けるよう、自動の施設名も添える） */
+    suspend fun placeItem(issue: QualityIssue): TimelineItem {
+        val item = issue.toItem()
+        return try {
+            item.copy(autoPoiName = item.placeId?.let { timeline.getPlace(it) }?.poiName)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            item
+        }
+    }
+
     /** 同じ場所へ、ほかに来た回数 */
     suspend fun otherVisits(issue: QualityIssue): Int = stayFixes.otherVisits(issue.toItem())
 

@@ -120,11 +120,17 @@ internal fun PlaceEditScreen(
     var picked by rememberSaveable(item.placeId, stateSaver = pickSaver) { mutableStateOf(initialPick) }
     // 名前の欄が選んだときのままなら、その施設として保存する
     val selected = picked?.takeIf { it.refFor(name) != null }
-    // 自動取得した施設かどうかの答え（まだ答えていなければ null）
-    val initialAnswer = savedFacilityAnswer(item, initialName)
+    // 自動取得した施設かどうかの、ユーザーの答え（まだ答えていなければ null。名前からの推測は入れない）
+    val initialAnswer = true.takeIf { initialName != null && item.placeExternal != null && item.placeExternal == item.autoFacility }
     var answer by rememberSaveable(item.placeId) { mutableStateOf(initialAnswer) }
-    // 施設と同じ名前なら、聞かなくても同じ施設と分かる
-    val isFacility = answer ?: true.takeIf { item.isFacilityName(name) }
+    // 聞くようになる前に付けた、施設と違う名前か（別の場所として扱っている。PlaceKinds.isNamedApart）
+    val namedApart = item.autoPoiName != null && initialName != null && initialAnswer == null && !item.isFacilityName(initialName)
+    // 画面に見せる答え（答えていなくても、名前から分かるならその通りに見せる）
+    val isFacility = answer ?: when {
+        item.isFacilityName(name) -> true
+        namedApart && name.isNotBlank() -> false
+        else -> null
+    }
     val home = category == PlaceEntity.CATEGORY_HOME || category == PlaceEntity.CATEGORY_WORK ||
             category == PlaceEntity.CATEGORY_NONE && initialCategory == PlaceEntity.CATEGORY_NONE && item.placeCategory in setOf(PlaceEntity.CATEGORY_HOME, PlaceEntity.CATEGORY_WORK)
     // 自宅・職場には施設の種類を付けないので、答えなくてもよい
@@ -176,7 +182,7 @@ internal fun PlaceEditScreen(
     }
 
     // 今までこの施設として記録していた場所を、別の場所にするか
-    val apart = answer == false && initialAnswer != false
+    val apart = answer == false && !namedApart
     var askEveryVisit by rememberSaveable(item.placeId) { mutableStateOf(false) }
     val external = selected?.ref ?: item.autoFacility.takeIf { answer == true }
     val saveAll = { onSave(name.ifBlank { null }, category, external, if (item.isAutoPoiDismissed) !lookUpAgain else answer == false) }
@@ -217,11 +223,11 @@ internal fun PlaceEditScreen(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text(txt(R.string.name)) },
-                placeholder = { SingleLinePlaceholder(if (answer == false) txt(R.string.example_friends_house) else autoName ?: txt(R.string.example_cafe_by_the_station)) },
+                placeholder = { SingleLinePlaceholder(if (isFacility == false) txt(R.string.example_friends_house) else autoName ?: txt(R.string.example_cafe_by_the_station)) },
                 supportingText = {
                     Text(
                         selected?.let { txt(R.string.saved_as_a_venue_from_if_you_edit_it_it, externalSourceLabel(it.ref.source)) }
-                            ?: txt(if (answer == false) R.string.if_empty_the_address_is_shown else R.string.if_empty_the_venue_name_or_address_is)
+                            ?: txt(if (isFacility == false) R.string.if_empty_the_address_is_shown else R.string.if_empty_the_venue_name_or_address_is)
                     )
                 },
                 singleLine = true,
@@ -293,18 +299,6 @@ internal fun PlaceEditScreen(
 /** [name] が、自動取得した施設を指す名前か */
 private fun TimelineItem.isFacilityName(name: String): Boolean =
     name.isNotBlank() && autoPoiName?.let { PlaceKinds.isSameName(name, it) } == true
-
-/**
- * 保存してある、自動取得した施設かどうかの答え（まだ答えていなければ null）
- *
- * 聞くようになる前に付けた名前は、施設と違えば別の場所として扱っているので（[PlaceKinds.isNamedApart]）、その通りに見せる。
- */
-private fun savedFacilityAnswer(item: TimelineItem, name: String?): Boolean? = when {
-    item.autoPoiName == null || name == null -> null
-    item.placeExternal != null && item.placeExternal == item.autoFacility -> true
-    item.isFacilityName(name) -> null
-    else -> false
-}
 
 /** いま出ている名前の決まり方 */
 private fun nameOrigin(item: TimelineItem, userName: String?): String = when {
