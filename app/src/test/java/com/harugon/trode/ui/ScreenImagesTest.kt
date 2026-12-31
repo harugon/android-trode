@@ -454,6 +454,24 @@ class ScreenImagesTest {
         Surface(Modifier.fillMaxSize()) { TimelineList(items = errand, onEdit = {}) }
     }
 
+    /** 行の高い滞在（折り返す住所・手で直した印・写真）と、上下で移動手段が違う滞在でも、跡がアイコンまで続くか */
+    private fun joinedTracks(name: String, dark: Boolean) = shootPhoto(name, dark) {
+        val photos = remember { listOf(samplePhoto("a", at(16, 49), 800, 800), samplePhoto("b", at(16, 50), 800, 800)) }
+        val home = errand.first()
+        val walk = trip(at(19, 0), at(19, 12), MovementMode.WALKING, 800.0, 4.0)
+        val market = visit(at(19, 12), at(19, 40), "あさひ市場", 3, "買い物", PlaceKind.SHOPPING)
+        val items = listOf(market, walk, home) + errand.drop(1).map { if (it.placeName == fuelStop) it.copy(photos = photos) else it }
+        Surface(Modifier.fillMaxSize()) { TimelineList(items = items, onEdit = {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w360dp-h860dp-xhdpi")
+    fun `滞在から滞在へ続く跡`() = joinedTracks("timeline-joined", dark = false)
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w360dp-h860dp-xhdpi")
+    fun `滞在から滞在へ続く跡（ダーク）`() = joinedTracks("timeline-joined-dark", dark = true)
+
     @Test
     @Config(qualifiers = "ja-rJP-w360dp-h400dp-xhdpi")
     fun `場所のまとめ`() = shoot("place-summary", dark = false) {
@@ -602,12 +620,14 @@ class ScreenImagesTest {
         val file = File(app.cacheDir, "images/" + java.security.MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) })
         file.parentFile!!.mkdirs()
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // 画像を読む仕組みの準備が、読み込みの裏のスレッドで始まると Robolectric ごと落ちるので、先にここで1度読んでおく
+        android.graphics.BitmapFactory.decodeFile(file.path)
         return LinkedPhoto(url, takenAt)
     }
 
-    private fun shootPhoto(name: String, content: @Composable () -> Unit) {
+    private fun shootPhoto(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
         compose.mainClock.autoAdvance = false
-        compose.setContent { CompositionLocalProvider(LocalAppClock provides clock) { TrodeTheme(darkTheme = false, content = content) } }
+        compose.setContent { CompositionLocalProvider(LocalAppClock provides clock) { TrodeTheme(darkTheme = dark, content = content) } }
         repeat(100) {
             compose.mainClock.advanceTimeBy(50)
             shadowOf(Looper.getMainLooper()).idle()

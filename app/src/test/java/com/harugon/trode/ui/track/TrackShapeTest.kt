@@ -49,6 +49,21 @@ class TrackShapeTest {
     }
 
     @Test
+    fun `行ごとに分けて描く刻みは、余りを出さず、移動の行では偶数個にする`() {
+        TrackShape.entries.mapNotNull { it.stamp }.forEach { stamp ->
+            for (total in listOf(3f, 8f, 20f, 57.6f, 72f, 100f)) for (even in listOf(true, false)) {
+                val centers = stamp.fittedCenters(total, even)
+                val step = total / centers.size
+                assertEquals(step / 2, centers.first(), 0.01f)
+                assertEquals(step / 2, total - centers.last(), 0.01f)
+                centers.toList().zipWithNext().forEach { (a, b) -> assertEquals(step, b - a, 0.01f) }
+                if (even && stamp.offset != 0f) assertEquals(0, centers.size % 2)
+            }
+            assertEquals(0, stamp.fittedCenters(0f, even = true).size)
+        }
+    }
+
+    @Test
     fun `地図の破線の1周期は、形の刻みの間と同じ長さにする`() {
         TRACK_LAYERS.filter { it.dash != null }.forEach { layer ->
             val stamp = layer.shape.stamp!!

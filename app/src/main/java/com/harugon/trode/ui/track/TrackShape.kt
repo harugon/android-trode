@@ -3,6 +3,19 @@ package com.harugon.trode.ui.track
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.VehicleKind
 import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/** 1つの移動の跡を行ごとに分けて描くときの、どの部分か（刻みの間と左右を、行の境でそろえるため） */
+enum class TrackPart {
+    /** 滞在のアイコンから、移動の行との境まで */
+    START,
+
+    /** 移動の行の端から端まで */
+    MIDDLE,
+
+    /** 移動の行との境から、滞在のアイコンまで */
+    END
+}
 
 /**
  * 移動手段ごとの、跡の形
@@ -72,6 +85,19 @@ enum class TrackShape(val lines: List<Line>, val stamp: Stamp?) {
             if (count == 0) return floatArrayOf(total / 2)
             val pad = (total - count * pitch) / 2
             return FloatArray(count) { pad + (it + 0.5f) * pitch }
+        }
+
+        /**
+         * 長さ [total] に、余りが出ないよう間を少し伸び縮みさせて並べた刻みの中心の位置
+         *
+         * 両端が間の半分ずつになるので、続けて描く跡（[TrackPart]）との境でも間がそろう。
+         * 左右交互の刻みは、[even] なら偶数個にする（どの跡も左で始まり右で終わり、続きの跡と左右が交互になる）。
+         */
+        fun fittedCenters(total: Float, even: Boolean): FloatArray {
+            if (total <= 0f) return FloatArray(0)
+            val count = if (even && offset != 0f) (total / pitch / 2).roundToInt().coerceAtLeast(1) * 2
+            else (total / pitch).roundToInt().coerceAtLeast(1)
+            return FloatArray(count) { (it + 0.5f) * total / count }
         }
     }
 
