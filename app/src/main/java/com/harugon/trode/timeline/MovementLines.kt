@@ -13,6 +13,7 @@ import kotlin.math.hypot
  * @property startTime その経路のもとになった移動の始まり（移動の途中で経路が切れていても、移動全体の時刻）
  * @property airborne 飛行機での移動か、位置の跳びか（その場所を通ったとは言えないので「ここに来た」「通過した」に数えない）
  * @property craft 飛行機・船での移動なら、その乗り物
+ * @property isModeCorrected 手段を手で直した移動か（取り込み元の種類を、名前や鉄道の判定に使わない）
  */
 class MovementPath(
     val mode: MovementMode,
@@ -20,11 +21,15 @@ class MovementPath(
     val startTime: Long = 0,
     val endTime: Long = 0,
     val airborne: Boolean = false,
-    val craft: VehicleKind? = null
+    val craft: VehicleKind? = null,
+    val isModeCorrected: Boolean = false
 ) {
     val size get() = coordinates.size / 2
     fun longitude(i: Int) = coordinates[2 * i]
     fun latitude(i: Int) = coordinates[2 * i + 1]
+
+    /** 同じ移動の、点を間引いた・一部を切り出した経路 */
+    fun with(coordinates: DoubleArray) = MovementPath(mode, coordinates, startTime, endTime, airborne, craft, isModeCorrected)
 }
 
 /** 期間・移動手段で選んだ経路と、その経路があった日数（線の濃さを決める）。 */
@@ -73,7 +78,8 @@ object MovementLines {
         val airborne: Boolean,
         /** 途中で止まった場所（TripRoutes.findStops。間引いた経路からは分からないので、ここで求めておく） */
         val stops: List<Pair<Double, Double>> = emptyList(),
-        val craft: VehicleKind? = null
+        val craft: VehicleKind? = null,
+        val isModeCorrected: Boolean = false
     )
 
     /** キャッシュには間引いた経路だけを残す。 */
@@ -93,7 +99,7 @@ object MovementLines {
             if (trip.mode == MovementMode.VEHICLE && trip.points.size >= 2 && valid(trip.points.first()) && valid(trip.points.last())) {
                 val a = trip.points.first()
                 val b = trip.points.last()
-                vehicles += VehicleTrip(trip.startTime, trip.endTime, trip.distanceMeters, a.latitude, a.longitude, b.latitude, b.longitude, airborne, TripRoutes.findStops(trip.points), trip.craft)
+                vehicles += VehicleTrip(trip.startTime, trip.endTime, trip.distanceMeters, a.latitude, a.longitude, b.latitude, b.longitude, airborne, TripRoutes.findStops(trip.points), trip.craft, trip.isCorrected)
             }
             // 地下と地上の移動をまとめた経路では、空白の前後の実測部分だけを残す。
             if (trip.inference == TripInference.UNDERGROUND && trip.inferredSpans.isEmpty()) continue
@@ -104,7 +110,7 @@ object MovementLines {
                     for (part in GeoMath.splitAtDateline(run.map { it[1] to it[0] })) {
                         val kept = simplify(part.map { doubleArrayOf(it.second, it.first) }, DAY_TOLERANCE_METERS)
                         paths += MovementPath(
-                            trip.mode, DoubleArray(kept.size * 2) { kept[it / 2][it % 2] }, trip.startTime, trip.endTime, airborne, trip.craft
+                            trip.mode, DoubleArray(kept.size * 2) { kept[it / 2][it % 2] }, trip.startTime, trip.endTime, airborne, trip.craft, trip.isCorrected
                         )
                     }
                 }
@@ -152,7 +158,7 @@ object MovementLines {
             paths = chosen.map { path ->
                 val points = List(path.size) { doubleArrayOf(path.longitude(it), path.latitude(it)) }
                 val kept = simplify(points, tolerance)
-                MovementPath(path.mode, DoubleArray(kept.size * 2) { kept[it / 2][it % 2] }, path.startTime, path.endTime, path.airborne, path.craft)
+                path.with(DoubleArray(kept.size * 2) { kept[it / 2][it % 2] })
             }
             tolerance *= 2
         }

@@ -23,9 +23,7 @@ internal fun visiblePaths(paths: List<MovementPath>, places: List<PlaceEntity>, 
             var start = 0
             fun emit(end: Int) {
                 if (end - start < 2) return
-                add(if (start == 0 && end == path.size) path else MovementPath(
-                    path.mode, path.coordinates.copyOfRange(2 * start, 2 * end), path.startTime, path.endTime, path.airborne, path.craft
-                ))
+                add(if (start == 0 && end == path.size) path else path.with(path.coordinates.copyOfRange(2 * start, 2 * end)))
             }
             for (i in 1 until path.size) {
                 if (places.any { intersects(path, i, it, radius) }) {

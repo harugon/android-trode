@@ -150,6 +150,10 @@ class RailRidesTest {
         assertEquals(RailMatcher.Known.TRAIN, known(imported = listOf(imported("IN_TRAIN"))))
         assertEquals(RailMatcher.Known.TRAIN, known(imported = listOf(imported("IN_SUBWAY"))))
         assertEquals(RailMatcher.Known.NOT_TRAIN, known(imported = listOf(imported("IN_BUS"))))
+        // 取り込んだ船を「車/電車」に直したら、取り込み元の種類は使わず、線路と照らし合わせる
+        val ship = VehicleKinds(emptyList(), emptyList(), listOf(imported("IN_FERRY")))
+        assertEquals(RailMatcher.Known.NOT_TRAIN, ship.of(start, start + 1000))
+        assertEquals(RailMatcher.Known.UNKNOWN, ship.of(start, start + 1000, isModeCorrected = true))
         assertEquals(RailMatcher.Known.NOT_TRAIN, known(listOf(route(VehicleKind.ROAD_VEHICLE)), imported = listOf(imported("IN_TRAIN"))))
         assertEquals(RailMatcher.Known.TRAIN, known(listOf(route(VehicleKind.ROAD_VEHICLE)), listOf(correction(VehicleKind.TRAIN))))
     }

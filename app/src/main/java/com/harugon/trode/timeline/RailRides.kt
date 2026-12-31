@@ -28,7 +28,8 @@ class RailTrip(
     val endLongitude: Double,
     val airborne: Boolean,
     val paths: List<MovementPath>,
-    val stops: List<Pair<Double, Double>> = emptyList()
+    val stops: List<Pair<Double, Double>> = emptyList(),
+    val isModeCorrected: Boolean = false
 ) {
     val averageKmh: Double get() = if (end > start) meters / (end - start) * 3_600 else 0.0
 
@@ -42,7 +43,7 @@ class RailTrip(
             return day.vehicles.filter { it.craft != VehicleKind.SHIP }.map {
                 RailTrip(
                     it.startTime, it.endTime, it.meters, it.startLatitude, it.startLongitude, it.endLatitude, it.endLongitude,
-                    it.airborne, paths[it.startTime].orEmpty(), it.stops
+                    it.airborne, paths[it.startTime].orEmpty(), it.stops, it.isModeCorrected
                 )
             }
         }
@@ -64,8 +65,10 @@ class VehicleKinds(
     private val corrections = SpanIndex(corrections, { it.startTime }, { it.endTime })
     private val imported = SpanIndex(imported, { it.startTime }, { it.endTime })
 
-    fun of(start: Long, end: Long): RailMatcher.Known {
-        val type = imported.near(start, end).firstOrNull { it.startTime < end && it.endTime > start }?.let { ImportedTripTypes.of(it.sourceType) }
+    /** @param isModeCorrected 手段を手で直した移動か（取り込み元の種類を使わない） */
+    fun of(start: Long, end: Long, isModeCorrected: Boolean = false): RailMatcher.Known {
+        val type = if (isModeCorrected) null
+        else imported.near(start, end).firstOrNull { it.startTime < end && it.endTime > start }?.let { ImportedTripTypes.of(it.sourceType) }
         val kind = TripRoutes.correctedKind(corrections.near(start, end), start, end)
             ?: carLinks.kindOf(start, end)
             ?: TripRoutes.findRecord(routes.near(start, end), start, end)?.let(TripRoutes::routeOf)?.kind
@@ -84,7 +87,7 @@ class RailTripMatch(val date: LocalDate, val start: Long, val end: Long, val mat
         /** 1日の移動のうち、鉄道に乗ったか、乗ったかもしれないもの */
         fun of(day: MovementLines.Day, matcher: RailMatcher, kinds: VehicleKinds, zone: ZoneId): List<RailTripMatch> =
             RailTrip.of(day).mapNotNull { trip ->
-                val match = matcher.match(trip, kinds.of(trip.start, trip.end))
+                val match = matcher.match(trip, kinds.of(trip.start, trip.end, trip.isModeCorrected))
                 if (match.legs.isEmpty() && match.options.isEmpty()) null
                 else RailTripMatch(Instant.ofEpochMilli(trip.start).atZone(zone).toLocalDate(), trip.start, trip.end, match)
             }

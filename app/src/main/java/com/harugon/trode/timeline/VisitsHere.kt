@@ -24,7 +24,7 @@ data class HereStay(val start: Long, val end: Long, val place: PlaceEntity) {
  * @property start 移動全体の始まり（円に入った時刻ではない）
  * @property paths 移動の経路（位置の途切れで分かれていれば複数）
  */
-data class HerePass(val start: Long, val end: Long, val mode: MovementMode, val paths: List<MovementPath>, val craft: VehicleKind? = null)
+data class HerePass(val start: Long, val end: Long, val mode: MovementMode, val paths: List<MovementPath>, val craft: VehicleKind? = null, val isModeCorrected: Boolean = false)
 
 /**
  * 円の中に来た1日
@@ -76,7 +76,7 @@ object VisitsHere {
             .groupBy { it.startTime }
             .values
             .filter { paths -> paths.any { crosses(it, area) } }
-            .map { paths -> HerePass(paths.first().startTime, paths.first().endTime, paths.first().mode, paths, paths.first().craft) }
+            .map { paths -> paths.first().let { HerePass(it.startTime, it.endTime, it.mode, paths, it.craft, it.isModeCorrected) } }
 
     /** 滞在した日に、通り過ぎただけの日を足す（新しい順） */
     fun merge(stays: List<HereDay>, passes: List<HerePass>, zone: ZoneId): List<HereDay> {
@@ -118,10 +118,7 @@ object VisitsHere {
         fun flush(to: Int) {
             if (from >= 0) {
                 val first = from
-                result += MovementPath(
-                    path.mode, DoubleArray((to - first + 1) * 2) { i -> if (i % 2 == 0) path.longitude(first + i / 2) else path.latitude(first + i / 2) },
-                    path.startTime, path.endTime, path.airborne, path.craft
-                )
+                result += path.with(DoubleArray((to - first + 1) * 2) { i -> if (i % 2 == 0) path.longitude(first + i / 2) else path.latitude(first + i / 2) })
             }
             from = -1
         }

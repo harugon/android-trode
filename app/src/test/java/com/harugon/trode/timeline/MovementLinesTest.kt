@@ -76,6 +76,15 @@ class MovementLinesTest {
     }
 
     @Test
+    fun 手段を手で直した印は_間引いても鉄道へ渡しても残る() {
+        val day = day(trip.copy(mode = MovementMode.VEHICLE, isCorrected = true, correctedKind = VehicleKind.SHIP), trip.copy(startTime = 1, mode = MovementMode.VEHICLE, isCorrected = true))
+        assertTrue(day.paths.all { it.isModeCorrected })
+        assertTrue(RailTrip.of(day).single().isModeCorrected)
+        val thinned = MovementLines.lines(listOf(day), HeatFilter.ALL, limit = 2).paths.single()
+        assertEquals(VehicleKind.SHIP to true, thinned.craft to thinned.isModeCorrected)
+    }
+
+    @Test
     fun リニアの速さの移動は通過と鉄道に数え_飛行機と位置の跳びは数えない() {
         // 1分ごとに同じ速さで西へ進む移動（平均 [kmh] km/h）
         fun ride(kmh: Double, minutes: Int, inference: TripInference? = null, kind: VehicleKind? = null): MovementLines.Day {

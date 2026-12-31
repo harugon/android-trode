@@ -134,7 +134,8 @@ class HistoryRecordsRepository @Inject constructor(
                     is GapSegment -> next = null
                     is TripSegment -> result += HistoryTrip(
                         date, segment.startTime, segment.endTime, segment.mode, segment.distanceMeters,
-                        names.of(HerePass(segment.startTime, segment.endTime, segment.mode, emptyList(), segment.craft)), next, segment.carrier
+                        names.of(HerePass(segment.startTime, segment.endTime, segment.mode, emptyList(), segment.craft, segment.isCorrected)),
+                        next, segment.carrier
                     )
                 }
             }

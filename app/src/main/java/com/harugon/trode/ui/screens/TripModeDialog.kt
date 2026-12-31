@@ -83,13 +83,15 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
         }
 
         /**
-         * 今の移動で選ばれている手段（乗り物は手で直したときだけ）
+         * 今の移動で選ばれている手段（乗り物は、手で直したか、取り込み元が決めたときだけ）
          *
          * 飛行機・船とみなした移動は「飛行機」「船」にする（「車/電車」にすると、開いてそのまま保存しただけで判定が外れる）。
+         * 取り込んだ移動も同じ理由で取り込み元の乗り物にし、選べる手段にない種類（ロープウェイなど）なら、何も選ばれていない（null）。
          */
         fun of(item: TimelineItem): TripModeChoice? = item.mode?.let { mode ->
             if (item.isFlightInferred || item.isShipInferred) return TripModeChoice(mode, item.carrier)
-            TripModeChoice(mode, item.vehicleKind.takeIf { mode == MovementMode.VEHICLE && item.isVehicleKindCorrected })
+            if (item.importedDetail != null && item.vehicleKind == null) return null
+            TripModeChoice(mode, item.vehicleKind.takeIf { mode == MovementMode.VEHICLE && (item.isVehicleKindCorrected || item.isImported) })
         }
     }
 }

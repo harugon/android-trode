@@ -1,5 +1,6 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.timeline.ImportedTripTypes
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.TripCorrection
 import com.harugon.trode.timeline.VehicleKind
@@ -49,6 +50,25 @@ class TripModeChoiceTest {
         assertEquals(plane, TripModeChoice.of(flight))
         assertEquals(TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.PLANE, changeKind = true), TripModeChoice.correctionFor(flight, plane))
         assertEquals(TripCorrection(MovementMode.VEHICLE, changeMode = true, VehicleKind.TRAIN, changeKind = true), TripModeChoice.correctionFor(flight, train))
+    }
+
+    @Test
+    fun `取り込んだ移動は、取り込み元の乗り物が選ばれていて、そのまま保存しても種類が変わらない`() {
+        for ((kind, detail) in listOf(
+            VehicleKind.SHIP to ImportedTripTypes.Detail.SHIP, VehicleKind.PLANE to ImportedTripTypes.Detail.AIRPLANE,
+            VehicleKind.ROAD_VEHICLE to ImportedTripTypes.Detail.BUS, VehicleKind.TRAIN to null
+        )) {
+            val item = trip(vehicleKind = kind).copy(isImported = true, importedDetail = detail)
+            val chosen = TripModeChoice(MovementMode.VEHICLE, kind)
+            assertEquals(chosen, TripModeChoice.of(item))
+            assertEquals(TripCorrection(MovementMode.VEHICLE, changeMode = false, kind, changeKind = true), TripModeChoice.correctionFor(item, chosen))
+        }
+        // 選べる手段にない種類（ロープウェイなど）は、何も選ばれていない（選ぶまで保存できない）
+        assertNull(TripModeChoice.of(trip().copy(isImported = true, importedDetail = ImportedTripTypes.Detail.ROPEWAY)))
+        // 「車/電車」に直したあとは、「車/電車」が選ばれている
+        assertEquals(TripModeChoice(MovementMode.VEHICLE), TripModeChoice.of(trip(isModeCorrected = true).copy(isImported = true)))
+        // この端末の記録で、地図と照らし合わせて見分けた電車は、今までどおり「車/電車」
+        assertEquals(TripModeChoice(MovementMode.VEHICLE), TripModeChoice.of(trip(vehicleKind = VehicleKind.TRAIN)))
     }
 
     @Test

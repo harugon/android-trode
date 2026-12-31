@@ -271,6 +271,14 @@ class FlightDayTest {
         assertEquals(0 to 1, found(VehicleKind.SHIP) to found(VehicleKind.TRAIN))
         correct(null)
 
+        // 船を「車/電車」に直したら、統計・検索・鉄道のどれでも、取り込み元の「船」に戻さない
+        val nights = listOf(f.at(f.date(4), 22) to midnight - 1, midnight to f.at(f.date(5), 2))
+        nights.forEach { (start, end) -> f.timeline.correctTrip(start, end, TripCorrection(MovementMode.VEHICLE, changeMode = true)) }
+        assertEquals(0.0, importedTotal().voyage.distanceMeters, 0.1)
+        assertEquals(0, found(VehicleKind.SHIP))
+        nights.forEach { (start, end) -> f.timeline.correctTrip(start, end, TripCorrection(null, changeMode = true)) }
+        assertEquals("自動判定に戻せば、船に戻る", 1, found(VehicleKind.SHIP))
+
         // 待ち時間を含んで遅い飛行機でも、地図の集計で「通過した」に数えない
         importTrip("FLYING", 200_000.0)
         assertEquals(200_000.0, importedTotal().flight.distanceMeters, 1.0)

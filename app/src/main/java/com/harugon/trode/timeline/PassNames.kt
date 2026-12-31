@@ -33,7 +33,8 @@ class PassNames(
         val route = TripRoutes.findRecord(routes, pass.start, pass.end)?.let(TripRoutes::routeOf)
             ?.takeIf { sure == null || it.kind == sure }
         val source = imported.firstOrNull { it.startTime < pass.end && it.endTime > pass.start }
-        val type = source?.let { ImportedTripTypes.of(it.sourceType) }?.takeIf { sure == null || it.vehicleKind == sure }
+        // 手段を手で直したら、タイムライン・統計と同じく、取り込み元の種類には戻さない
+        val type = source?.takeIf { !pass.isModeCorrected }?.let { ImportedTripTypes.of(it.sourceType) }?.takeIf { sure == null || it.vehicleKind == sure }
         val known = sure ?: route?.kind ?: type?.vehicleKind
         // 取り込んだ移動は、乗り物を取り込み元が決めている（飛行機・船などを電車や車と推定しない）
         val estimated = if (known == null && source == null) estimates[pass.start]?.kind else null
