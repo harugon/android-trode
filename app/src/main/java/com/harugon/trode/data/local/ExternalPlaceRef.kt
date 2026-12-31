@@ -6,9 +6,10 @@ import kotlinx.serialization.Serializable
  * ユーザーが候補から選んだ施設の出どころ（場所のユーザー命名 name に付ける）
  *
  * 名前を自由に入力した場所には付けない。自動取得の施設名（poiName / poiType）とは別に持つ。
+ * 自動取得した施設の「呼び方だけ変える」を選んだときは、その施設を選んだものとして付ける（[com.harugon.trode.timeline.PlaceKinds.autoFacility]）。
  *
  * @property source 検索先（SOURCE_*）
- * @property id 検索先での施設の ID（形は検索先ごと。SOURCE_* を参照）。検索先が返さなかったときだけ null
+ * @property id 検索先での施設の ID（形は検索先ごと。SOURCE_* を参照）。検索先が返さなかったときと、自動取得した施設（ID を保存していない）のときは null
  * @property attribution 施設ごとの出典（OpenPOI のライセンスと出典表示の JSON。ほかは null）
  * @property facilityType 施設の種類（書式は自動取得の poiType と同じ。OSM は `amenity=cafe`、OpenPOI は `openpoi:cafe`、
  *   Wikipedia は `wikipedia:station`、Open Places は `openplaces:food_and_drink/cafe`、

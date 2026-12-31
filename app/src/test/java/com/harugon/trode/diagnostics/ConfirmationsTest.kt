@@ -143,7 +143,7 @@ class ConfirmationsTest {
         val place = QualityIssue(QualityKind.PLACE, 60 * minute, 120 * minute, "", placeId = 1)
         val mode = QualityIssue(QualityKind.MODE, 120 * minute, 140 * minute, "", mode = MovementMode.VEHICLE.name)
         val marks = listOf(mark(Confirmations.of(place)), mark(Confirmations.of(mode)))
-        assertEquals("滞在先", Confirmations.changedSince(place.copy(placeId = 2), marks))
+        assertEquals("場所", Confirmations.changedSince(place.copy(placeId = 2), marks))
         assertEquals("移動手段", Confirmations.changedSince(mode.copy(mode = MovementMode.BICYCLE.name), marks))
         assertEquals("時間帯", Confirmations.changedSince(place.copy(end = 260 * minute), marks))
         assertEquals("ほかの時間の印は関係ない", null, Confirmations.changedSince(place.copy(start = 300 * minute, end = 360 * minute, placeId = 2), marks))
@@ -151,7 +151,7 @@ class ConfirmationsTest {
 
         val moved = place.copy(placeId = 2)
         val state = QualityState(1, date).reviewed(listOf(QualityDay(day, listOf(moved), listOf(visit(60, 120, 2)))), marks, QualityFilter.OPEN, date)
-        assertEquals(mapOf(Picked(date, moved) to "滞在先"), state.changed)
+        assertEquals(mapOf(Picked(date, moved) to "場所"), state.changed)
         assertEquals(mapOf(date to listOf(moved)), state.list(QualityFilter.OPEN))
     }
 }

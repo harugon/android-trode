@@ -458,15 +458,28 @@ class TimelineMaterializer @Inject constructor(
      *
      * @return 編集の記録の ID（取り消しに使う）
      */
-    suspend fun correctVisits(range: TimeRange, corrections: List<VisitCorrectionEntity>, summary: String): Long {
-        var touched = listOf(range)
+    suspend fun correctVisits(range: TimeRange, corrections: List<VisitCorrectionEntity>, summary: String): Long =
+        correctVisits(listOf(VisitEdit(range, corrections)), summary)
+
+    /**
+     * 離れた滞在 [edits] をまとめて直す（1件の編集として記録し、まとめて取り消せる。範囲は重ならないこと）
+     *
+     * @return 編集の記録の ID（取り消しに使う）
+     */
+    suspend fun correctVisits(edits: List<VisitEdit>, summary: String): Long {
+        var touched = edits.map { it.range }
         val editId = write {
             val now = clock.millis()
-            val existing = snapshotDao.getVisitCorrections(range.start, range.end)
-            val (removed, kept) = EditHistory.trimOutside(existing, range)
+            val existing = edits.flatMap { snapshotDao.getVisitCorrections(it.range.start, it.range.end) }.distinctBy { it.correctionId }
+            // 1つの修正が2つの範囲にかかることがあるので、すべて当て終えてから、消すものと加えるものを決める
+            val result = edits.fold(existing) { current, edit ->
+                val (removed, kept) = EditHistory.trimOutside(current, edit.range)
+                current - removed.toSet() + kept + edit.corrections.map { it.copy(correctionId = 0, createdAt = now) }
+            }
+            val removed = existing - result.toSet()
             if (removed.isNotEmpty()) snapshotDao.deleteVisitCorrectionsByIds(removed.map { it.correctionId })
-            val added = snapshotDao.insertVisitCorrections(kept + corrections.map { it.copy(correctionId = 0, createdAt = now) })
-            touched = listOf(range) + removed.map { TimeRange(it.startTime, it.endTime) }
+            val added = snapshotDao.insertVisitCorrections(result.filter { it.correctionId == 0L })
+            touched = touched + removed.map { TimeRange(it.startTime, it.endTime) }
             touched.forEach { snapshotDao.markStale(it.start, it.end) }
             // 直す前の修正で計算中の確定処理に、古い結果を保存させない
             generation++
@@ -474,7 +487,10 @@ class TimelineMaterializer @Inject constructor(
             record(
                 EditKind.CORRECT_VISIT,
                 summary,
-                EditPayload.CorrectVisit(TimeRange(touched.minOf { it.start }, touched.maxOf { it.end }), removed.map(VisitCorrectionData::of), added),
+                EditPayload.CorrectVisit(
+                    TimeRange(touched.minOf { it.start }, touched.maxOf { it.end }), removed.map(VisitCorrectionData::of), added,
+                    ranges = if (edits.size > 1) touched.distinct() else emptyList()
+                ),
                 now
             )
         }
@@ -747,11 +763,11 @@ class TimelineMaterializer @Inject constructor(
                     if (payload.removed.isNotEmpty()) snapshotDao.insertVisitCorrections(payload.removed.map {
                         it.toEntity().copy(placeId = it.placeId?.takeIf { id -> placeDao.getPlace(id) != null })
                     })
-                    snapshotDao.markStale(payload.range.start, payload.range.end)
+                    payload.spans.forEach { snapshotDao.markStale(it.start, it.end) }
                     // 取り消す前の修正で計算中の確定処理に、古い結果を保存させない
                     generation++
                     persistedSignatures.clear()
-                    touched = listOf(payload.range)
+                    touched = payload.spans
                 }
                 is EditPayload.EditPhotos -> {
                     payload.uris.forEach { photoOverrideDao.deleteForUri(it) }
