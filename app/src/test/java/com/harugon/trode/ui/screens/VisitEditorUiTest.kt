@@ -640,6 +640,26 @@ class VisitEditorUiTest {
     }
 
     @Test
+    fun `今回だけ別の場所にするとき、元の場所の自宅・職場は引き継がず、選び直した種別だけを付ける`() {
+        val only = mutableListOf<NewPlace>()
+        var item by mutableStateOf(automatic.copy(placeUserCategory = PlaceEntity.CATEGORY_HOME, placeCategory = PlaceEntity.CATEGORY_HOME))
+        show { PlaceEditScreen(item, NearbyPoiState.Idle, false, {}, {}, { _, _, _, _ -> }, null, otherVisits = 2, onOnlyThisTime = { only += it }) }
+        fun register() {
+            press("別の場所として登録")
+            press("いいえ、今回だけ変える")
+        }
+        press(no)
+        nameField.performTextInput("見本さんの家")
+        register()
+        item = item.copy(placeId = 8, placeUserCategory = PlaceEntity.CATEGORY_NONE)
+        press(no)
+        scrollTo("職場")
+        press("職場")
+        register()
+        assertEquals(listOf(PlaceEntity.CATEGORY_NONE, PlaceEntity.CATEGORY_WORK), only.map { it.category })
+    }
+
+    @Test
     fun `施設を指す名前なら、聞かずに保存できる`() {
         val saved = editPlace(automatic)
         nameField.performTextInput("見本石油 駅前")

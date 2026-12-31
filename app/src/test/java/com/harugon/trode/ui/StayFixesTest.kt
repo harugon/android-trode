@@ -143,17 +143,49 @@ class StayFixesTest {
     }
 
     @Test
+    fun `新しい場所を選んだなら、施設の名前を含む名前でも、同じ施設とは推測しない`() = runBlocking<Unit> {
+        visitedNow()
+        visitedBefore()
+        val house = NewPlace("見本石油の隣の家")
+        fixes.assignNew(stay, house, everyVisit = false, date)!!
+        assertNotNull(place(corrections().single().second!!).poiDismissedAt)
+        assertEquals("見本石油", place(2).poiName)
+        fixes.assignNew(stay, house, everyVisit = true, date)!!
+        assertEquals("見本石油の隣の家" to null, place(2).let { it.name to it.poiName })
+        assertNotNull(place(2).poiDismissedAt)
+    }
+
+    @Test
+    fun `今いる滞在がまだ訪問の記録になくても、ほかに来た回数に入れ、聞かずに場所全体を変えない`() = runBlocking<Unit> {
+        visitedNow()
+        assertEquals(0, fixes.otherVisits(stay))
+        stayToday(0, 40)
+        assertEquals(1, fixes.otherVisits(stay))
+        val live = stay.copy(startTime = f.at(f.date(14), 10), endTime = f.clock.now, isOngoing = true)
+        assertEquals("今いる滞在を直すなら、今回には入れない", 1, fixes.otherVisits(live))
+        fixes.assignNew(stay, NewPlace("見本さんの家"), everyVisit = null, date)!!
+        assertEquals(null to "見本石油", place(2).let { it.name to it.poiName })
+
+        // 記録に書かれた後も、2回とは数えない
+        visited(f.at(f.date(14), 10) to f.at(f.date(14), 10, 20))
+        assertEquals(1, fixes.otherVisits(stay))
+    }
+
+    /** 今日（14日）の10時から、場所2にいる（[from]〜[to] 分の記録を足し、時計を進める） */
+    private suspend fun stayToday(from: Int, to: Int) {
+        val start = f.at(f.date(14), 10)
+        for (minute in from..to step 2) (start + minute * 60_000L).let { time ->
+            f.db.locationDao().insert(
+                LocationEntity(fixTime = time, receivedAt = time, savedAt = time, latitude = 35.2, longitude = 139.0, accuracy = 10f, provider = "fused", isAdopted = true)
+            )
+        }
+        f.clock.now = start + to * 60_000L + 5_000
+    }
+
+    @Test
     fun `過去の滞在から全部変えるとき、今もその場所にいれば、保存した後の分も移る`() = runBlocking<Unit> {
         val today = f.date(14)
-        suspend fun stayUntil(from: Int, to: Int) {
-            for (minute in from..to step 2) f.at(today, 10, 0).plus(minute * 60_000L).let { time ->
-                f.db.locationDao().insert(
-                    LocationEntity(fixTime = time, receivedAt = time, savedAt = time, latitude = 35.2, longitude = 139.0, accuracy = 10f, provider = "fused", isAdopted = true)
-                )
-            }
-            f.clock.now = f.at(today, 10, 0) + to * 60_000L + 5_000
-        }
-        stayUntil(0, 40)
+        stayToday(0, 40)
         visitedNow()
         // 訪問の記録は、今の滞在の途中までしか書かれていない
         visited(f.at(today, 10) to f.at(today, 10, 20))
@@ -162,7 +194,7 @@ class StayFixesTest {
         val saved = f.db.timelineSnapshotDao().getVisitCorrections(0, Long.MAX_VALUE)
         assertEquals("終わった滞在は伸ばさない", listOf(false, true), saved.map { it.openEnd })
 
-        stayUntil(42, 100)
+        stayToday(42, 100)
         val visits = f.timeline.buildDay(today, places.getPlaces(), f.zone).filter { it.segment is VisitSegment }
         assertEquals(listOf<Long?>(1), visits.map { it.place?.placeId })
         assertTrue(visits.single().segment.endTime >= f.at(today, 11, 40))

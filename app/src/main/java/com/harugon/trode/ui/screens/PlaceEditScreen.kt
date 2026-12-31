@@ -188,7 +188,9 @@ internal fun PlaceEditScreen(
     val saveAll = { onSave(name.ifBlank { null }, category, external, if (item.isAutoPoiDismissed) !lookUpAgain else answer == false) }
     if (askEveryVisit) EveryVisitDialog(from = detailTitle(item), to = name.trim(), count = otherVisits ?: 0, onDismiss = { askEveryVisit = false }) { every ->
         askEveryVisit = false
-        if (every) saveAll() else onOnlyThisTime(NewPlace(name.trim().ifEmpty { null }, category, external))
+        // 自宅・職場は1か所だけなので、選び直していないのに引き継ぐと、元の場所の指定が外れてしまう
+        val own = category.takeUnless { it == initialCategory && (it == PlaceEntity.CATEGORY_HOME || it == PlaceEntity.CATEGORY_WORK) }
+        if (every) saveAll() else onOnlyThisTime(NewPlace(name.trim().ifEmpty { null }, own ?: PlaceEntity.CATEGORY_NONE, external))
     }
 
     EditorScaffold(
