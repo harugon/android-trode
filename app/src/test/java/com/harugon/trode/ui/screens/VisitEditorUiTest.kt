@@ -513,6 +513,17 @@ class VisitEditorUiTest {
     }
 
     @Test
+    fun `自動取得した施設と違う名前を書くと、別の場所として扱い種類を付けないことを伝える`() {
+        val auto = cafe.copy(placeName = "見本石油", isPlaceNamed = false, placeExternal = null, autoPoiName = "見本石油", hasPoiName = true)
+        show { PlaceEditScreen(auto, NearbyPoiState.Idle, false, {}, {}, { _, _, _, _ -> }, {}) }
+        val apart = "「見本石油」とは別の場所として扱い、その施設の種類は付けません"
+        compose.onNodeWithText(apart).assertDoesNotExist()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("見本さんの家")
+        compose.onNodeWithText(apart).assertExists()
+        scrollTo("付けた名前はそのまま残ります")
+    }
+
+    @Test
     fun `一覧のカードは、編集アイコンと詳細を開く範囲を分け、未確認なら確認画面を直接開く`() {
         val log = mutableListOf<String>()
         show {

@@ -44,27 +44,37 @@ object PlaceKinds {
     /**
      * 場所の種類（自宅・職場、施設の種類が分からない場所は null）
      *
-     * 自分で付けた名前から分かれば（「〇〇歯科医院」）、自動取得した施設の種類より先に使う。別の名前を付けたということは、
-     * 自動取得した施設が隣の店などで、合っていなかったことが多い。
+     * 自動取得した施設と違う名前を自分で付けた場所は、名前から分かる種類（「〇〇歯科医院」）だけを使う。別の名前を付けたということは、
+     * 自動取得した施設が隣の店などで、合っていなかったことが多い（友人の家に、隣のガソリンスタンドの種類を付けない）。
      */
-    fun of(place: PlaceEntity): PlaceKind? {
+    fun of(place: PlaceEntity): PlaceKind? = kindOf(place, ownType(place))
+
+    /** 場所の種類を決めるのに使う施設の種類（自分で付けた名前と食い違うものは、別の施設の種類なので null） */
+    fun typeOf(place: PlaceEntity): String? = agreeing(place, ownType(place))
+
+    /**
+     * 言葉で探すときの場所の種類（違う名前を自分で付けた場所でも、自動取得した施設の種類を手がかりに残す）
+     *
+     * 「いつもの店」と付けたカフェも、カフェで見つかるようにする。隣の店の種類のこともあるので、表示や集計には [of] を使う。
+     */
+    fun searchKindOf(place: PlaceEntity): PlaceKind? = kindOf(place, recordedType(place))
+
+    /** 言葉で探すときの施設の種類（[searchKindOf] と同じ決まり。表示や集計には [typeOf] を使う） */
+    fun searchTypeOf(place: PlaceEntity): String? = agreeing(place, recordedType(place))
+
+    private fun kindOf(place: PlaceEntity, type: String?): PlaceKind? {
         if (place.effectiveCategory == PlaceEntity.CATEGORY_HOME || place.effectiveCategory == PlaceEntity.CATEGORY_WORK) return null
-        return ownName(place)?.kind ?: ofType(recordedType(place))
+        return ownName(place)?.kind ?: ofType(type)
     }
 
-    /**
-     * 確かな場所の種類（違う名前を自分で付けた場所の、名前から分からない種類は隣の店のもののことがあるので null）
-     */
-    fun trustedKind(place: PlaceEntity): PlaceKind? = of(place)?.takeIf { !isNamedApart(place) || ownName(place) != null }
-
-    /**
-     * 場所の種類を決めるのに使う施設の種類（自分で付けた名前と食い違うものは、別の施設の種類なので null）
-     */
-    fun typeOf(place: PlaceEntity): String? {
-        val type = recordedType(place) ?: return null
+    private fun agreeing(place: PlaceEntity, type: String?): String? {
         val own = ownName(place)
-        return type.takeIf { own == null || own.kind == ofType(type) }
+        return type?.takeIf { own == null || own.kind == ofType(it) }
     }
+
+    /** 記録してある施設の種類のうち、この場所のものといえるもの（自動取得した施設と違う名前を付けた場所は、隣の店などの種類なので null） */
+    private fun ownType(place: PlaceEntity): String? =
+        recordedType(place)?.takeIf { place.poiName.isNullOrBlank() || !isNamedApart(place) }
 
     /** 自分で付けた名前から分かる、種類の細かい言い方（例: 歯科。分からなければ null） */
     fun ownNameLabel(place: PlaceEntity): String? = ownName(place)?.label
@@ -72,14 +82,29 @@ object PlaceKinds {
     /**
      * 自動取得した施設とは違う名前を、自分で付けた場所か（種類の分かる施設を候補から選んだ名前は除く）
      *
-     * どちらかがもう一方を含む名前（「見本大学病院」と「見本大学病院 外来棟」）は、同じ施設とみなす。
+     * 同じ施設とみなす名前は [isSameName] で決める。
      */
     fun isNamedApart(place: PlaceEntity): Boolean {
-        val name = place.name?.takeIf { it.isNotBlank() }?.let(::normalize) ?: return false
+        val name = place.name?.takeIf { it.isNotBlank() } ?: return false
         if (place.externalPlaceSource != null && !place.externalPlaceType.isNullOrBlank()) return false
-        val poi = place.poiName?.takeIf { it.isNotBlank() }?.let(::normalize) ?: return true
-        return !name.contains(poi, ignoreCase = true) && !poi.contains(name, ignoreCase = true)
+        val poi = place.poiName?.takeIf { it.isNotBlank() } ?: return true
+        return !isSameName(name, poi)
     }
+
+    /**
+     * 自分で付けた名前 [name] が、自動取得した施設 [poiName] を指しているか
+     *
+     * どちらかがもう一方を含む名前（「見本大学病院」と「見本大学病院 外来棟」）は、同じ施設とみなす。
+     * 空白や記号の有無（「見本マート 駅前店」と「見本マート駅前」）は気にしない。
+     */
+    fun isSameName(name: String, poiName: String): Boolean {
+        val a = letters(name)
+        val b = letters(poiName)
+        if (a.isEmpty() || b.isEmpty()) return normalize(name).trim() == normalize(poiName).trim()
+        return a.contains(b) || b.contains(a)
+    }
+
+    private fun letters(text: String): String = normalize(text).lowercase().filter { it.isLetterOrDigit() }
 
     /** ガソリンスタンドか（種類は [PlaceKind.TRANSIT] だが、駅の絵では取り違えるので見分ける） */
     fun isFuelStation(place: PlaceEntity): Boolean =

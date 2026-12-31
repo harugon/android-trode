@@ -102,7 +102,7 @@ object HistoryWords {
      * （「〇〇歯科医院」と付けた場所に、隣のコンビニの種類が残っていても、歯医者で見つかる）。
      */
     fun matchesKind(place: PlaceEntity, kind: PlaceKind): Boolean {
-        val known = PlaceKinds.of(place)
+        val known = PlaceKinds.searchKindOf(place)
         if (known == kind) return true
         if (place.effectiveCategory == PlaceEntity.CATEGORY_HOME || place.effectiveCategory == PlaceEntity.CATEGORY_WORK) return false
         val name = when {

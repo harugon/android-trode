@@ -29,6 +29,7 @@ import com.harugon.trode.data.local.PlacePick
 import com.harugon.trode.timeline.OpenPlacesApi
 import com.harugon.trode.timeline.OpenPlacesCategory
 import com.harugon.trode.timeline.OpenPlacesError
+import com.harugon.trode.timeline.PlaceKinds
 import com.harugon.trode.timeline.PlacePoiNamer
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.PoiSource
@@ -121,6 +122,8 @@ internal fun PlaceEditScreen(
                 it != PlaceEntity.categoryLabel(item.placeCategory ?: "") &&
                 it != item.addressShort
     }
+    // 自動取得した施設と違う名前を書いたら、別の場所として扱うこと（施設の種類を付けないこと）を伝える
+    val apartFrom = item.autoPoiName?.takeIf { !autoPoiDismissed && name.isNotBlank() && !PlaceKinds.isSameName(name, it) }
     val nearby = nearbyPoi.takeIf { it.placeIdOrNull() == item.placeId } ?: NearbyPoiState.Idle
     if (nearby is NearbyPoiState.NeedsConsent) {
         LocationConsentDialog(nearby.query.source.label, automatic = false, onConfirm = { onAllowNearby(nearby.query) }, onDismiss = onDeclineNearby)
@@ -171,6 +174,7 @@ internal fun PlaceEditScreen(
                 supportingText = {
                     Text(
                         selected?.let { txt(R.string.saved_as_a_venue_from_if_you_edit_it_it, externalSourceLabel(it.ref.source)) }
+                            ?: apartFrom?.let { txt(R.string.treated_as_a_different_place_from, it) }
                             ?: txt(R.string.if_empty_the_venue_name_or_address_is)
                     )
                 },
@@ -225,7 +229,7 @@ internal fun PlaceEditScreen(
         // 自動取得の施設名がある（または使わないにした）場所だけ出す
         if (item.autoPoiName != null || item.isAutoPoiDismissed) {
             editorSection(txt(R.string.automatic_venue_name))
-            item(key = "auto") { AutoPoiDismissRow(item.autoPoiName, autoPoiDismissed) { autoPoiDismissed = it } }
+            item(key = "auto") { AutoPoiDismissRow(item.autoPoiName, named = name.isNotBlank(), autoPoiDismissed) { autoPoiDismissed = it } }
         }
         editorSection(txt(R.string.if_only_this_stay_is_at_a_different))
         item(key = "assign") {
@@ -481,15 +485,17 @@ private fun PickList(picks: List<Pair<PlacePick, String>>, selected: PlacePick?,
  * 編集画面の「自動取得の施設名を使わない」
  *
  * @param autoPoiName いま付いている自動取得の施設名（使わないにした後は null）
+ * @param named 名前の欄に名前があるか（施設名を消しても、住所ではなくその名前で表示する）
  */
 @Composable
-private fun AutoPoiDismissRow(autoPoiName: String?, dismissed: Boolean, onChange: (Boolean) -> Unit) {
+private fun AutoPoiDismissRow(autoPoiName: String?, named: Boolean, dismissed: Boolean, onChange: (Boolean) -> Unit) {
     SegmentedListItem(
         checked = dismissed, onCheckedChange = onChange,
         shapes = ListItemDefaults.segmentedShapes(0, 1), colors = editorItemColors(),
         supportingContent = {
             Text(
                 when {
+                    autoPoiName != null && named -> txt(R.string.removes_and_keeps_the_name_you_gave, autoPoiName)
                     autoPoiName != null -> txt(R.string.removes_and_shows_the_address_the_venue, autoPoiName)
                     dismissed -> txt(R.string.shown_by_address_turn_this_off_to_look)
                     else -> txt(R.string.when_there_is_no_name_a_venue_name_is)

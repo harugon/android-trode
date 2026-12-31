@@ -1798,6 +1798,7 @@
     <string name="name">Name</string>
     <string name="example_cafe_by_the_station">Example: Cafe by the station</string>
     <string name="saved_as_a_venue_from_if_you_edit_it_it">Saved as a venue from %1$s. If you edit it, it becomes a custom name</string>
+    <string name="treated_as_a_different_place_from">Treated as a different place from \"%1$s\", so that venue\'s type isn\'t used</string>
     <string name="if_empty_the_venue_name_or_address_is">If empty, the venue name or address is shown</string>
     <string name="type">Type</string>
     <string name="with_automatic_home_and_work_are">With \"Automatic\", home and work are estimated from your stays</string>
@@ -1833,6 +1834,7 @@
     <string name="the_open_places_api_limit_was_reached">The Open Places API limit was reached. Try again in a while</string>
     <string name="couldnt_get_venues_check_your_connection">Couldn\'t get venues. Check your connection</string>
     <string name="removes_and_shows_the_address_the_venue">Removes \"%1$s\" and shows the address. The venue name won\'t be looked up automatically for this place anymore</string>
+    <string name="removes_and_keeps_the_name_you_gave">Removes \"%1$s\" and keeps the name you gave. The venue name won\'t be looked up automatically for this place anymore</string>
     <string name="shown_by_address_turn_this_off_to_look">Shown by address. Turn this off to look up a venue name automatically again when there is no name</string>
     <string name="when_there_is_no_name_a_venue_name_is">When there is no name, a venue name is looked up automatically</string>
     <string name="dont_use_the_automatic_venue_name">Don\'t use the automatic venue name</string>

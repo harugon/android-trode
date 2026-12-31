@@ -1775,6 +1775,7 @@
     <string name="name">名前</string>
     <string name="example_cafe_by_the_station">例: 駅前のカフェ</string>
     <string name="saved_as_a_venue_from_if_you_edit_it_it">%1$sの施設として保存します。書き換えると自由入力になります</string>
+    <string name="treated_as_a_different_place_from">「%1$s」とは別の場所として扱い、その施設の種類は付けません</string>
     <string name="if_empty_the_venue_name_or_address_is">空欄にすると、施設名か住所で表示します</string>
     <string name="type">種別</string>
     <string name="with_automatic_home_and_work_are">「自動」にすると、滞在の履歴から自宅と職場を推定します</string>
@@ -1810,6 +1811,7 @@
     <string name="the_open_places_api_limit_was_reached">Open Places API の利用制限に達しました。しばらくしてからお試しください</string>
     <string name="couldnt_get_venues_check_your_connection">施設を取得できませんでした。通信状況を確認してください</string>
     <string name="removes_and_shows_the_address_the_venue">「%1$s」を消して住所で表示します。この場所は、今後も施設名を自動で調べません</string>
+    <string name="removes_and_keeps_the_name_you_gave">「%1$s」を消します。付けた名前はそのまま残ります。この場所は、今後も施設名を自動で調べません</string>
     <string name="shown_by_address_turn_this_off_to_look">住所で表示しています。オフにすると、名前がないときに施設名を自動で調べ直します</string>
     <string name="when_there_is_no_name_a_venue_name_is">名前がないときに、施設名を自動で調べ直します</string>
     <string name="dont_use_the_automatic_venue_name">自動取得の施設名を使わない</string>
