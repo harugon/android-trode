@@ -55,6 +55,27 @@ class CountryMapTest {
         assertEquals("どのパックにも入っていない国", emptySet<String>(), map.codes.toSet() - countries.toSet())
     }
 
+    @Test
+    fun `施設データを分けた国では地方も分かり、ほかの国では付けない`() {
+        val finder = CountryFinder()
+        val cities = mapOf(
+            "CA" to (34.0522 to -118.2437), "NV" to (36.1147 to -115.1728), "TX" to (29.4241 to -98.4936), "FL" to (25.7617 to -80.1918),
+            "NY" to (40.6413 to -73.7781), "NJ" to (40.6895 to -74.1745), "DC" to (38.8977 to -77.0365), "HI" to (21.2767 to -157.8275),
+            "AK" to (61.2181 to -149.9003), "IL" to (41.8781 to -87.6298), "MO" to (38.6270 to -90.1994),
+            "OH" to (39.1031 to -84.5120), "KY" to (39.0837 to -84.5086), "VA" to (38.8512 to -77.0402)
+        )
+        for ((state, at) in cities) assertEquals(CountrySpot("US", at.second, "US-$state"), finder.spot(at.first, at.second))
+        val others = mapOf(
+            "ID-JW" to listOf(-6.2088 to 106.8456, -6.9175 to 107.6191, -8.2192 to 114.3691), "ID-BA" to listOf(-8.6705 to 115.2126, -8.1670 to 114.4370),
+            "ID-SM" to listOf(3.5952 to 98.6722, 1.1301 to 104.0529), "ID-NU" to listOf(-8.5833 to 116.1167), "TL-TL" to listOf(-8.5569 to 125.5603),
+            "TR-MR" to listOf(41.0082 to 28.9784, 40.9903 to 29.0291, 40.7569 to 30.3781), "TR-EG" to listOf(38.4237 to 27.1428, 36.6592 to 29.1263),
+            "TR-CA" to listOf(39.9334 to 32.8597, 39.7667 to 30.5256), "TR-MD" to listOf(36.8969 to 30.7133), "TR-BS" to listOf(41.0027 to 39.7168)
+        )
+        for ((area, points) in others) for ((lat, lng) in points) assertEquals(CountrySpot(area.take(2), lng, area), finder.spot(lat, lng))
+        assertEquals(CountrySpot("JP", 139.7671), finder.spot(35.6812, 139.7671))
+        assertNull(finder.spot(30.0, 160.0))
+    }
+
     /** 境界では本国に含まれる海外の領土は、データでは別の符号になっている。本国のパックに入れないと、入れても見つからない */
     @Test
     fun `境界で本国に含まれる海外の領土は、本国と同じパックに入っている`() {

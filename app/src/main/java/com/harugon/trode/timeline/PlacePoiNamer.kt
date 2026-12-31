@@ -403,7 +403,7 @@ class PlacePoiNamer @Inject constructor(
     }
 
     private suspend fun coverageAt(latitude: Double, longitude: Double): FsqCoverage = withContext(Dispatchers.Default) {
-        fsqPlacesStore.coverage(countries.at(latitude, longitude), latitude, longitude)
+        fsqPlacesStore.coverage(countries.spot(latitude, longitude), latitude, longitude)
     }
 
     /** 自宅が分かっているか（指定したか、推定できたか） */

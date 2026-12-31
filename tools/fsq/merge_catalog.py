@@ -15,12 +15,18 @@ from pathlib import Path
 from build_regions import GROUPS
 
 CATALOG = Path(__file__).resolve().parents[2] / "app/src/main/assets/regions.json"
-ORDER = ("id", "countries", "west", "east", "part", "tag", "sha256", "size", "places", "release")
+ORDER = ("id", "countries", "west", "east", "part", "areas", "tag", "sha256", "size", "places", "release")
 
 
 def merge(catalog: list[dict], built: dict[str, list[dict]], tag: str, groups: list[dict]) -> list[dict]:
     """built は まとまりの名前 → 作ったパック"""
     owner = {c: g["id"] for g in groups for c in g["countries"]}
+    before = {p["id"]: p for p in catalog}
+    for pack in (p for entries in built.values() for p in entries):
+        old = before.get(pack["id"])
+        # アプリは名前で見分けるので、同じ名前のまま範囲を変えると、前のデータを入れた端末が、新しい範囲も入っているとみなす
+        if old and set(old.get("areas") or []) != set(pack.get("areas") or []):
+            raise SystemExit(f"{pack['id']} は、前と入っている地方が違います。regions.json の parts で新しい名前にしてください")
     packs = [p for p in catalog if owner.get(p["countries"][0]) not in built]
     packs += [{**p, "tag": tag} for entries in built.values() for p in entries]
     rank = {g["id"]: i for i, g in enumerate(groups)}

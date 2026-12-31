@@ -5,6 +5,7 @@ import android.location.LocationManager
 import com.harugon.trode.data.local.PlaceDao
 import com.harugon.trode.timeline.CountryFinder
 import com.harugon.trode.timeline.CountryMap
+import com.harugon.trode.timeline.CountrySpot
 import com.harugon.trode.timeline.FsqPlacesStore
 import com.harugon.trode.timeline.PoiSource
 import com.harugon.trode.timeline.TimelineSettingsStore
@@ -21,7 +22,7 @@ sealed interface RegionSuggestion {
     /**
      * 地域データを入れる
      *
-     * @property packs その国のパック（経度で分けた国は、まだ行った場所が分からなければ全部を挙げ、ユーザーに選んでもらう）
+     * @property packs その国のパック（いくつかに分けた国は、まだ行った場所が分からなければ全部を挙げ、ユーザーに選んでもらう）
      * @property certain どれが要るか分かっているか（false なら、初めは何も選んでおかない）
      */
     data class Install(override val country: String, val packs: List<RegionPack>, val certain: Boolean) : RegionSuggestion
@@ -34,6 +35,8 @@ sealed interface RegionSuggestion {
  * ユーザーのふだんの国と、記録した場所のある国から、要る地域データを決める
  *
  * 勧めるだけで、受け取りも送信も始めない。「あとで」と答えたものは、もう勧めない（設定 → 地域データ からいつでも選べる）。
+ * ただし、いくつかに分けた国で、どれが要るか分からないまま答えたときは、その国の選択をもう出さないだけにする。
+ * 選ばなかったパックの場所へ行ったら、そのパックを一度だけ勧める。
  */
 @Singleton
 class RegionAdvisor @Inject constructor(
@@ -46,8 +49,8 @@ class RegionAdvisor @Inject constructor(
     private val countries: CountryFinder,
     private val home: HomeCountry
 ) {
-    /** ある国にいたことと、その経度（分からなければ空） */
-    data class Presence(val country: String, val longitudes: List<Double>)
+    /** ある国にいたことと、その場所（分からなければ空） */
+    data class Presence(val country: String, val spots: List<CountrySpot>)
 
     private val prefs = context.getSharedPreferences("region_prompt", Context.MODE_PRIVATE)
 
@@ -72,7 +75,7 @@ class RegionAdvisor @Inject constructor(
     /** ふだんの国を先頭に、行った国を場所の多い順に並べる */
     suspend fun presences(here: Pair<Double, Double>? = null): List<Presence> = withContext(Dispatchers.Default) {
         val points = placeDao.getPlaces().filter { it.importedAt == null }.map { it.latitude to it.longitude } + listOfNotNull(here)
-        val visited = points.mapNotNull { (lat, lng) -> countries.at(lat, lng)?.let { it to lng } }.groupBy({ it.first }, { it.second })
+        val visited = points.mapNotNull { (lat, lng) -> countries.spot(lat, lng) }.groupBy { it.country }
         val homeCode = home.code()
         buildList {
             homeCode?.let { add(Presence(it, visited[it].orEmpty())) }
@@ -90,7 +93,7 @@ class RegionAdvisor @Inject constructor(
             is RegionSuggestion.Install -> chosen.forEach { packs.download(it, allowMetered) }
             is RegionSuggestion.UseOpenStreetMap -> settings.setOsmFallback(true)
         }
-        answered(suggestion)
+        answered(suggestion, chosen)
     }
 
     /** 端末の最後の位置（許可がない・分からなければ null。新しく測らない） */
@@ -102,13 +105,9 @@ class RegionAdvisor @Inject constructor(
         null
     }
 
-    /** 「あとで」と答えた、またはもう選んだ */
-    fun answered(suggestion: RegionSuggestion) {
-        val keys = when (suggestion) {
-            is RegionSuggestion.Install -> suggestion.packs.map { it.id }
-            is RegionSuggestion.UseOpenStreetMap -> listOf(OSM)
-        }
-        prefs.edit().putStringSet(KEY_DECLINED, declined() + keys).apply()
+    /** 「あとで」と答えた（[chosen] が空）、またはもう選んだ */
+    fun answered(suggestion: RegionSuggestion, chosen: Collection<RegionPack> = emptyList()) {
+        prefs.edit().putStringSet(KEY_DECLINED, declined() + answerKeys(suggestion, chosen)).apply()
     }
 
     private fun declined(): Set<String> = prefs.getStringSet(KEY_DECLINED, null).orEmpty().toSet()
@@ -116,6 +115,17 @@ class RegionAdvisor @Inject constructor(
     companion object {
         private const val KEY_DECLINED = "answered"
         private const val OSM = "osm"
+
+        /** どれが要るか分からないまま、国の中から選んでもらった */
+        private fun choiceKey(country: String) = "choice:$country"
+
+        /** もう勧めないものとして覚えておく名前 */
+        internal fun answerKeys(suggestion: RegionSuggestion, chosen: Collection<RegionPack>): Set<String> = when (suggestion) {
+            is RegionSuggestion.Install ->
+                if (suggestion.certain) suggestion.packs.map { it.id }.toSet()
+                else chosen.map { it.id }.toSet() + choiceKey(suggestion.country)
+            is RegionSuggestion.UseOpenStreetMap -> setOf(OSM)
+        }
 
         internal fun suggest(
             presences: List<Presence>,
@@ -126,17 +136,15 @@ class RegionAdvisor @Inject constructor(
             osmAllowed: Boolean
         ): RegionSuggestion? {
             var osm: RegionSuggestion? = null
-            for ((country, longitudes) in presences) {
+            for ((country, spots) in presences) {
                 if (skip(country)) continue
-                val available = catalog.packsFor(country)
-                if (available.isEmpty()) {
+                if (catalog.packsFor(country).isEmpty()) {
                     if (osm == null && !osmAllowed && OSM !in declined) osm = RegionSuggestion.UseOpenStreetMap(country)
                     continue
                 }
-                val certain = longitudes.isNotEmpty() || available.size == 1
-                val needed = if (longitudes.isEmpty()) available else available.filter { pack -> longitudes.any { pack.covers(country, it) } }
-                // どれが要るか分からないときは、1つでも入れていれば勧めない
-                if (!certain && needed.any(has)) continue
+                val (needed, certain) = catalog.packsFor(country, spots)
+                // どれが要るか分からないときは、1つでも入れているか、一度答えていれば勧めない
+                if (!certain && (needed.any(has) || choiceKey(country) in declined)) continue
                 val missing = needed.filter { !has(it) && it.id !in declined }
                 if (missing.isNotEmpty()) return RegionSuggestion.Install(country, missing, certain)
             }
