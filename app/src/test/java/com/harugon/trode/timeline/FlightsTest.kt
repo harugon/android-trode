@@ -297,6 +297,99 @@ class FlightsTest {
         assertEquals("滞飛滞飛滞", day.build().shape())
     }
 
+    // ---- アメリカ・ヨーロッパ ----
+
+    private val jfk = Place(40.6413, -73.7781)
+    private val laGuardia = Place(40.7769, -73.8740)
+    private val boston = Place(42.3656, -71.0096)
+    private val chicago = Place(41.9742, -87.9073)
+    private val denver = Place(39.8561, -104.6737)
+    private val frankfurt = Place(50.0379, 8.5622)
+    private val heathrow = Place(51.4700, -0.4543)
+    private val deGaulle = Place(49.0097, 2.5479)
+
+    /** [from] に1時間 → [minutes] 分、位置が取れない → [to] に1時間 */
+    private fun lost(from: Place, to: Place, minutes: Int) = day { stay(from, hour); silent(minutes * minute); stay(to, hour) }.build()
+
+    @Test
+    fun `アメリカの国内線は、近い都市の間でも大陸の横断でも飛行機になる`() {
+        for ((name, segments) in mapOf(
+            "ロサンゼルス〜サンフランシスコ" to lost(losAngeles, sanFrancisco, 100),
+            "ボストン〜ニューヨーク" to lost(boston, laGuardia, 90),
+            "ダラス〜ヒューストン" to lost(Place(32.8471, -96.8518), Place(29.6454, -95.2789), 85),
+            "シアトル〜ポートランド" to lost(Place(47.4502, -122.3088), Place(45.5898, -122.5951), 70),
+            "ホノルル〜マウイ" to lost(Place(21.3245, -157.9251), Place(20.8986, -156.4305), 65),
+            "デンバー〜アスペン" to lost(denver, Place(39.2232, -106.8690), 65),
+            "ニューヨーク〜ロサンゼルス" to lost(jfk, losAngeles, 385),
+            "アンカレッジ〜シアトル" to lost(Place(61.1743, -149.9963), Place(47.4502, -122.3088), 230)
+        )) assertEquals(name, "滞飛滞", segments.shape())
+    }
+
+    @Test
+    fun `ヨーロッパの中の便も飛行機になる`() {
+        for ((name, segments) in mapOf(
+            "ロンドン〜パリ" to lost(heathrow, deGaulle, 85),
+            "ロンドン〜アムステルダム" to lost(heathrow, Place(52.3105, 4.7683), 85),
+            "ダブリン〜ロンドン" to lost(Place(53.4213, -6.2701), heathrow, 95),
+            "バルセロナ〜マヨルカ" to lost(Place(41.2974, 2.0833), Place(39.5517, 2.7388), 65),
+            "アテネ〜サントリーニ" to lost(Place(37.9364, 23.9445), Place(36.3992, 25.4793), 60),
+            "マドリード〜テネリフェ" to lost(Place(40.4983, -3.5676), Place(28.4827, -16.3415), 190),
+            "フランクフルト〜ニューヨーク" to lost(frankfurt, jfk, 540)
+        )) assertEquals(name, "滞飛滞", segments.shape())
+    }
+
+    @Test
+    fun `アメリカの乗り継ぎは、便ごとに分かれる`() {
+        val day = day {
+            stay(boston, hour); silent(180 * minute); stay(chicago, 50 * minute); silent(170 * minute); stay(denver, 70 * minute); silent(65 * minute)
+            stay(Place(39.2232, -106.8690), hour)
+        }
+        assertEquals("滞飛滞飛滞飛滞", day.build().shape())
+    }
+
+    @Test
+    fun `ヨーロッパとアメリカの高速鉄道は、位置が全部取れなくても飛行機にしない`() {
+        val parisEast = Place(48.8768, 2.3591)
+        val montparnasse = Place(48.8406, 2.3199)
+        for ((name, ride) in mapOf(
+            "ユーロスター（ロンドン〜パリ）" to Triple(Place(51.5316, -0.1263), Place(48.8809, 2.3553), 137),
+            "TGV（パリ〜ストラスブール）" to Triple(parisEast, Place(48.5851, 7.7345), 106),
+            "TGV（パリ〜ボルドー）" to Triple(montparnasse, Place(44.8256, -0.5567), 124),
+            "TGV（パリ〜マルセイユ）" to Triple(Place(48.8443, 2.3744), Place(43.3026, 5.3804), 185),
+            "ICE（ベルリン〜ミュンヘン）" to Triple(Place(52.5251, 13.3694), Place(48.1402, 11.5586), 235),
+            "AVE（マドリード〜バルセロナ）" to Triple(Place(40.4066, -3.6893), Place(41.3790, 2.1403), 150),
+            "フレッチャロッサ（ミラノ〜ローマ）" to Triple(Place(45.4862, 9.2045), Place(41.9010, 12.5018), 179),
+            "アセラ（ボストン〜ニューヨーク）" to Triple(Place(42.3519, -71.0552), Place(40.7506, -73.9935), 220)
+        )) {
+            val (from, to, minutes) = ride
+            assertEquals(name, 0, lost(from, to, minutes).flights().size)
+            assertEquals("$name（位置あり）", 0, day { stay(from, hour); go(from, to, minutes * minute) { it in 0.3..0.6 }; stay(to, hour) }.build().flights().size)
+        }
+    }
+
+    @Test
+    fun `空港の間をレンタカーで走っても、飛行機にしない`() {
+        for ((name, segments) in mapOf(
+            "ニューヨーク〜ボストン" to lost(jfk, boston, 240),
+            "ロサンゼルス〜サンディエゴ" to lost(losAngeles, Place(32.7338, -117.1933), 125),
+            "ニューアーク〜フィラデルフィア" to lost(Place(40.6895, -74.1745), Place(39.8744, -75.2424), 85),
+            "ロサンゼルス〜ラスベガス" to lost(losAngeles, Place(36.0840, -115.1537), 255),
+            "フランクフルト〜シュトゥットガルト" to lost(frankfurt, Place(48.6899, 9.2220), 120)
+        )) assertEquals(name, 0, segments.flights().size)
+        // 1日中走って大陸を横断した日（デンバー〜シカゴ、約1450km を14時間）
+        assertEquals(0, lost(denver, chicago, 14 * 60).flights().size)
+    }
+
+    @Test
+    fun `空港の駅から空港の駅へのICEは、途中で1度でも位置が取れれば飛行機にしない`() {
+        val cologne = Place(50.8659, 7.1427)
+        val dusseldorf = Place(51.2895, 6.7668)
+        for ((to, minutes) in listOf(cologne to 55, dusseldorf to 80)) {
+            val ride = day { stay(frankfurt, hour); go(frankfurt, to, minutes * minute) { it !in 0.45..0.55 }; stay(to, hour) }
+            assertEquals(0, ride.build().flights().size)
+        }
+    }
+
     // ---- 日をまたぐ便 ----
 
     @Test

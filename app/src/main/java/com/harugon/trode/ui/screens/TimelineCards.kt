@@ -628,7 +628,7 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
         }
     }
 
-    if (item.changesPlace) SupportingText(txt(R.string.local_times))
+    if (item.changesClock) SupportingText(txt(R.string.local_times))
 
     if (item.isModeCorrected) EntryNote(Icons.Default.Edit, txt(R.string.travel_mode_edited_by_you))
     if (item.hasFormerStay) EntryNote(Icons.Default.EditCalendar, txt(R.string.includes_a_stay_merged_into_the_trip))

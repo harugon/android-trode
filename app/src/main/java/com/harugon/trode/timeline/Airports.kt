@@ -32,8 +32,9 @@ class Airports internal constructor(val all: List<Airport>) {
             ?.takeIf { GeoMath.distance(latitude, longitude, it.latitude, it.longitude) <= meters }
     }
 
-    /** 国を問わず、いちばん近い空港 */
-    fun nearest(latitude: Double, longitude: Double): Airport = checkNotNull(nearest(all, latitude, longitude))
+    /** 国を問わず、[meters] 以内にあるすべての空港 */
+    fun within(latitude: Double, longitude: Double, meters: Double): List<Airport> =
+        all.filter { abs(it.latitude - latitude) <= meters / 110_000 && GeoMath.distance(latitude, longitude, it.latitude, it.longitude) <= meters }
 
     /** [country] の中で、いちばん近い空港（その国の空港がなければ null） */
     fun nearestIn(country: String, latitude: Double, longitude: Double): Airport? = nearest(byCountry[country].orEmpty(), latitude, longitude)

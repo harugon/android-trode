@@ -22,6 +22,7 @@ import com.harugon.trode.region.countryName
 import com.harugon.trode.time.AppClock
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.LocalPlace
+import com.harugon.trode.timeline.LocalZones
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.UiFormats
 import java.time.Instant
@@ -46,9 +47,6 @@ internal data class CountryMarks(val above: CountryMark? = null, val below: Coun
  * - 端末と同じ国・時差の所だけにいた日は、何も出さない（区間に国が付いていない。LocalZones.ofDay）。
  */
 internal fun countryMarks(items: List<TimelineItem>): Map<Int, CountryMarks> {
-    fun differs(a: LocalPlace?, at: Long, b: LocalPlace?, bt: Long) =
-        a != null && b != null && (a.country != b.country || a.offsetAt(at) != b.offsetAt(bt))
-
     val result = LinkedHashMap<Int, CountryMarks>()
     items.forEachIndexed { i, item ->
         if (item.changesPlace) {
@@ -57,7 +55,7 @@ internal fun countryMarks(items: List<TimelineItem>): Map<Int, CountryMarks> {
         }
         // 移動の記録がないまま国が変わっていたら（前の区間の終わりと、次の区間の始まりが違う）、境に両方を出す
         val later = items.getOrNull(i - 1)
-        if (later != null && differs(later.startPlace, later.startTime, item.endPlace, item.endTime)) {
+        if (later != null && later.startPlace?.differsFrom(item.endPlace, item.endTime) == true) {
             val before = result[i - 1]
             if (before == null) result[i - 1] = CountryMarks(below = CountryMark(later.startPlace!!, later.startTime))
             result[i] = CountryMarks(above = CountryMark(item.endPlace!!, item.endTime))
@@ -83,7 +81,7 @@ internal fun timeDifference(mark: CountryMark, device: ZoneId, home: String?): S
 @Composable
 internal fun CountryMarkRow(mark: CountryMark, modifier: Modifier = Modifier) {
     val device = LocalAppClock.current.zone()
-    val home = remember(device) { deviceCountry(device) }
+    val home = remember(device) { LocalZones.deviceCountry(device) }
     val name = mark.place.country?.let { countryName(it, textLocale()) } ?: txt(R.string.unknown_country)
     val date = dayFormat.format(Instant.ofEpochMilli(mark.time).atZone(mark.place.zone))
     val detail = listOfNotNull(date, timeDifference(mark, device, home)).joinToString(txt(R.string.dot_separator))
@@ -116,10 +114,6 @@ internal fun CountryMarkRow(mark: CountryMark, modifier: Modifier = Modifier) {
         }
     }
 }
-
-/** 端末のタイムゾーンの国（ISO の2文字。国に属さないタイムゾーンなら null） */
-private fun deviceCountry(zone: ZoneId): String? =
-    runCatching { android.icu.util.TimeZone.getRegion(zone.id) }.getOrNull()?.takeIf { it.length == 2 }
 
 /** 区間の始まりの時刻を出すタイムゾーン（現地。端末と同じ所だけにいた日は [device]） */
 internal fun TimelineItem.startZone(device: ZoneId): ZoneId = startPlace?.zone ?: device

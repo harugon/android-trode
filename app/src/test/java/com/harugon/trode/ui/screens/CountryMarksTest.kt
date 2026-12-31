@@ -1,7 +1,11 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.timeline.CountryFinder
 import com.harugon.trode.timeline.LocalPlace
+import com.harugon.trode.timeline.LocalZones
 import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.TimelineEntry
+import com.harugon.trode.timeline.VisitSegment
 import com.harugon.trode.ui.TimelineItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -56,6 +60,35 @@ class CountryMarksTest {
     @Test
     fun `移動の記録がないまま国が変わったら、境に両方を出す`() {
         assertEquals(mapOf(0 to (null to japan), 1 to (america to null)), shown(listOf(visit(12, 13, japan), visit(0, 1, america))))
+    }
+
+    @Test
+    fun `夏時間が切り替わる夜に同じ所にいても、別の所へ移ったことにしない`() {
+        // アメリカは 2026-03-08 の2時に、ヨーロッパは 2026-03-29 の1時（UTC）に進む
+        for ((place, night) in listOf(newYork to "2026-03-08T03:00:00Z", LocalPlace("FR", ZoneId.of("Europe/Paris")) to "2026-03-28T22:00:00Z")) {
+            val from = Instant.parse(night).toEpochMilli()
+            val stay = TimelineItem(TimelineItem.Kind.VISIT, from, from + 8 * hour, startPlace = place, endPlace = place)
+            assertEquals(false, stay.changesPlace)
+            assertEquals(mapOf(0 to (place to null)), shown(listOf(stay)))
+        }
+    }
+
+    @Test
+    fun `ヨーロッパの中で時差のない国へ移ったら、国は挟むが、現地時間とは断らない`() {
+        val france = LocalPlace("FR", ZoneId.of("Europe/Paris")); val germany = LocalPlace("DE", ZoneId.of("Europe/Berlin"))
+        val train = trip(1, 3, france, germany)
+        assertEquals(mapOf(0 to (germany to france)), shown(listOf(train)))
+        assertEquals(false, train.changesClock)
+        assertEquals(true, trip(1, 3, france, LocalPlace("GB", ZoneId.of("Europe/London"))).changesClock)
+    }
+
+    @Test
+    fun `プエルトリコやモナコに住む人も、ふだんの日は何も出さない`() {
+        val zones = LocalZones(CountryFinder())
+        for ((id, lat, lon) in listOf(
+            Triple("America/Puerto_Rico", 18.4655, -66.1057), Triple("Europe/Monaco", 43.7384, 7.4246), Triple("Europe/San_Marino", 43.9424, 12.4578),
+            Triple("Europe/Andorra", 42.5063, 1.5218), Triple("Arctic/Longyearbyen", 78.2232, 15.6267), Triple("US/Pacific", 37.7749, -122.4194)
+        )) assertNull(id, zones.ofDay(listOf(TimelineEntry(VisitSegment(base, base + hour, lat, lon, 10.0, emptyList()))), ZoneId.of(id)))
     }
 
     @Test

@@ -101,10 +101,13 @@ data class TimelineItem(
         get() = kind == Kind.TRIP && (isFlightInferred || vehicleKind == VehicleKind.PLANE || importedDetail == ImportedTripTypes.Detail.AIRPLANE ||
             (mode == MovementMode.VEHICLE && vehicleKind == null && !isModeCorrected && (averageSpeedKmh ?: 0.0) >= Flights.FLIGHT_KMH))
 
+    /** 出た所と着いた所で時差があるか（時刻の差が、かかった時間と合わない） */
+    val changesClock: Boolean
+        get() = startPlace != null && endPlace != null && startPlace.offsetAt(startTime) != endPlace.offsetAt(endTime)
+
     /** 国や時差の違う所へ移ったか */
     val changesPlace: Boolean
-        get() = startPlace != null && endPlace != null &&
-            (startPlace.country != endPlace.country || startPlace.offsetAt(startTime) != endPlace.offsetAt(endTime))
+        get() = startPlace?.differsFrom(endPlace, endTime) == true
     val isGap: Boolean get() = kind == Kind.GAP
 
     /** 滞在先の見た目の種類（一覧の色を決める） */
