@@ -53,6 +53,9 @@ class DevicePhotos @Inject constructor(
         /** 場所の詳細で読む写真の上限（訪問の時間帯に入るものに絞る前の数） */
         private const val PLACE_LIMIT = 5000
 
+        /** スクリーンショットの置き場所（Pictures/Screenshots や DCIM/Screenshots。機種で違うので、フォルダの名前で見分ける） */
+        private const val SCREENSHOT_FOLDERS = "%/Screenshots/%"
+
         /** 写真を読む権限（どれか1つあれば読める） */
         val PERMISSIONS = arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
     }
@@ -70,18 +73,28 @@ class DevicePhotos @Inject constructor(
     /**
      * [start]〜[end] に撮った写真（古い順。[newestFirst] なら新しい順）
      *
+     * スクリーンショットは、[screenshots]（ふだんは設定の [PhotoSettingsStore.screenshots]）のときだけ入れる。上限の数に入れないよう、読むときに外す。
      * 上限を超えるときは、[newestFirst] なら新しい方から、そうでなければ古い方から [limit] 枚を読む。
      * 呼び出し元のスレッドで問い合わせるので、IO のスレッドから呼ぶ。
      */
-    private fun query(start: Long, end: Long, limit: Int = LIMIT, newestFirst: Boolean = false): List<DevicePhoto> {
+    private fun query(
+        start: Long, end: Long, limit: Int = LIMIT, newestFirst: Boolean = false, screenshots: Boolean = settings.screenshots.value
+    ): List<DevicePhoto> {
         if (!hasAccess()) return emptyList()
         val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_TAKEN)
+        val selection = StringBuilder("${MediaStore.Images.Media.DATE_TAKEN} BETWEEN ? AND ?")
+        val selectionArgs = mutableListOf(start.toString(), end.toString())
+        if (!screenshots) {
+            val path = MediaStore.Images.Media.RELATIVE_PATH
+            selection.append(" AND ($path IS NULL OR $path NOT LIKE ?)")
+            selectionArgs += SCREENSHOT_FOLDERS
+        }
         return try {
             // 並び順の文字列に LIMIT を書くと Android 11 以降は例外になるので、引数で渡す
             val args = Bundle().apply {
-                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.Images.Media.DATE_TAKEN} BETWEEN ? AND ?")
-                putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(start.toString(), end.toString()))
+                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection.toString())
+                putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs.toTypedArray())
                 putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.Images.Media.DATE_TAKEN))
                 putInt(
                     ContentResolver.QUERY_ARG_SORT_DIRECTION,
@@ -104,8 +117,10 @@ class DevicePhotos @Inject constructor(
         }
     }
 
-    /** 写真が増えた・消えたときに知らせる */
-    private fun changes(): Flow<Unit> = callbackFlow {
+    /** 写真が増えた・消えたときと、スクリーンショットを出すかを変えたときに知らせる */
+    private fun changes(): Flow<Unit> = combine(mediaChanges(), settings.screenshots) { _, _ -> }
+
+    private fun mediaChanges(): Flow<Unit> = callbackFlow {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 trySend(Unit)
@@ -132,11 +147,13 @@ class DevicePhotos @Inject constructor(
 
     /**
      * [start]〜[end] に撮った写真のうち、外した写真（滞在の操作で「外した写真を戻す」に使う）
+     *
+     * スクリーンショットを出さない設定でも含める（含めないと、あとで設定をオンにしたときに外れたまま残る）。
      */
     suspend fun excludedBetween(start: Long, end: Long): List<String> = withContext(Dispatchers.IO) {
         val excluded = photoOverrideDao.getAll().filter { it.kind == PhotoOverrideEntity.KIND_EXCLUDE }.map { it.uri }.toSet()
         if (excluded.isEmpty()) return@withContext emptyList()
-        query(start, end).map { it.uri }.filter { it in excluded }
+        query(start, end, screenshots = true).map { it.uri }.filter { it in excluded }
     }
 
     /**

@@ -255,11 +255,7 @@ internal fun detailSubtitle(start: Long, end: Long, live: Boolean, zone: ZoneId,
 internal fun detailDuration(ms: Long): String = UiFormats.duration(ms)
 
 /** 速度（例: 61 km/h、9.5 km/h。目盛りの0は 0 km/h） */
-internal fun formatSpeed(kmh: Double): String = when {
-    kmh == 0.0 -> "0 km/h"
-    kmh < 10 -> String.format(Locale.US, "%.1f km/h", kmh)
-    else -> "${kmh.toInt()} km/h"
-}
+internal fun formatSpeed(kmh: Double): String = if (kmh == 0.0) "0 km/h" else "${UiFormats.speed(kmh)} km/h"
 
 /** 高度（例: 12 m） */
 internal fun formatAltitude(meters: Double): String = "${Math.round(meters)} m"
@@ -437,6 +433,7 @@ private fun LazyListScope.tripItems(
         listOfNotNull(
             txt(R.string.time_label) to detailDuration(item.endTime - item.startTime),
             if (item.distanceMeters > 0) txt(R.string.distance) to UiFormats.distance(item.distanceMeters) else null,
+            item.railSpan?.let { txt(R.string.rail_section) to it },
             item.routeVia?.let { txt(R.string.via_3) to TripRoute.viaNames(it) },
             item.routeUndecidedReason?.let { txt(R.string.car_or_train_2) to txt(R.string.not_decided_from_the_map) },
             item.vehicleEstimate?.let { txt(R.string.car_or_train_2) to txt(R.string.estimated_from_trips_on_the_same_section) },

@@ -59,6 +59,14 @@ class SectionKindRepository @Inject constructor(
         }
     }.flowOn(Dispatchers.Default)
 
+    /**
+     * 前に地図と照らし合わせた結果のすべて（経路と手がかりは読まない。設定がオフなら空）
+     *
+     * 設定の説明で「オフにすると調べた結果も非表示になる」と約束している。タイムラインのほか、全部の日を見る画面
+     * （鉄道・ここにいつ来た・履歴に聞く）も、DAO をじかに読まずにここから読む。
+     */
+    suspend fun savedRoutes(): List<TripRouteEntity> = if (settingsStore.routeLookupEnabled.value) tripRouteDao.getAllNames() else emptyList()
+
     /** 今の根拠を1回だけ読む（設定がオフなら、根拠なし） */
     suspend fun load(): SectionKinds = observe().first() ?: SectionKinds.NONE
 

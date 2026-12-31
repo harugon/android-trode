@@ -43,12 +43,12 @@ class AskFixture : AutoCloseable {
     val context: Context = ApplicationProvider.getApplicationContext()
     val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val settings = TimelineSettingsStore(context, clock).apply { setPoiLookupEnabled(false) }
     private val importer: TimelineImporter
     val timeline: TimelineRepository
     val records: HistoryRecordsRepository
 
     init {
-        val settings = TimelineSettingsStore(context, clock).apply { setPoiLookupEnabled(false) }
         val namer = PlacePoiNamer(context, db.placeDao(), settings, scope, clock, OverpassClient(clock), FsqPlacesStore(context), facilityChooser())
         val geocoder = PlaceGeocoder(context, db.placeDao(), db.eventGeocodeDao(), scope, clock)
         val pressure = PressureSampleStore(db.pressureSampleDao(), clock)
@@ -63,7 +63,7 @@ class AskFixture : AutoCloseable {
         )
         importer = TimelineImporter(context, materializer, db.importedSegmentDao(), db.locationDao(), db.placeDao(), db.timelineSnapshotDao(), namer, geocoder, scope, clock)
         records = HistoryRecordsRepository(
-            timeline, db.placeDao(), db.noteDao(), db.tripRouteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(),
+            timeline, db.placeDao(), db.noteDao(), db.vehicleKindCorrectionDao(), db.importedSegmentDao(),
             SectionKindRepository(timeline, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock), clock
         )
     }

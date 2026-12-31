@@ -4,7 +4,6 @@ import com.harugon.trode.R
 import com.harugon.trode.data.local.ExternalPlaceRef
 import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.data.local.NoteEntity
-import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.TripStepCount
 import com.harugon.trode.i18n.txt
 import com.harugon.trode.photos.LinkedPhoto
@@ -47,6 +46,7 @@ data class TimelineItem(
     val placeImage: PlaceImage? = null,     // 滞在先の画像（施設の写真・チェーン店のロゴ。自宅・職場には出さない）
     val isPlaceUnknown: Boolean = false,    // 滞在先を特定できず、placeName は住所などか（PlaceEntity.isIdentified）
     val isPlaceNamed: Boolean = false,      // ユーザーが名前または種別を設定済みか
+    val needsPlaceName: Boolean = false,    // 名前を付けるよう促すか（住所しか分からない場所。場所タブの「名前なし」と同じ PlaceDirectory.isUnnamed）
     val hasPoiName: Boolean = false,        // 周辺施設の名前を自動取得済みか（位置を送信済みの場所）
     val placeExternal: ExternalPlaceRef? = null, // ユーザーが名前を候補から選んだ施設の出どころ（自由入力なら null）
     val autoPoiName: String? = null,        // 自動取得した周辺施設の名前（ユーザー命名があっても持つ）
@@ -67,6 +67,7 @@ data class TimelineItem(
     val isCarLinked: Boolean = false,       // Android Auto につながっていたので車とみなしたか（手で直していないときだけ）
     val vehicleEstimate: SectionEstimate? = null, // 乗り物を同じ区間の移動から推定したか（じかに確かめていないときだけ。[vehicleKind] は推定した乗り物）
     val routeVia: String? = null,           // 経由した道路・路線（例: 国道246号 → 首都高速3号渋谷線 経由）
+    val railSpan: String? = null,           // 鉄道に乗った駅と降りた駅（例: 藤沢 → 鎌倉。両方とも分かるときだけ）
     val rail: RailCheck? = null,            // 鉄道の路線と、「合っている」「修正する」と答えるための選択肢（鉄道に乗っていなさそうなら null）
     val routeUndecidedReason: String? = null, // 地図と照らし合わせても電車か車か決めきれなかったわけ（RouteEvidence.undecidedReason）
     val isImported: Boolean = false,        // 他のアプリ（Google タイムライン）から取り込んだ区間か
@@ -90,9 +91,6 @@ data class TimelineItem(
     val isGap: Boolean get() = kind == Kind.GAP
 
     /** 滞在先の見た目の種類（一覧の色を決める） */
-    /** 名前を付けるよう促すか（自宅・職場と推定できた場所は、そう表示できているので促さない） */
-    val needsPlaceName: Boolean
-        get() = placeId != null && !isPlaceNamed && placeCategory != PlaceEntity.CATEGORY_HOME && placeCategory != PlaceEntity.CATEGORY_WORK
     val placeLook: PlaceLook get() = PlaceLook.of(placeCategory, placeKind)
 
     /** 移動の表示名（推定した移動 > 取り込んだ細かい種類 > 手で直した・地図で見分けた乗り物 > 移動手段） */

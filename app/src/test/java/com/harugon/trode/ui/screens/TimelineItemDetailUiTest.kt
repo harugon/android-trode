@@ -284,7 +284,7 @@ class TimelineItemDetailUiTest {
         compose.onNode(speedChart).assert(selected("17時34分、36 km/h"))
         // 移動の時間（11分）の5%（33秒）以上先の最初の記録
         compose.onNode(speedChart).performCustomAccessibilityActionWithLabel(ACTION_NEXT)
-        compose.onNode(speedChart).assert(selected("17時35分、39 km/h"))
+        compose.onNode(speedChart).assert(selected("17時35分、40 km/h"))
         compose.onNode(speedChart).performCustomAccessibilityActionWithLabel(ACTION_PREVIOUS)
         compose.onNode(speedChart).assert(selected("17時34分、36 km/h"))
         compose.onNode(speedChart).performCustomAccessibilityActionWithLabel(ACTION_CLEAR)
@@ -485,6 +485,21 @@ class TimelineItemDetailUiTest {
         scrollTo("場所を選ぶ")
         compose.onNodeWithText("このままでよい").assertDoesNotExist()
         compose.onNodeWithText("合っている", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `速さは四捨五入し、10km未満だけ小数を付ける`() {
+        assertEquals(listOf("0 km/h", "5.6 km/h", "9.9 km/h", "10 km/h", "63 km/h", "64 km/h"), listOf(0.0, 5.55, 9.94, 9.96, 63.4, 63.6).map(::formatSpeed))
+    }
+
+    @Test
+    fun `電車の移動の詳細に、乗った駅と降りた駅を出す`() {
+        compose.setContent {
+            TrodeTheme(darkTheme = false) {
+                TimelineItemDetail(detail = shown(trip.copy(railSpan = "藤沢 → 鎌倉")), onBack = {}, onEdit = {}, onNamePlace = {}, onOpenPlace = {}, onPhotoClick = {})
+            }
+        }
+        compose.onNode(hasText("区間") and hasText("藤沢 → 鎌倉")).assertExists()
     }
 
     @Test
