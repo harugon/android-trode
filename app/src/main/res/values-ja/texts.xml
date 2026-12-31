@@ -2103,6 +2103,7 @@
     <string name="time_label">時間</string>
     <string name="distance">距離</string>
     <string name="via_3">経由</string>
+    <string name="rail_section">区間</string>
     <string name="car_or_train_2">電車か車か</string>
     <string name="not_decided_from_the_map">地図で決めきれず</string>
     <string name="car_from_the_android_auto_connection">Android Auto の接続で車と判定</string>
@@ -2412,6 +2413,8 @@
     <string name="shows_photos_with_the_stays_and_trips">その時間に撮った写真を、滞在・移動に並べます（写真の位置情報は使いません）</string>
     <string name="only_the_photos_you_selected_are_allowed">選んだ写真だけ許可されています。ほかの写真も出すには、アプリの権限で「すべて許可」にしてください</string>
     <string name="photos_are_shown_with_the_stays_and">その時間に撮った写真を、滞在・移動に並べています。写真をタップすると外せます</string>
+    <string name="show_screenshots_too">スクリーンショットも表示</string>
+    <string name="show_screenshots_too_note">Screenshots フォルダの画像も並べます。オフなら、カメラなどの写真だけを並べます</string>
     <!-- ui/screens/settings/MapStyleScreen.kt -->
     <string name="the_samples_show_the_area_around_tokyo">見本は東京駅のあたり（ズーム%1$s）です。見本にあなたの位置は使いません。地図の上の出典（i ボタン）と Mapbox のロゴは、地図の利用条件のため常に表示します。</string>
     <string name="current_map">表示中の地図</string>
@@ -2584,7 +2587,7 @@
     <string name="color_palette_dynamic_color">カラー 配色 ダイナミックカラー</string>
     <string name="mapbox_token_access_key_gsi_dark_map">Mapbox トークン アクセスキー 国土地理院 ダーク 地図の色</string>
     <string name="place_names_japanese_local_language">地名 日本語 現地語 英語 端末の言語</string>
-    <string name="photo_image_album">フォト 画像 アルバム</string>
+    <string name="photo_image_album">フォト 画像 アルバム スクリーンショット スクショ</string>
     <string name="house_office_company">家 勤務先 会社</string>
     <string name="automatic_venue_names_and_search_source">施設名の自動取得と検索先</string>
     <string name="poi_openstreetmap_openpoi_fsq_foursquare">POI OpenStreetMap OpenPOI FSQ Foursquare 端末内 店 駅</string>

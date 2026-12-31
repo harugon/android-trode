@@ -264,6 +264,26 @@ class RailParallelTest {
     }
 
     @Test
+    fun 乗った駅と降りた駅は移動の全体が分かるときだけ出す() {
+        val whole = RailTripMatch(java.time.LocalDate.of(2026, 1, 1), start, start + 900_000, RailMatch(jrOption.legs))
+        fun span(m: RailTripMatch, vararg decisions: RailDecisionEntity) = RailCheck.of(network, m, RailLearning(network, decisions.toList())).span
+        assertEquals("川崎 → 横浜", span(whole))
+        // 途中の区間だけ塗れた移動では、その端を乗った駅・降りた駅とは言わない。残りにも乗ったと答えれば出す
+        val correct = decision(1, start, true, pk)
+        assertEquals(null, span(partial(start)))
+        assertEquals(null, span(partial(start), correct))
+        assertEquals("京急川崎 → 横浜", span(partial(start), correct, decision(2, start, true, kq)))
+        // 路線を決めていない・正しくないとした
+        assertEquals(null, span(RailTripMatch(whole.date, whole.start, whole.end, RailMatch(emptyList(), listOf(jrOption, keikyuOption)))))
+        assertEquals(null, span(whole, wrong(1, start, jr)))
+        // 片方の駅が分からない・同じ駅に戻った
+        val leg = jrOption.legs.single()
+        assertEquals(null, RailRides.ends(listOf(leg.copy(to = null))))
+        assertEquals(null, RailRides.ends(listOf(leg.copy(to = leg.from))))
+        assertEquals("川崎 → 鎌倉", RailRides.ends(listOf(leg, leg.copy(from = null, to = "鎌倉"))))
+    }
+
+    @Test
     fun 自動で塗った移動は正しいと正しくないを付けられほかの路線を選べる() {
         fun check(vararg decisions: RailDecisionEntity) = RailCheck.of(network, match(start, 5.0), RailLearning(network, decisions.toList()))
         fun saved(id: Long, verdicts: List<RailVerdict>) = verdicts.mapIndexed { i, v -> decision(id + i, start, v.accepted, v.route) }.toTypedArray()

@@ -141,6 +141,7 @@ data class RailVerdict(val accepted: Boolean, val route: String)
  * @property wrong この移動の路線を「正しくない」とした
  * @property wrongBefore ほかの移動で「正しくない」とした路線なので、塗らずに確かめている
  * @property reasons [current] を選んだ理由（画面に出す短い文。決めていなければ空）
+ * @property span 乗った駅と降りた駅（例: 藤沢 → 鎌倉）。路線を決めていない・途中の区間しか分からない・片方の駅が分からないなら null
  */
 data class RailCheck(
     val ride: RailRide,
@@ -151,7 +152,8 @@ data class RailCheck(
     val clearIds: List<Long> = emptyList(),
     val wrong: Boolean = false,
     val wrongBefore: Boolean = false,
-    val reasons: List<String> = emptyList()
+    val reasons: List<String> = emptyList(),
+    val span: String? = null
 ) {
     /**
      * 電車の移動の「経由」に出す文
@@ -180,6 +182,8 @@ data class RailCheck(
             val choices = (ride?.alternatives.orEmpty() + answer.options).distinctBy { RailRides.key(network, it) }.filter { RailRides.key(network, it) != key }
             val labels = RailRides.labels(network, listOfNotNull(ride?.let { RailOption(it.legs) }) + choices)
             val own = learning.own(m.start, m.end)
+            // 一部の区間だけ塗れた移動では、塗った区間の端は、乗った駅・降りた駅とは限らない
+            val isPart = m.match.options.isNotEmpty() && key == RailRides.key(network, RailOption(m.match.legs))
             return RailCheck(
                 ride = ride ?: answer.rejectedBy?.first ?: RailRide(m.date, m.start, m.end, (choices.firstOrNull()?.legs ?: m.match.legs)),
                 current = if (ride != null) labels.first() else null,
@@ -189,7 +193,8 @@ data class RailCheck(
                 clearIds = (ride?.decisionIds.orEmpty() + answer.rejectedBy?.second.orEmpty().filter { ride == null } + own.map { it.decisionId }).distinct(),
                 wrong = own.any { it.answer == Answer.WRONG_LINE },
                 wrongBefore = ride == null && (listOf(RailOption(m.match.legs)) + choices).any { learning.isWrongLine(RailRides.key(network, it)) },
-                reasons = if (ride == null) emptyList() else reasons(ride, labels.drop(1).firstOrNull(), learning)
+                reasons = if (ride == null) emptyList() else reasons(ride, labels.drop(1).firstOrNull(), learning),
+                span = ride?.takeIf { !isPart }?.let { RailRides.ends(it.legs) }
             )
         }
     }
@@ -457,6 +462,13 @@ object RailRides {
     fun span(legs: List<RailLeg>, line: Int? = null): String {
         val own = legs.filter { line == null || it.line == line }
         return listOfNotNull(own.firstOrNull()?.from, own.lastOrNull()?.to).distinct().joinToString(" → ")
+    }
+
+    /** 乗った駅と降りた駅（[span] と同じ書き方）。両方とも分かり、違う駅のときだけ */
+    fun ends(legs: List<RailLeg>): String? {
+        val from = legs.firstOrNull()?.from
+        val to = legs.lastOrNull()?.to
+        return if (from == null || to == null || from == to) null else span(legs)
     }
 
     /** @param rides 新しい順 */

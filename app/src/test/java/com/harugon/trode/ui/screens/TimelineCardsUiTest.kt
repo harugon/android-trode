@@ -17,11 +17,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -166,21 +170,24 @@ class TimelineCardsUiTest {
             address = "東京都千代田区見本1-2-3", addressShort = "東京都千代田区見本", isPlaceNamed = true, placeKind = PlaceKind.FOOD, placeLabel = "カフェ"
         )
         val walk = TimelineItem(
-            kind = TimelineItem.Kind.TRIP, startTime = at(8, 47), endTime = at(9), mode = MovementMode.WALKING, distanceMeters = 900.0, averageSpeedKmh = 4.0
+            kind = TimelineItem.Kind.TRIP, startTime = at(8, 47), endTime = at(9), mode = MovementMode.WALKING, distanceMeters = 900.0, averageSpeedKmh = 3.6
         )
         compose.setContent { TrodeTheme(darkTheme = false) { TimelineList(items = listOf(cafe, walk)) } }
-        compose.onNode(hasText("見本珈琲店") and hasText("カフェ") and hasText("東京都千代田区見本1-2-3") and hasText("1時間")).assertExists()
+        compose.onNode(hasText("見本珈琲店") and hasText("カフェ") and hasText("千代田区見本1-2-3") and hasText("1時間")).assertExists()
         compose.onNode(hasText("歩行") and hasText("13分") and hasText("900m") and hasText("平均 4km/h")).assertExists()
     }
 
     @Test
-    fun `名前を付けるよう促すのは、自宅・職場と推定できていない場所だけ`() {
+    fun `名前を付けるよう促すのは、住所しか分からない場所だけ`() {
         val home = TimelineItem(
             kind = TimelineItem.Kind.VISIT, startTime = at(1, 12), endTime = at(9), placeId = 1, placeName = "自宅", placeCategory = PlaceEntity.CATEGORY_HOME
         )
-        val unknown = home.copy(startTime = at(10), endTime = at(11), placeId = 2, placeName = "見本県見本市", placeCategory = null)
-        compose.setContent { TrodeTheme(darkTheme = false) { TimelineList(items = listOf(unknown, home)) } }
+        val unknown = home.copy(startTime = at(10), endTime = at(11), placeId = 2, placeName = "見本県見本市", placeCategory = null, needsPlaceName = true)
+        // 名前は自分で付けていないが、施設の名前が付いている
+        val station = home.copy(startTime = at(11), endTime = at(12), placeId = 3, placeName = "見本駅", placeCategory = null, hasPoiName = true)
+        compose.setContent { TrodeTheme(darkTheme = false) { TimelineList(items = listOf(station, unknown, home)) } }
         compose.onNode(hasText("自宅") and hasText("名前なし")).assertDoesNotExist()
+        compose.onNode(hasText("見本駅") and hasText("名前なし")).assertDoesNotExist()
         compose.onNode(hasText("見本県見本市") and hasText("名前なし")).assertExists()
         // 時刻は、ほかの画面と同じく頭に 0 を付けない
         compose.onNode(hasText("自宅") and hasText("滞在、1:12から9:00まで")).assertExists()
@@ -201,6 +208,25 @@ class TimelineCardsUiTest {
         val layout = layouts.single()
         assertFalse((0 until layout.lineCount).any(layout::isLineEllipsized))
         compose.onNodeWithText("ガソリンスタンド", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w360dp-h900dp-xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `鉛筆は滞在だけに出し、時刻の右端は移動とそろえる`() {
+        val edited = mutableListOf<TimelineItem>()
+        compose.setContent { TrodeTheme(darkTheme = false) { TimelineList(items = listOf(visit, train), onEdit = { edited += it }) } }
+        compose.onAllNodes(hasContentDescription("を編集", substring = true)).assertCountEquals(1)
+        compose.onNode(hasContentDescription("を編集", substring = true)).assertTouchHeightIsEqualTo(48.dp).performClick()
+        assertEquals(listOf(visit), edited)
+        val right = compose.onAllNodesWithTag(ENTRY_TIME_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot.right }
+        assertEquals(right[0], right[1], 1f)
+    }
+
+    @Test
+    fun `電車は、乗った駅と降りた駅を手段と一緒に出す`() {
+        showCard(train.copy(railSpan = "藤沢 → 鎌倉"))
+        compose.onNode(hasText("電車") and hasText("藤沢 → 鎌倉") and hasText("見本線 経由")).assertExists()
     }
 
     // ============================================================
@@ -225,11 +251,11 @@ class TimelineCardsUiTest {
         }
     }
 
-    /** 滞在のアイコンの縦の中心（左の列の真ん中から14dp 左の列で、背景と違う画素の範囲） */
+    /** 滞在のアイコンの縦の中心（左の列の真ん中から10dp 左の列で、背景と違う画素の範囲） */
     private fun iconCenter(): Float {
         val image = compose.onNodeWithTag("card").captureToImage().asAndroidBitmap()
         val density = compose.density
-        val x = with(density) { (16.dp + 22.dp * minOf(fontScale, 1.2f) - 14.dp).roundToPx() }
+        val x = with(density) { (16.dp + 22.dp * minOf(fontScale, 1.2f) - 10.dp).roundToPx() }
         val background = image.getPixel(1, 1)
         val rows = (0 until image.height).filter { image.getPixel(x, it) != background }
         assertTrue("アイコンが見つからない", rows.isNotEmpty())
@@ -272,7 +298,7 @@ class TimelineCardsUiTest {
         val name = compose.onNodeWithText("見本公園", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertEquals("ラベルと名前", label.center.y, name.center.y, with(compose.density) { 1.dp.toPx() })
         assertTrue("ラベルは名前の右", label.left > name.right)
-        assertCentered(iconCenter(), "見本公園", "東京都千代田区見本1-2-3")
+        assertCentered(iconCenter(), "見本公園", "千代田区見本1-2-3")
     }
 
     @Test
@@ -336,7 +362,7 @@ class TimelineCardsUiTest {
                 Column(Modifier.verticalScroll(rememberScrollState())) { ModernTimelineCard(item = item, onOpenDetail = {}, modifier = Modifier.testTag("card")) }
             }
         }
-        for ((shown, texts) in listOf(visit to listOf("見本公園", "公園", "東京都千代田区見本1-2-3", "3時間"), train to listOf("電車", "見本線 経由", "14.2km", "平均 24km/h", "35分"))) {
+        for ((shown, texts) in listOf(visit to listOf("見本公園", "公園", "千代田区見本1-2-3", "3時間"), train to listOf("電車", "見本線 経由", "14.2km", "平均 24km/h", "35分"))) {
             item = shown
             compose.waitForIdle()
             val card = compose.onNodeWithTag("card").fetchSemanticsNode().boundsInRoot

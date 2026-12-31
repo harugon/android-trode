@@ -63,6 +63,7 @@ import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.inZone
+import com.harugon.trode.timeline.AddressText
 import com.harugon.trode.timeline.DaySummary
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.VehicleKind
@@ -81,6 +82,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalLocale
 import java.util.Locale
+import kotlin.math.roundToInt
 
 // タイムラインの一覧とカード（滞在・移動・記録なし）、1日のサマリー
 
@@ -91,7 +93,7 @@ fun TimelineList(
     onOpenDetail: (TimelineItem) -> Unit = {},
     onPhotoClick: (com.harugon.trode.photos.LinkedPhoto) -> Unit = {},
     onNoteClick: (TimelineItem, NoteEntity) -> Unit = { _, _ -> },
-    // 編集アイコンを押したとき（滞在は「滞在を編集」、移動は移動手段。null なら出さない）
+    // 滞在の編集アイコンを押したとき（「滞在を編集」を開く。null なら出さない）
     onEdit: ((TimelineItem) -> Unit)? = null,
     // まだ確かめていない区間と、確かめることを直接開く操作
     checks: Map<Pair<TimelineItem.Kind, Long>, QualityKind> = emptyMap(),
@@ -150,7 +152,7 @@ fun ModernTimelineCard(
     locationIsCurrent: Boolean = true,
     // 詳細から戻ったときなどに、少しの間目立たせる
     highlighted: Boolean = false,
-    // 編集アイコンを押したとき（null なら出さない。記録なしには出さない）
+    // 編集アイコンを押したとき（null なら出さない。滞在だけに出す）
     onEdit: ((TimelineItem) -> Unit)? = null,
     // まだ確かめていないこと（なければ null）
     check: QualityKind? = null,
@@ -226,7 +228,8 @@ fun ModernTimelineCard(
     // アイコンのある段の高さ（アイコンはその真ん中。メモや写真はこの段の下に続く）
     var iconRowHeight by remember { mutableIntStateOf(0) }
     val time = @Composable { EntryTime(durationText, timeText, emphasized = !item.isGap) }
-    val editable = onEdit != null && !item.isGap
+    // 鉛筆は滞在だけに出す（移動は詳細の編集ボタンで直す）。時刻を右に置くときは、右端が滞在とそろうように同じ幅を空ける
+    val editable = onEdit != null && item.isVisit
 
     Column(
         modifier = modifier
@@ -244,7 +247,7 @@ fun ModernTimelineCard(
                 }
             }
             // 編集アイコンは押せる範囲（48dp）の中に余白を持つので、右の余白を詰めて名前の幅に回す
-            .padding(start = 16.dp, end = if (editable) 4.dp else 16.dp)
+            .padding(start = 16.dp, end = if (onEdit != null) 4.dp else 16.dp)
             .drawBehind {
                 val x = railWidth.toPx() / 2
                 // 一覧は新しいものが上なので、跡も下から上へ進む
@@ -296,9 +299,11 @@ fun ModernTimelineCard(
                 IconButton(onClick = { onEdit(item) }) {
                     Icon(
                         Icons.Outlined.Edit, contentDescription = txt(R.string.edit_2, detailTitle(item), spokenTime),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)
+                        tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(20.dp)
                     )
                 }
+            } else if (onEdit != null) {
+                Spacer(modifier = Modifier.width(if (isLargeText()) 12.dp else EDIT_ICON_WIDTH))
             }
         }
         // まだ確かめていないことは、確かめる画面を直接開けるようにする
@@ -345,8 +350,12 @@ private const val HIGHLIGHT_ALPHA = 0.45f
 private val VISIT_MIN_HEIGHT = 64.dp
 private val TRIP_MIN_HEIGHT = 72.dp
 
-/** 滞在のアイコンの大きさ */
-private val ICON_SIZE = 36.dp
+/** 滞在のアイコンの大きさ（丸と、中の絵） */
+private val ICON_SIZE = 28.dp
+private val ICON_GLYPH_SIZE = 16.dp
+
+/** 編集アイコンの押せる範囲の幅（IconButton の大きさ） */
+private val EDIT_ICON_WIDTH = 48.dp
 
 /** 左の列と中身の間 */
 private val RAIL_CONTENT_GAP = 12.dp
@@ -422,7 +431,7 @@ private fun TimelineIcon(icon: ImageVector, color: Color, ongoing: Boolean, high
             .background(color),
         contentAlignment = Alignment.Center
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = iconOn(color), modifier = Modifier.size(20.dp))
+        Icon(imageVector = icon, contentDescription = null, tint = iconOn(color), modifier = Modifier.size(ICON_GLYPH_SIZE))
     }
 }
 
@@ -528,7 +537,9 @@ private fun EntryNote(icon: ImageVector, text: String, color: Color = MaterialTh
  */
 @Composable
 private fun VisitContent(item: TimelineItem, live: Boolean, time: @Composable () -> Unit) = EntryContent(time) {
-    val title = item.placeName ?: item.addressShort ?: PlaceEntity.UNKNOWN_PLACE_NAME
+    val fullTitle = item.placeName ?: item.addressShort ?: PlaceEntity.UNKNOWN_PLACE_NAME
+    // 住所を名前の代わりに出すときは、下の住所と数字の書き方をそろえる
+    val title = if (item.needsPlaceName) AddressText.narrow(fullTitle) else fullTitle
     val name = @Composable { modifier: Modifier ->
         Text(
             text = title,
@@ -557,7 +568,7 @@ private fun VisitContent(item: TimelineItem, live: Boolean, time: @Composable ()
     }
     if (live) SupportingText(txt(R.string.staying))
     // 住所はタイトルと重複しない場合のみ
-    (item.address ?: item.addressShort)?.takeIf { it != title }?.let { SupportingText(it) }
+    (item.address ?: item.addressShort)?.takeIf { it != fullTitle }?.let { SupportingText(AddressText.compact(it)) }
 
     if (item.isVisitCorrected) EntryNote(Icons.Default.EditCalendar, txt(R.string.stay_edited_by_you))
     // 未命名の場所には命名を促す
@@ -570,20 +581,30 @@ private fun VisitContent(item: TimelineItem, live: Boolean, time: @Composable ()
 @Composable
 private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean, time: @Composable () -> Unit) = EntryContent(time) {
     val title = item.tripTitle
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        // 進行中のアイコンは左の列に出しているので、二重に出さない
-        if (!live) {
-            Icon(imageVector = style.icon, contentDescription = null, tint = style.color, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
+    // 電車は、乗った駅と降りた駅を手段の右に添え、並べて入らなければ次の行へ送る（種類のラベルと同じ）
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // 進行中のアイコンは左の列に出しているので、二重に出さない
+            if (!live) {
+                Icon(imageVector = style.icon, contentDescription = null, tint = style.color, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            // 移動は滞在（場所名）より一段小さくし、場所を軸に1日をたどれるようにする
+            Text(
+                text = if (live) txt(R.string.moving, title) else title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        // 移動は滞在（場所名）より一段小さくし、場所を軸に1日をたどれるようにする
-        Text(
-            text = if (live) txt(R.string.moving, title) else title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        item.railSpan?.let {
+            Text(text = it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 
     // 経由した道路・路線（地図と照らし合わせて分かったとき）か、乗り物を推定したこと
@@ -597,7 +618,7 @@ private fun TripContent(item: TimelineItem, style: ActivityStyle, live: Boolean,
             if (speed != null && speed >= 1.0 && item.getDurationMinutes() >= 1) {
                 // 幅が足りないとき（文字を大きくした端末）は、「88km/」「h」と単位の途中で折り返さず、少し小さくして1行に収める
                 Text(
-                    text = txt(R.string.average_km_h, speed.toInt()),
+                    text = txt(R.string.average_km_h, speed.roundToInt()),
                     maxLines = 1,
                     softWrap = false,
                     autoSize = TextAutoSize.StepBased(minFontSize = SPEED_MIN_SIZE, maxFontSize = MaterialTheme.typography.bodySmall.fontSize),

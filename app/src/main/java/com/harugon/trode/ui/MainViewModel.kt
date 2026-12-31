@@ -34,6 +34,7 @@ import com.harugon.trode.timeline.OpenPlace
 import com.harugon.trode.timeline.OpenPlacesCategory
 import com.harugon.trode.timeline.OpenPlacesError
 import com.harugon.trode.timeline.OpenPlacesResult
+import com.harugon.trode.timeline.PlaceDirectory
 import com.harugon.trode.timeline.PlaceKinds
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.PlacePoiNamer
@@ -1905,7 +1906,9 @@ class MainViewModel @Inject constructor(
         val isTrain = check.confirmed || vehicleKind == VehicleKind.TRAIN
         return copy(
             rail = check,
-            routeVia = if (isTrain) check.via(routeVia) else routeVia
+            routeVia = if (isTrain) check.via(routeVia) else routeVia,
+            // 乗っている間は、通り過ぎた駅を降りた駅のように見せない
+            railSpan = check.span.takeIf { isTrain && !isOngoing }
         )
     }
 
@@ -1959,6 +1962,7 @@ class MainViewModel @Inject constructor(
                 isPlaceUnknown = place?.isIdentified == false,
                 isPlaceNamed = place != null &&
                         (place.name != null || place.category != PlaceEntity.CATEGORY_NONE),
+                needsPlaceName = place != null && PlaceDirectory.isUnnamed(place),
                 hasPoiName = place?.poiName != null,
                 placeExternal = place?.externalPlace,
                 autoPoiName = place?.poiName,
