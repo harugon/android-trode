@@ -1885,8 +1885,8 @@ class MainViewModel @Inject constructor(
     private fun TimelineItem.withRoute(overlay: RouteOverlay, estimates: Map<Long, SectionEstimate>): TimelineItem {
         if (kind != TimelineItem.Kind.TRIP || mode != MovementMode.VEHICLE) return this
         val corrected = TripRoutes.correctedKind(overlay.corrections, startTime, endTime)
-        if (isFlightInferred || isShipInferred) {
-            // 飛行機・船は地図と照らし合わせない。手で直した乗り物だけを優先する
+        if (carrier != null) {
+            // 飛行機・船は地図と照らし合わせない（前に調べた結果も使わない）。手で直した乗り物だけを優先する
             return if (corrected == null) this else copy(
                 vehicleKind = corrected, isVehicleKindCorrected = true, isFlightInferred = false, isShipInferred = false, inferenceLabel = null, inferenceDescription = null
             )

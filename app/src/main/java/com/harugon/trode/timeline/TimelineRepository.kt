@@ -576,7 +576,9 @@ class TimelineRepository @Inject constructor(
         val rangeStart = resolved.values.minOf { it.day.start }
         val rangeEnd = resolved.values.maxOf { it.day.end }
         val items = snapshotDao.getItemsForDaysStartingBetween(rangeStart, rangeEnd).groupBy { it.dayStart }
-        val corrections = Corrections(snapshotDao.getCorrections(rangeStart, rangeEnd), snapshotDao.getVisitCorrections(rangeStart, rangeEnd))
+        val corrections = Corrections(
+            snapshotDao.getCorrections(rangeStart, rangeEnd), snapshotDao.getVisitCorrections(rangeStart, rangeEnd), snapshotDao.getKindCorrections(rangeStart, rangeEnd)
+        )
         val now = clock.millis()
         val earliest = locationDao.getEarliestAdoptedLocation()?.fixTime ?: now
         return dates.map { date ->
@@ -585,10 +587,11 @@ class TimelineRepository @Inject constructor(
             val savedDay = r.saved?.takeIf { r.usable }
             val entries = when {
                 savedDay != null -> withContext(Dispatchers.Default) {
-                    overlay(
-                        TimelineSnapshot.render(items[savedDay.dayStart].orEmpty(), emptyList(), TimelineSnapshot.paramsOf(savedDay), byId),
-                        corrections
-                    )
+                    val own = items[savedDay.dayStart].orEmpty()
+                    val rendered = TimelineSnapshot.render(own, emptyList(), TimelineSnapshot.paramsOf(savedDay), byId)
+                    // 「記録なし」を移動に直した日だけは、距離を求めるのに前後の位置が要る
+                    if (ModeCorrections.fillsGap(rendered, corrections.modes)) renderSavedDay(savedDay, own, places, corrections)
+                    else overlay(rendered, corrections)
                 }
                 // 記録のない日（記録を始める前・未来）は計算しない
                 day.end < earliest || day.start > now -> emptyList()

@@ -30,6 +30,9 @@ enum class VehicleKind(@param:StringRes private val labelRes: Int) {
 
     val label: String get() = txt(labelRes)
 
+    /** 飛行機・船か（地図の道路・線路とは照らし合わせず、統計でも車・電車と分ける） */
+    val isCraft: Boolean get() = this == PLANE || this == SHIP
+
     companion object {
         /** 地図と照らし合わせて見分ける、地上の乗り物（「電車か車か」を聞くときの答え） */
         val GROUND = listOf(ROAD_VEHICLE, TRAIN)

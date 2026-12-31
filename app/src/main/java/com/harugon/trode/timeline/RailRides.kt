@@ -38,7 +38,8 @@ class RailTrip(
     companion object {
         fun of(day: MovementLines.Day): List<RailTrip> {
             val paths = day.paths.groupBy { it.startTime }
-            return day.vehicles.map {
+            // 船の移動は、前に地図で「電車」と調べた結果が残っていても、鉄道に数えない（飛行機は airborne で除く）
+            return day.vehicles.filter { it.craft != VehicleKind.SHIP }.map {
                 RailTrip(
                     it.startTime, it.endTime, it.meters, it.startLatitude, it.startLongitude, it.endLatitude, it.endLongitude,
                     it.airborne, paths[it.startTime].orEmpty(), it.stops

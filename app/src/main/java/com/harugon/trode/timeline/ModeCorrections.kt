@@ -61,18 +61,23 @@ object ModeCorrections {
     /** ユーザーが移動に直した「記録なし」を、前後の位置を結んだ移動にする（手段は [applyModes] が当てる） */
     private fun fillGaps(entries: List<TimelineEntry>, corrections: List<ModeCorrectionEntity>): List<TimelineEntry> =
         entries.mapIndexed { i, entry ->
-            val gap = entry.segment as? GapSegment ?: return@mapIndexed entry
-            val meant = corrections.any {
-                val shared = overlap(gap.startTime, gap.endTime, it.startTime, it.endTime)
-                shared > 0 && shared >= gap.durationMs * MIN_GAP_COVER && shared * 2 >= it.endTime - it.startTime
-            }
-            if (!meant) return@mapIndexed entry
+            val gap = (entry.segment as? GapSegment)?.takeIf { isMeant(it, corrections) } ?: return@mapIndexed entry
             val points = listOfNotNull(edge(entries.getOrNull(i - 1), last = true), edge(entries.getOrNull(i + 1), last = false))
             val meters = if (points.size < 2) 0.0
             else GeoMath.distance(points[0].latitude, points[0].longitude, points[1].latitude, points[1].longitude)
             val speed = meters / (gap.durationMs / 1000.0)
             TimelineEntry(TripSegment(gap.startTime, gap.endTime, MovementMode.VEHICLE, points, meters, speed, speed))
         }
+
+    /** 「記録なし」[gap] そのものを、移動に直した修正があるか */
+    private fun isMeant(gap: GapSegment, corrections: List<ModeCorrectionEntity>): Boolean = corrections.any {
+        val shared = overlap(gap.startTime, gap.endTime, it.startTime, it.endTime)
+        shared > 0 && shared >= gap.durationMs * MIN_GAP_COVER && shared * 2 >= it.endTime - it.startTime
+    }
+
+    /** [apply] で移動になる「記録なし」があるか（距離を前後の位置から求めるので、経路の点が要る） */
+    fun fillsGap(entries: List<TimelineEntry>, corrections: List<ModeCorrectionEntity>): Boolean =
+        entries.any { entry -> (entry.segment as? GapSegment)?.let { isMeant(it, corrections) } == true }
 
     private fun edge(entry: TimelineEntry?, last: Boolean): LocationEntity? {
         val points = when (val segment = entry?.segment) {
@@ -118,10 +123,7 @@ object ModeCorrections {
 
     /** 別々の修正で直した、隣り合う移動をまとめてよいか（同じ手段で、時刻がつながっている） */
     private fun canJoin(a: TripSegment, b: TripSegment): Boolean =
-        a.isCorrected && b.isCorrected && a.mode == b.mode && isApart(a) == isApart(b) && b.startTime - a.endTime in 0..MAX_JOIN_GAP_MS
-
-    /** ほかの乗り物とまとめない乗り物（飛行機・船。それ以外は null） */
-    private fun isApart(trip: TripSegment): VehicleKind? = trip.correctedKind.takeIf { it == VehicleKind.PLANE || it == VehicleKind.SHIP }
+        a.isCorrected && b.isCorrected && a.mode == b.mode && a.craft == b.craft && b.startTime - a.endTime in 0..MAX_JOIN_GAP_MS
 
     private fun bestMatch(trip: TripSegment, corrections: List<ModeCorrectionEntity>): ModeCorrectionEntity? =
         corrections

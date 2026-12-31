@@ -14,6 +14,7 @@ import com.harugon.trode.timeline.PlaceHistories
 import com.harugon.trode.timeline.PlaceKind
 import com.harugon.trode.timeline.PlaceKinds
 import com.harugon.trode.timeline.VehicleKind
+import com.harugon.trode.timeline.isSameCarrier
 import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.LocalDate
@@ -25,9 +26,11 @@ import java.time.ZoneId
  * @property date この移動が入っている、タイムラインの日
  * @property name 手段・路線の名前（タイムラインの表示と同じもの）
  * @property to 行き先（この移動のあとに最初に滞在した場所。乗り換えの間の移動でも、着いた場所になる。分からなければ null）
+ * @property carrier 手で直した乗り物か、自動で見分けた飛行機・船（0時で切れた続きかを、統計と同じ決まりで見る。TripSegment.carrier）
  */
 data class HistoryTrip(
-    val date: LocalDate, val start: Long, val end: Long, val mode: MovementMode, val meters: Double, val name: PassName, val to: PlaceEntity?
+    val date: LocalDate, val start: Long, val end: Long, val mode: MovementMode, val meters: Double, val name: PassName, val to: PlaceEntity?,
+    val carrier: VehicleKind? = null
 )
 
 /**
@@ -237,7 +240,7 @@ object HistoryAnswers {
         for (row in trips.withIndex()) {
             val last = result.lastOrNull()?.last()?.value
             val trip = row.value
-            if (last != null && last.date != trip.date && last.mode == trip.mode && trip.start - last.end <= PlaceHistories.CONTINUOUS_GAP_MS) result.last() += row
+            if (last != null && last.date != trip.date && last.mode == trip.mode && isSameCarrier(last.carrier, trip.carrier) && trip.start - last.end <= PlaceHistories.CONTINUOUS_GAP_MS) result.last() += row
             else result += mutableListOf(row)
         }
         return result

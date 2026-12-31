@@ -5,7 +5,9 @@ import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.timeline.CommuteFixture
 import com.harugon.trode.timeline.DaySummaries
 import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.StatsPeriod
 import com.harugon.trode.timeline.TimelineDay
+import com.harugon.trode.timeline.TripCorrection
 import com.harugon.trode.timeline.TripInference
 import com.harugon.trode.timeline.TripSegment
 import com.harugon.trode.timeline.VehicleKind
@@ -179,6 +181,47 @@ class FlightDayTest {
 
         model!!.correctTripMode(ship, null)
         items { all -> all.any { it.isGap } }
+    }
+
+    /** 14日までを確定して保存する */
+    private suspend fun materialize() {
+        f.clock.now = f.at(f.date(14), 12)
+        while (f.materializer.catchUp(maxDays = 30)) Unit
+        assertTrue("13日は保存した判定を読む", f.db.timelineSnapshotDao().getDaysByLocalDate(f.date(13).toEpochDay(), f.date(13).toEpochDay()).any { !it.stale })
+    }
+
+    private suspend fun week() = f.timeline.periodSummary(StatsPeriod.WEEK, f.date(13), f.date(13)).total
+
+    @Test
+    fun `確定した日の記録なしを船に直すと、統計にもタイムラインと同じ距離で出る`() = runBlocking<Unit> {
+        recordFerry(lost = true)
+        materialize()
+        assertEquals(0.0, week().distanceMeters, 0.1)
+        val gap = open(13) { all -> all.any { it.isGap } && all.size == 3 }.single { it.isGap }
+        model!!.correctTripMode(gap, TripModeChoice(MovementMode.VEHICLE, VehicleKind.SHIP))
+        val ship = items { all -> all.any { it.isShip } }.single { it.isShip }
+        val total = week()
+        assertEquals(208_000.0, total.voyage.distanceMeters, 5_000.0)
+        assertEquals(ship.distanceMeters, total.voyage.distanceMeters, 1.0)
+        assertTrue(total.byGroundMode.isEmpty())
+
+        // 船を車に直せば、統計でも車になる
+        model!!.correctTripMode(ship, TripModeChoice(MovementMode.VEHICLE, VehicleKind.ROAD_VEHICLE))
+        items { all -> all.any { it.vehicleKind == VehicleKind.ROAD_VEHICLE } }
+        assertEquals(0L, week().voyage.durationMs)
+        assertEquals(208_000.0, week().byGroundMode.getValue(MovementMode.VEHICLE).distanceMeters, 5_000.0)
+    }
+
+    @Test
+    fun `確定した日の移動を手で飛行機・船に直すと、統計にも反映される`() = runBlocking<Unit> {
+        suspend fun commute() = f.timeline.periodSummary(StatsPeriod.WEEK, f.date(10), f.date(10)).total
+        assertEquals(10_000.0, commute().byGroundMode.getValue(MovementMode.VEHICLE).distanceMeters, 0.1)
+        val start = f.morning(10)
+        f.timeline.correctTrip(start, start + 20 * minute, TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.SHIP, changeKind = true))
+        assertEquals(10_000.0, commute().voyage.distanceMeters, 0.1)
+        assertTrue(commute().byGroundMode.isEmpty())
+        f.timeline.correctTrip(start, start + 20 * minute, TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.PLANE, changeKind = true))
+        assertEquals(10_000.0, commute().flight.distanceMeters, 0.1)
     }
 
     @Test

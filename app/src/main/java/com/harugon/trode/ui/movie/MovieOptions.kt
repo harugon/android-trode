@@ -24,7 +24,7 @@ internal fun visiblePaths(paths: List<MovementPath>, places: List<PlaceEntity>, 
             fun emit(end: Int) {
                 if (end - start < 2) return
                 add(if (start == 0 && end == path.size) path else MovementPath(
-                    path.mode, path.coordinates.copyOfRange(2 * start, 2 * end), path.startTime, path.endTime, path.airborne
+                    path.mode, path.coordinates.copyOfRange(2 * start, 2 * end), path.startTime, path.endTime, path.airborne, path.craft
                 ))
             }
             for (i in 1 until path.size) {

@@ -100,7 +100,7 @@ data class TimelineItem(
      */
     val isFlight: Boolean
         get() = kind == Kind.TRIP && (isFlightInferred || vehicleKind == VehicleKind.PLANE || importedDetail == ImportedTripTypes.Detail.AIRPLANE ||
-            (mode == MovementMode.VEHICLE && vehicleKind == null && !isModeCorrected && (averageSpeedKmh ?: 0.0) >= Flights.FLIGHT_KMH))
+            (mode == MovementMode.VEHICLE && vehicleKind == null && !isModeCorrected && Flights.isTooFast(averageSpeedKmh ?: 0.0, distanceMeters)))
 
     /** 船での移動か（自動で見分けた・手で選んだ・取り込み元の種類） */
     val isShip: Boolean

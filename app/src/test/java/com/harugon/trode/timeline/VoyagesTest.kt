@@ -248,4 +248,15 @@ class VoyagesTest {
         assertEquals(ship.distanceMeters, summary.voyage.distanceMeters, 0.1)
         assertNull(summary.byGroundMode[MovementMode.VEHICLE])
     }
+
+    @Test
+    fun `前に地図で「電車」と調べた結果が残っていても、「ここを通った移動」では船になり、鉄道には数えない`() {
+        val segments = day { stay(hakataPort); go(ferries[4].path.toList(), 220); stay(busan) }.build()
+        val ship = segments.ships().single()
+        val old = com.harugon.trode.data.local.TripRouteEntity(startTime = ship.startTime, endTime = ship.endTime, kind = VehicleKind.TRAIN.name, names = "見本線", checkedAt = 0)
+        val lines = MovementLines.day(segments.map { TimelineEntry(it) })
+        val pass = VisitsHere.passes(listOf(lines), HereArea(34.3, 129.93, 20_000.0)).single()
+        assertEquals(VehicleKind.SHIP.label, PassNames(listOf(old), emptyList(), emptyList()).of(pass).title)
+        assertTrue(RailTrip.of(lines).none { it.start == ship.startTime })
+    }
 }

@@ -5,6 +5,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DaySummariesTest {
+    @Test
+    fun `飛行機の印がない前の版の日も、地上では出せない速さなら飛行機に数える`() {
+        fun summary(meters: Double, hours: Int, corrected: Boolean = false) = DaySummaries.of(
+            listOf(TimelineEntry(TripSegment(0, hours * 3_600_000L, MovementMode.VEHICLE, emptyList(), meters, 1.0, 1.0, isCorrected = corrected)))
+        )
+        assertEquals(800_000.0, summary(800_000.0, 1).flight.distanceMeters, 0.1)
+        assertEquals("新幹線", 0.0, summary(270_000.0, 1).flight.distanceMeters, 0.1)
+        assertEquals("リニア", 0.0, summary(430_000.0, 1).flight.distanceMeters, 0.1)
+        val jump = TripSegment(0, 10_000, MovementMode.VEHICLE, emptyList(), 3_000.0, 1.0, 1.0)
+        assertEquals("短い位置の跳び", 0.0, DaySummaries.of(listOf(TimelineEntry(jump))).flight.distanceMeters, 0.1)
+        assertEquals("手で車/電車に直した", 0.0, summary(800_000.0, 1, corrected = true).flight.distanceMeters, 0.1)
+    }
+
 
     private val minute = 60_000L
 

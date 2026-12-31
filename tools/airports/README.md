@@ -6,7 +6,7 @@
 - 滞在・移動の時刻を現地時間で出すための、場所のタイムゾーン（同じ国でいちばん近い空港のもの。`timeline/LocalZones.kt`）
 
 出典は [airportsdata](https://github.com/mborsetti/airportsdata)（20261229 版。MIT License、Copyright (c) 2020- Mike Borsetti。[mwgg/Airports](https://github.com/mwgg/Airports) のデータを含む）です。
-移転したのに元のデータの位置が古い空港（新石垣空港）は、`pack.py` の `MOVED` で直しています。
+元のデータの位置が違う空港（移転した新石垣空港・ブリュッセル空港）は、`pack.py` の `MOVED` で直しています。
 ライセンスの全文は [`app/src/main/assets/licenses/airportsdata_MIT.txt`](../../app/src/main/assets/licenses/airportsdata_MIT.txt) にあります。
 
 ## 作り直す

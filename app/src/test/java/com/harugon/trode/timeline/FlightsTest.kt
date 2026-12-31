@@ -390,6 +390,133 @@ class FlightsTest {
         }
     }
 
+    // ---- 高速鉄道 ----
+
+    private val lyonAirport = Place(45.7208, 5.0757)
+    private val hongqiao = Place(31.1944, 121.3203)
+    private val zhengzhouAirport = Place(34.5290, 113.8480)
+
+    private fun cabin(day: Day, inFlight: Float) = PressureEvidence((start..day.time step 5 * minute).map {
+        val value = if (it in day.points.last { p -> p.fixTime <= start + hour }.fixTime + 25 * minute..day.points.first { p -> p.fixTime > start + hour }.fixTime - 20 * minute) inFlight else 1_010f
+        PressureSampleEntity(time = it, elapsedMs = it, receivedAt = it, pressure = value, sampleCount = 1, sessionId = 1)
+    })
+
+    @Test
+    fun `空港の駅から空港の駅への高速鉄道は、位置が一度も取れなくても飛行機にしない`() {
+        for ((name, segments) in mapOf(
+            "TGV（シャルル・ド・ゴール〜リヨン空港）" to lost(deGaulle, lyonAirport, 120),
+            "ICE（フランクフルト〜ケルン・ボン空港）" to lost(frankfurt, Place(50.8787, 7.1200), 55),
+            "ICE（フランクフルト〜デュッセルドルフ空港）" to lost(frankfurt, Place(51.2920, 6.7869), 80),
+            "ユーロスター（スキポール〜ブリュッセル空港）" to lost(Place(52.3094, 4.7623), Place(50.8986, 4.4828), 95),
+            "中国（上海虹橋〜鄭州空港）" to lost(hongqiao, zhengzhouAirport, 175),
+            "中国（鄭州空港〜武漢空港）" to lost(zhengzhouAirport, Place(30.7760, 114.2130), 120),
+            "中国（海口美蘭〜三亜鳳凰）" to lost(Place(19.9410, 110.4570), Place(18.3080, 109.4090), 95)
+        )) assertEquals(name, "滞無滞", segments.shape())
+    }
+
+    @Test
+    fun `鉄道の駅がある空港どうしでも、鉄道では出せない速さか、機内の気圧なら飛行機になる`() {
+        assertEquals("滞飛滞", lost(deGaulle, lyonAirport, 65).shape())
+        assertEquals("滞飛滞", lost(hongqiao, zhengzhouAirport, 120).shape())
+        val slow = day { stay(deGaulle, hour); silent(110 * minute); stay(lyonAirport, hour) }
+        assertEquals("滞無滞", slow.build().shape())
+        assertEquals("滞無滞", slow.build(pressure = cabin(slow, 1_005f)).shape())
+        assertEquals("滞飛滞", slow.build(pressure = cabin(slow, 800f)).shape())
+    }
+
+    @Test
+    fun `飛行機を降りて乗った高速鉄道は、飛行機に含めない`() {
+        val strasbourg = Place(48.5851, 7.7345)
+        val reims = Place(49.2150, 4.0000)
+        // 空港に着いてすぐ次の位置が、TGV の中まで取れない・着いてから初めての位置が TGV の中・駅から続けて取れる
+        val rides: Map<String, Day.() -> Unit> = mapOf(
+            "空港のあと途切れる" to { fix(deGaulle.lat, deGaulle.lon); silent(24 * minute); go(reims, strasbourg, 62 * minute) },
+            "TGV の中から" to { go(reims, strasbourg, 62 * minute) },
+            "続けて取れる" to { fix(deGaulle.lat, deGaulle.lon); silent(minute); go(deGaulle, strasbourg, 88 * minute) }
+        )
+        for ((name, ride) in rides) {
+            val day = day { stay(jfk, hour); silent(7 * hour); val landed = time; ride(); stay(strasbourg, hour); time = maxOf(time, landed) }
+            val flight = day.build().flights().single()
+            assertTrue("$name: ${flight.points.last().longitude}", flight.points.last().longitude < 4.2)
+            // 行きも同じ（TGV で空港へ行き、すぐ搭乗する）
+            val back = Day(start)
+            day.points.asReversed().forEach { back.fix(it.latitude, it.longitude, at = start + (day.points.last().fixTime - it.fixTime), jitter = 0.0) }
+            back.time = back.points.last().fixTime
+            assertTrue("$name（行き）", back.build().flights().single().points.first().longitude < 4.2)
+        }
+    }
+
+    @Test
+    fun `中国の高速鉄道は、位置が取れても、途切れても、電源を切っていても、飛行機にしない`() {
+        val beijingSouth = Place(39.8652, 116.3785)
+        val nanjingSouth = Place(31.9690, 118.7980)
+        for ((name, ride) in mapOf(
+            "北京南〜上海虹橋" to Triple(beijingSouth, hongqiao, 258),
+            "北京南〜南京南" to Triple(beijingSouth, nanjingSouth, 193),
+            "広州南〜長沙南" to Triple(Place(22.9890, 113.2690), Place(28.1460, 113.0650), 139),
+            "北京西〜鄭州東" to Triple(Place(39.8950, 116.3220), Place(34.7590, 113.7790), 133),
+            "武漢〜広州南" to Triple(Place(30.6070, 114.4240), Place(22.9890, 113.2690), 220)
+        )) {
+            val (from, to, minutes) = ride
+            for (gone in listOf({ _: Double -> false }, { f: Double -> f in 0.2..0.35 || f in 0.5..0.75 }, { _: Double -> true })) {
+                assertEquals(name, 0, day { stay(from, hour); go(from, to, minutes * minute, lost = gone); stay(to, hour) }.build().flights().size)
+            }
+        }
+        // 時速350km で走る間だけを見ても同じ（途中の駅の近くで測り直し、時刻が少しずれて 360km に見えることがある）
+        val cruise = Place(38.0, 116.6)
+        val fast = Place(cruise.lat - 3.2, cruise.lon)
+        for (gone in listOf({ _: Double -> false }, { f: Double -> f in 0.3..0.7 })) {
+            assertEquals(0, day { stay(cruise, hour); go(cruise, fast, 59 * minute, lost = gone); stay(fast, hour) }.build().flights().size)
+        }
+    }
+
+    @Test
+    fun `リニアは、時速500km で走っても飛行機にしない`() {
+        val shinagawa = Place(35.6285, 139.7388)
+        val nagoyaStation = Place(35.1709, 136.8815)
+        for (gone in listOf({ _: Double -> false }, { f: Double -> f in 0.1..0.9 }, { _: Double -> true })) {
+            for (minutes in listOf(32, 40)) {
+                val ride = day { stay(shinagawa, hour); go(shinagawa, nagoyaStation, minutes * minute, lost = gone); stay(nagoyaStation, hour) }
+                assertEquals("$minutes 分", 0, ride.build().flights().size)
+                assertTrue("表示・統計でも飛行機にしない", ride.build().filterIsInstance<TripSegment>().none { it.craft != null })
+            }
+            // 上海（浦東空港〜竜陽路、30km を7分半。いちばん速いときは時速430km）
+            val shanghai = day { stay(Place(31.1510, 121.8040), hour); go(Place(31.1510, 121.8040), Place(31.2040, 121.5570), 8 * minute, lost = gone); stay(Place(31.2040, 121.5570), hour) }
+            assertEquals(0, shanghai.build().flights().size)
+        }
+    }
+
+    // ---- 区間の広げ方 ----
+
+    /** 南北に、時速 [kmh] で5分ずつ進んだ点 */
+    private fun speeds(vararg kmh: Int) = day {
+        var lat = 30.0
+        fix(lat, 139.0, jitter = 0.0)
+        for (v in kmh) { time += 5 * minute; lat += v / 12.0 / 111.2; fix(lat, 139.0, jitter = 0.0) }
+    }.points
+
+    @Test
+    fun `飛んでいる途中で一度遅くなっても、落ちずに1つの飛行機になる`() {
+        val points = speeds(800, 800, 800, 200, 800, 800, 800)
+        assertEquals(listOf(Flights.Leg(0, points.lastIndex)), Flights.legs(points, null))
+        assertEquals(1, TimelineEngine.build(points, emptyList(), start, start + hour, start + 2 * hour).flights().size)
+    }
+
+    @Test
+    fun `どんな速さの並びでも、飛行の区間は点の範囲に収まり、重ならない`() {
+        val random = Random(11)
+        val choices = intArrayOf(0, 3, 40, 160, 200, 240, 260, 300, 340, 360, 500, 800, 900, 1_250, 1_500)
+        repeat(20_000) {
+            val points = speeds(*IntArray(random.nextInt(1, 14)) { choices[random.nextInt(choices.size)] })
+            val legs = Flights.legs(points, null)
+            var end = 0
+            for (leg in legs) {
+                assertTrue("$legs", leg.from >= end && leg.to > leg.from && leg.to <= points.lastIndex)
+                end = leg.to
+            }
+        }
+    }
+
     // ---- 日をまたぐ便 ----
 
     @Test
