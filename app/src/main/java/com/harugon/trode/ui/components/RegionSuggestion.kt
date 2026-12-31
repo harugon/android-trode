@@ -38,7 +38,12 @@ import com.harugon.trode.timeline.PoiSource
 class RegionChoice(private val suggestion: RegionSuggestion?, val metered: Boolean) {
     val packs: List<RegionPack> = (suggestion as? RegionSuggestion.Install)?.packs.orEmpty()
 
-    var selected by mutableStateOf(if ((suggestion as? RegionSuggestion.Install)?.certain == true) packs.map { it.id }.toSet() else emptySet())
+    private val certain = (suggestion as? RegionSuggestion.Install)?.certain == true
+
+    /** パックを選ぶ欄を出すか。どれが要るか分からなければ初めは何も選ばないので、候補が1つでも出す */
+    val selectable: Boolean = packs.size > 1 || (packs.isNotEmpty() && !certain)
+
+    var selected by mutableStateOf(if (certain) packs.map { it.id }.toSet() else emptySet())
 
     /** モバイル回線でも受け取ってよいか（初めは Wi-Fi を待つ） */
     var allowMetered by mutableStateOf(false)
@@ -55,7 +60,7 @@ fun rememberRegionChoice(suggestion: RegionSuggestion?, metered: Boolean): Regio
 fun RegionChoiceFields(choice: RegionChoice) {
     if (choice.packs.isEmpty()) return
     Column {
-        if (choice.packs.size > 1) choice.packs.forEach { pack ->
+        if (choice.selectable) choice.packs.forEach { pack ->
             CheckRow(txt(R.string.pack_and_size, RegionTexts.name(pack), RegionTexts.size(pack.size)), pack.id in choice.selected, RegionTexts.areas(pack)) {
                 choice.selected = if (it) choice.selected + pack.id else choice.selected - pack.id
             }
@@ -86,7 +91,8 @@ internal fun regionSuggestionTitle(suggestion: RegionSuggestion?): String = when
 
 internal fun regionSuggestionBody(suggestion: RegionSuggestion?): String = when (suggestion) {
     is RegionSuggestion.Install -> {
-        val single = suggestion.packs.singleOrNull()
+        // どれが要るか分からなければ、候補が1つでも選んでもらう（容量と入っている地方は、選ぶ欄に出る）
+        val single = suggestion.packs.singleOrNull().takeIf { suggestion.certain }
         // 国の一部のデータを勧めるときは、国全体のデータに見えないよう、どこかと、入っている州や地方も書く
         txt(R.string.with_the_venue_data_for_trode_finds_the, single?.let { RegionTexts.name(it, suggestion.country) } ?: countryName(suggestion.country)) +
                 (single?.let(RegionTexts::mainAreas)?.let { txt(R.string.the_data_covers, it) } ?: "") +
