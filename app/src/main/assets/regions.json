@@ -12,59 +12,124 @@
       "release": "2026-12-17"
     },
     {
-      "id": "us-1",
+      "id": "us-west",
       "countries": [
         "US"
       ],
-      "west": -359,
-      "east": -97.9,
-      "part": "1/4",
-      "tag": "fsq-2026-12-17-3",
-      "sha256": "4b2791f2e0a114587ad6c9a0b2fbf5c38b702ae69ba0eddc0c036802f4d179f3",
-      "size": 168750728,
-      "places": 5381110,
+      "part": "west",
+      "areas": [
+        "US-CA",
+        "US-WA",
+        "US-NV",
+        "US-HI",
+        "US-AZ",
+        "US-CO",
+        "US-OR",
+        "US-UT",
+        "US-NM",
+        "US-ID",
+        "US-MT",
+        "US-AK",
+        "US-WY"
+      ],
+      "tag": "fsq-2026-12-17-4",
+      "sha256": "43583529439b3d1edf1cc9849696e2d388e97c7fa2a4733e6ecea776d066e396",
+      "size": 149772952,
+      "places": 4808673,
       "release": "2026-12-17"
     },
     {
-      "id": "us-2",
+      "id": "us-midwest",
       "countries": [
         "US"
       ],
-      "west": -97.9,
-      "east": -86.8,
-      "part": "2/4",
-      "tag": "fsq-2026-12-17-3",
-      "sha256": "2414e7eacb0662450399839196e135b79fb864c53ec00a625506abd5bb95193b",
-      "size": 174249298,
-      "places": 5390450,
+      "part": "midwest",
+      "areas": [
+        "US-IL",
+        "US-OH",
+        "US-MI",
+        "US-MN",
+        "US-IN",
+        "US-WI",
+        "US-MO",
+        "US-IA",
+        "US-KS",
+        "US-NE",
+        "US-SD",
+        "US-ND"
+      ],
+      "tag": "fsq-2026-12-17-4",
+      "sha256": "9a0769da7c87f7e7c76bf6e820c338fa67bb19b4584d23f34e627c0e8e933f55",
+      "size": 154128670,
+      "places": 4737077,
       "release": "2026-12-17"
     },
     {
-      "id": "us-3",
+      "id": "us-south",
       "countries": [
         "US"
       ],
-      "west": -86.8,
-      "east": -80.1,
-      "part": "3/4",
-      "tag": "fsq-2026-12-17-3",
-      "sha256": "b01b566613a746887aa956b0dad4f9a059a448eec1b602250140b0ef51e9ca79",
-      "size": 174791755,
-      "places": 5431345,
+      "part": "south",
+      "areas": [
+        "US-TX",
+        "US-TN",
+        "US-LA",
+        "US-AL",
+        "US-OK",
+        "US-KY",
+        "US-AR",
+        "US-MS"
+      ],
+      "tag": "fsq-2026-12-17-4",
+      "sha256": "253e0cea4b1a674d45d3738538571246253c37eb3deb9f005c3c48aa3caf8b37",
+      "size": 120953524,
+      "places": 3742300,
       "release": "2026-12-17"
     },
     {
-      "id": "us-4",
+      "id": "us-southeast",
       "countries": [
         "US"
       ],
-      "west": -80.1,
-      "east": -64,
-      "part": "4/4",
-      "tag": "fsq-2026-12-17-3",
-      "sha256": "12b9a4061c0463a815158447f687d51e7cf20c0010dab71b2d6a74ca38bb58db",
-      "size": 175846447,
-      "places": 5569753,
+      "part": "southeast",
+      "areas": [
+        "US-FL",
+        "US-GA",
+        "US-NC",
+        "US-VA",
+        "US-SC",
+        "US-WV"
+      ],
+      "tag": "fsq-2026-12-17-4",
+      "sha256": "7289e8427d80655a88913428c1a813c4f2218fcd5550c444ec10a93ddc872d39",
+      "size": 129030471,
+      "places": 4034364,
+      "release": "2026-12-17"
+    },
+    {
+      "id": "us-northeast",
+      "countries": [
+        "US"
+      ],
+      "part": "northeast",
+      "areas": [
+        "US-NY",
+        "US-MA",
+        "US-PA",
+        "US-DC",
+        "US-NJ",
+        "US-MD",
+        "US-CT",
+        "US-ME",
+        "US-NH",
+        "US-RI",
+        "US-DE",
+        "US-VT"
+      ],
+      "tag": "fsq-2026-12-17-4",
+      "sha256": "fa6531e64ef3de23322bf306b85367fa9d2656c040add5d59c66eda57a69696a",
+      "size": 141934670,
+      "places": 4521100,
       "release": "2026-12-17"
     },
     {
@@ -114,33 +179,41 @@
       "release": "2026-12-17"
     },
     {
-      "id": "id-west",
+      "id": "id-java",
       "countries": [
-        "ID",
-        "TL"
+        "ID"
       ],
-      "west": 91,
-      "east": 107.6,
-      "part": "west",
-      "tag": "fsq-2026-12-17-3",
-      "sha256": "28cd85e50a1058ec60e48694f82eee097494e38c5e0012ffc9eacdc768ec03a2",
-      "size": 123121031,
-      "places": 4396753,
+      "part": "java",
+      "areas": [
+        "ID-JW"
+      ],
+      "tag": "fsq-2026-12-17-4",
+      "sha256": "e7ae17741ee09767e05a2c762bec257d7bcd1230ec3c1470ba1b553741ba2a3c",
+      "size": 161502435,
+      "places": 5754036,
       "release": "2026-12-17"
     },
     {
-      "id": "id-east",
+      "id": "id-outside-java",
       "countries": [
         "ID",
         "TL"
       ],
-      "west": 107.6,
-      "east": 142,
-      "part": "east",
-      "tag": "fsq-2026-12-17-3",
-      "sha256": "d08492d183c546f6262105bd98abf6664458aa7c458938872276c489e299ef0c",
-      "size": 124319699,
-      "places": 4354913,
+      "part": "outside-java",
+      "areas": [
+        "ID-BA",
+        "ID-SM",
+        "ID-SL",
+        "ID-KA",
+        "ID-NU",
+        "ID-PP",
+        "ID-ML",
+        "TL-TL"
+      ],
+      "tag": "fsq-2026-12-17-4",
+      "sha256": "08f034e5c6ad84c1b9bec3927faaae61f504ff8656ff5237c404410a6aa87cec",
+      "size": 72687600,
+      "places": 2502792,
       "release": "2026-12-17"
     },
     {
@@ -454,31 +527,38 @@
       "release": "2026-12-17"
     },
     {
-      "id": "tr-west",
+      "id": "tr-marmara-aegean",
       "countries": [
         "TR"
       ],
-      "west": 25,
-      "east": 30.3,
-      "part": "west",
-      "tag": "fsq-2026-12-17-3",
-      "sha256": "5c39360335a60eb87b6a7503e885ffa7fe69945a6212696119545a0d2eb93b0a",
-      "size": 115336557,
-      "places": 3829166,
+      "part": "marmara-aegean",
+      "areas": [
+        "TR-MR",
+        "TR-EG"
+      ],
+      "tag": "fsq-2026-12-17-4",
+      "sha256": "0f1e40f420ca41ac57e5e8318741c19c22700330a5585103e71019bf87c0dcbb",
+      "size": 117667969,
+      "places": 3910582,
       "release": "2026-12-17"
     },
     {
-      "id": "tr-east",
+      "id": "tr-central-east",
       "countries": [
         "TR"
       ],
-      "west": 30.3,
-      "east": 45,
-      "part": "east",
-      "tag": "fsq-2026-12-17-3",
-      "sha256": "790800601a2fcb7d87ba8af874a9a05a1fa7df6c5b5f8d899910123a998c55c4",
-      "size": 115921124,
-      "places": 3776137,
+      "part": "central-east",
+      "areas": [
+        "TR-CA",
+        "TR-MD",
+        "TR-BS",
+        "TR-SE",
+        "TR-EA"
+      ],
+      "tag": "fsq-2026-12-17-4",
+      "sha256": "7ab44a9f9306b7f50d9644c0d16fb7bf818b5232c664837bfd7490686f313c5e",
+      "size": 112587419,
+      "places": 3663190,
       "release": "2026-12-17"
     },
     {
