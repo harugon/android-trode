@@ -91,6 +91,13 @@ object Flights {
     fun isTooFast(kmh: Double, meters: Double): Boolean =
         meters >= MIN_DISTANCE_M && (kmh >= MAGLEV_KMH || kmh >= FLIGHT_KMH && meters >= MAGLEV_M)
 
+    /**
+     * 平均の速さ [kmh] で [meters] 進んだ移動は、位置の跳びか
+     *
+     * 列車は、リニアでも、これだけ短い距離の平均では [FLIGHT_KMH] に届かない。行っていない所を「通過した」と数えないために使う。
+     */
+    fun isJump(kmh: Double, meters: Double): Boolean = kmh >= FLIGHT_KMH && meters < MIN_DISTANCE_M
+
     /** 1回の飛行（[from]〜[to] 番目の点） */
     data class Leg(val from: Int, val to: Int)
 

@@ -53,6 +53,24 @@ object ImportedTimeline {
         return result
     }
 
+    /** [start]〜[end] の滞在（[isVisit]）か移動の元になった、取り込んだ区間（いちばん長く重なるもの。なければ null） */
+    fun source(segments: List<ImportedSegmentEntity>, start: Long, end: Long, isVisit: Boolean): ImportedSegmentEntity? =
+        segments.filter { it.startTime < end && it.endTime > start && it.isVisit == isVisit }
+            .maxByOrNull { minOf(it.endTime, end) - maxOf(it.startTime, start) }
+
+    /**
+     * 移動に、取り込み元の乗り物を添える（[TripSegment.importedKind]）
+     *
+     * 保存した判定には乗り物がないので、読むたびに添える（前に取り込んだ日にも、取り込み直さずに効く）。
+     */
+    internal fun withKinds(entries: List<TimelineEntry>, segments: SpanIndex<ImportedSegmentEntity>): List<TimelineEntry> =
+        entries.map { entry ->
+            val trip = (entry.segment as? TripSegment)?.takeIf { it.mode == MovementMode.VEHICLE } ?: return@map entry
+            val source = source(segments.near(trip.startTime, trip.endTime), trip.startTime, trip.endTime, isVisit = false)
+            val kind = ImportedTripTypes.of(source?.sourceType)?.vehicleKind ?: return@map entry
+            entry.copy(segment = trip.copy(importedKind = kind))
+        }
+
     /** 取り込んだ点（時刻順・同じ時刻は1つ）。測位の跳びの除去や平滑化はしない */
     fun points(locations: List<LocationEntity>): List<LocationEntity> =
         locations.filter { it.isImported && it.isAdopted }.sortedBy { it.fixTime }.distinctBy { it.fixTime }

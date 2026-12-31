@@ -26,7 +26,7 @@ import java.time.ZoneId
  * @property date この移動が入っている、タイムラインの日
  * @property name 手段・路線の名前（タイムラインの表示と同じもの）
  * @property to 行き先（この移動のあとに最初に滞在した場所。乗り換えの間の移動でも、着いた場所になる。分からなければ null）
- * @property carrier 手で直した乗り物か、自動で見分けた飛行機・船（0時で切れた続きかを、統計と同じ決まりで見る。TripSegment.carrier）
+ * @property carrier 手で直した・自動で見分けた・取り込み元の乗り物（0時で切れた続きかを、統計と同じ決まりで見る。TripSegment.carrier）
  */
 data class HistoryTrip(
     val date: LocalDate, val start: Long, val end: Long, val mode: MovementMode, val meters: Double, val name: PassName, val to: PlaceEntity?,

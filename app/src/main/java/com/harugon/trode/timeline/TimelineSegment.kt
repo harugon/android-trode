@@ -108,10 +108,12 @@ data class TripSegment(
     /** ユーザーが移動の一部にした滞在を含む（VisitCorrections.finishTrips） */
     val hasFormerStay: Boolean = false,
     /** ユーザーが手で直した乗り物（ModeCorrections） */
-    val correctedKind: VehicleKind? = null
+    val correctedKind: VehicleKind? = null,
+    /** 取り込んだ移動の、取り込み元での乗り物（ImportedTimeline.withKinds） */
+    val importedKind: VehicleKind? = null
 ) : TimelineSegment {
     /**
-     * 手で直した乗り物か、自動で見分けた飛行機・船（電車か車かは、地図との照合でしか分からないので入らない）
+     * 手で直した乗り物 > 自動で見分けた飛行機・船 > 取り込み元の乗り物（この端末の記録の電車か車かは、地図との照合でしか分からないので入らない）
      *
      * タイムライン・統計・検索・地図の集計は、どれもこの値で飛行機・船を分ける。
      * 前の版の判定で保存した日には飛行機の印がないので、手段を直していなければ、地上の乗り物では届かない速さの移動も飛行機とみなす。
@@ -121,7 +123,9 @@ data class TripSegment(
             TripInference.FLIGHT -> VehicleKind.PLANE
             TripInference.SHIP -> VehicleKind.SHIP
             TripInference.UNDERGROUND -> null
-            null -> VehicleKind.PLANE.takeIf { !isCorrected && Flights.isTooFast(averageSpeedKmh, distanceMeters) }
+            // 手段を手で直したら、取り込み元の乗り物も、速さからの見立ても使わない
+            null -> if (isCorrected) null
+            else importedKind ?: VehicleKind.PLANE.takeIf { Flights.isTooFast(averageSpeedKmh, distanceMeters) }
         }
 
     /** 飛行機・船なら、その乗り物（車・電車と、どちらか分からない乗り物は null） */

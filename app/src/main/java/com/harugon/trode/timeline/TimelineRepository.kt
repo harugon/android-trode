@@ -64,13 +64,17 @@ private data class DayInput(
 )
 
 /**
- * ユーザーの修正（移動手段・滞在・乗り物）
+ * 判定に重ねるもの: ユーザーの修正（移動手段・滞在・乗り物）と、取り込んだ区間（移動の乗り物を引く）
  */
 private data class Corrections(
     val modes: List<ModeCorrectionEntity>,
     val visits: List<VisitCorrectionEntity>,
-    val kinds: List<VehicleKindCorrectionEntity> = emptyList()
-)
+    val kinds: List<VehicleKindCorrectionEntity> = emptyList(),
+    val imported: List<ImportedSegmentEntity> = emptyList()
+) {
+    /** 何年分もの日に重ねるので、時刻の近いものだけを見られるように分けておく */
+    val importedIndex by lazy { SpanIndex(imported, { it.startTime }, { it.endTime }) }
+}
 
 /**
  * 表示する日の読み方: 区切り（[day]）と、保存した判定を読む（[saved]）か、計算する（[fixedParams] があれば作ったときの設定で）
@@ -296,13 +300,20 @@ class TimelineRepository @Inject constructor(
             .distinctUntilChanged()
             .map { }
 
-    /** ユーザーの修正（移動手段・滞在） */
+    /** ユーザーの修正と、取り込んだ区間 */
     private fun observeCorrections(dayStart: Long, dayEnd: Long): Flow<Corrections> =
         combine(
             snapshotDao.observeCorrections(dayStart, dayEnd),
             snapshotDao.observeVisitCorrections(dayStart, dayEnd),
-            snapshotDao.observeKindCorrections(dayStart, dayEnd)
-        ) { modes, visits, kinds -> Corrections(modes, visits, kinds) }
+            snapshotDao.observeKindCorrections(dayStart, dayEnd),
+            importedSegmentDao.observeBetween(dayStart, dayEnd)
+        ) { modes, visits, kinds, imported -> Corrections(modes, visits, kinds, imported) }
+
+    /** [observeCorrections] の今の値 */
+    private suspend fun corrections(start: Long, end: Long) = Corrections(
+        snapshotDao.getCorrections(start, end), snapshotDao.getVisitCorrections(start, end), snapshotDao.getKindCorrections(start, end),
+        importedSegmentDao.getBetween(start, end)
+    )
 
     /** 確定して保存した日（場所の名前・修正の変更だけを反映する） */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -340,16 +351,14 @@ class TimelineRepository @Inject constructor(
                 settingsStore.params,
                 locationDao.observeCoarseLocations(loadStart, loadEnd, TimelineConfig.COARSE_MAX_ACCURACY_M).distinctUntilChanged()
             ) { locations, activities, places, params, coarse -> DayInput(locations, activities, places, params, coarse) },
-            combine(
-                observeCorrections(dayStart, dayEnd).distinctUntilChanged(),
-                importedSegmentDao.observeBetween(dayStart, dayEnd).distinctUntilChanged()
-            ) { corrections, imported -> corrections to imported },
+            observeCorrections(dayStart, dayEnd).distinctUntilChanged(),
             observeStepChanges(loadStart, loadEnd),
             observePressureChanges(loadStart, loadEnd),
             combine(observeVisitHistory(dayStart, dayEnd), observePlaceMarks()) { _, _ -> }
-        ) { input, (corrections, imported), _, _, _ -> Triple(input, corrections, imported) }
+        ) { input, corrections, _, _, _ -> input to corrections }
             .coalesceAfterFirst(LIVE_COALESCE_MS)
-            .mapLatest { (input, corrections, imported) ->
+            .mapLatest { (input, corrections) ->
+                val imported = corrections.imported
                 val now = clock.millis()
                 val locations = locationDao.withFlightEdges(input.locations, loadStart, loadEnd)
                 // 歩数・気圧は計算し直すたびに DB から読む（範囲の前後の値も要るので、監視した値は使わない）
@@ -394,11 +403,7 @@ class TimelineRepository @Inject constructor(
         val resolved = snapshotDao.resolveDay(date, zone)
         val dayStart = resolved.day.start
         val dayEnd = resolved.day.end
-        val corrections = Corrections(
-            snapshotDao.getCorrections(dayStart, dayEnd),
-            snapshotDao.getVisitCorrections(dayStart, dayEnd),
-            snapshotDao.getKindCorrections(dayStart, dayEnd)
-        )
+        val corrections = corrections(dayStart, dayEnd)
         val saved = resolved.saved?.takeIf { resolved.usable }
         if (saved != null) return renderSavedDay(saved, snapshotDao.getItems(dayStart), places, corrections)
         val priors = PlacePriors.load(placeDao, clock.millis(), zone, dayStart, dayEnd)
@@ -408,9 +413,15 @@ class TimelineRepository @Inject constructor(
         }
     }
 
-    /** 判定した区間に、保存しない修正（移動手段）と、滞在をやめた前後の移動のまとめを重ねる */
+    /** 判定した区間に、取り込み元の乗り物・保存しない修正（移動手段）と、滞在をやめた前後の移動のまとめを重ねる */
     private fun overlay(entries: List<TimelineEntry>, corrections: Corrections): List<TimelineEntry> =
-        VisitCorrections.finishTrips(ModeCorrections.apply(entries, corrections.modes, corrections.kinds), corrections.visits)
+        VisitCorrections.finishTrips(
+            ModeCorrections.apply(
+                if (corrections.imported.isEmpty()) entries else ImportedTimeline.withKinds(entries, corrections.importedIndex),
+                corrections.modes, corrections.kinds
+            ),
+            corrections.visits
+        )
 
     /**
      * [date] の滞在の編集を、保存せずに当ててみるもの（編集画面の見通し用。[VisitPreviewer]）
@@ -421,13 +432,11 @@ class TimelineRepository @Inject constructor(
     suspend fun visitPreviewer(date: LocalDate, zone: ZoneId): VisitPreviewer {
         val resolved = snapshotDao.resolveDay(date, zone)
         val day = TimeRange(resolved.day.start, resolved.day.end)
-        val modes = snapshotDao.getCorrections(day.start, day.end)
-        val visits = snapshotDao.getVisitCorrections(day.start, day.end)
-        val kinds = snapshotDao.getKindCorrections(day.start, day.end)
+        val current = corrections(day.start, day.end)
         val places = placeDao.getPlaces()
         val priors = PlacePriors.load(placeDao, clock.millis(), zone, day.start, day.end)
-        val base = computeSegments(resolved, Corrections(modes, emptyList()))
-        return VisitPreviewer(base, visits, day) { segments, corrections -> overlay(matchPlaces(segments, places, priors), Corrections(modes, corrections, kinds)) }
+        val base = computeSegments(resolved, Corrections(current.modes, emptyList()))
+        return VisitPreviewer(base, current.visits, day) { segments, visits -> overlay(matchPlaces(segments, places, priors), current.copy(visits = visits)) }
     }
 
     /**
@@ -576,9 +585,7 @@ class TimelineRepository @Inject constructor(
         val rangeStart = resolved.values.minOf { it.day.start }
         val rangeEnd = resolved.values.maxOf { it.day.end }
         val items = snapshotDao.getItemsForDaysStartingBetween(rangeStart, rangeEnd).groupBy { it.dayStart }
-        val corrections = Corrections(
-            snapshotDao.getCorrections(rangeStart, rangeEnd), snapshotDao.getVisitCorrections(rangeStart, rangeEnd), snapshotDao.getKindCorrections(rangeStart, rangeEnd)
-        )
+        val corrections = corrections(rangeStart, rangeEnd)
         val now = clock.millis()
         val earliest = locationDao.getEarliestAdoptedLocation()?.fixTime ?: now
         return dates.map { date ->

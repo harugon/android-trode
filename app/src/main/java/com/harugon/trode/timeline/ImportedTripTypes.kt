@@ -17,12 +17,12 @@ object ImportedTripTypes {
 
     /**
      * @property mode 移動手段（null なら速さから決める。スキーなど、4つのどれとも言えないもの）
-     * @property vehicleKind 電車か車か（分からない・どちらでもなければ null）
-     * @property detail 移動手段・電車・車より細かい種類（なければ null）
+     * @property vehicleKind 乗り物（電車・車・飛行機・船。分からない・どれでもなければ null）
+     * @property detail 移動手段・乗り物より細かい種類（なければ null）
      */
     data class Type(val mode: MovementMode?, val vehicleKind: VehicleKind? = null, val detail: Detail? = null)
 
-    /** 移動手段・電車・車より細かい種類（表示の名前とアイコンに使う） */
+    /** 移動手段・乗り物より細かい種類（表示の名前とアイコンに使う） */
     enum class Detail(@param:StringRes private val labelRes: Int) {
         WHEELCHAIR(R.string.wheelchair),
         BUS(R.string.bus),
@@ -56,8 +56,8 @@ object ImportedTripTypes {
         put(Type(MovementMode.VEHICLE, VehicleKind.TRAIN, Detail.TRAM), "IN_TRAM")
         put(Type(MovementMode.VEHICLE, detail = Detail.FUNICULAR), "IN_FUNICULAR")
         put(Type(MovementMode.VEHICLE, detail = Detail.ROPEWAY), "IN_CABLECAR", "IN_GONDOLA_LIFT")
-        put(Type(MovementMode.VEHICLE, detail = Detail.AIRPLANE), "FLYING")
-        put(Type(MovementMode.VEHICLE, detail = Detail.SHIP), "IN_FERRY", "SAILING", "BOATING")
+        put(Type(MovementMode.VEHICLE, VehicleKind.PLANE, Detail.AIRPLANE), "FLYING")
+        put(Type(MovementMode.VEHICLE, VehicleKind.SHIP, Detail.SHIP), "IN_FERRY", "SAILING", "BOATING")
         put(Type(MovementMode.VEHICLE), "IN_VEHICLE")
         put(Type(null, detail = Detail.SKI), "SKIING")
         put(Type(null, detail = Detail.SNOWBOARD), "SNOWBOARDING")

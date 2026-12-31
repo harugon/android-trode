@@ -76,6 +76,25 @@ class MovementLinesTest {
     }
 
     @Test
+    fun リニアの速さの移動は通過と鉄道に数え_飛行機と位置の跳びは数えない() {
+        // 1分ごとに同じ速さで西へ進む移動（平均 [kmh] km/h）
+        fun ride(kmh: Double, minutes: Int, inference: TripInference? = null, kind: VehicleKind? = null): MovementLines.Day {
+            val points = (0..minutes).map { point(it * 60_000L, 139.7 - it * kmh / 60 / 91.2) }
+            val mps = kmh / 3.6
+            return day(TripSegment(0, minutes * 60_000L, MovementMode.VEHICLE, points, kmh * 1_000 * minutes / 60, mps, mps, inference = inference, correctedKind = kind))
+        }
+        fun airborne(day: MovementLines.Day) = (day.paths.map { it.airborne } + RailTrip.of(day).map { it.airborne }).also { assertEquals(2, it.size) }.distinct()
+
+        assertEquals(listOf(false), airborne(ride(430.0, 40)))
+        assertEquals("手で電車に直した", listOf(false), airborne(ride(600.0, 60, kind = VehicleKind.TRAIN)))
+        assertEquals(listOf(true), airborne(ride(430.0, 40, TripInference.FLIGHT)))
+        assertEquals("遅くても飛行機", listOf(true), airborne(ride(300.0, 40, TripInference.FLIGHT)))
+        assertEquals("前の版で保存した飛行機", listOf(true), airborne(ride(800.0, 60)))
+        // 戻ってこない位置の跳びは、列車ではありえない速さの短い移動になる。行っていない街を「通過した」にしない
+        assertEquals("短い位置の跳び", listOf(true), airborne(ride(600.0, 2)))
+    }
+
+    @Test
     fun 日付変更線の近くの経路を地球一周にしない() {
         val lines = MovementLines.lines(listOf(day(trip.copy(
             points = listOf(point(0, 179.999), point(30_000, -179.999))

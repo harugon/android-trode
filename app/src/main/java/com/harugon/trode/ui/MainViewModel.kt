@@ -24,6 +24,7 @@ import com.harugon.trode.timeline.ContinuedStays
 import com.harugon.trode.timeline.DayRecord
 import com.harugon.trode.timeline.DayRecords
 import com.harugon.trode.timeline.DaySummaries
+import com.harugon.trode.timeline.ImportedTimeline
 import com.harugon.trode.timeline.ImportedTripTypes
 import com.harugon.trode.timeline.DaySummary
 import com.harugon.trode.timeline.FlightPaths
@@ -1946,8 +1947,7 @@ class MainViewModel @Inject constructor(
      */
     private fun TimelineItem.withImported(overlay: RouteOverlay): TimelineItem {
         if (isGap) return this
-        val source = overlay.imported.filter { it.startTime < endTime && it.endTime > startTime && it.isVisit == isVisit }
-            .maxByOrNull { minOf(it.endTime, endTime) - maxOf(it.startTime, startTime) }
+        val source = ImportedTimeline.source(overlay.imported, startTime, endTime, isVisit)
             ?: return if (overlay.imported.isEmpty()) this else copy(isImported = true)
         val type = ImportedTripTypes.of(source.sourceType)?.takeIf { kind == TimelineItem.Kind.TRIP }
         val usable = type != null && !isModeCorrected && (vehicleKind == null || vehicleKind == type.vehicleKind)

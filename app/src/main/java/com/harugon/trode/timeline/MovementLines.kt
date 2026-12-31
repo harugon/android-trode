@@ -11,7 +11,7 @@ import kotlin.math.hypot
  * 地図に重ねて描く1本の実測経路。経度・緯度を交互に並べる（GeoJSON と同じ順）。
  *
  * @property startTime その経路のもとになった移動の始まり（移動の途中で経路が切れていても、移動全体の時刻）
- * @property airborne 飛行機とみなせる移動か（上空を通っただけなので「ここに来た」「通過した」に数えない）
+ * @property airborne 飛行機での移動か、位置の跳びか（その場所を通ったとは言えないので「ここに来た」「通過した」に数えない）
  * @property craft 飛行機・船での移動なら、その乗り物
  */
 class MovementPath(
@@ -87,7 +87,9 @@ object MovementLines {
         val vehicles = mutableListOf<VehicleTrip>()
         for (entry in entries) {
             val trip = entry.segment as? TripSegment ?: continue
-            val airborne = trip.craft == VehicleKind.PLANE || trip.averageSpeedKmh >= Flights.FLIGHT_KMH
+            // 飛行機かどうかは、タイムライン・統計と同じ値で決める。速さだけでは決めない（リニアを除かないため）
+            val airborne = trip.craft == VehicleKind.PLANE ||
+                trip.correctedKind == null && Flights.isJump(trip.averageSpeedKmh, trip.distanceMeters)
             if (trip.mode == MovementMode.VEHICLE && trip.points.size >= 2 && valid(trip.points.first()) && valid(trip.points.last())) {
                 val a = trip.points.first()
                 val b = trip.points.last()

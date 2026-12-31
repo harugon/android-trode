@@ -1,10 +1,19 @@
 package com.harugon.trode.ui
 
 import androidx.lifecycle.viewModelScope
+import com.harugon.trode.ask.HistoryPeriod
+import com.harugon.trode.ask.HistoryQuery
+import com.harugon.trode.ask.HistoryRecordsRepository
+import com.harugon.trode.ask.HistorySubject
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.importer.ImportedPoints
+import com.harugon.trode.importer.ImportedRecord
+import com.harugon.trode.importer.ImportedRecords
 import com.harugon.trode.timeline.CommuteFixture
 import com.harugon.trode.timeline.DaySummaries
+import com.harugon.trode.timeline.MovementLines
 import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.RailTrip
 import com.harugon.trode.timeline.StatsPeriod
 import com.harugon.trode.timeline.TimelineDay
 import com.harugon.trode.timeline.TripCorrection
@@ -222,6 +231,65 @@ class FlightDayTest {
         assertTrue(commute().byGroundMode.isEmpty())
         f.timeline.correctTrip(start, start + 20 * minute, TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.PLANE, changeKind = true))
         assertEquals(10_000.0, commute().flight.distanceMeters, 0.1)
+    }
+
+    /** Google タイムラインの [type] の移動（4日 22:00〜5日 2:00、[meters]）を取り込む。取り込めるのは、この端末の記録がない日だけ */
+    private suspend fun importTrip(type: String, meters: Double) {
+        val (start, end) = f.at(f.date(4), 22) to f.at(f.date(5), 2)
+        fun visit(from: Long, to: Long, lat: Double, lon: Double) = ImportedRecord.Visit(from, to, lat, lon, null, null)
+        val points = ImportedPoints.Builder().apply { add(start, 33.6060, 130.4010); add(end, 35.1030, 129.0420) }.build()
+        val records = ImportedRecords(
+            listOf(visit(f.at(f.date(4), 0), start, 33.6060, 130.4010), ImportedRecord.Trip(start, end, meters, type), visit(end, f.at(f.date(6), 0) - 1, 35.1030, 129.0420)), points
+        )
+        f.materializer.importDays(records, listOf(f.date(4), f.date(5)), f.clock.now, f.materializer.deletionCount())
+    }
+
+    private suspend fun importedTotal() = f.timeline.periodSummary(StatsPeriod.MONTH, f.date(1), f.date(5)).total
+
+    @Test
+    fun `取り込んだ船・飛行機は、統計でも検索でも船・飛行機になり、0時をまたいでも1回と数える`() = runBlocking<Unit> {
+        val history = HistoryRecordsRepository(
+            f.timeline, f.db.placeDao(), f.db.noteDao(), f.db.tripRouteDao(), f.db.vehicleKindCorrectionDao(), f.db.importedSegmentDao(), f.sections, f.clock
+        )
+        suspend fun found(kind: VehicleKind) =
+            history.answer(HistoryQuery(HistorySubject.TRIP, period = HistoryPeriod.of("期間", f.date(1), f.date(5)), vehicle = kind)).hits.size
+
+        importTrip("IN_FERRY", 200_000.0)
+        assertEquals(200_000.0, importedTotal().voyage.distanceMeters, 1.0)
+        assertEquals(1, importedTotal().tripCount)
+        assertTrue(importedTotal().byGroundMode.isEmpty())
+        assertEquals(1 to 0, found(VehicleKind.SHIP) to found(VehicleKind.PLANE))
+
+        // 手で直した乗り物を優先する（画面と同じく、1日分ずつ直す）
+        val midnight = f.at(f.date(5), 0)
+        suspend fun correct(kind: VehicleKind?) = listOf(f.at(f.date(4), 22) to midnight - 1, midnight to f.at(f.date(5), 2)).forEach { (start, end) ->
+            f.timeline.correctTrip(start, end, TripCorrection(kind?.let { MovementMode.VEHICLE }, changeMode = false, kind, changeKind = true))
+        }
+        correct(VehicleKind.TRAIN)
+        assertEquals(0.0, importedTotal().voyage.distanceMeters, 0.1)
+        assertEquals(200_000.0, importedTotal().byGroundMode.getValue(MovementMode.VEHICLE).distanceMeters, 1.0)
+        assertEquals(0 to 1, found(VehicleKind.SHIP) to found(VehicleKind.TRAIN))
+        correct(null)
+
+        // 待ち時間を含んで遅い飛行機でも、地図の集計で「通過した」に数えない
+        importTrip("FLYING", 200_000.0)
+        assertEquals(200_000.0, importedTotal().flight.distanceMeters, 1.0)
+        assertEquals(1 to 0, found(VehicleKind.PLANE) to found(VehicleKind.SHIP))
+        val lines = MovementLines.day(f.timeline.buildDay(f.date(5), emptyList(), f.zone))
+        assertTrue(RailTrip.of(lines).single().airborne)
+
+        // 取り込み元が電車・車と言う移動は、今までどおり
+        importTrip("IN_TRAIN", 200_000.0)
+        assertEquals(200_000.0, importedTotal().byGroundMode.getValue(MovementMode.VEHICLE).distanceMeters, 1.0)
+    }
+
+    @Test
+    fun `取り込んだ船は、一覧と1日のまとめのどちらでも船になる`() = runBlocking<Unit> {
+        importTrip("IN_FERRY", 200_000.0)
+        val ship = open(4) { all -> all.any { it.isShip } }.single { it.isShip }
+        assertNull("取り込み元が決めたので、推定とは書かない", ship.inferenceLabel)
+        assertEquals(VehicleKind.SHIP.label, ship.tripTitle)
+        assertEquals(ship.distanceMeters, model!!.daySummary.first { it.tripCount == 1 }.voyage.distanceMeters, 1.0)
     }
 
     @Test
