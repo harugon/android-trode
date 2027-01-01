@@ -13,6 +13,14 @@ An automatic location timeline for Android. Trode records where you go and where
 **[Download the APK](https://github.com/harugon/android-trode/releases/latest)** · Android 15 or later · Google Play services required
 
 <p align="center">
+  <img src="docs/images/store-timeline-en.webp" width="19%" alt="Your day becomes a map. Routes and stops, turned into a timeline. Made-up data">
+  <img src="docs/images/store-route-en.webp" width="19%" alt="See the whole trip. Distance and travel time, right on the map. Made-up data">
+  <img src="docs/images/store-replay-en.webp" width="19%" alt="Drive that road again. Replay your trip from the driver’s view. Made-up data">
+  <img src="docs/images/store-cinema-en.webp" width="19%" alt="Your trip, as a movie. Look back on it from above in Cinema mode. Made-up data">
+  <img src="docs/images/store-municipalities-en.webp" width="19%" alt="Color in the towns you visit. Every place you stopped at or passed through. Made-up data">
+</p>
+
+<p align="center">
   <img src="docs/images/timeline-light-en.webp" width="260" alt="Timeline in the light theme, showing a made-up day">
   <img src="docs/images/timeline-dark-en.webp" width="260" alt="Timeline in the dark theme, showing a made-up day">
 </p>
