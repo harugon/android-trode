@@ -1,0 +1,61 @@
+name: Location recording feedback
+description: Missing or wrong stays, trips, travel modes, or place names.
+labels: ["recording"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This helps improve recording outside Japan, where Trode has had less testing. English or Japanese is fine.
+        **Do not share your home address, exact coordinates, or anything that identifies where you live or work.** Describe places in general terms (e.g. "a supermarket", "a train station in a big city").
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What was wrong?
+      options:
+        - A trip or stay was missing
+        - A stay was split into several, or several stays were merged
+        - Wrong travel mode (walk / bike / car / train ...)
+        - Wrong or missing place name
+        - The route looked wrong or jumped around
+        - Recording stopped or had gaps
+        - Battery drain
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: e.g. "I walked to a café for 30 minutes, but Trode showed a short car trip instead."
+    validations:
+      required: true
+  - type: input
+    id: country
+    attributes:
+      label: Country (and city size, if you like)
+      placeholder: e.g. Germany, large city
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: Roughly when?
+      placeholder: e.g. Jan 2, around 18:00 local time
+  - type: input
+    id: version
+    attributes:
+      label: Trode version
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device model and Android version
+      placeholder: e.g. Pixel 8, Android 16
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Anything unusual about your setup? (optional)
+      description: Battery saver, Android Auto, Wi-Fi off, a watch, etc.
