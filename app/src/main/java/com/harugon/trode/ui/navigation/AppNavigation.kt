@@ -209,16 +209,10 @@ fun AppNavigation(
         (currentDestination?.route == Routes.HERE && screen == Screen.Places) ||
         currentDestination?.hierarchy?.any { it.route == screen.route } == true
 
-    // 通知・ウィジェットから開く。前に開いていた画面は閉じ（保存していた画面の重なりも戻さない）、
-    // 記録の復旧・停止は設定トップで行うため、警告から直接ここを開く
+    // 通知・ウィジェットから開く
     LaunchedEffect(destination) {
         if (destination == null) return@LaunchedEffect
-        navController.popBackStack(Screen.Timeline.route, inclusive = false)
-        if (destination != AppDestination.TIMELINE) {
-            navController.navigate(Screen.Settings.route) { launchSingleTop = true }
-        }
-        // 「戻る」で設定トップに戻れるよう、設定トップに重ねて開く
-        if (destination == AppDestination.BACKUP) navController.navigate(Routes.BACKUP) { launchSingleTop = true }
+        navController.openRequested(destination)
         onDestinationOpened()
     }
 
@@ -235,6 +229,25 @@ fun AppNavigation(
             onReplayFullscreenChanged = { replayFullscreen = it }
         )
     }
+}
+
+/**
+ * 通知・ウィジェットから頼まれた画面を開く
+ *
+ * 前に開いていた画面は閉じる（保存していた画面の重なりも戻さない）。
+ * 記録の復旧・停止は設定トップで行うため、警告から直接ここを開く。
+ */
+internal fun NavHostController.openRequested(destination: AppDestination) {
+    popBackStack(Screen.Timeline.route, inclusive = false)
+    if (destination == AppDestination.TIMELINE) return
+    navigate(Screen.Settings.route) {
+        // 下のバー（openTab）と同じ形で重ねる。ただ重ねると、次にタイムラインのタブを押したときに、
+        // 閉じた設定がタイムラインの続きとして保存・復元され、タイムラインに戻れない
+        popUpTo(Screen.Timeline.route) { saveState = true }
+        launchSingleTop = true
+    }
+    // 「戻る」で設定トップに戻れるよう、設定トップに重ねて開く
+    if (destination == AppDestination.BACKUP) navigate(Routes.BACKUP) { launchSingleTop = true }
 }
 
 /** 下のバー・レールの [screen] へ移る */
