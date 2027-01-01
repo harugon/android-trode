@@ -1,5 +1,7 @@
 package com.harugon.trode.timeline
 
+import org.junit.Assert.assertNull
+import com.harugon.trode.ui.StatsViewModel
 import com.harugon.trode.importer.ImportedPoints
 import com.harugon.trode.importer.ImportedRecord
 import com.harugon.trode.importer.ImportedRecords
@@ -64,5 +66,29 @@ class ImportedStatsTest {
         assertTrue(year.days.single { it.first == f.date(5) }.second.isEmpty())
         assertTrue(year.days.single { it.first == f.date(6) }.second.isNotEmpty())
         assertEquals(2, year.otherDays)
+    }
+
+    @Test
+    fun `0時をまたいで時刻と手段が続いていても、記録元が違えば移動の距離を足さない`() = runBlocking<Unit> {
+        val (d11, d12) = TimelineDay.of(f.date(11), f.zone) to TimelineDay.of(f.date(12), f.zone)
+        val own = TripSegment(d11.nextDayStart - 600_000, d11.end, MovementMode.VEHICLE, emptyList(), 5_000.0, 10.0, 20.0)
+        f.db.timelineSnapshotDao().insertItems(TimelineSnapshot.toItems(d11.start, listOf(TimelineEntry(own))))
+        val arrive = f.at(f.date(12), 1)
+        val records = listOf(
+            ImportedRecord.Trip(d12.start, arrive, 40_000.0, "IN_PASSENGER_VEHICLE"),
+            ImportedRecord.Visit(arrive, d12.end, 34.7, 135.5, null, null)
+        )
+        val points = ImportedPoints.Builder().apply { add(d12.start, 34.5, 135.3); add(arrive, 34.7, 135.5) }.build()
+        f.materializer.importDays(ImportedRecords(records, points), listOf(f.date(12)), f.clock.now, f.materializer.deletionCount())
+
+        val days = f.timeline.daysForStats(f.date(11), f.date(12)).toMap()
+        val last = days.getValue(f.date(11)).last().segment as TripSegment
+        val first = days.getValue(f.date(12)).first().segment as TripSegment
+        assertEquals("時刻は続いている", last.endTime + 1, first.startTime)
+        assertEquals("手段も同じ", last.mode, first.mode)
+
+        val stats = StatsViewModel(f.timeline, f.clock)
+        assertNull(stats.wholeDistance(d11, last))
+        assertNull(stats.wholeDistance(d12, first))
     }
 }

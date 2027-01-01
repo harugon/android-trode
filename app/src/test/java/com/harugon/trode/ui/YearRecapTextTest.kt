@@ -1,5 +1,6 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.timeline.RecordSource
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.timeline.DaySummary
 import com.harugon.trode.timeline.ModeTotal
@@ -71,5 +72,16 @@ class YearRecapTextTest {
         assertTrue(text.contains("歩いた・走った距離 800 km"))
         assertTrue(text.contains("300日分の記録から"))
         assertFalse(text.contains("秘密の場所"))
+        assertFalse("取り込んだ記録がなければ、記録元は書かない", text.contains("Google"))
+
+        val note = YearRecapText.sourceNote(RecordSource.GOOGLE_TIMELINE, otherDays = 12)
+        assertTrue(YearRecapText.shareText(recap, note).endsWith("\nGoogle タイムラインから取り込んだ記録です。Trode で記録した12日は含めていません"))
+    }
+
+    @Test
+    fun `取り込んだ記録があるときだけ、どちらの記録かと、入れていない日数を書く`() {
+        assertNull(YearRecapText.sourceNote(RecordSource.TRODE, otherDays = 0))
+        assertEquals("Google タイムラインから取り込んだ12日は含めていません", YearRecapText.sourceNote(RecordSource.TRODE, otherDays = 12))
+        assertEquals("Google タイムラインから取り込んだ記録です", YearRecapText.sourceNote(RecordSource.GOOGLE_TIMELINE, otherDays = 0))
     }
 }

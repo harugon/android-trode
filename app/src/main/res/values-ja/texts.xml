@@ -1955,7 +1955,7 @@
     <string name="how_permissions_are_used">権限の使い道</string>
     <string name="location_including_allow_all_the_time">・位置情報（常に許可を含む）: 記録のため。記録がオンの間は、アプリを閉じているときや使っていないときも取得します。端末の再起動後に記録を再開するために「常に許可」が要ります\n・身体活動: 歩く・乗り物に乗るなどの判定と、この端末の歩数センサーを読むため\n・Wi-Fi の状態の読み取りとスキャン（設定でオフにできます）: 滞在中に見えたアクセスポイントと、つないだ Wi-Fi の変化を記録し、場所の判定と出発の検知に使うため\n・通知: 記録中の表示と、記録が途切れそうなときのお知らせのため\n・写真（設定でオンのときだけ）: 撮影時刻でタイムラインに写真を並べるため。写真の位置情報は読みません\n・生体認証（「アプリをロック」をオンにしたときだけ）: アプリを開くときに本人かを確かめるため。確かめるのは端末で、指紋や顔の情報はこのアプリに届きません\n・アプリのインストール（自動アップデートを使うときだけ）: このアプリの新しい版を入れるため。ほかのアプリは入れません</string>
     <string name="backup">バックアップ</string>
-    <string name="files_created_with_backup_and_restore">「バックアップと復元」で作るファイルには、記録と設定が入ります（Webhook の送信先とシークレット、Mapbox のトークンは入りません）。ファイルは暗号化されません。保存先はあなたが選び、このアプリが勝手に外へ送ることはありません。Dropbox につないだときは、あなたの Dropbox のアプリ専用のフォルダ（アプリ/Trode）にだけ送ります（ほかのファイルは見ません）。Dropbox の認可の情報は端末の中だけに置きます。Android のクラウドへのバックアップには何も入りません。機種変更の転送（端末どうしで移す方法）では、記録と設定が新しい端末へ移ります（Webhook の送信先とシークレット、Mapbox のトークン、Dropbox の認可の情報、自動バックアップの保存先、Wi-Fi の記録、利用状況とクラッシュを送る同意は移りません）。</string>
+    <string name="files_created_with_backup_and_restore">「バックアップと復元」で作るファイルには、記録と設定が入ります（Webhook の送信先とシークレット、Mapbox のトークンは入りません）。ファイルは暗号化されません。保存先はあなたが選び、このアプリが勝手に外へ送ることはありません。Dropbox につないだときは、あなたの Dropbox のアプリ専用のフォルダ（アプリ/Trode）にだけ送ります（ほかのファイルは見ません）。Dropbox の認可の情報は端末の中だけに置きます。Android のクラウドへのバックアップには何も入りません。機種変更の転送（端末どうしで移す方法）では、記録と設定が新しい端末へ移ります（Webhook の送信先とシークレット、Mapbox のトークン、Dropbox の認可の情報、自動バックアップの保存先、Wi-Fi の記録、アプリのロックの設定、利用状況とクラッシュを送る同意は移りません）。</string>
     <string name="you_can_delete_records_by_place_place">記録は、場所ごと（場所の詳細画面）、すべて（設定 → バックアップとデータ → データの削除 →「端末内の記録をすべて削除」）のいずれでも消せます。アプリをアンインストールすると、端末の中の記録はすべて消えます。外部連携や Dropbox にすでに送ったデータは、送信先からは消えません（Dropbox のものは Dropbox で消せます）。</string>
     <string name="contact">お問い合わせ</string>
     <string name="report_problems_or_ask_questions_in_the">このアプリの不具合・ご質問は、配布しているリポジトリ（GitHub）の Issue からお知らせください。</string>
@@ -2872,7 +2872,7 @@
     <string name="records_imported_from_google_timeline">Google タイムラインから取り込んだ記録です</string>
     <string name="recorded_by_trode">Trode の記録</string>
     <string name="google_timeline">Google タイムライン</string>
-    <string name="trode_is_locked">Trode はロック中です</string>
+    <string name="screen_is_locked">ロック中です</string>
     <string name="unlock">ロックを解除</string>
     <string name="unlock_trode">Trode のロックを解除</string>
     <string name="app_lock">アプリのロック</string>
@@ -2887,5 +2887,9 @@
     <string name="open_the_app_to_view">アプリを開いて確認</string>
     <plurals name="imported_days_not_included">
         <item quantity="other">Google タイムラインから取り込んだ%1$s日は含めていません</item>
+    </plurals>
+    <string name="only_numbers_and_record_source_are_shared">共有するのは距離・場所の数・記録した日数と、どちらの記録かだけです。場所の名前や住所は含めません。</string>
+    <plurals name="imported_records_without_trode_days">
+        <item quantity="other">Google タイムラインから取り込んだ記録です。Trode で記録した%1$s日は含めていません</item>
     </plurals>
 </resources>

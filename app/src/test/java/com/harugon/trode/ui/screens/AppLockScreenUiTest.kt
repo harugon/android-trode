@@ -51,7 +51,7 @@ class AppLockScreenUiTest {
     @Test
     fun `開いたらすぐに確認を出し、確かめられたらロックを外す`() {
         showLock()
-        compose.onNodeWithText("Trode はロック中です").assertIsDisplayed()
+        compose.onNodeWithText("ロック中です").assertIsDisplayed()
         assertEquals(1, asked)
         compose.runOnIdle { answer(AuthResult.OK) }
         assertEquals(1, unlocked)

@@ -1,5 +1,7 @@
 package com.harugon.trode.widget
 
+import com.harugon.trode.timeline.TimelineEntry
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import com.harugon.trode.lock.AppLock
@@ -109,32 +111,36 @@ class StatusWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entry = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
-        val clock = entry.clock()
-        val zone = clock.zone()
-        val now = clock.millis()
-        val repository = entry.timelineRepository()
-        // 今日はタイムラインと同じく、今の時刻を含む日
-        val day = runCatching { repository.today(zone) }.getOrElse { clock.today(zone) }
-        // 記録の状態はアプリ・通知と同じ判定（RecordingStatusPolicy）を使う
-        val snapshot = entry.serviceStateManager().currentStatus()
-        val content = WidgetContents.of(
-            entries = runCatching { repository.buildDay(day, repository.getPlaces(), zone) }.getOrDefault(emptyList()),
-            snapshot = snapshot,
-            now = now,
-            zone = zone,
-            showPlaceNames = entry.widgetSettingsStore().showPlaceNames.value
-        )
+        val initial = load(entry, entry.appLock().enabled.value)
         provideContent {
-            // 表示中にロックの設定を変えたら、読み直しを待たずに隠す・戻す
+            // 表示中にロックの設定を変えたら、読み直しを待たずに隠す（戻すときは、読み直せてから出す）
             val concealed by entry.appLock().enabled.collectAsState()
+            val shown by produceState(initial, concealed) {
+                if (value.concealed != concealed) value = load(entry, concealed)
+            }
+            val content = if (concealed) shown.conceal() else shown
             StatusWidgetTheme {
                 StatusWidgetBody(
-                    if (concealed) content.conceal() else content,
+                    content,
                     onClick = actionStartActivity(AppLinks.intent(context, content.destination)),
                     onRefresh = actionRunCallback<RefreshWidgetAction>()
                 )
             }
         }
+    }
+
+    /** ロックのために隠すなら、今日の記録は読まない（すぐに描ける） */
+    private suspend fun load(entry: WidgetEntryPoint, concealed: Boolean): WidgetContent {
+        val clock = entry.clock()
+        val content = WidgetContents.of(
+            entries = if (concealed) emptyList() else todayEntries(entry),
+            // 記録の状態はアプリ・通知と同じ判定（RecordingStatusPolicy）を使う
+            snapshot = entry.serviceStateManager().currentStatus(),
+            now = clock.millis(),
+            zone = clock.zone(),
+            showPlaceNames = entry.widgetSettingsStore().showPlaceNames.value
+        )
+        return if (concealed) content.conceal() else content
     }
 
     /** ウィジェットの選択画面のプレビュー（固定の架空の内容。実際の位置・履歴は出さない） */
@@ -149,4 +155,12 @@ class StatusWidget : GlanceAppWidget() {
 
 class StatusWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = StatusWidget()
+}
+
+/** 今日の区間（今日はタイムラインと同じく、今の時刻を含む日。読めなければ空） */
+internal suspend fun todayEntries(entry: StatusWidget.WidgetEntryPoint): List<TimelineEntry> {
+    val zone = entry.clock().zone()
+    val repository = entry.timelineRepository()
+    val day = runCatching { repository.today(zone) }.getOrElse { entry.clock().today(zone) }
+    return runCatching { repository.buildDay(day, repository.getPlaces(), zone) }.getOrDefault(emptyList())
 }

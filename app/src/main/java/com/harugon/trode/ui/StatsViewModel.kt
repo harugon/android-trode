@@ -196,7 +196,10 @@ class StatsViewModel @Inject constructor(
         onOpened(TimelineTarget(date, TimelineFocus(TimelineItem.Kind.TRIP, trip.startTime, trip.endTime)))
     }
 
-    /** 内訳を開いたときだけ、日付境界で時刻と移動手段が一致する隣の区間をたどる。 */
+    /**
+     * 内訳を開いたときだけ、日付境界で時刻と移動手段が一致する隣の区間をたどる。
+     * Trode の記録と取り込んだ記録は、時刻が続いていても足し合わせない（RecordSources）。
+     */
     suspend fun wholeDistance(day: TimelineDay, trip: TripSegment): Double? {
         var total = trip.distanceMeters
         var joined = false
@@ -210,9 +213,11 @@ class StatsViewModel @Inject constructor(
                 val adjacent = (if (previous) entries.lastOrNull() else entries.firstOrNull())?.segment as? TripSegment ?: break
                 val continuous = if (previous) adjacent.endTime + 1 == part.startTime else part.endTime + 1 == adjacent.startTime
                 if (!continuous || adjacent.mode != trip.mode) break
+                val neighbor = timelineRepository.resolveDay(date, clock.zone())
+                if (timelineRepository.isImported(neighbor) != timelineRepository.isImported(day)) break
                 total += adjacent.distanceMeters
                 joined = true
-                current = timelineRepository.resolveDay(date, clock.zone())
+                current = neighbor
                 part = adjacent
             }
         }

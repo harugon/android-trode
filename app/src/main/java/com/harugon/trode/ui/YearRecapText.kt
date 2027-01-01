@@ -1,5 +1,6 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.timeline.RecordSource
 import com.harugon.trode.R
 import com.harugon.trode.i18n.textLocale
 import com.harugon.trode.i18n.txt
@@ -76,7 +77,7 @@ object YearRecapText {
     /**
      * 共有する文（距離・場所の数・記録した日数だけ。場所の名前・住所は入れない）
      */
-    fun shareText(recap: YearRecap): String = buildString {
+    fun shareText(recap: YearRecap, sourceNote: String? = null): String = buildString {
         append(txt(R.string.in_you_traveled_km, recap.year, km(recap.total.distanceMeters)))
         comparison(recap.total.distanceMeters)?.let { append(txt(R.string.in_parentheses, it)) }
         append(txt(R.string.sentence_end_newline))
@@ -85,6 +86,19 @@ object YearRecapText {
         append(txt(R.string.sentence_end_newline))
         if (recap.onFootMeters >= 1000) append(txt(R.string.km_on_foot, km(recap.onFootMeters)))
         append(txtCount(R.plurals.from_recorded_days, recap.recordedDays, recap.recordedDays))
+        sourceNote?.let { append("\n").append(it) }
+    }
+
+    /**
+     * どちらの記録のまとめかと、入れていない日数（取り込んだ記録がない年は null）
+     *
+     * 一部の日だけの数字を1年の全部だと思わせないよう、画面と共有する文の両方に書く。
+     */
+    fun sourceNote(source: RecordSource, otherDays: Int): String? = when {
+        source == RecordSource.TRODE ->
+            if (otherDays > 0) txtCount(R.plurals.imported_days_not_included, otherDays, count(otherDays)) else null
+        otherDays > 0 -> txtCount(R.plurals.imported_records_without_trode_days, otherDays, count(otherDays))
+        else -> txt(R.string.records_imported_from_google_timeline)
     }
 
     private fun oneDecimal(value: Double): String = String.format(textLocale(), "%.1f", value)

@@ -7,7 +7,6 @@ import androidx.compose.ui.test.performClick
 import com.harugon.trode.timeline.RecordSource
 import com.harugon.trode.timeline.YearRecap
 import com.harugon.trode.ui.theme.TrodeTheme
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,10 +65,11 @@ class YearRecapScreenUiTest {
     }
 
     @Test
-    fun `取り込んだ記録があるときだけ、どちらのまとめかを書く`() {
-        assertEquals(null, recapSourceNote(RecordSource.TRODE, otherDays = 0))
-        assertEquals("Google タイムラインから取り込んだ12日は含めていません", recapSourceNote(RecordSource.TRODE, otherDays = 12))
-        assertEquals("Google タイムラインから取り込んだ記録です", recapSourceNote(RecordSource.GOOGLE_TIMELINE, otherDays = 3))
+    fun `どちらの記録のまとめかを、最初のカードに書く`() {
+        compose.setContent {
+            TrodeTheme(darkTheme = false) { RecapPager(YearRecapSamples.recap(), {}, RecordSource.GOOGLE_TIMELINE, otherDays = 3) }
+        }
+        compose.onNodeWithText("Google タイムラインから取り込んだ記録です。Trode で記録した3日は含めていません").assertExists()
     }
 }
 

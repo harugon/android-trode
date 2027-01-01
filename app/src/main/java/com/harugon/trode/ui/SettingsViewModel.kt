@@ -104,7 +104,7 @@ class SettingsViewModel @Inject constructor(
     fun setAppLockEnabled(enabled: Boolean) {
         appLock.setEnabled(enabled)
         // ウィジェットの今いる場所・経路も、すぐに隠す・戻す
-        recordingStatusUpdater.onStatusChecked(force = true, reason = txt(R.string.widget_settings))
+        recordingStatusUpdater.onLockChanged()
     }
 
     /** 表示の設定（テーマ・壁紙の色・地図の暗さ） */

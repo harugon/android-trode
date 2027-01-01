@@ -145,14 +145,15 @@ internal fun RecapPager(
     source: RecordSource = RecordSource.TRODE,
     otherDays: Int = 0
 ) {
+    val sourceNote = YearRecapText.sourceNote(source, otherDays)
     val pages: List<@Composable () -> Unit> = listOf(
-        { IntroPage(recap, recapSourceNote(source, otherDays)) },
+        { IntroPage(recap, sourceNote) },
         { DistancePage(recap) },
         { ModesPage(recap) },
         { PlacesPage(recap, onOpenPlace) },
         { FavoritesPage(recap, onOpenPlace) },
         { RecordsPage(recap) },
-        { SummaryPage(recap) }
+        { SummaryPage(recap, sourceNote) }
     )
     val pagerState = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
@@ -285,13 +286,6 @@ private fun Modifier.clickableRow(onClick: () -> Unit): Modifier =
     clickable(onClickLabel = txt(R.string.open_visit_history_of_this_place), onClick = onClick)
 
 // ── 各カード ──
-
-/** どちらの記録のまとめか（取り込んだ記録がない年は、何も書かない） */
-internal fun recapSourceNote(source: RecordSource, otherDays: Int): String? = when {
-    source == RecordSource.GOOGLE_TIMELINE -> txt(R.string.records_imported_from_google_timeline)
-    otherDays > 0 -> txtCount(R.plurals.imported_days_not_included, otherDays, otherDays)
-    else -> null
-}
 
 @Composable
 private fun IntroPage(recap: YearRecap, sourceNote: String?) {
@@ -521,7 +515,7 @@ private fun RecordsPage(recap: YearRecap) {
 }
 
 @Composable
-private fun SummaryPage(recap: YearRecap) {
+private fun SummaryPage(recap: YearRecap, sourceNote: String?) {
     val context = LocalContext.current
     PageTitle(Icons.Default.AutoAwesome, txt(R.string.in_review, recap.year))
     LabeledValue(txt(R.string.distance_traveled_3), "${YearRecapText.km(recap.total.distanceMeters)} km")
@@ -535,7 +529,7 @@ private fun SummaryPage(recap: YearRecap) {
         onClick = {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, YearRecapText.shareText(recap))
+                putExtra(Intent.EXTRA_TEXT, YearRecapText.shareText(recap, sourceNote))
             }
             context.startActivity(Intent.createChooser(send, txt(R.string.share_in_review, recap.year)))
         },
@@ -548,7 +542,7 @@ private fun SummaryPage(recap: YearRecap) {
     }
     Spacer(Modifier.height(8.dp))
     Text(
-        txt(R.string.only_distances_the_number_of_places_and),
+        txt(if (sourceNote == null) R.string.only_distances_the_number_of_places_and else R.string.only_numbers_and_record_source_are_shared),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

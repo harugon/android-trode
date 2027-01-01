@@ -1,11 +1,10 @@
 package com.harugon.trode.ui
 
 import com.harugon.trode.ui.screens.settings.AppLockCard
-import com.harugon.trode.ui.screens.AppLockScreen
+import com.harugon.trode.ui.screens.AppLockCover
 import com.harugon.trode.ui.screens.ImportedRecordsNote
 import com.harugon.trode.ui.screens.RecordSourceSelector
 import com.harugon.trode.timeline.RecordSource
-import android.os.CancellationSignal
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.foundation.Canvas
@@ -235,10 +234,10 @@ class ScreenImagesTest {
         assertTrue(file.length() > 0)
     }
 
-    private fun shoot(name: String, dark: Boolean, content: @Composable () -> Unit) {
+    private fun shoot(name: String, dark: Boolean, settleMs: Long = 400, content: @Composable () -> Unit) {
         compose.mainClock.autoAdvance = false
         compose.setContent { TrodeTheme(darkTheme = dark, content = content) }
-        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.advanceTimeBy(settleMs)
         save(name, compose.onRoot().captureToImage().asAndroidBitmap())
     }
 
@@ -258,7 +257,18 @@ class ScreenImagesTest {
     }
 
     @Test
-    fun `アプリのロック`() = shoot("app-lock", dark = false) { AppLockScreen(onUnlock = {}, authenticate = { _, _, _ -> CancellationSignal() }) }
+    fun `アプリのロック（ライト）`() = shoot("app-lock", dark = false, settleMs = 1_500) { AppLockCover(onUnlock = {}) }
+
+    @Test
+    fun `アプリのロック（ダーク）`() = shoot("app-lock-dark", dark = true, settleMs = 1_500) { AppLockCover(onUnlock = {}) }
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w860dp-h400dp-land-xhdpi")
+    fun `アプリのロック（横向き）`() = shoot("app-lock-land", dark = false, settleMs = 1_500) { AppLockCover(onUnlock = {}) }
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w320dp-h568dp-xhdpi", fontScale = 2f)
+    fun `アプリのロック（狭い画面・大きな文字）`() = shoot("app-lock-large-text", dark = false, settleMs = 1_500) { AppLockCover(onUnlock = {}) }
 
     @Test
     fun `アプリのロックの設定`() = shoot("app-lock-setting", dark = false) {

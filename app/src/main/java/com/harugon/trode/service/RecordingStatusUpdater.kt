@@ -1,5 +1,9 @@
 package com.harugon.trode.service
 
+import kotlinx.coroutines.delay
+import com.harugon.trode.lock.AppLock
+import com.harugon.trode.i18n.txt
+import com.harugon.trode.R
 import android.content.Context
 import android.util.Log
 import com.harugon.trode.time.AppClock
@@ -26,8 +30,12 @@ import javax.inject.Singleton
  */
 class WidgetRefreshGate(private val minIntervalMs: Long = MIN_INTERVAL_MS) {
 
-    /** 描いた内容の目印（記録の状態と日付） */
-    data class Key(val status: RecordingStatus, val day: LocalDate)
+    /**
+     * 描いた内容の目印（記録の状態と日付、アプリのロックのために場所を隠したか）
+     *
+     * ロックをオンにした直後に描けなくても、次の確認で「変わった」と分かり、隠すまで描き直す。
+     */
+    data class Key(val status: RecordingStatus, val day: LocalDate, val concealed: Boolean = false)
 
     private var renderedKey: Key? = null
     private var renderedAt: Long = 0L
@@ -86,10 +94,14 @@ class RecordingStatusUpdater @Inject constructor(
     @ApplicationContext private val context: Context,
     private val serviceStateManager: ServiceStateManager,
     private val applicationScope: CoroutineScope,
-    private val clock: AppClock
+    private val clock: AppClock,
+    private val appLock: AppLock
 ) {
     companion object {
         private const val TAG = "RecordingStatusUpdater"
+
+        /** ロックの設定を変えた後、描けるまで試す間隔（それでもだめなら、いつもの確認で描き直す） */
+        private val LOCK_RETRY_MS = listOf(0L, 2_000L, 10_000L)
     }
 
     private val coordinator = WidgetRefreshCoordinator { StatusWidget.refresh(context) }
@@ -109,15 +121,32 @@ class RecordingStatusUpdater @Inject constructor(
     }
 
     /** 変わっていなくても今すぐ描き直す（描き終わるまで待つ） */
-    suspend fun refreshNow(reason: String) = refresh(null, force = true, reason = reason)
+    suspend fun refreshNow(reason: String) {
+        refresh(null, force = true, reason = reason)
+    }
 
-    private suspend fun refresh(snapshot: RecordingSnapshot?, force: Boolean, reason: String) {
+    /** アプリのロックの設定を変えた（ホーム画面に場所や経路を残さないよう、描けるまで試す） */
+    fun onLockChanged() {
+        applicationScope.launch {
+            for (wait in LOCK_RETRY_MS) {
+                delay(wait)
+                if (refresh(null, force = true, reason = txt(R.string.app_lock))) return@launch
+            }
+            Log.w(TAG, "ロックの設定をウィジェットに反映できませんでした。次の確認で描き直します")
+        }
+    }
+
+    /** @return 描こうとしたものを、どれも描けたか */
+    private suspend fun refresh(snapshot: RecordingSnapshot?, force: Boolean, reason: String): Boolean =
         mutex.withLock {
             val now = clock.millis()
             val status = (snapshot ?: serviceStateManager.currentStatus()).status
-            val key = WidgetRefreshGate.Key(status, Instant.ofEpochMilli(now).atZone(clock.zone()).toLocalDate())
-            if (coordinator.refresh(key, now, force)) Log.d(TAG, "ウィジェットを更新: $reason ($status)")
-            if (routeSchedule.shouldRender(key, now, force) && RouteWidget.refresh(context)) routeSchedule.rendered(key, now)
+            val key = WidgetRefreshGate.Key(status, Instant.ofEpochMilli(now).atZone(clock.zone()).toLocalDate(), appLock.enabled.value)
+            val statusRendered = coordinator.refresh(key, now, force)
+            if (statusRendered) Log.d(TAG, "ウィジェットを更新: $reason ($status)")
+            val routeDue = routeSchedule.shouldRender(key, now, force)
+            val routeRendered = routeDue && RouteWidget.refresh(context)
+            if (routeRendered) routeSchedule.rendered(key, now)
+            (statusRendered || !force) && (routeRendered || !routeDue)
         }
-    }
 }
