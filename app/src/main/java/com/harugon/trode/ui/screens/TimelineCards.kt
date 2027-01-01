@@ -35,13 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -65,12 +62,12 @@ import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.inZone
 import com.harugon.trode.timeline.AddressText
 import com.harugon.trode.timeline.DaySummary
+import com.harugon.trode.timeline.ImportedTripTypes
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.ui.TimelineItem
 import com.harugon.trode.ui.UiFormats
 import com.harugon.trode.ui.track.TrackBar
-import com.harugon.trode.ui.track.TrackPart
 import com.harugon.trode.ui.track.TrackShape
 import com.harugon.trode.ui.track.drawTrack
 import com.harugon.trode.ui.theme.LocalActivityColors
@@ -112,11 +109,9 @@ fun TimelineList(
 ) {
     // 国や時差が変わった所に、国の名前を挟む（ふだんの日は何も挟まない）
     val marks = remember(items) { countryMarks(items) }
-    val card: @Composable (TimelineItem, Int, Modifier) -> Unit = { item, index, itemModifier ->
+    val card: @Composable (TimelineItem, Modifier) -> Unit = { item, itemModifier ->
         ModernTimelineCard(
             item = item,
-            above = items.getOrNull(index - 1),
-            below = items.getOrNull(index + 1),
             onOpenDetail = onOpenDetail,
             onPhotoClick = onPhotoClick,
             onNoteClick = onNoteClick,
@@ -146,11 +141,11 @@ fun TimelineList(
             if (mark != null) {
                 Column(motion) {
                     mark.above?.let { CountryMarkRow(it) }
-                    card(item, index, Modifier)
+                    card(item, Modifier)
                     mark.below?.let { CountryMarkRow(it) }
                 }
             } else {
-                card(item, index, motion)
+                card(item, motion)
             }
         }
     }
@@ -170,16 +165,13 @@ fun ModernTimelineCard(
     onEdit: ((TimelineItem) -> Unit)? = null,
     // まだ確かめていないこと（なければ null）
     check: QualityKind? = null,
-    onCheck: (TimelineItem, QualityKind) -> Unit = { _, _ -> },
-    // 一覧ですぐ上（次）と、すぐ下（前）に並ぶ区間。滞在の行に、つながる移動の跡をアイコンの手前まで延ばすのに使う
-    above: TimelineItem? = null,
-    below: TimelineItem? = null
+    onCheck: (TimelineItem, QualityKind) -> Unit = { _, _ -> }
 ) {
     // 進行中で、位置も新しく届いている（「現在」「滞在中」「移動中」と言い切ってよい）
     val live = item.isOngoing && locationIsCurrent
     // 進行中の扱いだが、位置が届いていない（記録を止めた・測位が遅れている）。終わりは分からない
     val unknownEnd = item.isOngoing && !locationIsCurrent
-    // 目立たせるときは、行の後ろに角丸の薄い色を敷き、滞在はアイコンを輪で囲む
+    // 目立たせるときは、カードに薄い色を重ね（移動は行の後ろに同じ形で敷く）、滞在はアイコンを輪で囲む
     // （UI の基準の「選択中などの小さな印」の色）。消すときはゆっくり戻す
     val highlightColor by animateColorAsState(
         targetValue = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (highlighted) HIGHLIGHT_ALPHA else 0f),
@@ -237,14 +229,11 @@ fun ModernTimelineCard(
         TimelineItem.Kind.GAP -> Modifier.semantics(mergeDescendants = true) { }
     }
 
-    // 移動は、左の列の上から下まで跡の形を描く。滞在は土の色の丸を置き、上下の移動の跡をその手前まで延ばす
-    // （住所の折り返しや写真で滞在の行が高くなっても、滞在から滞在へ跡がつながって見えるようにする）
+    // 滞在は淡いカードに載せて土の色の丸を置き、移動は左の列の上から下まで跡の形を描く。
+    // 移動の跡は滞在のカードに入れない（写真やメモの横に移動の色が並ぶと、どちらのものか分からなくなる）
+    val cardColor = if (item.isVisit) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent
     val railWidth = railColumnWidth()
-    val track = if (item.isVisit) null else railTrack(item)
-    val trackAbove = above?.takeIf { item.isVisit && !it.isVisit }?.let { railTrack(it) }
-    val trackBelow = below?.takeIf { item.isVisit && !it.isVisit }?.let { railTrack(it) }
-    // アイコンのある段の高さ（アイコンはその真ん中。メモや写真はこの段の下に続く）
-    var iconRowHeight by remember { mutableIntStateOf(0) }
+    val track = if (item.isVisit) null else trackShape(item) to style.color
     val time = @Composable { EntryTime(durationText, timeText, emphasized = !item.isGap) }
     // 鉛筆は滞在と「記録なし」に出す（移動は詳細の編集ボタンで直す。記録なしは詳細を開けないので、ここから飛行機・船などに直す）。
     // 時刻を右に置くときは、右端がどの行でもそろうように、鉛筆のない行も同じ幅を空ける
@@ -253,42 +242,26 @@ fun ModernTimelineCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(clickModifier)
+            .padding(horizontal = CARD_MARGIN, vertical = CARD_GAP / 2)
+            .clip(MaterialTheme.shapes.large)
             .drawBehind {
-                if (highlightColor.alpha > 0f) {
-                    val inset = 8.dp.toPx()
-                    drawRoundRect(
-                        color = highlightColor,
-                        topLeft = Offset(inset, 0f),
-                        size = Size(size.width - inset * 2, size.height),
-                        cornerRadius = CornerRadius(16.dp.toPx())
-                    )
-                }
+                drawRect(cardColor)
+                drawRect(highlightColor)
             }
+            .then(clickModifier)
             // 編集アイコンは押せる範囲（48dp）の中に余白を持つので、右の余白を詰めて名前の幅に回す
-            .padding(start = 16.dp, end = if (onEdit != null) 4.dp else 16.dp)
+            .padding(start = 8.dp, end = if (onEdit != null) 0.dp else 8.dp)
             .drawBehind {
-                val x = railWidth.toPx() / 2
                 // 一覧は新しいものが上なので、跡も下から上へ進む
-                fun draw(track: RailTrack, bottom: Float, top: Float, part: TrackPart) {
-                    if (bottom > top) drawTrack(track.shape, Offset(x, bottom), Offset(x, top), track.color, TRACK_UNIT, part)
-                }
-                // 滞在の行へ続く端は、行の境で切らない
+                val x = railWidth.toPx() / 2
                 val gap = TRACK_END_GAP.toPx()
-                track?.let {
-                    draw(it, size.height - if (below?.isVisit == true) 0f else gap, if (above?.isVisit == true) 0f else gap, TrackPart.MIDDLE)
-                }
-                val icon = iconRowHeight / 2f
-                val clear = (ICON_SIZE / 2 + TRACK_ICON_GAP).toPx()
-                trackAbove?.let { draw(it, icon - clear, 0f, TrackPart.START) }
-                trackBelow?.let { draw(it, size.height, icon + clear, TrackPart.END) }
+                track?.let { (shape, color) -> drawTrack(shape, Offset(x, size.height - gap), Offset(x, gap), color, TRACK_UNIT) }
             }
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (item.isVisit) VISIT_MIN_HEIGHT else TRIP_MIN_HEIGHT)
-                .onSizeChanged { iconRowHeight = it.height },
+                .heightIn(min = if (item.isVisit) VISIT_MIN_HEIGHT else TRIP_MIN_HEIGHT),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 左の列は、TalkBack では「種類、何時から何時まで」の1文として読む
@@ -345,7 +318,10 @@ fun ModernTimelineCard(
             Column(modifier = Modifier.padding(start = railWidth + RAIL_CONTENT_GAP, bottom = 12.dp)) {
                 item.notes.forEachIndexed { i, note ->
                     if (i > 0) Spacer(modifier = Modifier.height(8.dp))
-                    NoteBubble(note, onClick = { onNoteClick(item, note) }, maxLines = NOTE_LINES_IN_LIST)
+                    NoteBubble(
+                        note, onClick = { onNoteClick(item, note) }, maxLines = NOTE_LINES_IN_LIST,
+                        color = if (item.isVisit) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
+                    )
                 }
                 PhotoStrip(item.photos, onClick = onPhotoClick)
             }
@@ -366,8 +342,12 @@ internal fun checkLabel(kind: QualityKind, placeUnknown: Boolean = false): Strin
 private const val HIGHLIGHT_ALPHA = 0.45f
 
 /** 滞在・移動の行の最低の高さ（移動は、跡の形が手段ごとに見分けられる長さを取る） */
-private val VISIT_MIN_HEIGHT = 64.dp
-private val TRIP_MIN_HEIGHT = 72.dp
+private val VISIT_MIN_HEIGHT = 60.dp
+private val TRIP_MIN_HEIGHT = 68.dp
+
+/** 滞在のカードと画面の端・上下の行との間（移動の行も、押したときや目立たせるときの面をそろえるため同じだけ空ける） */
+private val CARD_MARGIN = 8.dp
+private val CARD_GAP = 4.dp
 
 /** 滞在のアイコンの大きさ（丸と、中の絵） */
 private val ICON_SIZE = 28.dp
@@ -379,17 +359,9 @@ private val EDIT_ICON_WIDTH = 48.dp
 /** 左の列と中身の間 */
 private val RAIL_CONTENT_GAP = 12.dp
 
-/** 跡の形の大きさ（[TrackShape] の単位1つ分）と、移動どうしが並ぶ行の境との間、滞在のアイコンとの間 */
+/** 跡の形の大きさ（[TrackShape] の単位1つ分）と、跡の上下の端に空ける間 */
 private val TRACK_UNIT = 1.25.dp
 private val TRACK_END_GAP = 2.dp
-private val TRACK_ICON_GAP = 4.dp
-
-/** 左の列に描く、移動・記録なしの跡の形と色 */
-private data class RailTrack(val shape: TrackShape, val color: Color)
-
-@Composable
-@ReadOnlyComposable
-private fun railTrack(item: TimelineItem) = RailTrack(trackShape(item), activityStyle(item).color)
 
 /** 左の列の幅。文字を大きくした端末では少し広げる（右の内容を狭めすぎない範囲で） */
 @Composable
@@ -487,7 +459,7 @@ private val DURATION_BESIDE_MIN_WIDTH = 340.dp
 /** 文字を大きくしている・画面が狭くて、横に並べると名前や住所を押しのける端末か */
 @Composable
 @ReadOnlyComposable
-private fun isLargeText(): Boolean = LocalDensity.current.fontScale > DURATION_BESIDE_MAX_FONT_SCALE ||
+internal fun isLargeText(): Boolean = LocalDensity.current.fontScale > DURATION_BESIDE_MAX_FONT_SCALE ||
         LocalWindowInfo.current.containerDpSize.width < DURATION_BESIDE_MIN_WIDTH
 
 /** 区間の長さと時刻のまとまり（テストで位置を確かめる） */
@@ -516,9 +488,9 @@ private fun EntryTime(duration: String, time: String, emphasized: Boolean) {
     }
 }
 
-/** 場所の種類のラベル（色は移動手段のために空けておき、地の色にする） */
+/** 場所の種類のラベル（色は移動手段のために空けておき、滞在のカードから浮く背景の色にする） */
 @Composable
-private fun PlaceLabel(text: String) = Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.small) {
+private fun PlaceLabel(text: String) = Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
@@ -873,7 +845,7 @@ private fun ModeDistanceBreakdown(summary: DaySummary, items: List<TimelineItem>
             shares.forEach { share ->
                 TrackBar(
                     shape = share.shape,
-                    color = vehicleStyle(share.mode, share.vehicleKind, null, colors).color,
+                    color = vehicleStyle(share.mode, share.vehicleKind, share.detail, colors).color,
                     modifier = Modifier.weight((share.meters / total).toFloat().coerceAtLeast(TRACK_BAR_MIN_SHARE))
                 )
             }
@@ -895,29 +867,27 @@ private fun ModeDistanceBreakdown(summary: DaySummary, items: List<TimelineItem>
     }
 }
 
-/** 1日の距離の帯の1区切り（[vehicleKind] は、車か電車か分かっている分だけ） */
-internal data class TrackShare(val mode: MovementMode, val vehicleKind: VehicleKind?, val label: String, val meters: Double) {
-    val shape: TrackShape get() = TrackShape.of(mode, vehicleKind)
+/** 1日の距離の帯の1区切り（[vehicleKind]・[detail] は、乗り物や細かい種類が分かっている分だけ） */
+internal data class TrackShare(val mode: MovementMode, val vehicleKind: VehicleKind?, val detail: ImportedTripTypes.Detail?, val meters: Double) {
+    val label: String get() = detail?.label ?: vehicleKind?.label ?: mode.label
+    val shape: TrackShape get() = trackShape(mode, vehicleKind, detail)
 }
 
 /**
  * 移動手段ごとの距離に、跡の形を付けたもの（距離の長い順）
  *
- * 「車/電車」は、地図で見分けた・手で直した分を電車と車に分け、残りは「車/電車」のままにする。
+ * 一覧に出ている名前（[TimelineItem.tripTitle]）ごとに分ける（電車・車・取り込んだ地下鉄・手で選んだバスなど）。
+ * 乗り物が分からない分と、地下・トンネルで推定した分は、移動手段の名前（「車/電車」）のままにまとめる。
  */
 internal fun trackShares(summary: DaySummary, items: List<TimelineItem>): List<TrackShare> =
     modeDistanceShares(summary).flatMap { (mode, meters) ->
-        if (mode != MovementMode.VEHICLE) return@flatMap listOf(TrackShare(mode, null, mode.label, meters))
-        val known = VehicleKind.entries.mapNotNull { kind ->
-            val of = items.filter {
-                if (it.carrier != null) kind == it.carrier
-                else it.mode == mode && it.vehicleKind == kind && it.inferenceLabel == null && it.importedDetail == null
-            }
-                .sumOf { it.distanceMeters }
-            if (of < 1.0) null else TrackShare(mode, kind, kind.label, of)
-        }
+        val known = items.filter { it.mode == mode && (it.carrier != null || it.inferenceLabel == null) }
+            .groupBy { item -> item.carrier?.let { it to null } ?: (item.vehicleKind to item.tripDetail) }
+            .filterKeys { (kind, detail) -> kind != null || detail != null }
+            .map { (key, trips) -> TrackShare(mode, key.first, key.second, trips.sumOf { it.distanceMeters }) }
+            .filter { it.meters >= 1.0 }
         val rest = meters - known.sumOf { it.meters }
-        if (rest < 1.0) known else known + TrackShare(mode, null, mode.label, rest)
+        if (rest < 1.0) known else known + TrackShare(mode, null, null, rest)
     }.sortedByDescending { it.meters }
 
 /** 移動手段ごとの距離（距離の長い順。距離のない手段は除く） */

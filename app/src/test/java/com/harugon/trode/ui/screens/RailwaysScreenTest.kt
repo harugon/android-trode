@@ -120,7 +120,7 @@ class RailwaysScreenTest {
         compose.onNodeWithText("2025年10月3日(金)・自動").performClick()
         compose.onNodeWithContentDescription("この移動の操作").performClick()
         // 自動で塗った移動には、戻すものがない
-        compose.onNodeWithText("自動の判定に戻す").assertDoesNotExist()
+        compose.onNodeWithText("アプリの判定に戻す").assertDoesNotExist()
         compose.onNodeWithText("この移動を外す").performClick()
         assertEquals(listOf(at(2025, 10, 3)), removed)
         assertEquals(listOf(at(2025, 10, 3)), opened)
@@ -199,7 +199,7 @@ class RailwaysScreenTest {
         menu("修正する")
         compose.onNodeWithText("分からない").performClick()
         compose.onNodeWithText("決定").performClick()
-        menu("自動の判定に戻す")
+        menu("アプリの判定に戻す")
         assertEquals(listOf("正しい", "正しくないnull", "戻す[3]"), log)
     }
 }

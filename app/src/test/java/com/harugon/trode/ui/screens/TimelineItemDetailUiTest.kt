@@ -515,9 +515,9 @@ class TimelineItemDetailUiTest {
         compose.onNodeWithText("修正する").performClick()
 
         item = trip.copy(rail = RailCheck(ride, "東海道線", confirmed = true))
-        scrollTo("自動に戻す")
+        scrollTo("アプリの判定に戻す")
         compose.onNodeWithText("修正する").performClick()
-        compose.onNodeWithText("自動に戻す").performClick()
+        compose.onNodeWithText("アプリの判定に戻す").performClick()
 
         item = trip.copy(rail = RailCheck(ride, null))
         scrollTo("路線を選ぶ")

@@ -24,6 +24,8 @@ import com.harugon.trode.timeline.TimelineDay
 import com.harugon.trode.timeline.TimelineMaterializer
 import com.harugon.trode.timeline.TimelineRepository
 import com.harugon.trode.timeline.TimelineSettingsStore
+import com.harugon.trode.timeline.ChosenVehicle
+import com.harugon.trode.timeline.TripCorrection
 import com.harugon.trode.timeline.TripSegment
 import com.harugon.trode.tracker.TrackerStateStore
 import kotlinx.coroutines.CoroutineScope
@@ -66,12 +68,20 @@ class WebhookSyncManagerTest {
         data class Sent(val event: String, val date: String?, val isFinal: Boolean?, val places: List<Long> = emptyList())
 
         val sent = mutableListOf<Sent>()
+        private val bodies = mutableListOf<String>()
+
+        /** [date] の日として最後に送った本文の、移動の名前 */
+        fun labels(date: LocalDate): List<String> = bodies.map { Json.parseToJsonElement(it).jsonObject.getValue("data").jsonObject }
+            .last { it["date"]?.jsonPrimitive?.content == date.toString() }.getValue("timeline").jsonArray
+            .mapNotNull { it.jsonObject["modeLabel"]?.jsonPrimitive?.content }
+
         var failWhen: (Sent) -> Boolean = { false }
 
         /** 送れたあとに呼ぶ（送っている途中で設定を変える場面） */
         var afterPost: (Sent) -> Unit = {}
 
         override suspend fun post(url: String, secret: String, event: String, deliveryId: String, body: String): WebhookResult {
+            bodies += body
             val data = Json.parseToJsonElement(body).jsonObject["data"]?.jsonObject
             val item = Sent(
                 event = event,
@@ -127,9 +137,13 @@ class WebhookSyncManagerTest {
         context.getSharedPreferences(WebhookSettingsStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
         store = WebhookSettingsStore(context)
         client = FakeClient()
+        val titler = com.harugon.trode.timeline.TripTitler(
+            com.harugon.trode.timeline.SectionKindRepository(repository, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock),
+            db.vehicleKindCorrectionDao(), db.importedSegmentDao()
+        )
         manager = WebhookSyncManager(
             context, store, repository, materializer, db.locationDao(),
-            ServiceStateManager(context, TrackerStateStore(context), clock), client, clock
+            ServiceStateManager(context, TrackerStateStore(context), clock), client, titler, clock
         )
     }
 
@@ -227,6 +241,29 @@ class WebhookSyncManagerTest {
 
         assertTrue(forced.sentDays >= 1)
         assertTrue(client.days().any { it.date == today.toString() })
+    }
+
+    @Test
+    fun `乗り物だけをバスに直した日も送り直し、手段の名前は一覧と同じ「バス」になる`() = runBlocking {
+        val day = TimelineDay.of(threeDaysAgo, zone)
+        fun trip() = runBlocking { repository.buildDay(day.date, repository.getPlaces(), zone).map { it.segment }.filterIsInstance<TripSegment>().first() }
+        configure()
+        manager.sync()
+        repository.correctMode(trip().startTime, trip().endTime, MovementMode.VEHICLE)
+        manager.sync()
+        assertEquals(listOf(MovementMode.VEHICLE.label), client.labels(day.date).take(1))
+        client.clear()
+
+        val edit = repository.correctTrip(
+            trip().startTime, trip().endTime, TripCorrection(MovementMode.VEHICLE, changeMode = false, ChosenVehicle.BUS, changeKind = true)
+        )
+        manager.sync()
+        assertEquals(listOf("バス"), client.labels(day.date).take(1))
+
+        client.clear()
+        repository.undo(edit)
+        manager.sync()
+        assertEquals("取り消しても送り直す", listOf(MovementMode.VEHICLE.label), client.labels(day.date).take(1))
     }
 
     @Test

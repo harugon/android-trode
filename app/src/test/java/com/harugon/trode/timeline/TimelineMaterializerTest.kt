@@ -297,7 +297,7 @@ class TimelineMaterializerTest {
         assertEquals("江ノ島電鉄線" to false, check().let { it.current to it.confirmed })
 
         // 車に直すと塗らない（日ごとの結果を使い回していても、直したことに気づく）
-        val carId = repository.correctTrip(ride.start, ride.end, TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.ROAD_VEHICLE, changeKind = true))
+        val carId = repository.correctTrip(ride.start, ride.end, TripCorrection(MovementMode.VEHICLE, changeMode = false, ChosenVehicle(VehicleKind.ROAD_VEHICLE), changeKind = true))
         assertTrue(records().lines.isEmpty())
         repository.undo(carId)
         assertEquals(1, records().completed)
@@ -647,6 +647,25 @@ class TimelineMaterializerTest {
     }
 
     @Test
+    fun `別々にバスに直してまとめたカードを戻すと、乗り物の手直しもすべて消え、取り消すと両方戻る`() = runBlocking {
+        val start = LocalDate.now(zone).minusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val middle = start + 15 * 60_000L
+        val end = start + 30 * 60_000L
+        val kinds = db.vehicleKindCorrectionDao()
+        fun saved() = runBlocking { kinds.getOverlapping(start, end).map { Triple(it.startTime, it.endTime, it.kind) }.sortedBy { it.first } }
+        val bus = TripCorrection(MovementMode.VEHICLE, changeMode = true, ChosenVehicle.BUS, changeKind = true)
+        repository.correctTrip(start, middle, bus)
+        repository.correctTrip(middle, end, bus)
+        val separate = listOf(Triple(start, middle, "BUS"), Triple(middle, end, "BUS"))
+        assertEquals("隣の移動の手直しは消さない", separate, saved())
+
+        val resetId = repository.correctTrip(start, end, TripCorrection(null, changeMode = true, null, changeKind = true))
+        assertEquals(emptyList<Triple<Long, Long, String>>(), saved())
+        assertTrue(repository.undo(resetId) is UndoResult.Done)
+        assertEquals(separate, saved())
+    }
+
+    @Test
     fun `電車に直した移動を徒歩に直して取り消すと、電車の手直しも戻る`() = runBlocking {
         val start = LocalDate.now(zone).minusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
         val end = start + 30 * 60_000L
@@ -655,7 +674,7 @@ class TimelineMaterializerTest {
         fun savedModes() = runBlocking { db.timelineSnapshotDao().getCorrections(start, end).map { it.mode } }
 
         // 「車/電車」の移動で「電車」だけを選んだ（移動手段は直さない）
-        val trainId = repository.correctTrip(start, end, TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.TRAIN, changeKind = true))
+        val trainId = repository.correctTrip(start, end, TripCorrection(MovementMode.VEHICLE, changeMode = false, ChosenVehicle(VehicleKind.TRAIN), changeKind = true))
         assertEquals(listOf("TRAIN"), savedKinds())
         assertEquals(emptyList<String>(), savedModes())
 
@@ -676,7 +695,7 @@ class TimelineMaterializerTest {
     fun `移動手段と乗り物を自動判定に戻して取り消すと、両方の手直しが戻る`() = runBlocking {
         val start = LocalDate.now(zone).minusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
         val end = start + 30 * 60_000L
-        repository.correctTrip(start, end, TripCorrection(MovementMode.VEHICLE, changeMode = true, VehicleKind.ROAD_VEHICLE, changeKind = true))
+        repository.correctTrip(start, end, TripCorrection(MovementMode.VEHICLE, changeMode = true, ChosenVehicle(VehicleKind.ROAD_VEHICLE), changeKind = true))
 
         val resetId = repository.correctTrip(start, end, TripCorrection(null, changeMode = true, null, changeKind = true))
         assertTrue(db.vehicleKindCorrectionDao().getOverlapping(start, end).isEmpty())
@@ -693,7 +712,7 @@ class TimelineMaterializerTest {
         fun at(minutes: Int) = start + minutes * 60_000L
         suspend fun left() = db.timelineSnapshotDao().getCorrections(0, Long.MAX_VALUE).map { it.startTime to it.endTime } to
                 db.vehicleKindCorrectionDao().getAll().map { it.startTime to it.endTime }
-        val edit = repository.correctTrip(at(0), at(60), TripCorrection(MovementMode.VEHICLE, changeMode = true, VehicleKind.TRAIN, changeKind = true))
+        val edit = repository.correctTrip(at(0), at(60), TripCorrection(MovementMode.VEHICLE, changeMode = true, ChosenVehicle(VehicleKind.TRAIN), changeKind = true))
 
         repository.deleteRecords(at(20), at(30))
         val rest = listOf(at(0) to at(20), at(30) to at(60))

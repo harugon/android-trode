@@ -129,18 +129,18 @@ internal fun modeStyle(mode: MovementMode?, colors: ActivityColors): ActivitySty
 internal fun tripStyle(item: TimelineItem, colors: ActivityColors): ActivityStyle =
     if (item.carrier != null) vehicleStyle(item.mode, item.carrier, null, colors)
     else if (item.inferenceLabel != null) vehicleStyle(item.mode, null, null, colors)
-    else vehicleStyle(item.mode, item.vehicleKind, item.importedDetail, colors)
+    else vehicleStyle(item.mode, item.vehicleKind, item.tripDetail, colors)
 
 /** 移動手段と、分かっていれば乗り物の種類から決める配色とアイコン（[tripStyle] と「ここにいつ来た」の通過の行） */
 internal fun vehicleStyle(
     mode: MovementMode?,
     vehicleKind: VehicleKind?,
-    importedDetail: ImportedTripTypes.Detail?,
+    detail: ImportedTripTypes.Detail?,
     colors: ActivityColors
 ): ActivityStyle {
     val style = modeStyle(mode, colors)
     if (mode != MovementMode.VEHICLE) return style
-    when (importedDetail) {
+    when (detail) {
         ImportedTripTypes.Detail.AIRPLANE -> return style.copy(icon = Icons.Default.Flight)
         ImportedTripTypes.Detail.SHIP -> return style.copy(icon = Icons.Default.DirectionsBoat)
         ImportedTripTypes.Detail.BUS -> return style.copy(icon = Icons.Default.DirectionsBus)
@@ -153,7 +153,7 @@ internal fun vehicleStyle(
         VehicleKind.PLANE -> style.copy(icon = Icons.Default.Flight)
         VehicleKind.SHIP -> style.copy(icon = Icons.Default.DirectionsBoat)
         // 取り込み元の種類（ロープウェイなど）が分かっていれば、決めきれない移動ではない
-        null -> if (importedDetail != null) style else colors.unknownVehicle.style(style.icon)
+        null -> if (detail != null) style else colors.unknownVehicle.style(style.icon)
     }
 }
 
@@ -165,13 +165,13 @@ internal fun vehicleStyle(
 internal fun trackShape(item: TimelineItem): TrackShape = when {
     item.isGap || item.isFlight -> TrackShape.GAP
     item.inferenceLabel != null -> TrackShape.of(item.mode)
-    else -> trackShape(item.mode, item.vehicleKind, item.importedDetail)
+    else -> trackShape(item.mode, item.vehicleKind, item.tripDetail)
 }
 
 /** 移動手段と、分かっていれば乗り物の種類から決める跡の形（色は [vehicleStyle]） */
-internal fun trackShape(mode: MovementMode?, vehicleKind: VehicleKind?, importedDetail: ImportedTripTypes.Detail?): TrackShape =
-    if (importedDetail == ImportedTripTypes.Detail.AIRPLANE) TrackShape.GAP
-    else if (importedDetail == ImportedTripTypes.Detail.BUS || importedDetail == ImportedTripTypes.Detail.MOTORCYCLE) TrackShape.ROAD
+internal fun trackShape(mode: MovementMode?, vehicleKind: VehicleKind?, detail: ImportedTripTypes.Detail?): TrackShape =
+    if (detail == ImportedTripTypes.Detail.AIRPLANE) TrackShape.GAP
+    else if (detail == ImportedTripTypes.Detail.BUS || detail == ImportedTripTypes.Detail.MOTORCYCLE) TrackShape.ROAD
     else TrackShape.of(mode, vehicleKind)
 
 /** 地図の線の形（飛行機は、位置が測れた区間を1本の線にし、途切れた区間だけを点の並びにする） */

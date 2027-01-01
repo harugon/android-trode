@@ -86,8 +86,8 @@
     <string name="still_sending_more">%1$s（続きを送っています）</string>
     <!-- data/local/ActivityEntity.kt -->
     <string name="still">静止</string>
-    <string name="walking">歩行</string>
-    <string name="running">走行</string>
+    <string name="walking">徒歩</string>
+    <string name="running">ランニング</string>
     <string name="cycling">自転車</string>
     <string name="car_train">車/電車</string>
     <string name="unknown">不明</string>
@@ -693,7 +693,7 @@
     <string name="skiing">スキー</string>
     <string name="snowboarding">スノーボード</string>
     <!-- timeline/MovementLines.kt -->
-    <string name="walking_and_running">徒歩・走行</string>
+    <string name="walking_and_running">徒歩・ランニング</string>
     <string name="car_and_train">車・電車</string>
     <!-- timeline/MunicipalityMap.kt -->
     <string name="municipalities_mode">市区町村</string>
@@ -817,6 +817,7 @@
     <string name="fits_your_path_and_stops_better_than">並んで走る「%1$s」より、通った道と停まった駅に合う</string>
     <!-- timeline/TimelineMaterializer.kt -->
     <string name="automatic">自動判定</string>
+    <string name="the_apps_result">アプリの判定</string>
     <string name="the_place_has_been_deleted">場所が削除されています</string>
     <string name="none">なし</string>
     <string name="note_for">%1$s の日のメモ</string>
@@ -901,7 +902,7 @@
     <string name="retry">再試行</string>
     <string name="undone">元に戻しました</string>
     <string name="place_changes_saved">場所の変更を保存しました</string>
-    <string name="set_back_to_automatic">自動判定に戻しました</string>
+    <string name="back_to_the_apps_result">アプリの判定に戻しました</string>
     <string name="changed_to">「%1$s」に直しました</string>
     <string name="travel_mode_changed">移動手段を直しました</string>
     <string name="checking_again_on_the_map">地図で調べ直しています</string>
@@ -937,7 +938,7 @@
     <string name="made_it_part_of_the_trip">移動の一部にしました</string>
     <string name="turned_it_back_into_a_stay">滞在に戻しました</string>
     <string name="stay_merged_into_a_trip_stay">"%1$s　移動の一部にした滞在 → 滞在"</string>
-    <string name="manual_choice_automatic">"%1$s　手動指定（%2$s） → 自動判定"</string>
+    <string name="manual_choice_automatic">"%1$s　手動指定（%2$s） → アプリの判定"</string>
     <string name="stopped_adding_photos">写真の追加をやめました</string>
     <string name="removed_the_photo">写真を外しました</string>
     <string name="photo_shown">"%1$s　写真を表示 → %2$s"</string>
@@ -1119,7 +1120,7 @@
     <string name="share_usage_information">利用状況を送ってもよいですか？</string>
     <string name="to_find_and_fix_what_is_hard_to_use_gaps">使いにくいところや、記録の途切れ・判定の間違いを見つけて直すために、アプリの使われ方を集めています。送り先は Google の Firebase（アナリティクスなど）で、開発者が見ます。送らなくても、すべての機能をそのまま使えます。</string>
     <string name="what_is_sent">送るもの</string>
-    <string name="screens_you_open_and_the_kinds_of">・開いた画面と、使った機能の種類（検索、書き出し、バックアップなど）\n・初回の案内の、どの段階まで進んだか\n・記録が途切れた時間・直した移動・名前の付かなかった滞在の数の範囲（「1〜9」など）と、途切れた理由の種類\n・移動手段を直したときの、直す前の種類（歩行・走行・自転車・乗り物）\n・起動と画面の表示の速さ、施設名や画像を調べる公開サービスとの通信の速さと成否（サービスのホスト名まで）、CPU とメモリの使用量\n・アプリの起動と利用時間、アプリの版、機種、OS の版、言語、おおよその地域（IP アドレスから Google が推定します）\n・このアプリだけで使う、ランダムな ID</string>
+    <string name="screens_you_open_and_the_kinds_of">・開いた画面と、使った機能の種類（検索、書き出し、バックアップなど）\n・初回の案内の、どの段階まで進んだか\n・記録が途切れた時間・直した移動・名前の付かなかった滞在の数の範囲（「1〜9」など）と、途切れた理由の種類\n・移動手段を直したときの、直す前の種類（徒歩・ランニング・自転車・乗り物）\n・起動と画面の表示の速さ、施設名や画像を調べる公開サービスとの通信の速さと成否（サービスのホスト名まで）、CPU とメモリの使用量\n・アプリの起動と利用時間、アプリの版、機種、OS の版、言語、おおよその地域（IP アドレスから Google が推定します）\n・このアプリだけで使う、ランダムな ID</string>
     <string name="what_isnt_sent">送らないもの</string>
     <string name="locations_routes_place_names_addresses">・位置、経路、場所の名前、住所、タイムライン\n・検索した言葉、質問、メモ、タグ、写真\n・広告用の ID（広告には使いません）</string>
     <string name="what_you_receive">受け取るもの</string>
@@ -2058,7 +2059,6 @@
     <string name="confirmed_line">合っていると確かめた路線</string>
     <string name="options_for_this_trip">この移動の操作</string>
     <string name="this_line_is_correct">この路線で合っている</string>
-    <string name="set_back_to_automatic_2">自動の判定に戻す</string>
     <string name="remove_this_trip">この移動を外す</string>
     <string name="same_section_times">・同じ区間%1$s回</string>
     <!-- ui/screens/RestoreRecoveryScreen.kt -->
@@ -2243,14 +2243,13 @@
     <string name="reload">再読み込み</string>
     <string name="back_to_list">一覧に戻る</string>
     <!-- ui/screens/TripModeDialog.kt -->
-    <string name="tell_apart_automatically">%1$s（どちらか自動で見分ける）</string>
-    <string name="you_chose_this_mode_set_back_to">手で直した手段です。「自動判定に戻す」で速度と行動認識・地図による判定に戻せます</string>
-    <string name="this_is_estimated_as_from_trips_on_the">いまは同じ区間の移動から「%1$s」と推定しています。直した手段はこの移動の時間帯に保存され、同じ区間の次の推定にも使います</string>
-    <string name="the_mode_you_choose_is_saved_for_the">直した手段はこの移動の時間帯に保存され、タイムラインを計算し直しても残ります</string>
+    <string name="how_did_you_travel">何で移動しましたか？</string>
+    <string name="use_the_apps_result">アプリの判定に戻す</string>
+    <string name="this_is_the_mode_you_chose">いまは、自分で選んだ手段になっています</string>
+    <string name="this_is_estimated_as_from_trips_on_the">いつもの移動から「%1$s」と推定しています。直すと、次からの推定にも使います</string>
     <string name="check_car_or_train_and_the_route_on_the">電車か車かと経由を地図で調べ直す</string>
-    <string name="turn_back_into_a_stay_automatic">滞在に戻す（自動判定）</string>
+    <string name="turn_back_into_a_stay_automatic">滞在に戻す（アプリの判定）</string>
     <string name="this_wasnt_a_trip_join_with_the_stays">移動ではなかった（前後の滞在と結合）</string>
-    <string name="set_back_to_automatic_3">自動判定に戻す</string>
     <!-- ui/screens/TripProfileChart.kt -->
     <string name="from_to">%1$s。%2$sから%3$s</string>
     <string name="average_2">、平均%1$s</string>
@@ -2268,7 +2267,6 @@
     <string name="was_chosen_automatically_is_it_correct">「%1$s」と自動で決めました。合っていますか？</string>
     <string name="couldnt_decide_between_car_and_train">電車か車か決めきれませんでした</string>
     <string name="you_confirmed_that_you_rode">「%1$s」に乗ったと確かめました</string>
-    <string name="set_back_to_automatic_4">自動に戻す</string>
     <string name="no_rail_line_is_attached_to_this_trip">この移動には、鉄道の路線を付けていません</string>
     <string name="if_you_know_which_line_you_rode_you_can">どの路線に乗ったか分かれば選べます</string>
     <string name="couldnt_decide_which_line_you_rode">どの路線に乗ったか決めきれませんでした</string>
@@ -2303,8 +2301,8 @@
     <string name="photos_taken_during_this_time_that_you">この時間に撮った写真のうち、外したもの</string>
     <string name="what_you_changed">変更した内容</string>
     <string name="review_earlier_changes_and_undo_them">これまでの変更を確かめて、取り消せます</string>
-    <string name="set_back_to_automatic_5">自動判定に戻しますか？</string>
-    <string name="undoes_the_changes_you_made_to_split">%1$s に手で変えた内容（分割・結合・時刻・場所）を取り消して、自動判定の結果に戻します。場所の名前と種別は変わりません。</string>
+    <string name="use_the_apps_result_2">アプリの判定に戻しますか？</string>
+    <string name="undoes_the_changes_you_made_to_split">%1$s に手で変えた内容（分割・結合・時刻・場所）を取り消して、アプリの判定に戻します。場所の名前と種別は変わりません。</string>
     <!-- ui/screens/VisitReviewScreen.kt -->
     <string name="checking_what_to_confirm">確かめることを調べています…</string>
     <string name="marks_it_as_checked_with_the_same_place">場所も時刻も、このままで確認済みにします</string>

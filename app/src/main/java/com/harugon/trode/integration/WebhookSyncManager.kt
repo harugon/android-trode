@@ -12,6 +12,7 @@ import com.harugon.trode.time.today
 import com.harugon.trode.timeline.TimelineEntry
 import com.harugon.trode.timeline.TimelineMaterializer
 import com.harugon.trode.timeline.TimelineRepository
+import com.harugon.trode.timeline.TripTitler
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +78,7 @@ class WebhookSyncManager @Inject constructor(
     private val locationDao: LocationDao,
     private val serviceStateManager: ServiceStateManager,
     private val client: WebhookClient,
+    private val titler: TripTitler,
     private val clock: AppClock
 ) {
     companion object {
@@ -179,6 +181,8 @@ class WebhookSyncManager @Inject constructor(
             val live = if (config.frequency.live) listOf(todayDay) else emptyList()
             materializer.ensureMaterialized((revised + days + live).distinct(), zone)
             val places = timelineRepository.getPlaces()
+            // 移動の名前（modeLabel）は、タイムラインの一覧に出ているものにそろえる
+            val titles = titler.session()
 
             // 1. 場所の一覧（日の本文が参照する場所の名前・種別を、受け取る側で最新にできるよう先に送る）
             val historyRequestedAt = settingsStore.historyRequestedAt()
@@ -195,7 +199,7 @@ class WebhookSyncManager @Inject constructor(
             var sent = 0
             var unchanged = 0
             for (day in revised) {
-                val entries = timelineRepository.buildDay(day.date, places, zone)
+                val entries = titles.title(timelineRepository.buildDay(day.date, places, zone))
                 val content = WebhookPayload.day(day.date, zone, day.start, day.nextDayStart, entries, true, config.detail)
                 val failure = post(config, generation, WebhookPayload.EVENT_DAY, content, zone)
                 if (failure != null) return@body failure
@@ -209,7 +213,7 @@ class WebhookSyncManager @Inject constructor(
             var todayEntries: List<TimelineEntry>? = null
             for (day in days) {
                 val isFinal = day.isFinal(now)
-                val entries = timelineRepository.buildDay(day.date, places, zone)
+                val entries = titles.title(timelineRepository.buildDay(day.date, places, zone))
                 if (day.date == today) todayEntries = entries
                 val content = WebhookPayload.day(day.date, zone, day.start, day.nextDayStart, entries, isFinal, config.detail)
 
@@ -228,7 +232,7 @@ class WebhookSyncManager @Inject constructor(
 
             // 3. 今の状態（日の本文の後に送り、参照する場所が受け取る側に揃っているようにする）
             if (config.frequency.live) {
-                val entries = todayEntries ?: timelineRepository.buildDay(todayDay.date, places, zone)
+                val entries = todayEntries ?: titles.title(timelineRepository.buildDay(todayDay.date, places, zone))
                 val status = WebhookPayload.status(
                     entries,
                     locationDao.getLatestAdoptedLocation(),

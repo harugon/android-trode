@@ -232,7 +232,9 @@ internal fun NoteBubble(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
-    heading: String? = null
+    heading: String? = null,
+    // 吹き出しの色（カードの上に置くときは、カードと見分けられる色にする）
+    color: Color = MaterialTheme.colorScheme.surfaceContainer
 ) {
     val shape = bubbleShape
     Column(
@@ -241,7 +243,7 @@ internal fun NoteBubble(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(color)
             .clickable(onClickLabel = txt(R.string.edit_note), role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {

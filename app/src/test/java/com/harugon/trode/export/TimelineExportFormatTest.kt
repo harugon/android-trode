@@ -105,7 +105,7 @@ class TimelineExportFormatTest {
         assertEquals(4, lines.size)
         assertTrue(lines[1], lines[1].startsWith("滞在,2026-10-05 09:00:00,2026-10-05 10:00:00,60,"))
         assertTrue(lines[1], lines[1].contains("\"Café \"\"A&B\"\" <本店>, 2F\""))
-        assertTrue(lines[2], lines[2].startsWith("移動,") && lines[2].contains(",歩行,"))
+        assertTrue(lines[2], lines[2].startsWith("移動,") && lines[2].contains(",徒歩,"))
         assertTrue(lines[3], lines[3].startsWith("記録なし,"))
         // 列数が全行で揃っている（クオート内のカンマを除く）
         val columnCounts = lines.map { splitCsv(it).size }

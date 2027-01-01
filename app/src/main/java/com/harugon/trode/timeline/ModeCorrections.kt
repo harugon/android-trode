@@ -15,16 +15,16 @@ import kotlin.math.min
  *
  * 隣り合う移動は、次のどちらかなら1つにまとめて表示する。
  * - 同じ修正が当たった（組み直しで1つの移動が分かれた）
- * - どちらも手で直した移動で、直した手段が同じで、時刻が途切れずにつながっている
- *   （徒歩 → 自転車 と分かれた移動を、別々に「車/電車」に直したとき）
+ * - どちらも手で直した移動で、直した手段と乗り物が同じで、時刻が途切れずにつながっている
+ *   （徒歩 → 自転車 と分かれた移動を、別々に「バス」に直したとき）
  *
- * まとめるのは表示だけで、修正の記録（ModeCorrectionEntity）は別々のまま残す。まとめたカードを「自動判定に戻す」・
+ * まとめるのは表示だけで、修正の記録（ModeCorrectionEntity）は別々のまま残す。まとめたカードを「アプリの判定に戻す」・
  * 別の手段に直すと、カードの範囲に重なる修正をまとめて消して（直して）、その前の修正を編集の記録に残すので、
  * 取り消すと元の別々の修正に戻る。
  *
  * 手で直していない移動とは、手段が同じでもまとめない（自動判定で分かれた理由がある移動。推定した移動の表示を消さない）。
  * 間に滞在・記録なしがある移動や、時刻が空いた移動もまとめない（位置のない時間を、つながった移動に見せない）。
- * 飛行機・船に直した移動は、ほかの乗り物に直した移動とまとめない（船を降りてすぐ乗った電車など）。
+ * 違う乗り物に直した移動もまとめない（車を降りてすぐ乗ったバスなど。まとめると、選んだ乗り物がどちらも消える）。
  *
  * 「記録なし」も、ユーザーがその区間そのものを直したときは移動にする（位置が一度も取れなかった船・飛行機など）。
  * 前後の移動を直した修正がたまたま重なっただけなら、記録なしのままにする。
@@ -54,8 +54,8 @@ object ModeCorrections {
     private fun withKinds(entries: List<TimelineEntry>, kinds: List<VehicleKindCorrectionEntity>): List<TimelineEntry> =
         if (kinds.isEmpty()) entries else entries.map { entry ->
             val trip = entry.segment as? TripSegment ?: return@map entry
-            val kind = TripRoutes.correctedKind(kinds, trip.startTime, trip.endTime)
-            if (kind == trip.correctedKind) entry else entry.copy(segment = trip.copy(correctedKind = kind))
+            val vehicle = TripRoutes.correctedVehicle(kinds, trip.startTime, trip.endTime)
+            entry.copy(segment = trip.copy(correctedKind = vehicle?.kind, correctedDetail = vehicle?.detail))
         }
 
     /** ユーザーが移動に直した「記録なし」を、前後の位置を結んだ移動にする（手段は [applyModes] が当てる） */
@@ -96,6 +96,7 @@ object ModeCorrections {
         val result = mutableListOf<TimelineEntry>()
         // 直前の要素に当てはめた修正（移動が続いている間だけ）
         var previous: ModeCorrectionEntity? = null
+        var previousVehicle: ChosenVehicle? = null
         for (entry in entries) {
             val trip = entry.segment as? TripSegment
             val correction = trip?.let { bestMatch(it, corrections) }
@@ -106,24 +107,28 @@ object ModeCorrections {
                 continue
             }
 
-            val corrected = trip.copy(
-                mode = mode, inference = null, isCorrected = true, correctedKind = TripRoutes.correctedKind(kinds, trip.startTime, trip.endTime)
-            )
+            // 乗り物は [withKinds] が、まとめた後の範囲で添える
+            val corrected = trip.copy(mode = mode, inference = null, isCorrected = true)
+            // 組み直しで分かれた短い移動にも、分かれる前に直した乗り物が分かるように、修正の範囲でも探す
+            val vehicle = if (mode != MovementMode.VEHICLE) null
+            else TripRoutes.correctedVehicle(kinds, trip.startTime, trip.endTime)
+                ?: TripRoutes.correctedVehicle(kinds, correction.startTime, correction.endTime)
             // 直前の要素が、手で直した移動のときだけまとめる（previous は直前が直した移動のときだけ入っている）
             val last = (result.lastOrNull()?.segment as? TripSegment)?.takeIf { previous != null }
-            if (last != null && (previous?.correctionId == correction.correctionId || canJoin(last, corrected))) {
+            if (last != null && (previous?.correctionId == correction.correctionId || vehicle == previousVehicle && canJoin(last, corrected))) {
                 result[result.lastIndex] = TimelineEntry(merge(last, corrected))
             } else {
                 result += TimelineEntry(corrected)
             }
             previous = correction
+            previousVehicle = vehicle
         }
         return result
     }
 
-    /** 別々の修正で直した、隣り合う移動をまとめてよいか（同じ手段で、時刻がつながっている） */
+    /** 別々の修正で直した、隣り合う移動をまとめてよいか（同じ手段で、時刻がつながっている。乗り物が同じかは別に見る） */
     private fun canJoin(a: TripSegment, b: TripSegment): Boolean =
-        a.isCorrected && b.isCorrected && a.mode == b.mode && a.craft == b.craft && b.startTime - a.endTime in 0..MAX_JOIN_GAP_MS
+        a.isCorrected && b.isCorrected && a.mode == b.mode && b.startTime - a.endTime in 0..MAX_JOIN_GAP_MS
 
     private fun bestMatch(trip: TripSegment, corrections: List<ModeCorrectionEntity>): ModeCorrectionEntity? =
         corrections

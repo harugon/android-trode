@@ -16,6 +16,7 @@ import com.harugon.trode.timeline.TimelineEntry
 import com.harugon.trode.timeline.TimelineMaterializer
 import com.harugon.trode.timeline.TimelineRepository
 import com.harugon.trode.timeline.TripSegment
+import com.harugon.trode.timeline.TripTitler
 import com.harugon.trode.timeline.VisitSegment
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -96,6 +97,7 @@ class TimelineExportManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val timelineRepository: TimelineRepository,
     private val materializer: TimelineMaterializer,
+    private val titler: TripTitler,
     private val clock: AppClock
 ) {
     companion object {
@@ -201,11 +203,11 @@ class TimelineExportManager @Inject constructor(
     }
 
     /**
-     * 1日分の書き出す区間（日の範囲の外の測位点は除く。TimelineExportFormat.withinRange）
+     * 1日分の書き出す区間（日の範囲の外の測位点は除く。TimelineExportFormat.withinRange。移動には一覧と同じ名前を付ける）
      */
-    private suspend fun entriesOf(day: TimelineDay, places: List<PlaceEntity>, zone: ZoneId): List<TimelineEntry> {
+    private suspend fun entriesOf(day: TimelineDay, places: List<PlaceEntity>, zone: ZoneId, titles: TripTitler.Session): List<TimelineEntry> {
         val resolved = timelineRepository.resolveDay(day.date, zone)
-        return timelineRepository.buildDay(day.date, places, zone)
+        return titles.title(timelineRepository.buildDay(day.date, places, zone))
             .map { TimelineExportFormat.withinRange(it, resolved.start, resolved.end) }
     }
 
@@ -215,6 +217,7 @@ class TimelineExportManager @Inject constructor(
 
     private suspend fun writeGpx(writer: Writer, days: List<TimelineDay>, zone: ZoneId): ExportSummary {
         val places = timelineRepository.getPlaces()
+        val titles = titler.session()
         writer.write(TimelineExportFormat.gpxHeader(clock.millis()))
 
         // GPX 1.1 は wpt（滞在）を trk（移動）より前に置く必要がある。
@@ -226,7 +229,7 @@ class TimelineExportManager @Inject constructor(
         try {
             trackFile.bufferedWriter(Charsets.UTF_8).use { tracks ->
                 for (day in days) {
-                    entriesOf(day, places, zone).forEach { entry ->
+                    entriesOf(day, places, zone, titles).forEach { entry ->
                         TimelineExportFormat.gpxWaypoint(entry, zone)?.let { writer.write(it); visits++ }
                         TimelineExportFormat.gpxTrack(entry, zone)?.let { tracks.write(it); trips++ }
                     }
@@ -243,11 +246,12 @@ class TimelineExportManager @Inject constructor(
 
     private suspend fun writeCsv(writer: Writer, days: List<TimelineDay>, zone: ZoneId): ExportSummary {
         val places = timelineRepository.getPlaces()
+        val titles = titler.session()
         writer.write(TimelineExportFormat.CSV_BOM)
         writer.write(TimelineExportFormat.CSV_HEADER)
         val counter = Counter()
         for (day in days) {
-            entriesOf(day, places, zone).forEach { entry ->
+            entriesOf(day, places, zone, titles).forEach { entry ->
                 writer.write(TimelineExportFormat.csvRow(entry, zone))
                 counter.count(entry)
             }
@@ -261,6 +265,7 @@ class TimelineExportManager @Inject constructor(
      */
     private suspend fun writeJson(writer: Writer, days: List<TimelineDay>, zone: ZoneId): ExportSummary {
         val places = timelineRepository.getPlaces()
+        val titles = titler.session()
         val counter = Counter()
         val referenced = HashSet<Long>()
         val timelineFile = File.createTempFile("json_timeline", ".tmp", context.cacheDir)
@@ -268,7 +273,7 @@ class TimelineExportManager @Inject constructor(
             timelineFile.bufferedWriter(Charsets.UTF_8).use { timeline ->
                 var isFirst = true
                 for (day in days) {
-                    entriesOf(day, places, zone).forEach { entry ->
+                    entriesOf(day, places, zone, titles).forEach { entry ->
                         timeline.write(TimelineExportFormat.jsonEntry(entry, isFirst))
                         isFirst = false
                         counter.count(entry)

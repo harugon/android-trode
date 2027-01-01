@@ -117,14 +117,14 @@ abstract class TripRouteDao {
 }
 
 /**
- * 「車/電車」の移動の乗り物を、ユーザーが手で直したもの（電車・車）
+ * 「車/電車」の移動の乗り物を、ユーザーが手で直したもの（車・バス・電車・飛行機・船）
  *
  * 地図との照合の結果（trip_routes）とは分けて持つ。照合の設定をオフにしても、調べた結果を消しても残す
  * （ユーザーが自分で決めたことなので）。移動手段の修正（mode_corrections）と同じく、時刻の範囲で持ち、
  * 範囲の大半が重なる移動に当てはめる。書き込みは移動手段の修正と1つの編集として行い、取り消せる
  * （TimelineMaterializer.correctTrip）。
  *
- * @property kind VehicleKind の名前
+ * @property kind 乗り物の名前（ChosenVehicle.storedName。VehicleKind の名前か、バスなら BUS）
  */
 @Entity(
     tableName = "vehicle_kind_corrections",

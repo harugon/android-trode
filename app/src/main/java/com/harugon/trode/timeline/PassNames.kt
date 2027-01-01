@@ -29,19 +29,21 @@ class PassNames(
 ) {
     fun of(pass: HerePass): PassName {
         if (pass.mode != MovementMode.VEHICLE) return PassName(pass.mode.label, pass.mode)
-        val sure = TripRoutes.correctedKind(corrections, pass.start, pass.end) ?: pass.craft ?: carLinks.kindOf(pass.start, pass.end)
+        val chosen = TripRoutes.correctedVehicle(corrections, pass.start, pass.end)
+        val sure = chosen?.kind ?: pass.craft ?: carLinks.kindOf(pass.start, pass.end)
         val route = TripRoutes.findRecord(routes, pass.start, pass.end)?.let(TripRoutes::routeOf)
             ?.takeIf { sure == null || it.kind == sure }
         val source = imported.firstOrNull { it.startTime < pass.end && it.endTime > pass.start }
-        // 手段を手で直したら、タイムライン・統計と同じく、取り込み元の種類には戻さない
-        val type = source?.takeIf { !pass.isModeCorrected }?.let { ImportedTripTypes.of(it.sourceType) }?.takeIf { sure == null || it.vehicleKind == sure }
+        // 手段・乗り物を手で直したら、タイムライン・統計と同じく、取り込み元の種類には戻さない
+        val type = source?.takeIf { !pass.isModeCorrected && chosen == null }?.let { ImportedTripTypes.of(it.sourceType) }?.takeIf { sure == null || it.vehicleKind == sure }
         val known = sure ?: route?.kind ?: type?.vehicleKind
         // 取り込んだ移動は、乗り物を取り込み元が決めている（飛行機・船などを電車や車と推定しない）
         val estimated = if (known == null && source == null) estimates[pass.start]?.kind else null
         // 通った路線が1つに決まる電車だけ、路線の名前を出す（乗り換えのある移動は、どの路線で通ったか分からない）
         val line = route?.takeIf { it.kind == VehicleKind.TRAIN }?.names?.singleOrNull()
-        val title = line ?: type?.detail?.label ?: known?.label ?: estimated?.let { txt(R.string.estimated, it.label) } ?: txt(R.string.vehicle)
-        return PassName(title, pass.mode, known ?: estimated, type?.detail)
+        val detail = chosen?.detail ?: type?.detail
+        val title = line ?: detail?.label ?: known?.label ?: estimated?.let { txt(R.string.estimated, it.label) } ?: txt(R.string.vehicle)
+        return PassName(title, pass.mode, known ?: estimated, detail)
     }
 
     companion object {

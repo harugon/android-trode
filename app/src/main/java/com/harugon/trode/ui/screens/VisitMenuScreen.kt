@@ -160,7 +160,7 @@ internal fun VisitMenuScreen(
         editorSection(txt(R.string.what_you_changed))
         entries(
             listOfNotNull(
-                MenuEntry(Icons.Default.Restore, txt(R.string.set_back_to_automatic_3), txt(R.string.undoes_the_changes_you_made_to_this_time)) { confirmReset = true }.takeIf { item.isVisitCorrected },
+                MenuEntry(Icons.Default.Restore, txt(R.string.use_the_apps_result), txt(R.string.undoes_the_changes_you_made_to_this_time)) { confirmReset = true }.takeIf { item.isVisitCorrected },
                 MenuEntry(Icons.Default.History, txt(R.string.edit_history), txt(R.string.review_earlier_changes_and_undo_them), actions.history)
             )
         )
@@ -204,13 +204,13 @@ internal fun ResetVisitDialog(item: TimelineItem, onDismiss: () -> Unit, onReset
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Restore, contentDescription = null) },
-        title = { Text(txt(R.string.set_back_to_automatic_5)) },
+        title = { Text(txt(R.string.use_the_apps_result_2)) },
         text = {
             Text(
                 txt(R.string.undoes_the_changes_you_made_to_split, timeRangeText(item, zone))
             )
         },
-        confirmButton = { TextButton(onClick = onReset) { Text(txt(R.string.set_back_to_automatic_3)) } },
+        confirmButton = { TextButton(onClick = onReset) { Text(txt(R.string.use_the_apps_result)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(txt(R.string.cancel_2)) } }
     )
 }

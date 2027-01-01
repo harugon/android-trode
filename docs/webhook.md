@@ -267,7 +267,7 @@ Google タイムラインから取り込んだだけで、この端末ではま�
        "minutes": 540, "startsBeforeDay": true,
        "placeId": 1, "placeName": "自宅", "category": "HOME", "latitude": 35.681236, "longitude": 139.767125},
       {"type": "trip", "start": "2026-10-05T09:00:00+09:00", "end": "2026-10-05T09:12:00+09:00", "minutes": 12,
-       "mode": "WALKING", "modeLabel": "歩行", "inferred": null, "distanceMeters": 850, "averageSpeedKmh": 4.3,
+       "mode": "WALKING", "modeLabel": "徒歩", "inferred": null, "distanceMeters": 850, "averageSpeedKmh": 4.3,
        "fromPlaceId": 1, "toPlaceId": 2, "path": "_}rtE_mkoYgE?…", "pathPoints": 14},
       {"type": "visit", "start": "2026-10-05T09:12:00+09:00", "end": "2026-10-05T10:00:00+09:00", "minutes": 48,
        "ongoing": true, "placeId": 2, "placeName": "いつものカフェ", "category": "NONE",
@@ -299,6 +299,10 @@ Google タイムラインから取り込んだだけで、この端末ではま�
 - `ongoing`: 今も続いている（`end` はその時点まで）
 - `modeLabel` と、`name`・`placeName` のうち「自宅」「職場」「名称未設定の場所」は、アプリの画面の言語（日本語か英語）で書きます。
   受信側で見分けるときは、言語で変わらない `mode`・`category`・`nameSource` を使ってください
+- `modeLabel` は、送信時点でタイムラインの一覧に出ている名前です。`mode` が `VEHICLE` の移動は、乗り物が分かっていれば「電車」「車」「バス」「地下鉄」など、
+  分からなければ「車/電車」になります。手で直した日は確定版を送り直します。
+  確定版を送った後に、地図で電車か車かが分かっただけの日と、別の日の手直しで推定（「同じ区間の移動から推定」）が変わっただけの日は送り直しません。
+  今の名前にそろえたいときは、設定の「過去の記録を送る」で送り直せます
 - `corrected`: ユーザーが移動手段を手で直した（`mode` はユーザーの指定で、自動判定より確か）
 - `fromPlaceId` / `toPlaceId`: その移動の前後の滞在先（その日の中で見つからなければ `null`）。
   乗り換え（徒歩 → 電車 → 徒歩）はそれぞれの区間に同じ値が入ります

@@ -43,6 +43,7 @@ import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.TimeRange
+import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.timeline.VisitEdit
 import com.harugon.trode.ui.NearbyPoiState
 import com.harugon.trode.ui.NewPlace
@@ -118,16 +119,16 @@ class VisitEditorUiTest {
             compose.onNodeWithText(label).assertHeightIsAtLeast(48.dp).performClick()
         }
         assertEquals(listOf("滞在先", "時刻", "結合", "分割", "移動", "メモ", "履歴"), log)
-        compose.onNodeWithText("自動判定に戻す").assertDoesNotExist()
+        compose.onNodeWithText("アプリの判定に戻す").assertDoesNotExist()
         compose.onNodeWithText("写真を追加").assertDoesNotExist()
 
         // 手で直した滞在だけ、消える内容を確かめてから自動判定に戻せる
         log.clear()
         item = cafe.copy(isVisitCorrected = true, placeId = null, endTime = cafe.startTime + 90_000)
         neighbors = VisitNeighbors(null, null)
-        scrollTo("自動判定に戻す")
-        press("自動判定に戻す")
-        compose.onNodeWithText("自動判定に戻しますか？").assertExists()
+        scrollTo("アプリの判定に戻す")
+        press("アプリの判定に戻す")
+        compose.onNodeWithText("アプリの判定に戻しますか？").assertExists()
         press("キャンセル")
         assertTrue(log.isEmpty())
         for ((label, reason) in listOf(
@@ -817,10 +818,30 @@ class VisitEditorUiTest {
         var item by mutableStateOf(day[1])
         var restored = 0
         show { TripModeDialog(item, onDismiss = {}, onSelect = {}, onRestoreStay = if (item.hasFormerStay) ({ restored++ }) else null) }
-        compose.onNodeWithText("滞在に戻す（自動判定）").assertDoesNotExist()
+        compose.onNodeWithText("滞在に戻す（アプリの判定）").assertDoesNotExist()
         item = day[1].copy(hasFormerStay = true)
         compose.waitForIdle()
-        compose.onNodeWithText("滞在に戻す（自動判定）").performScrollTo().performClick()
+        compose.onNodeWithText("滞在に戻す（アプリの判定）").performScrollTo().performClick()
         assertEquals(1, restored)
+    }
+
+    @Test
+    fun `移動の画面は、一覧に出ている手段が選ばれていて、選び直して保存できる`() {
+        var item by mutableStateOf(day[1].copy(mode = MovementMode.VEHICLE, vehicleKind = VehicleKind.TRAIN, isModeCorrected = false, isVehicleKindCorrected = true))
+        val chosen = mutableListOf<TripModeChoice?>()
+        show { TripModeDialog(item, onDismiss = {}, onSelect = { chosen += it }) }
+        compose.onNodeWithText("電車").assertIsSelected()
+        compose.onNodeWithText("保存").assertIsNotEnabled()
+        compose.onNodeWithText("車").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("電車").assertIsNotSelected()
+        compose.onNodeWithText("保存").assertIsEnabled().performClick()
+        compose.onNodeWithText("アプリの判定に戻す").performScrollTo().performClick()
+        assertEquals(listOf(TripModeChoice(MovementMode.VEHICLE, VehicleKind.ROAD_VEHICLE), null), chosen)
+
+        item = item.copy(startTime = item.startTime + 1, vehicleKind = null, isVehicleKindCorrected = false)
+        compose.waitForIdle()
+        compose.onNodeWithText("電車").assertIsNotSelected()
+        compose.onNodeWithText("保存").assertIsNotEnabled()
+        compose.onNodeWithText("アプリの判定に戻す").assertDoesNotExist()
     }
 }

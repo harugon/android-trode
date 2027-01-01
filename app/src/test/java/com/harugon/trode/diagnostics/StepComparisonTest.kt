@@ -41,7 +41,7 @@ class StepComparisonTest {
 
         val rows = StepComparison.rows(entries, intervals)
 
-        assertEquals(listOf("滞在: いつものカフェ", "移動: 歩行", "記録なし"), rows.map { it.label })
+        assertEquals(listOf("滞在: いつものカフェ", "移動: 徒歩", "記録なし"), rows.map { it.label })
         assertEquals(20.0, rows[0].steps, 0.001)
         assertEquals(1100.0, rows[1].steps, 0.001)
         assertEquals(110.0, rows[1].stepsPerMinute, 0.001)

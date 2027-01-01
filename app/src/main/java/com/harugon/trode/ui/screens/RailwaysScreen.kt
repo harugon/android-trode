@@ -497,7 +497,7 @@ private fun RideRow(network: RailNetwork, ride: RailRide, line: Int, today: Loca
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (!ride.confirmed) DropdownMenuItem(text = { Text(txt(R.string.this_line_is_correct)) }, onClick = { menu = false; actions.onCorrect(ride) })
                 DropdownMenuItem(text = { Text(txt(R.string.edit)) }, onClick = { menu = false; fixing = true })
-                if (ride.confirmed) DropdownMenuItem(text = { Text(txt(R.string.set_back_to_automatic_2)) }, onClick = { menu = false; actions.onAskAgain(ride) })
+                if (ride.confirmed) DropdownMenuItem(text = { Text(txt(R.string.use_the_apps_result)) }, onClick = { menu = false; actions.onAskAgain(ride) })
                 DropdownMenuItem(text = { Text(txt(R.string.remove_this_trip)) }, onClick = { menu = false; actions.onRemove(ride) })
             }
         }

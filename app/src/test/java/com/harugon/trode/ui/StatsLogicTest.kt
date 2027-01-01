@@ -2,6 +2,7 @@ package com.harugon.trode.ui
 
 import com.harugon.trode.data.local.PlaceEntity
 import com.harugon.trode.timeline.DaySummary
+import com.harugon.trode.timeline.ImportedTripTypes
 import com.harugon.trode.timeline.ModeTotal
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.PeriodSummary
@@ -116,9 +117,25 @@ class StatsLogicTest {
             byMode = mapOf(MovementMode.WALKING to ModeTotal(1, 900.0), MovementMode.VEHICLE to ModeTotal(1, 10_000.0))
         )
         val shares = trackShares(summary, listOf(trip(VehicleKind.TRAIN, 6_000.0), trip(null, 4_000.0)))
-        assertEquals(listOf("電車", "車/電車", "歩行"), shares.map { it.label })
+        assertEquals(listOf("電車", "車/電車", "徒歩"), shares.map { it.label })
         assertEquals(listOf(TrackShape.RAIL, TrackShape.VEHICLE, TrackShape.WALK), shares.map { it.shape })
         assertEquals(10_900.0, shares.sumOf { it.meters }, 0.01)
+    }
+
+    @Test
+    fun `距離の帯の名前は一覧と同じで、手で選んだバスや取り込んだ地下鉄も、車や電車と分ける`() {
+        fun trip(meters: Double, kind: VehicleKind? = null, detail: ImportedTripTypes.Detail? = null, mode: MovementMode = MovementMode.VEHICLE) = TimelineItem(
+            kind = TimelineItem.Kind.TRIP, startTime = 0, endTime = 1, mode = mode, vehicleKind = kind, tripDetail = detail, distanceMeters = meters
+        )
+        val items = listOf(
+            trip(6_000.0, VehicleKind.ROAD_VEHICLE), trip(5_000.0, VehicleKind.ROAD_VEHICLE, ImportedTripTypes.Detail.BUS),
+            trip(4_000.0, VehicleKind.TRAIN, ImportedTripTypes.Detail.SUBWAY), trip(3_000.0, detail = ImportedTripTypes.Detail.ROPEWAY), trip(2_000.0),
+            trip(1_000.0, detail = ImportedTripTypes.Detail.WHEELCHAIR, mode = MovementMode.WALKING), trip(900.0, mode = MovementMode.WALKING)
+        )
+        val summary = DaySummary(byMode = items.groupBy { it.mode!! }.mapValues { (_, trips) -> ModeTotal(1, trips.sumOf { it.distanceMeters }) })
+        val shares = trackShares(summary, items)
+        assertEquals(items.map { it.tripTitle }, shares.map { it.label })
+        assertEquals(items.map { it.distanceMeters }, shares.map { it.meters })
     }
 
     @Test

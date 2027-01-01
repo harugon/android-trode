@@ -196,6 +196,47 @@ class ModeCorrectionsTest {
         assertEquals(30 * minute, summary.byGroundMode[MovementMode.VEHICLE]?.durationMs)
     }
 
+    private fun chosen(startMin: Long, endMin: Long, vehicle: ChosenVehicle) =
+        VehicleKindCorrectionEntity(startTime = startMin * minute, endTime = endMin * minute, kind = vehicle.storedName, createdAt = 0)
+
+    private val car = ChosenVehicle(VehicleKind.ROAD_VEHICLE)
+    private val train = ChosenVehicle(VehicleKind.TRAIN)
+
+    /** 10〜20分を [first]、20〜30分を [second] に直した、隣り合う移動の名前（乗り物が分からなければ null） */
+    private fun names(first: ChosenVehicle?, second: ChosenVehicle?): List<String?> {
+        val kinds = listOfNotNull(first?.let { chosen(10, 20, it) }, second?.let { chosen(20, 30, it) })
+        return ModeCorrections.apply(
+            listOf(trip(10, 20, MovementMode.WALKING), trip(20, 30, MovementMode.BICYCLE)),
+            listOf(correction(1, 10, 20, MovementMode.VEHICLE), correction(2, 20, 30, MovementMode.VEHICLE)),
+            kinds
+        ).map { TripTitles.known(it.trip, TripTitles.Evidence(corrections = kinds)) }
+    }
+
+    @Test
+    fun `違う乗り物に直した隣り合う移動はまとめず、選んだ名前を残す`() {
+        assertEquals(listOf("車", "バス"), names(car, ChosenVehicle.BUS))
+        assertEquals(listOf("バス", "車"), names(ChosenVehicle.BUS, car))
+        assertEquals(listOf("車", "電車"), names(car, train))
+        assertEquals("乗り物を選んでいない移動（前の版の「車/電車」）とまとめて、選んだ名前を消さない", listOf(null, "バス"), names(null, ChosenVehicle.BUS))
+    }
+
+    @Test
+    fun `同じ乗り物に直した隣り合う移動は、1つにまとめても選んだ名前が残る`() {
+        assertEquals(listOf("バス"), names(ChosenVehicle.BUS, ChosenVehicle.BUS))
+        assertEquals(listOf("電車"), names(train, train))
+    }
+
+    @Test
+    fun `直した後に細かく分かれた移動も、乗り物ごとにまとめ直す`() {
+        fun rides(second: ChosenVehicle): List<TimelineEntry> = ModeCorrections.apply(
+            listOf(trip(10, 18, MovementMode.VEHICLE), trip(18, 20, MovementMode.WALKING), trip(20, 22, MovementMode.WALKING), trip(22, 30, MovementMode.VEHICLE)),
+            listOf(correction(1, 10, 20, MovementMode.VEHICLE), correction(2, 20, 30, MovementMode.VEHICLE)),
+            listOf(chosen(10, 20, car), chosen(20, 30, second))
+        )
+        assertEquals(listOf(10 * minute to 20 * minute, 20 * minute to 30 * minute), rides(ChosenVehicle.BUS).map { it.trip.startTime to it.trip.endTime })
+        assertEquals(listOf(10 * minute to 30 * minute), rides(car).map { it.trip.startTime to it.trip.endTime })
+    }
+
     @Test
     fun `違う手段に直した移動はまとめない`() {
         val result = ModeCorrections.apply(
