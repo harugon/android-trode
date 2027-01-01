@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.timeline.RecordSource
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.R
@@ -58,7 +59,7 @@ fun StatsScreen(
     onOpenMovie: () -> Unit = {},
     viewModel: StatsViewModel = hiltViewModel(),
     onOpenPlace: (Long) -> Unit = {},
-    onOpenYearRecap: (year: Int) -> Unit = {},
+    onOpenYearRecap: (year: Int, source: RecordSource) -> Unit = { _, _ -> },
     onOpenTrip: (TimelineTarget) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -118,7 +119,10 @@ fun StatsScreen(
                 wide = wide,
                 // 日・週・月・年
                 selector = { StatsPeriodSelector(selected = period, onSelect = viewModel::setPeriod) },
-                recap = recapYear?.let { year -> { YearRecapBanner(year = year, onClick = { onOpenYearRecap(year) }) } },
+                recap = recapYear?.let { year -> { YearRecapBanner(year = year, onClick = {
+                    // 年の統計で見ている方の記録でまとめる
+                    onOpenYearRecap(year, periodState.summary?.source?.takeIf { period == StatsPeriod.YEAR } ?: RecordSource.TRODE)
+                }) } },
                 // 期間の見出し（前・次の期間へ。今の期間でなければ「今日」などで戻れる）
                 header = {
                     StatsPeriodHeader(
@@ -141,6 +145,11 @@ fun StatsScreen(
                         }
                     }
                 } else {
+                    if (summary.otherDays > 0) {
+                        item(key = "source", span = StaggeredGridItemSpan.FullLine) { RecordSourceSelector(summary.source, viewModel::setSource) }
+                    } else if (summary.source == RecordSource.GOOGLE_TIMELINE) {
+                        item(key = "source", span = StaggeredGridItemSpan.FullLine) { ImportedRecordsNote() }
+                    }
                     item(key = "summary") { SummaryCard(summary = summary.total, footnote = periodFootnote(summary.total, summary.recordedDays)) }
                     item(key = "chart") { PeriodDistanceChart(summary) }
                     item(key = "breakdown") {
@@ -160,6 +169,8 @@ fun StatsScreen(
                 }
                 return@StatsGrid
             }
+
+            if (uiState.isImported) item(key = "source", span = StaggeredGridItemSpan.FullLine) { ImportedRecordsNote() }
 
             // 日の合計
             item(key = "summary") {

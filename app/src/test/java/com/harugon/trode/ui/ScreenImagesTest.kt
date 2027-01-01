@@ -1,5 +1,10 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.ui.screens.settings.AppLockCard
+import com.harugon.trode.ui.screens.AppLockCover
+import com.harugon.trode.ui.screens.ImportedRecordsNote
+import com.harugon.trode.ui.screens.RecordSourceSelector
+import com.harugon.trode.timeline.RecordSource
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.foundation.Canvas
@@ -229,15 +234,51 @@ class ScreenImagesTest {
         assertTrue(file.length() > 0)
     }
 
-    private fun shoot(name: String, dark: Boolean, content: @Composable () -> Unit) {
+    private fun shoot(name: String, dark: Boolean, settleMs: Long = 400, content: @Composable () -> Unit) {
         compose.mainClock.autoAdvance = false
         compose.setContent { TrodeTheme(darkTheme = dark, content = content) }
-        compose.mainClock.advanceTimeBy(400)
+        compose.mainClock.advanceTimeBy(settleMs)
         save(name, compose.onRoot().captureToImage().asAndroidBitmap())
     }
 
     @Test
     fun `タイムライン（ライト）`() = shoot("timeline-light", dark = false) { Home(day) }
+
+    /** Google タイムラインから取り込んだ日のタイムラインの見出しと、両方の記録がある期間の統計 */
+    @Test
+    fun `取り込んだ記録の見分け`() = shoot("imported", dark = false) {
+        Surface(Modifier.fillMaxSize()) {
+            TimelineList(items = day, header = {
+                item { RecordSourceSelector(RecordSource.TRODE, onSelect = {}) }
+                item { DaySummaryCard(summary = null, compact = false, items = day) }
+                item { ImportedRecordsNote(Modifier.padding(horizontal = 32.dp, vertical = 8.dp)) }
+            })
+        }
+    }
+
+    @Test
+    fun `アプリのロック（ライト）`() = shoot("app-lock", dark = false, settleMs = 1_500) { AppLockCover(onUnlock = {}) }
+
+    @Test
+    fun `アプリのロック（ダーク）`() = shoot("app-lock-dark", dark = true, settleMs = 1_500) { AppLockCover(onUnlock = {}) }
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w860dp-h400dp-land-xhdpi")
+    fun `アプリのロック（横向き）`() = shoot("app-lock-land", dark = false, settleMs = 1_500) { AppLockCover(onUnlock = {}) }
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w320dp-h568dp-xhdpi", fontScale = 2f)
+    fun `アプリのロック（狭い画面・大きな文字）`() = shoot("app-lock-large-text", dark = false, settleMs = 1_500) { AppLockCover(onUnlock = {}) }
+
+    @Test
+    fun `アプリのロックの設定`() = shoot("app-lock-setting", dark = false) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                AppLockCard(enabled = true, canLock = true, onChange = {})
+                AppLockCard(enabled = false, canLock = false, onChange = {})
+            }
+        }
+    }
 
     @Test
     fun `タイムライン（ダーク）`() = shoot("timeline-dark", dark = true) { Home(day) }

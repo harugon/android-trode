@@ -103,16 +103,17 @@ class RouteWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entry = EntryPointAccessors.fromApplication(context.applicationContext, StatusWidget.WidgetEntryPoint::class.java)
         val startedAt = refreshes.value
-        val initial = load(entry)
+        val initial = load(entry, entry.appLock().enabled.value)
         provideContent {
             // 表示中に描き直しを頼まれたら、記録の状態・今日の移動・場所名の設定を読み直す
             val requested by refreshes.collectAsState()
-            val shown by produceState(initial, requested) {
-                if (requested != startedAt) value = load(entry)
+            val concealed by entry.appLock().enabled.collectAsState()
+            val shown by produceState(initial, requested, concealed) {
+                if (requested != startedAt || value.content.concealed != concealed) value = load(entry, concealed)
             }
             RouteWidgetTheme {
                 RouteWidgetBody(
-                    shown.content,
+                    if (concealed) shown.content.conceal() else shown.content,
                     shown.sketch,
                     onClick = actionStartActivity(AppLinks.intent(context, AppDestination.TIMELINE))
                 )
@@ -123,12 +124,11 @@ class RouteWidget : GlanceAppWidget() {
     /** ウィジェットに描く中身（記録の状態と今日の要約、経路の図） */
     private class Shown(val content: WidgetContent, val sketch: RouteSketch)
 
-    private suspend fun load(entry: StatusWidget.WidgetEntryPoint): Shown {
+    /** ロックのために隠すなら、今日の記録は読まない（すぐに描ける） */
+    private suspend fun load(entry: StatusWidget.WidgetEntryPoint, concealed: Boolean): Shown {
         val clock = entry.clock()
         val zone = clock.zone()
-        val repository = entry.timelineRepository()
-        val day = runCatching { repository.today(zone) }.getOrElse { clock.today(zone) }
-        val entries = runCatching { repository.buildDay(day, repository.getPlaces(), zone) }.getOrDefault(emptyList())
+        val entries = if (concealed) emptyList() else todayEntries(entry)
         val content = WidgetContents.of(
             entries = entries,
             snapshot = entry.serviceStateManager().currentStatus(),
@@ -136,7 +136,7 @@ class RouteWidget : GlanceAppWidget() {
             zone = zone,
             showPlaceNames = entry.widgetSettingsStore().showPlaceNames.value
         )
-        return Shown(content, RouteSketches.of(entries))
+        return Shown(if (concealed) content.conceal() else content, RouteSketches.of(entries))
     }
 
     /** ウィジェットの選択画面のプレビュー（架空の形と数字。実際の位置・履歴は出さない） */
@@ -164,7 +164,7 @@ class RouteWidgetSchedule(private val minIntervalMs: Long = MIN_INTERVAL_MS) {
     private var renderedKey: Any? = null
 
     /**
-     * @param key 描いた内容の目印（記録の状態と日付）。変わったら間隔にかかわらず描く
+     * @param key 描いた内容の目印（記録の状態と日付、ロックのために隠したか）。変わったら間隔にかかわらず描く
      *   （日付が変わったのに昨日の経路を出し続けたり、記録の停止・測位の異常が遅れて出たりしないように）
      */
     fun shouldRender(key: Any, now: Long, force: Boolean): Boolean =
@@ -204,7 +204,9 @@ fun RouteWidgetBody(content: WidgetContent, sketch: RouteSketch, onClick: Action
         .padding(horizontal = RouteWidgetLayout.SIDE_PADDING.dp, vertical = padding.dp)
     if (onClick != null) modifier = modifier.clickable(onClick)
     Column(modifier = modifier) {
-        if (stacked) {
+        if (content.concealed) {
+            StatusLine(content)
+        } else if (stacked) {
             // 幅が狭い・文字が大きいときは、記録の状態と今日の要約を2段にする（横に並べると状態の文字が切れる）
             StatusLine(content)
             DaySummaryLine(content)
@@ -217,9 +219,9 @@ fun RouteWidgetBody(content: WidgetContent, sketch: RouteSketch, onClick: Action
         }
         Spacer(GlanceModifier.height(WidgetLayouts.ROW_GAP.dp))
         Box(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) {
-            if (sketch.isEmpty || imageWidth < MIN_IMAGE_DP || imageHeight < MIN_IMAGE_DP) {
+            if (content.concealed || sketch.isEmpty || imageWidth < MIN_IMAGE_DP || imageHeight < MIN_IMAGE_DP) {
                 Text(
-                    if (sketch.isEmpty) txt(R.string.no_trips_yet_today) else content.headline,
+                    if (sketch.isEmpty && !content.concealed) txt(R.string.no_trips_yet_today) else content.headline,
                     style = TextStyle(fontSize = WidgetLayouts.DETAIL_SP.sp, color = GlanceTheme.colors.onSurfaceVariant),
                     maxLines = 2
                 )

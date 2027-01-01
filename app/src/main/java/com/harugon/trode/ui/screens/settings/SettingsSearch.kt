@@ -52,6 +52,7 @@ private val settingsIndex by localized {
         SettingsResult(txt(R.string.delete_data), DATA, txt(R.string.erase_remove_everything_all), SettingsCategory.DELETE_ROUTE),
         SettingsResult(txt(R.string.send_with_webhook), WEBHOOK, txt(R.string.automatic_send_server)),
         SettingsResult(txt(R.string.webhook_settings_and_history), SettingsSection.WEBHOOK_OPTIONS, txt(R.string.url_signature_secret_destination)),
+        SettingsResult(txt(R.string.lock_trode), PRIVACY, txt(R.string.app_lock_search_words)),
         SettingsResult(txt(R.string.permissions_and_what_is_sent_out_2), PRIVACY, txt(R.string.location_physical_activity_photos_access)),
         SettingsResult(ANALYTICS_TITLE, PRIVACY, txt(R.string.analytics_measurement_google_firebase)),
         SettingsResult(txt(R.string.privacy_policy), PRIVACY, txt(R.string.personal_information), Routes.PRIVACY),

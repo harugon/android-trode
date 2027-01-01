@@ -104,6 +104,10 @@ interface ImportedSegmentDao {
     )
     fun observeBetween(start: Long, end: Long): Flow<List<ImportedSegmentEntity>>
 
+    /** [start]〜[end] に始まる区間の、始まりの時刻（区間は日の区切りで切ってあるので、どの日を取り込んだかが分かる） */
+    @Query("SELECT startTime FROM imported_segments WHERE startTime BETWEEN :start AND :end")
+    suspend fun getStartTimesBetween(start: Long, end: Long): List<Long>
+
     /** 取り込んだ移動すべて（「ここにいつ来た」の通過の行に、取り込み元の種類を出す） */
     @Query("SELECT * FROM imported_segments WHERE kind = 'TRIP' ORDER BY startTime")
     suspend fun getAllTrips(): List<ImportedSegmentEntity>

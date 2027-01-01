@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.harugon.trode.timeline.RecordSource
 import com.harugon.trode.timeline.YearRecap
 import com.harugon.trode.ui.theme.TrodeTheme
 import org.junit.Rule
@@ -61,6 +62,14 @@ class YearRecapScreenUiTest {
         }
         compose.onNodeWithText("数字を共有").assertExists()
         compose.onNodeWithText("共有するのは距離・場所の数・記録した日数だけです。場所の名前や住所は含めません。").assertExists()
+    }
+
+    @Test
+    fun `どちらの記録のまとめかを、最初のカードに書く`() {
+        compose.setContent {
+            TrodeTheme(darkTheme = false) { RecapPager(YearRecapSamples.recap(), {}, RecordSource.GOOGLE_TIMELINE, otherDays = 3) }
+        }
+        compose.onNodeWithText("Google タイムラインから取り込んだ記録です。Trode で記録した3日は含めていません").assertExists()
     }
 }
 

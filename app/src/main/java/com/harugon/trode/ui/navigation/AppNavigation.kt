@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.navigation
 
+import com.harugon.trode.timeline.RecordSource
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.foundation.layout.Arrangement
@@ -155,7 +156,7 @@ object Routes {
     const val PRIVACY = "privacy"
     const val ONBOARDING = "onboarding"
     const val MOVIE = "movie"
-    const val YEAR_RECAP = "recap/{${YearRecapViewModel.ARG_YEAR}}"
+    const val YEAR_RECAP = "recap/{${YearRecapViewModel.ARG_YEAR}}?${YearRecapViewModel.ARG_SOURCE}={${YearRecapViewModel.ARG_SOURCE}}"
 
     const val HERE = "here/{${HereViewModel.ARG_LATITUDE}}/{${HereViewModel.ARG_LONGITUDE}}"
 
@@ -166,7 +167,7 @@ object Routes {
     private fun coordinate(value: Double) = String.format(java.util.Locale.ROOT, "%.5f", value)
 
     fun place(placeId: Long) = "place/$placeId"
-    fun yearRecap(year: Int) = "recap/$year"
+    fun yearRecap(year: Int, source: RecordSource) = "recap/$year?${YearRecapViewModel.ARG_SOURCE}=${source.name}"
 }
 
 val bottomNavItems = listOf(
@@ -508,12 +509,15 @@ private fun AppNavHost(
                 onOpenMovie = { navController.navigate(Routes.MOVIE) },
                 onOpenTrip = openDay,
                 onOpenPlace = { navController.navigate(Routes.place(it)) },
-                onOpenYearRecap = { navController.navigate(Routes.yearRecap(it)) }
+                onOpenYearRecap = { year, source -> navController.navigate(Routes.yearRecap(year, source)) }
             )
         }
         composable(
             Routes.YEAR_RECAP,
-            arguments = listOf(navArgument(YearRecapViewModel.ARG_YEAR) { type = NavType.IntType })
+            arguments = listOf(
+                navArgument(YearRecapViewModel.ARG_YEAR) { type = NavType.IntType },
+                navArgument(YearRecapViewModel.ARG_SOURCE) { defaultValue = RecordSource.TRODE.name }
+            )
         ) {
             YearRecapScreen(
                 onBack = { navController.popBackStack() },

@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.timeline.RecordSource
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.R
 import com.harugon.trode.i18n.monthText
@@ -120,7 +121,7 @@ fun YearRecapScreen(
                     TextButton(onClick = viewModel::load) { Text(txt(R.string.again)) }
                 }
                 is YearRecapUiState.Ready -> if (s.recap.hasData) {
-                    RecapPager(s.recap, onOpenPlace)
+                    RecapPager(s.recap, onOpenPlace, s.source, s.otherDays)
                 } else {
                     Text(
                         txt(R.string.no_records_for_yet, s.recap.year),
@@ -138,15 +139,21 @@ fun YearRecapScreen(
 private const val RECAP_PAGE_MAX_WIDTH_DP = 640f
 
 @Composable
-internal fun RecapPager(recap: YearRecap, onOpenPlace: (Long) -> Unit) {
+internal fun RecapPager(
+    recap: YearRecap,
+    onOpenPlace: (Long) -> Unit,
+    source: RecordSource = RecordSource.TRODE,
+    otherDays: Int = 0
+) {
+    val sourceNote = YearRecapText.sourceNote(source, otherDays)
     val pages: List<@Composable () -> Unit> = listOf(
-        { IntroPage(recap) },
+        { IntroPage(recap, sourceNote) },
         { DistancePage(recap) },
         { ModesPage(recap) },
         { PlacesPage(recap, onOpenPlace) },
         { FavoritesPage(recap, onOpenPlace) },
         { RecordsPage(recap) },
-        { SummaryPage(recap) }
+        { SummaryPage(recap, sourceNote) }
     )
     val pagerState = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
@@ -281,7 +288,7 @@ private fun Modifier.clickableRow(onClick: () -> Unit): Modifier =
 // ── 各カード ──
 
 @Composable
-private fun IntroPage(recap: YearRecap) {
+private fun IntroPage(recap: YearRecap, sourceNote: String?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -294,6 +301,10 @@ private fun IntroPage(recap: YearRecap) {
         Text(txt(R.string.your_year_of_travel), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
         Caption(txtCount(R.plurals.looking_back_on_days_of_records, recap.recordedDays, recap.recordedDays))
+        sourceNote?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
         Spacer(Modifier.height(48.dp))
         Text(txt(R.string.swipe_left_or_right), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -504,7 +515,7 @@ private fun RecordsPage(recap: YearRecap) {
 }
 
 @Composable
-private fun SummaryPage(recap: YearRecap) {
+private fun SummaryPage(recap: YearRecap, sourceNote: String?) {
     val context = LocalContext.current
     PageTitle(Icons.Default.AutoAwesome, txt(R.string.in_review, recap.year))
     LabeledValue(txt(R.string.distance_traveled_3), "${YearRecapText.km(recap.total.distanceMeters)} km")
@@ -518,7 +529,7 @@ private fun SummaryPage(recap: YearRecap) {
         onClick = {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, YearRecapText.shareText(recap))
+                putExtra(Intent.EXTRA_TEXT, YearRecapText.shareText(recap, sourceNote))
             }
             context.startActivity(Intent.createChooser(send, txt(R.string.share_in_review, recap.year)))
         },
@@ -531,7 +542,7 @@ private fun SummaryPage(recap: YearRecap) {
     }
     Spacer(Modifier.height(8.dp))
     Text(
-        txt(R.string.only_distances_the_number_of_places_and),
+        txt(if (sourceNote == null) R.string.only_distances_the_number_of_places_and else R.string.only_numbers_and_record_source_are_shared),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

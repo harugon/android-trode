@@ -1,5 +1,8 @@
 package com.harugon.trode
 
+import com.harugon.trode.ui.screens.AppLockGate
+import com.harugon.trode.ui.screens.AppLockScreen
+import com.harugon.trode.lock.AppLock
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -108,6 +111,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var regionPacks: RegionPacks
 
+    @Inject
+    lateinit var appLock: AppLock
+
     /** 画面を出す（画面が今の時刻・タイムゾーンを読む時計を渡す） */
     private fun setAppContent(content: @Composable () -> Unit) = setContent {
         CompositionLocalProvider(LocalAppClock provides clock, LocalAnalytics provides analytics::track, content = content)
@@ -182,6 +188,9 @@ class MainActivity : ComponentActivity() {
         // すでに記録している（この案内より前から使っている）なら、初回の案内は出さない（設定から開ける）
         if (!onboardingStore.done.value && serviceStateManager.isServiceEnabled.value) onboardingStore.setDone(true)
 
+        // ロックを使うなら、アプリの切り替え画面にも中身を出さない（スクリーンショットは撮れるまま）
+        lifecycleScope.launch { appLock.enabled.collect { setRecentsScreenshotEnabled(!it) } }
+
         setAppContent {
             val appearance by appearanceStore.appearance.collectAsStateWithLifecycle()
             val dark = when (appearance.themeMode) {
@@ -190,60 +199,79 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
             TrodeTheme(darkTheme = dark, dynamicColor = appearance.dynamicColor) {
-                // 何よりも先に、利用状況を送ってよいかを聞く（前から使っている人にも一度だけ）
-                val analyticsConsent by analytics.consent.collectAsStateWithLifecycle()
-                if (analytics.shouldAsk(analyticsConsent)) {
-                    AnalyticsConsentScreen(onAnswer = analytics::answer)
-                    return@TrodeTheme
-                }
+                val locked by appLock.locked.collectAsStateWithLifecycle()
+                AppLockGate(locked, lockScreen = { AppLockScreen(onUnlock = ::onUnlocked) }) {
+                    // 何よりも先に、利用状況を送ってよいかを聞く（前から使っている人にも一度だけ）
+                    val analyticsConsent by analytics.consent.collectAsStateWithLifecycle()
+                    if (analytics.shouldAsk(analyticsConsent)) {
+                        AnalyticsConsentScreen(onAnswer = analytics::answer)
+                        return@AppLockGate
+                    }
 
-                val onboardingDone by onboardingStore.done.collectAsStateWithLifecycle()
-                if (!onboardingDone) {
-                    // 初回は、記録を途切れさせないための設定を順番に案内する
-                    OnboardingScreen(
-                        onFinish = { healthIssues = recordingHealthMonitor.warningsToShow(showing = false) },
-                        firstRun = true
-                    )
-                    return@TrodeTheme
-                }
+                    val onboardingDone by onboardingStore.done.collectAsStateWithLifecycle()
+                    if (!onboardingDone) {
+                        // 初回は、記録を途切れさせないための設定を順番に案内する
+                        OnboardingScreen(
+                            onFinish = { healthIssues = recordingHealthMonitor.warningsToShow(showing = false) },
+                            firstRun = true
+                        )
+                        return@AppLockGate
+                    }
 
-                // 地図のスタイルは、メインの地図・移動のカードの地図のどこでも同じものを使う
-                val mapSettings by mapSettingsStore.settings.collectAsStateWithLifecycle()
-                CompositionLocalProvider(LocalMapSettings provides mapSettings.copy(dark = dark && appearance.darkMap)) {
-                    // Bottom Navigationを含むメインナビゲーション
-                    AppNavigation(
-                        destination = pendingDestination,
-                        onDestinationOpened = { pendingDestination = null }
-                    )
-                }
+                    // 地図のスタイルは、メインの地図・移動のカードの地図のどこでも同じものを使う
+                    val mapSettings by mapSettingsStore.settings.collectAsStateWithLifecycle()
+                    CompositionLocalProvider(LocalMapSettings provides mapSettings.copy(dark = dark && appearance.darkMap)) {
+                        // Bottom Navigationを含むメインナビゲーション
+                        AppNavigation(
+                            destination = pendingDestination,
+                            onDestinationOpened = { pendingDestination = null }
+                        )
+                    }
 
-                if (healthIssues.isNotEmpty()) {
-                    RecordingHealthDialog(
-                        issues = healthIssues,
-                        onOpenSettings = ::openSettings,
-                        onAcknowledge = {
-                            recordingHealthMonitor.acknowledge(healthIssues)
-                            healthIssues = emptyList()
-                        }
-                    )
-                } else {
-                    regionSuggestion?.let { suggestion ->
-                        RegionSuggestionDialog(
-                            suggestion = suggestion,
-                            metered = regionPacks.isMetered,
-                            onAccept = { chosen, allowMetered ->
-                                regionAdvisor.accept(suggestion, chosen, allowMetered)
-                                regionSuggestion = null
-                            },
-                            onDecline = {
-                                regionAdvisor.answered(suggestion)
-                                regionSuggestion = null
+                    if (healthIssues.isNotEmpty()) {
+                        RecordingHealthDialog(
+                            issues = healthIssues,
+                            onOpenSettings = ::openSettings,
+                            onAcknowledge = {
+                                recordingHealthMonitor.acknowledge(healthIssues)
+                                healthIssues = emptyList()
                             }
                         )
+                    } else {
+                        regionSuggestion?.let { suggestion ->
+                            RegionSuggestionDialog(
+                                suggestion = suggestion,
+                                metered = regionPacks.isMetered,
+                                onAccept = { chosen, allowMetered ->
+                                    regionAdvisor.accept(suggestion, chosen, allowMetered)
+                                    regionSuggestion = null
+                                },
+                                onDecline = {
+                                    regionAdvisor.answered(suggestion)
+                                    regionSuggestion = null
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!recoveryMode) appLock.onEnter()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!recoveryMode) appLock.onLeave()
+    }
+
+    /** ロックを外した（ロックの画面に重ねないよう待たせていた案内を、ここで出す） */
+    private fun onUnlocked() {
+        appLock.unlock()
+        if (onboardingStore.done.value && healthIssues.isEmpty()) checkPrompts()
     }
 
     /** 開いている間に通知・ウィジェットから開かれた（SINGLE_TOP なので作り直さず、ここで画面を切り替える） */
@@ -271,7 +299,7 @@ class MainActivity : ComponentActivity() {
         if (onboardingStore.done.value) {
             healthIssues = recordingHealthMonitor.warningsToShow(showing = healthIssues.isNotEmpty())
             // 記録を止める設定の警告を出している間は重ねない（次に開いたときに確かめる）
-            if (healthIssues.isEmpty()) checkPrompts()
+            if (healthIssues.isEmpty() && !appLock.locked.value) checkPrompts()
         }
     }
 

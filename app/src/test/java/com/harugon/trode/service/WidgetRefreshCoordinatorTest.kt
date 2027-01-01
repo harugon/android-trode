@@ -48,4 +48,19 @@ class WidgetRefreshCoordinatorTest {
         assertTrue(coordinator.refresh(key, now = 3 * minute, force = false))
         assertEquals(3, attempts)
     }
+
+    @Test
+    fun `アプリのロックをオンにして描けなければ、記録の状態が同じでも、隠せるまで描き直す`() = runBlocking {
+        var succeed = true
+        val coordinator = WidgetRefreshCoordinator { succeed }
+        assertTrue(coordinator.refresh(key, now = 0L, force = false))
+
+        val concealed = key.copy(concealed = true)
+        succeed = false
+        assertFalse(coordinator.refresh(concealed, now = 2 * minute, force = true))
+        assertFalse(coordinator.refresh(concealed, now = 3 * minute, force = false))
+        succeed = true
+        assertTrue(coordinator.refresh(concealed, now = 4 * minute, force = false))
+        assertFalse("隠せた後は描かない", coordinator.refresh(concealed, now = 6 * minute, force = false))
+    }
 }

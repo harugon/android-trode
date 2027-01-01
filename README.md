@@ -29,6 +29,7 @@ An automatic location timeline for Android. Trode records where you go and where
 - **Easy to correct**: Change the travel mode, or the time, place and boundaries of a stay, at any time. Your corrections are kept even when a day is analyzed again.
 - **Look back**: Replay a day, see daily, weekly, monthly and yearly stats and a year in review, and color in the countries you visited. For Japan, you can also color in municipalities and the railways you rode. Asking about your history in everyday words works only in Japanese.
 - **Take your data with you**: Export to GPX, CSV or JSON, back up and restore, send data to your own server with [webhooks](docs/webhook.md) (in Japanese), and import your Google Maps Timeline.
+- **Keep it to yourself**: You can have the app ask for your fingerprint, face or screen lock when it opens. This is off by default and doesn't encrypt your records.
 
 <p align="center">
   <img src="docs/images/edit-menu-en.webp" width="260" alt="Edit stay: choose whether to fix the place, fix the time, or add a note or photos. A made-up day">

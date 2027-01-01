@@ -60,11 +60,12 @@ These are saved only on your device and aren't sent out, except for "What is sen
 - Reading Wi-Fi status and scanning (you can turn this off in settings): to record access points seen during stays and changes in the connected Wi-Fi, used to choose places and detect leaving
 - Notifications: to show that recording is on and to tell you when it may be interrupted
 - Photos (only if turned on in settings): to place photos on the timeline by the time they were taken. The location in photos isn't read
+- Biometrics (only if you turn on "Lock the app"): to check that it's you when the app opens. Your device does the check, and your fingerprint and face data never reach this app
 - Installing apps (only if you use automatic updates): to install new versions of this app. No other apps are installed
 
 ## Backup
 
-Files created with "Backup and restore" contain your records and settings (not Webhook destinations and secrets or the Mapbox token). You choose where they are saved, and this app never sends them anywhere by itself. If you connect to Dropbox, they are sent only to the app's own folder in your Dropbox (Apps/Trode); other files aren't seen. Dropbox authorization is kept only on your device. Nothing is included in Android's cloud backup. When you move to a new device with device-to-device transfer, your records and settings are moved (not Webhook destinations and secrets, the Mapbox token, Dropbox authorization, the automatic backup location, Wi-Fi records, or your consent to share usage information and crash reports).
+Files created with "Backup and restore" contain your records and settings (not Webhook destinations and secrets or the Mapbox token). They aren't encrypted. You choose where they are saved, and this app never sends them anywhere by itself. If you connect to Dropbox, they are sent only to the app's own folder in your Dropbox (Apps/Trode); other files aren't seen. Dropbox authorization is kept only on your device. Nothing is included in Android's cloud backup. When you move to a new device with device-to-device transfer, your records and settings are moved (not Webhook destinations and secrets, the Mapbox token, Dropbox authorization, the automatic backup location, Wi-Fi records, the app lock setting, or your consent to share usage information and crash reports).
 
 ## Delete
 

@@ -29,6 +29,8 @@
         <!-- 自動バックアップの保存先（フォルダへの権限は端末ごと）・アプリの終了の理由の取り込み位置 -->
         <exclude domain="sharedpref" path="backup_settings.xml"/>
         <exclude domain="sharedpref" path="recording_events.xml"/>
+        <!-- アプリのロック。端末の指紋・顔・画面ロックで開けるので、使うかは端末ごとに決める -->
+        <exclude domain="sharedpref" path="app_lock.xml"/>
         <!-- 利用状況を送る同意と、計測用の ID・未送信の分。新しい端末では、もう一度聞く -->
         <exclude domain="sharedpref" path="analytics_consent.xml"/>
         <exclude domain="sharedpref" path="com.google.android.gms.measurement.prefs.xml"/>
