@@ -168,6 +168,13 @@ fun BackupScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            item {
+                Text(
+                    txt(R.string.backups_arent_encrypted),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             item { SettingsSectionHeader(txt(R.string.manual)) }
             item {
                 SettingsCard {

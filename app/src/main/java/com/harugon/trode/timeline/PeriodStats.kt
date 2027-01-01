@@ -67,7 +67,11 @@ data class PeriodSummary(
     /** 場所の種類ごとの滞在（時間の長い順。種類が分かる場所だけ） */
     val kinds: List<PeriodKind> = emptyList(),
     /** 1週間の過ごし方（曜日×時刻。タイムゾーンを渡したときだけ） */
-    val week: WeekPattern? = null
+    val week: WeekPattern? = null,
+    /** どちらの記録を集計したか（Trode の記録と取り込んだ記録は足し合わせない。RecordSources） */
+    val source: RecordSource = RecordSource.TRODE,
+    /** 期間の中で、集計に入れていないもう片方の記録がある日の数 */
+    val otherDays: Int = 0
 )
 
 /**

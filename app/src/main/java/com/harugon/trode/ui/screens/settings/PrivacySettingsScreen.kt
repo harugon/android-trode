@@ -1,5 +1,7 @@
 package com.harugon.trode.ui.screens.settings
 
+import com.harugon.trode.lock.DeviceAuth
+import com.harugon.trode.lock.AuthResult
 import android.Manifest
 import com.harugon.trode.BuildConfig
 import com.harugon.trode.R
@@ -49,8 +51,11 @@ internal fun PrivacySettingsScreen(
         if (custom != null && custom.hosts.isEmpty()) txt(R.string.cm_local)
         else txt(R.string.gets_maps_of_the_area_shown_from, custom?.hosts?.joinToString() ?: map.label)
     }
+    val appLock by viewModel.appLockEnabled.collectAsStateWithLifecycle()
+    var canLock by remember { mutableStateOf(viewModel.canUseAppLock()) }
     var permissions by remember { mutableStateOf("") }
     LifecycleResumeEffect(context) {
+        canLock = viewModel.canUseAppLock()
         val background = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         val location = when {
@@ -80,6 +85,19 @@ internal fun PrivacySettingsScreen(
                     Icons.Default.PrivacyTip, txt(R.string.privacy_policy), txt(R.string.what_is_saved_what_is_sent_and_how_to),
                     { onNavigate(Routes.PRIVACY) }
                 )
+            }
+        }
+        item { SettingsSectionHeader(txt(R.string.app_lock)) }
+        item {
+            AppLockCard(appLock, canLock) { enable ->
+                if (!canLock) {
+                    viewModel.setAppLockEnabled(false)
+                } else {
+                    // 入れるときも外すときも、本人かを確かめてから変える（開いたまま渡した相手に外されない）
+                    DeviceAuth.show(context, txt(if (enable) R.string.turn_on_app_lock else R.string.turn_off_app_lock)) { result ->
+                        if (result == AuthResult.OK) viewModel.setAppLockEnabled(enable)
+                    }
+                }
             }
         }
         item { SettingsSectionHeader(txt(R.string.what_is_sent_out_2)) }
@@ -143,5 +161,22 @@ internal fun PrivacySettingsScreen(
             }
         }
         item { SettingsFootnote(txt(R.string.even_when_automatic_lookup_is_off)) }
+    }
+}
+
+/**
+ * @param canLock 端末に画面ロックがあるか。なければオンにはできない（オンのまま画面ロックをなくしたときは、オフにだけできる）
+ */
+@Composable
+internal fun AppLockCard(enabled: Boolean, canLock: Boolean, onChange: (Boolean) -> Unit) {
+    SettingsCard {
+        SettingsToggleItem(
+            Icons.Default.Lock, txt(R.string.lock_trode),
+            if (canLock) txt(R.string.app_lock_description) else txt(R.string.app_lock_needs_screen_lock),
+            checked = enabled,
+            onCheckedChange = onChange,
+            enabled = canLock || enabled
+        )
+        SettingsFootnote(txt(R.string.app_lock_limits))
     }
 }

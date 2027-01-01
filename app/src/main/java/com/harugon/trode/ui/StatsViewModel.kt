@@ -1,5 +1,6 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.timeline.RecordSource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harugon.trode.data.local.PlaceEntity
@@ -41,6 +42,7 @@ import javax.inject.Inject
  *
  * @property date 表示している日（前後の日へ移れる。最初は今日）
  * @property today 今日（年間のまとめの案内・「今日に戻る」を出すかに使う）
+ * @property isImported Google タイムラインから取り込んだ日か
  * @property places その日に滞在した場所（滞在時間の長い順、上位 [StatsViewModel.TOP_PLACES] 件）
  */
 data class StatsUiState(
@@ -49,7 +51,8 @@ data class StatsUiState(
     val summary: DaySummary = DaySummary(),
     val places: List<PlaceTime> = emptyList(),
     val trips: List<TripSegment> = emptyList(),
-    val day: TimelineDay? = null
+    val day: TimelineDay? = null,
+    val isImported: Boolean = false
 ) {
     val isToday: Boolean get() = date == today
 }
@@ -182,7 +185,8 @@ class StatsViewModel @Inject constructor(
                     summary = DaySummaries.of(entries, day.nextDayStart),
                     places = placeTimes(DaySummaries.forStats(entries, day.nextDayStart)),
                     trips = entries.mapNotNull { it.segment as? TripSegment },
-                    day = day
+                    day = day,
+                    isImported = timelineRepository.isImported(day)
                 )
             }
         }
@@ -230,6 +234,13 @@ class StatsViewModel @Inject constructor(
         _anchor.value = null
     }
 
+    private val _source = MutableStateFlow(RecordSource.TRODE)
+
+    /** Trode の記録と取り込んだ記録の両方がある期間で、どちらを集計するか（足し合わせない） */
+    fun setSource(source: RecordSource) {
+        _source.value = source
+    }
+
     /**
      * 週・月・年の統計
      *
@@ -245,7 +256,8 @@ class StatsViewModel @Inject constructor(
             if (period == StatsPeriod.DAY) return@flatMapLatest flowOf(base)
             val end = minOf(last, today)
             timelineRepository.observeStatsChanges(first, end, LIVE_RECALC_INTERVAL_MS)
-                .mapLatest { base.copy(summary = timelineRepository.periodSummary(period, first, end)) }
+                .combine(_source) { _, source -> source }
+                .mapLatest { source -> base.copy(summary = timelineRepository.periodSummary(period, first, end, source)) }
                 .onStart { emit(base) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), clock.today().let { PeriodUiState(anchor = it, first = it, last = it) })

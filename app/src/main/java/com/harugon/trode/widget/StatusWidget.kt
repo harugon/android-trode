@@ -1,5 +1,8 @@
 package com.harugon.trode.widget
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import com.harugon.trode.lock.AppLock
 import android.content.Context
 import android.util.Log
 import androidx.glance.GlanceId
@@ -42,6 +45,7 @@ class StatusWidget : GlanceAppWidget() {
         fun timelineRepository(): TimelineRepository
         fun serviceStateManager(): ServiceStateManager
         fun widgetSettingsStore(): WidgetSettingsStore
+        fun appLock(): AppLock
         fun clock(): AppClock
     }
 
@@ -121,9 +125,11 @@ class StatusWidget : GlanceAppWidget() {
             showPlaceNames = entry.widgetSettingsStore().showPlaceNames.value
         )
         provideContent {
+            // 表示中にロックの設定を変えたら、読み直しを待たずに隠す・戻す
+            val concealed by entry.appLock().enabled.collectAsState()
             StatusWidgetTheme {
                 StatusWidgetBody(
-                    content,
+                    if (concealed) content.conceal() else content,
                     onClick = actionStartActivity(AppLinks.intent(context, content.destination)),
                     onRefresh = actionRunCallback<RefreshWidgetAction>()
                 )

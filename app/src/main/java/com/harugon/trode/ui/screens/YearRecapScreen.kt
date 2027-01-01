@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.timeline.RecordSource
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.R
 import com.harugon.trode.i18n.monthText
@@ -120,7 +121,7 @@ fun YearRecapScreen(
                     TextButton(onClick = viewModel::load) { Text(txt(R.string.again)) }
                 }
                 is YearRecapUiState.Ready -> if (s.recap.hasData) {
-                    RecapPager(s.recap, onOpenPlace)
+                    RecapPager(s.recap, onOpenPlace, s.source, s.otherDays)
                 } else {
                     Text(
                         txt(R.string.no_records_for_yet, s.recap.year),
@@ -138,9 +139,14 @@ fun YearRecapScreen(
 private const val RECAP_PAGE_MAX_WIDTH_DP = 640f
 
 @Composable
-internal fun RecapPager(recap: YearRecap, onOpenPlace: (Long) -> Unit) {
+internal fun RecapPager(
+    recap: YearRecap,
+    onOpenPlace: (Long) -> Unit,
+    source: RecordSource = RecordSource.TRODE,
+    otherDays: Int = 0
+) {
     val pages: List<@Composable () -> Unit> = listOf(
-        { IntroPage(recap) },
+        { IntroPage(recap, recapSourceNote(source, otherDays)) },
         { DistancePage(recap) },
         { ModesPage(recap) },
         { PlacesPage(recap, onOpenPlace) },
@@ -280,8 +286,15 @@ private fun Modifier.clickableRow(onClick: () -> Unit): Modifier =
 
 // ── 各カード ──
 
+/** どちらの記録のまとめか（取り込んだ記録がない年は、何も書かない） */
+internal fun recapSourceNote(source: RecordSource, otherDays: Int): String? = when {
+    source == RecordSource.GOOGLE_TIMELINE -> txt(R.string.records_imported_from_google_timeline)
+    otherDays > 0 -> txtCount(R.plurals.imported_days_not_included, otherDays, otherDays)
+    else -> null
+}
+
 @Composable
-private fun IntroPage(recap: YearRecap) {
+private fun IntroPage(recap: YearRecap, sourceNote: String?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -294,6 +307,10 @@ private fun IntroPage(recap: YearRecap) {
         Text(txt(R.string.your_year_of_travel), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
         Caption(txtCount(R.plurals.looking_back_on_days_of_records, recap.recordedDays, recap.recordedDays))
+        sourceNote?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
         Spacer(Modifier.height(48.dp))
         Text(txt(R.string.swipe_left_or_right), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

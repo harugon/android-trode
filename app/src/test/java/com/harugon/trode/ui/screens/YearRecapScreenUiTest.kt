@@ -4,8 +4,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.harugon.trode.timeline.RecordSource
 import com.harugon.trode.timeline.YearRecap
 import com.harugon.trode.ui.theme.TrodeTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +63,13 @@ class YearRecapScreenUiTest {
         }
         compose.onNodeWithText("数字を共有").assertExists()
         compose.onNodeWithText("共有するのは距離・場所の数・記録した日数だけです。場所の名前や住所は含めません。").assertExists()
+    }
+
+    @Test
+    fun `取り込んだ記録があるときだけ、どちらのまとめかを書く`() {
+        assertEquals(null, recapSourceNote(RecordSource.TRODE, otherDays = 0))
+        assertEquals("Google タイムラインから取り込んだ12日は含めていません", recapSourceNote(RecordSource.TRODE, otherDays = 12))
+        assertEquals("Google タイムラインから取り込んだ記録です", recapSourceNote(RecordSource.GOOGLE_TIMELINE, otherDays = 3))
     }
 }
 

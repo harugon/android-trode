@@ -110,9 +110,10 @@ class RouteWidget : GlanceAppWidget() {
             val shown by produceState(initial, requested) {
                 if (requested != startedAt) value = load(entry)
             }
+            val concealed by entry.appLock().enabled.collectAsState()
             RouteWidgetTheme {
                 RouteWidgetBody(
-                    shown.content,
+                    if (concealed) shown.content.conceal() else shown.content,
                     shown.sketch,
                     onClick = actionStartActivity(AppLinks.intent(context, AppDestination.TIMELINE))
                 )
@@ -204,7 +205,9 @@ fun RouteWidgetBody(content: WidgetContent, sketch: RouteSketch, onClick: Action
         .padding(horizontal = RouteWidgetLayout.SIDE_PADDING.dp, vertical = padding.dp)
     if (onClick != null) modifier = modifier.clickable(onClick)
     Column(modifier = modifier) {
-        if (stacked) {
+        if (content.concealed) {
+            StatusLine(content)
+        } else if (stacked) {
             // 幅が狭い・文字が大きいときは、記録の状態と今日の要約を2段にする（横に並べると状態の文字が切れる）
             StatusLine(content)
             DaySummaryLine(content)
@@ -217,9 +220,9 @@ fun RouteWidgetBody(content: WidgetContent, sketch: RouteSketch, onClick: Action
         }
         Spacer(GlanceModifier.height(WidgetLayouts.ROW_GAP.dp))
         Box(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) {
-            if (sketch.isEmpty || imageWidth < MIN_IMAGE_DP || imageHeight < MIN_IMAGE_DP) {
+            if (content.concealed || sketch.isEmpty || imageWidth < MIN_IMAGE_DP || imageHeight < MIN_IMAGE_DP) {
                 Text(
-                    if (sketch.isEmpty) txt(R.string.no_trips_yet_today) else content.headline,
+                    if (sketch.isEmpty && !content.concealed) txt(R.string.no_trips_yet_today) else content.headline,
                     style = TextStyle(fontSize = WidgetLayouts.DETAIL_SP.sp, color = GlanceTheme.colors.onSurfaceVariant),
                     maxLines = 2
                 )

@@ -76,6 +76,7 @@ fun NotificationSettingsScreen(
     onBack: (() -> Unit)?
 ) {
     val showWidgetPlaceNames by viewModel.showWidgetPlaceNames.collectAsStateWithLifecycle()
+    val appLock by viewModel.appLockEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
     SettingsScaffold(SettingsCategory.NOTIFICATIONS.title, onBack, rememberSettingsSnackbar(viewModel.messages)) {
         item {
@@ -101,9 +102,13 @@ fun NotificationSettingsScreen(
                 SettingsToggleItem(
                     icon = Icons.Default.Widgets,
                     title = txt(R.string.show_place_names_in_widgets),
-                    subtitle = if (showWidgetPlaceNames) txt(R.string.shows_the_name_of_the_place_where_you)
-                    else txt(R.string.shows_only_staying_without_the_place),
-                    checked = showWidgetPlaceNames,
+                    subtitle = when {
+                        appLock -> txt(R.string.hidden_while_app_lock_is_on)
+                        showWidgetPlaceNames -> txt(R.string.shows_the_name_of_the_place_where_you)
+                        else -> txt(R.string.shows_only_staying_without_the_place)
+                    },
+                    checked = showWidgetPlaceNames && !appLock,
+                    enabled = !appLock,
                     onCheckedChange = viewModel::setShowWidgetPlaceNames
                 )
             }

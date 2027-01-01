@@ -194,4 +194,27 @@ class WidgetContentsTest {
         assertEquals("カフェに滞在中", content(walkThenCafe, recording = true, lastFixAt = at(89), now = at(90)).singleLine)
         assertEquals("測位が古い", content(walkThenCafe, recording = true, lastFixAt = at(30), now = at(90)).singleLine)
     }
+
+    @Test
+    fun `アプリのロックを使うときは、場所・移動・今日の要約を隠し、記録の状態だけを出す`() {
+        val hidden = content(walkThenCafe, recording = true, lastFixAt = at(89), now = at(90)).conceal()
+        assertEquals("記録中", hidden.statusText)
+        assertEquals("記録中", hidden.singleLine)
+        assertEquals("アプリを開いて確認", hidden.headline)
+        assertEquals(WidgetActivity.NONE, hidden.activity)
+        assertEquals("", hidden.distance + hidden.places)
+        // 直す操作が要ることは、隠さずに知らせる
+        val problem = content(walkThenCafe, recording = true, lastFixAt = at(30), now = at(90))
+        assertEquals(problem.statusDetail, problem.conceal().statusDetail)
+        assertEquals(problem.destination, problem.conceal().destination)
+    }
+
+    @Test
+    fun `隠しているときは、どの大きさでも今日の要約の場所を空けない`() {
+        for (width in listOf(WidgetLayouts.COMPACT_WIDTH, WidgetLayouts.WIDE_WIDTH)) {
+            for (height in listOf(WidgetLayouts.COMPACT_HEIGHT, WidgetLayouts.DETAILED_HEIGHT, WidgetLayouts.DETAILED_TALL_HEIGHT)) {
+                assertFalse(WidgetLayouts.plan(width, height, 1f, hasDetail = true, hasStats = false).showStats)
+            }
+        }
+    }
 }

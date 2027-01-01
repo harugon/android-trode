@@ -36,6 +36,9 @@
     <!-- 通知 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- アプリのロック（設定でオンにしたときだけ、指紋・顔か端末の画面ロックで確かめる。許可を求める画面は出ない） -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <!-- 端末起動後の自動復旧（BootReceiver用） -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

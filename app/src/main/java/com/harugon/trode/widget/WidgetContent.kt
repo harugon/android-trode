@@ -37,6 +37,7 @@ enum class WidgetActivity { STAY, MOVE, NONE }
  * @property distance 今日の移動距離（例: 2.5km）
  * @property places 今日の訪問場所の数（例: 3か所）
  * @property lastFix 最後に位置が届いた時刻（例: 最終測位 15:42）。届いていなければ null
+ * @property concealed アプリのロックのために、今いる場所・移動・今日の要約を隠しているか（[conceal]）
  * @property destination タップで開くアプリの画面（直す操作が要るときは記録の設定、それ以外はタイムライン）
  */
 data class WidgetContent(
@@ -49,7 +50,8 @@ data class WidgetContent(
     val distance: String,
     val places: String,
     val lastFix: String?,
-    val destination: AppDestination = destinationOf(status)
+    val destination: AppDestination = destinationOf(status),
+    val concealed: Boolean = false
 ) {
     /** 表示の強さ（色を変える。注意と警告で色を分ける） */
     val tone: RecordingStatus.Tone get() = status.tone
@@ -61,7 +63,17 @@ data class WidgetContent(
     val today: String get() = txt(R.string.today_traveled, distance, places)
 
     /** 1行しか出せないときの文言（問題があれば状態、なければ今いる場所・移動の様子） */
-    val singleLine: String get() = if (status == RecordingStatus.RECORDING) headline else statusText
+    val singleLine: String get() = if (status == RecordingStatus.RECORDING && !concealed) headline else statusText
+
+    /** 記録の状態だけを残す（アプリにロックをかけても、ホーム画面から行動が分かってしまわないように） */
+    fun conceal(): WidgetContent = copy(
+        activity = WidgetActivity.NONE,
+        mode = null,
+        headline = txt(R.string.open_the_app_to_view),
+        distance = "",
+        places = "",
+        concealed = true
+    )
 
     companion object {
         /**
@@ -244,7 +256,7 @@ object WidgetLayouts {
     /** 1行の高さ（文字の大きさに対する比） */
     private const val LINE_HEIGHT = 1.15f
 
-    fun plan(widthDp: Float, heightDp: Float, fontScale: Float, hasDetail: Boolean): WidgetLayoutPlan {
+    fun plan(widthDp: Float, heightDp: Float, fontScale: Float, hasDetail: Boolean, hasStats: Boolean = true): WidgetLayoutPlan {
         fun line(sp: Float) = sp * fontScale * LINE_HEIGHT
         val wide = widthDp >= WIDE_WIDTH
 
@@ -253,7 +265,7 @@ object WidgetLayouts {
             val twoLineHeight = line(STATUS_SP) + line(COMPACT_HEADLINE_SP)
             val twoLines = available >= twoLineHeight
             // 要約は2行（距離・場所数）なので、2行出せるときだけ
-            val showStats = wide && twoLines && line(14f) + line(11f) <= available
+            val showStats = hasStats && wide && twoLines && line(14f) + line(11f) <= available
             // 1行でも入らない（文字がとても大きい）ときは、入る大きさまで小さくする
             val singleLineSp = (available / (fontScale * LINE_HEIGHT))
                 .let { kotlin.math.floor(it) }
@@ -284,7 +296,7 @@ object WidgetLayouts {
         val stats = maxOf(line(STAT_LABEL_SP) + line(STAT_VALUE_SP), REFRESH_TOUCH)
 
         val showDetail = hasDetail && topText + middle(1, detail = true) <= available
-        val showStats = topText + middle(1, showDetail) + stats <= available
+        val showStats = hasStats && topText + middle(1, showDetail) + stats <= available
         // 要約を出すなら、ボタンは要約の行に置く。出さないなら、入れば1段目に置く
         val refresh = when {
             showStats -> RefreshPlacement.BOTTOM

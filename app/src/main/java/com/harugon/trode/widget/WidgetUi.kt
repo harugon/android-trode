@@ -88,7 +88,7 @@ object WidgetSizes {
 fun StatusWidgetBody(content: WidgetContent, onClick: Action?, onRefresh: Action? = null) {
     val size = LocalSize.current
     val fontScale = LocalContext.current.resources.configuration.fontScale
-    val plan = WidgetLayouts.plan(size.width.value, size.height.value, fontScale, hasDetail = content.statusDetail != null)
+    val plan = WidgetLayouts.plan(size.width.value, size.height.value, fontScale, hasDetail = content.statusDetail != null, hasStats = !content.concealed)
     var modifier = GlanceModifier
         .fillMaxSize()
         // システムのウィジェットの背景として扱わせ、角丸を端末（ランチャー）の角丸に合わせる
@@ -338,5 +338,5 @@ private fun activityIcon(content: WidgetContent): Int = when (content.activity) 
         MovementMode.VEHICLE -> R.drawable.ic_widget_car
         MovementMode.WALKING, null -> R.drawable.ic_widget_walk
     }
-    WidgetActivity.NONE -> R.drawable.ic_widget_searching
+    WidgetActivity.NONE -> if (content.concealed) R.drawable.ic_widget_lock else R.drawable.ic_widget_searching
 }

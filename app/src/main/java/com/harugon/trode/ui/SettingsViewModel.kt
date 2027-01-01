@@ -1,5 +1,6 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.lock.AppLock
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
@@ -77,6 +78,7 @@ class SettingsViewModel @Inject constructor(
     private val wifiTrialStore: WifiTrialStore,
     private val widgetSettingsStore: WidgetSettingsStore,
     private val recordingStatusUpdater: RecordingStatusUpdater,
+    private val appLock: AppLock,
     private val tripRouteNamer: TripRouteNamer,
     private val fsqPlacesStore: FsqPlacesStore,
     private val regionPacks: RegionPacks,
@@ -92,6 +94,18 @@ class SettingsViewModel @Inject constructor(
         recordingStatusUpdater.onStatusChecked(force = true, reason = txt(R.string.widget_settings))
     }
 
+    /** アプリを開くときに本人かを確かめるか */
+    val appLockEnabled: StateFlow<Boolean> = appLock.enabled
+
+    /** 端末に画面ロックがあるか（なければアプリのロックを使えない） */
+    fun canUseAppLock(): Boolean = appLock.isDeviceSecure()
+
+    /** 本人と確かめた後に呼ぶ */
+    fun setAppLockEnabled(enabled: Boolean) {
+        appLock.setEnabled(enabled)
+        // ウィジェットの今いる場所・経路も、すぐに隠す・戻す
+        recordingStatusUpdater.onStatusChecked(force = true, reason = txt(R.string.widget_settings))
+    }
 
     /** 表示の設定（テーマ・壁紙の色・地図の暗さ） */
     val appearance: StateFlow<Appearance> = appearanceStore.appearance

@@ -1,5 +1,6 @@
 package com.harugon.trode.ui.screens
 
+import com.harugon.trode.timeline.RecordSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
@@ -88,6 +90,45 @@ fun StatsPeriodSelector(selected: StatsPeriod, onSelect: (StatsPeriod) -> Unit) 
                 }
             ) { Text(period.label, maxLines = 1) }
         }
+    }
+}
+
+/** Trode の記録と取り込んだ記録の両方がある期間で、どちらを見るかの切り替え（足し合わせた数字は出さない） */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun RecordSourceSelector(selected: RecordSource, onSelect: (RecordSource) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+    ) {
+        RecordSource.entries.forEach { source ->
+            ToggleButton(
+                checked = source == selected,
+                onCheckedChange = { checked -> if (checked) onSelect(source) },
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                shapes = if (source == RecordSource.entries.first()) ButtonGroupDefaults.connectedLeadingButtonShapes()
+                else ButtonGroupDefaults.connectedTrailingButtonShapes()
+            ) {
+                Text(
+                    when (source) {
+                        RecordSource.TRODE -> txt(R.string.recorded_by_trode)
+                        RecordSource.GOOGLE_TIMELINE -> txt(R.string.google_timeline)
+                    },
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** 見ているのが Google タイムラインから取り込んだ記録だと知らせる1行（タイムラインの1日・統計で使う） */
+@Composable
+internal fun ImportedRecordsNote(modifier: Modifier = Modifier) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        Icon(Icons.Default.History, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(txt(R.string.records_imported_from_google_timeline), style = MaterialTheme.typography.bodySmall, color = color)
     }
 }
 

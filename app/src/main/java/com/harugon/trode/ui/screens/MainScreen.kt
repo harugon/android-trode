@@ -546,6 +546,11 @@ fun MainScreen(
                         )
                     }
 
+                    // 取り込んだ日（1日の中身は、Trode の記録か取り込んだ記録のどちらかだけなので、1件ずつには書かない）
+                    if (timelineItems.any { it.isImported }) {
+                        item(key = "header:imported") { ImportedRecordsNote(Modifier.padding(horizontal = 32.dp, vertical = 8.dp)) }
+                    }
+
                     // 自動の判定のうち、確かめてほしいもの（記録の途切れは、一覧のその時刻に理由つきで出る）
                     val quality = qualityCounts?.takeIf { it.first == shownDate }?.second.orEmpty()
                     if (quality.isNotEmpty()) {

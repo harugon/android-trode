@@ -1,5 +1,6 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.timeline.RecordSource
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -24,14 +25,22 @@ import javax.inject.Inject
  */
 sealed interface YearRecapUiState {
     data object Loading : YearRecapUiState
-    data class Ready(val recap: YearRecap) : YearRecapUiState
+    /**
+     * @property source どちらの記録をまとめたか（Trode の記録と取り込んだ記録は足し合わせない）
+     * @property otherDays まとめに入れていない、もう片方の記録がある日の数
+     */
+    data class Ready(
+        val recap: YearRecap,
+        val source: RecordSource = RecordSource.TRODE,
+        val otherDays: Int = 0
+    ) : YearRecapUiState
     data object Failed : YearRecapUiState
 }
 
 /**
  * 年間のまとめの ViewModel
  *
- * 1月1日から、今年なら今日まで（過ぎた年なら12月31日まで）を、統計と同じ daysForStats で読んで集計する。
+ * 1月1日から、今年なら今日まで（過ぎた年なら12月31日まで）を、統計と同じ日ごとの区間（sourcedDaysForStats）で読んで集計する。
  * 開いたときに1回だけ集計する（まとめを見ている間に記録が増えても作り直さない。めくっている途中で数字が変わらないように）。
  */
 @HiltViewModel
@@ -43,10 +52,15 @@ class YearRecapViewModel @Inject constructor(
 
     companion object {
         const val ARG_YEAR = "year"
+        const val ARG_SOURCE = "source"
         private const val TAG = "YearRecapViewModel"
     }
 
     val year: Int = savedStateHandle.get<Int>(ARG_YEAR) ?: clock.today().year
+
+    /** 両方の記録がある年に、どちらをまとめるか（統計で選んでいた方） */
+    private val preferred: RecordSource =
+        RecordSource.entries.find { it.name == savedStateHandle.get<String>(ARG_SOURCE) } ?: RecordSource.TRODE
 
     private val _state = MutableStateFlow<YearRecapUiState>(YearRecapUiState.Loading)
     val state: StateFlow<YearRecapUiState> = _state.asStateFlow()
@@ -65,14 +79,14 @@ class YearRecapViewModel @Inject constructor(
                 val first = LocalDate.of(year, 1, 1)
                 val last = minOf(LocalDate.of(year, 12, 31), today)
                 val yearStart = timelineRepository.resolveDay(first, zone).start
-                val recap = if (last.isBefore(first)) {
-                    YearRecaps.summarize(year, emptyList(), emptyMap(), yearStart)
+                if (last.isBefore(first)) {
+                    YearRecapUiState.Ready(YearRecaps.summarize(year, emptyList(), emptyMap(), yearStart))
                 } else {
-                    val days = timelineRepository.daysForStats(first, last)
+                    val sourced = timelineRepository.sourcedDaysForStats(first, last, preferred)
                     val firstVisits = timelineRepository.placeFirstVisitTimes()
-                    withContext(Dispatchers.Default) { YearRecaps.summarize(year, days, firstVisits, yearStart) }
+                    val recap = withContext(Dispatchers.Default) { YearRecaps.summarize(year, sourced.days, firstVisits, yearStart) }
+                    YearRecapUiState.Ready(recap, sourced.source, sourced.otherDays)
                 }
-                YearRecapUiState.Ready(recap)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

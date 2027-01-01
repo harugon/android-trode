@@ -570,11 +570,38 @@ class TimelineRepository @Inject constructor(
     fun observeImportedSegments(start: Long, end: Long): Flow<List<ImportedSegmentEntity>> =
         importedSegmentDao.observeBetween(start, end).distinctUntilChanged()
 
-    suspend fun periodSummary(period: StatsPeriod, first: LocalDate, last: LocalDate): PeriodSummary {
-        val days = resolvedStatsDays(first, last).map { (day, entries) ->
-            day.date to DaySummaries.forStats(entries, day.nextDayStart)
+    /** [day] が取り込んだ日か（1日の中身は、Trode の記録か取り込んだ区間のどちらかだけ） */
+    suspend fun isImported(day: TimelineDay): Boolean =
+        importedSegmentDao.getStartTimesBetween(day.start, day.end).isNotEmpty()
+
+    /** [daysForStats] を、Trode の記録か取り込んだ記録のどちらかに絞ったもの（両方あれば [preferred]） */
+    suspend fun sourcedDaysForStats(first: LocalDate, last: LocalDate, preferred: RecordSource): SourcedDays =
+        sourced(resolvedStatsDays(first, last), preferred) { _, entries -> entries }
+
+    /** @param preferred Trode の記録と取り込んだ記録の両方があるときに、集計する方（足し合わせない） */
+    suspend fun periodSummary(
+        period: StatsPeriod,
+        first: LocalDate,
+        last: LocalDate,
+        preferred: RecordSource = RecordSource.TRODE
+    ): PeriodSummary {
+        val sourced = sourced(resolvedStatsDays(first, last), preferred) { day, entries ->
+            DaySummaries.forStats(entries, day.nextDayStart)
         }
-        return PeriodStats.summarize(period, days, clock.zone())
+        return PeriodStats.summarize(period, sourced.days, clock.zone()).copy(source = sourced.source, otherDays = sourced.otherDays)
+    }
+
+    private suspend fun sourced(
+        resolved: List<Pair<TimelineDay, List<TimelineEntry>>>,
+        preferred: RecordSource,
+        transform: (TimelineDay, List<TimelineEntry>) -> List<TimelineEntry>
+    ): SourcedDays {
+        val starts = importedSegmentDao.getStartTimesBetween(resolved.minOf { it.first.start }, resolved.maxOf { it.first.end }).sorted()
+        val imported = resolved.map { it.first }.filter { day ->
+            val next = starts.binarySearch(day.start).let { if (it >= 0) it else -it - 1 }
+            next < starts.size && starts[next] <= day.end
+        }.mapTo(mutableSetOf()) { it.date }
+        return RecordSources.pick(resolved.map { (day, entries) -> day.date to transform(day, entries) }, imported, preferred)
     }
 
     private suspend fun resolvedStatsDays(first: LocalDate, last: LocalDate): List<Pair<TimelineDay, List<TimelineEntry>>> {

@@ -1,5 +1,11 @@
 package com.harugon.trode.ui
 
+import com.harugon.trode.ui.screens.settings.AppLockCard
+import com.harugon.trode.ui.screens.AppLockScreen
+import com.harugon.trode.ui.screens.ImportedRecordsNote
+import com.harugon.trode.ui.screens.RecordSourceSelector
+import com.harugon.trode.timeline.RecordSource
+import android.os.CancellationSignal
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.foundation.Canvas
@@ -238,6 +244,31 @@ class ScreenImagesTest {
 
     @Test
     fun `タイムライン（ライト）`() = shoot("timeline-light", dark = false) { Home(day) }
+
+    /** Google タイムラインから取り込んだ日のタイムラインの見出しと、両方の記録がある期間の統計 */
+    @Test
+    fun `取り込んだ記録の見分け`() = shoot("imported", dark = false) {
+        Surface(Modifier.fillMaxSize()) {
+            TimelineList(items = day, header = {
+                item { RecordSourceSelector(RecordSource.TRODE, onSelect = {}) }
+                item { DaySummaryCard(summary = null, compact = false, items = day) }
+                item { ImportedRecordsNote(Modifier.padding(horizontal = 32.dp, vertical = 8.dp)) }
+            })
+        }
+    }
+
+    @Test
+    fun `アプリのロック`() = shoot("app-lock", dark = false) { AppLockScreen(onUnlock = {}, authenticate = { _, _, _ -> CancellationSignal() }) }
+
+    @Test
+    fun `アプリのロックの設定`() = shoot("app-lock-setting", dark = false) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                AppLockCard(enabled = true, canLock = true, onChange = {})
+                AppLockCard(enabled = false, canLock = false, onChange = {})
+            }
+        }
+    }
 
     @Test
     fun `タイムライン（ダーク）`() = shoot("timeline-dark", dark = true) { Home(day) }
