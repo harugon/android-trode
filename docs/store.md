@@ -18,11 +18,12 @@
 
 ## スクリーンショット
 
-GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュレーターで日本語と英語の画面を撮り、見出しと端末の枠を付ける。手で動かしたときだけ撮り、リリースやプルリクエストでは動かない。画像はリポジトリにコミットしない。
+GitHub Actions の「Store screenshots」（`screenshots.yml`）が、エミュレーターで日本語と英語の画面を撮り、見出しと端末の枠を付ける。手で動かしたときだけ撮り、リリースやプルリクエストでは動かない。Play Console に上げる大きさの画像は、リポジトリにコミットしない。
 
 1. 変えたブランチを push する
 2. Actions →「Store screenshots」→「Run workflow」でそのブランチを選ぶ
 3. 実行のページの Artifacts から `store-screenshots-ja-JP` と `store-screenshots-en-US` をダウンロードし（30日で消える）、中の画像を Play Console に上げる
+4. README の上に並べている画像も入れ替える。720×1280 の WebP に縮めて、`docs/images/store-<名前>.webp`（英語は `store-<名前>-en.webp`）に置く。枚数や見出しを変えたら、`README.md` と `README.ja.md` の並びと alt も直す
 
 「Run workflow」は、このワークフローが `main` に入ってから使える。
 

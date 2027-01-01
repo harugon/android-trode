@@ -14,6 +14,14 @@
 **[APK をダウンロード](https://github.com/harugon/android-trode/releases/latest)** ・ Android 15 以上 ・ Google Play 開発者サービスが必要
 
 <p align="center">
+  <img src="docs/images/store-timeline.webp" width="19%" alt="1日が、地図になる。通った道といた場所を、自動でタイムラインに。架空の記録">
+  <img src="docs/images/store-route.webp" width="19%" alt="遠出の道のりも、ひと目で。移動した距離と時間を、地図と一緒に。架空の記録">
+  <img src="docs/images/store-replay.webp" width="19%" alt="あの道を、もう一度走る。ナビの視点で、移動をリプレイ。架空の記録">
+  <img src="docs/images/store-cinema.webp" width="19%" alt="移動が、映像になる。「シネマ」で、旅を空から振り返る。架空の記録">
+  <img src="docs/images/store-municipalities.webp" width="19%" alt="行った街が、塗られていく。立ち寄った街も、通過した街も。架空の記録">
+</p>
+
+<p align="center">
   <img src="docs/images/timeline-light.webp" width="260" alt="タイムライン（ライト）。架空の1日">
   <img src="docs/images/timeline-dark.webp" width="260" alt="タイムライン（ダーク）。架空の1日">
 </p>
