@@ -1,6 +1,7 @@
 package com.harugon.trode.timeline
 
 import com.harugon.trode.data.local.LocationEntity
+import com.harugon.trode.data.local.VehicleKindCorrectionEntity
 import com.harugon.trode.data.local.VisitCorrectionEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -57,6 +58,19 @@ class VisitCorrectionsTest {
         val mixed = VisitCorrections.finishTrips(listOf(ride(0, 35, VehicleKind.SHIP), ride(35, 80, VehicleKind.TRAIN)), listOf(stay))
         assertEquals(listOf(VehicleKind.SHIP, VehicleKind.TRAIN), mixed.map { (it.segment as TripSegment).correctedKind })
         assertEquals(1, VisitCorrections.finishTrips(listOf(ride(0, 35, VehicleKind.TRAIN), ride(35, 80, VehicleKind.TRAIN)), listOf(stay)).size)
+    }
+
+    @Test
+    fun `間の滞在を移動の一部にしても、車とバスは1つにまとめない`() {
+        val kinds = listOf(
+            VehicleKindCorrectionEntity(startTime = 0, endTime = 35 * minute, kind = "ROAD_VEHICLE", createdAt = 0),
+            VehicleKindCorrectionEntity(startTime = 35 * minute, endTime = 80 * minute, kind = "BUS", createdAt = 0)
+        )
+        val rides = listOf(trip(0, 35, 35.7, 35.8), trip(35, 80, 35.8, 35.9)).map { TimelineEntry(it.copy(mode = MovementMode.VEHICLE)) }
+        val stay = listOf(correction(30, 40).copy(asTrip = true))
+        assertEquals(2, VisitCorrections.finishTrips(ModeCorrections.apply(rides, emptyList(), kinds), stay).size)
+        val cars = kinds.map { it.copy(kind = "ROAD_VEHICLE") }
+        assertEquals(1, VisitCorrections.finishTrips(ModeCorrections.apply(rides, emptyList(), cars), stay).size)
     }
 
     private val home = 35.70

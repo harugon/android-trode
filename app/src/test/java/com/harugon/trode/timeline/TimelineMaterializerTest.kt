@@ -647,6 +647,25 @@ class TimelineMaterializerTest {
     }
 
     @Test
+    fun `別々にバスに直してまとめたカードを戻すと、乗り物の手直しもすべて消え、取り消すと両方戻る`() = runBlocking {
+        val start = LocalDate.now(zone).minusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val middle = start + 15 * 60_000L
+        val end = start + 30 * 60_000L
+        val kinds = db.vehicleKindCorrectionDao()
+        fun saved() = runBlocking { kinds.getOverlapping(start, end).map { Triple(it.startTime, it.endTime, it.kind) }.sortedBy { it.first } }
+        val bus = TripCorrection(MovementMode.VEHICLE, changeMode = true, ChosenVehicle.BUS, changeKind = true)
+        repository.correctTrip(start, middle, bus)
+        repository.correctTrip(middle, end, bus)
+        val separate = listOf(Triple(start, middle, "BUS"), Triple(middle, end, "BUS"))
+        assertEquals("隣の移動の手直しは消さない", separate, saved())
+
+        val resetId = repository.correctTrip(start, end, TripCorrection(null, changeMode = true, null, changeKind = true))
+        assertEquals(emptyList<Triple<Long, Long, String>>(), saved())
+        assertTrue(repository.undo(resetId) is UndoResult.Done)
+        assertEquals(separate, saved())
+    }
+
+    @Test
     fun `電車に直した移動を徒歩に直して取り消すと、電車の手直しも戻る`() = runBlocking {
         val start = LocalDate.now(zone).minusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
         val end = start + 30 * 60_000L

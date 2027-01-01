@@ -109,6 +109,8 @@ data class TripSegment(
     val hasFormerStay: Boolean = false,
     /** ユーザーが手で直した乗り物（ModeCorrections） */
     val correctedKind: VehicleKind? = null,
+    /** [correctedKind] より細かい種類（バスだけ。[ChosenVehicle.detail]） */
+    val correctedDetail: ImportedTripTypes.Detail? = null,
     /** 取り込んだ移動の、取り込み元での乗り物（ImportedTimeline.withKinds） */
     val importedKind: VehicleKind? = null,
     /** タイムラインの一覧に出ている名前（書き出し・Webhook でだけ付ける。[TripTitles]） */

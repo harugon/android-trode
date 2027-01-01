@@ -993,20 +993,47 @@ object TripRoutes {
     fun findRecord(records: List<TripRouteEntity>, start: Long, end: Long): TripRouteEntity? =
         records.filter { overlapsMostly(it.startTime, it.endTime, start, end) }.maxByOrNull { it.checkedAt }
 
-    /** 移動 [start]〜[end] に当てはまる乗り物の手直し（[findRecord] と同じく、範囲の大半が重なるもの） */
+    /**
+     * 移動 [start]〜[end] を直したら置き換える、乗り物の手直し（範囲の大半が重なるものと、大半が移動の中にあるもの）
+     *
+     * 別々に直した移動を1つにまとめたカード（ModeCorrections）では、元の手直しが移動の中に何件もある。どれも残さない。
+     */
     fun matchingCorrections(
         corrections: List<VehicleKindCorrectionEntity>,
         start: Long,
         end: Long
-    ): List<VehicleKindCorrectionEntity> = corrections.filter { overlapsMostly(it.startTime, it.endTime, start, end) }
+    ): List<VehicleKindCorrectionEntity> = corrections.filter { isMostlyInside(it, start, end) }
 
     /** 移動 [start]〜[end] を手で直した乗り物（直していなければ null） */
     fun correctedKind(corrections: List<VehicleKindCorrectionEntity>, start: Long, end: Long): VehicleKind? =
         correctedVehicle(corrections, start, end)?.kind
 
-    /** [correctedKind] と同じもの（表示の名前に使う、車とバスの区別も付ける） */
-    fun correctedVehicle(corrections: List<VehicleKindCorrectionEntity>, start: Long, end: Long): ChosenVehicle? =
-        matchingCorrections(corrections, start, end).maxByOrNull { it.createdAt }?.let { ChosenVehicle.of(it.kind) }
+    /**
+     * [correctedKind] と同じもの（表示の名前に使う、車とバスの区別も付ける）
+     *
+     * 範囲の大半が重なる手直しがなければ、移動の中にある手直しを合わせて見る（同じ乗り物に直した移動をまとめたとき）。
+     * どれも同じ乗り物で、合わせて移動の大半を占めるときだけ当てはめる。
+     */
+    fun correctedVehicle(corrections: List<VehicleKindCorrectionEntity>, start: Long, end: Long): ChosenVehicle? {
+        corrections.filter { overlapsMostly(it.startTime, it.endTime, start, end) }.maxByOrNull { it.createdAt }
+            ?.let { return ChosenVehicle.of(it.kind) }
+        val parts = matchingCorrections(corrections, start, end).sortedBy { it.startTime }
+        val kind = parts.map { it.kind }.distinct().singleOrNull() ?: return null
+        var covered = 0L
+        var reached = start
+        for (part in parts) {
+            val until = minOf(part.endTime, end)
+            covered += (until - maxOf(part.startTime, reached)).coerceAtLeast(0)
+            reached = maxOf(reached, until)
+        }
+        return if (covered >= RECORD_MIN_OVERLAP * (end - start).coerceAtLeast(1)) ChosenVehicle.of(kind) else null
+    }
+
+    /** 手直し [correction] の大半が、移動 [start]〜[end] の中にあるか */
+    private fun isMostlyInside(correction: VehicleKindCorrectionEntity, start: Long, end: Long): Boolean {
+        val overlap = minOf(correction.endTime, end) - maxOf(correction.startTime, start)
+        return overlap > 0 && overlap >= RECORD_MIN_OVERLAP * (correction.endTime - correction.startTime)
+    }
 
     /** 範囲 [rStart]〜[rEnd] と移動 [start]〜[end] が、どちらから見ても [RECORD_MIN_OVERLAP] 以上重なるか */
     internal fun overlapsMostly(rStart: Long, rEnd: Long, start: Long, end: Long): Boolean {

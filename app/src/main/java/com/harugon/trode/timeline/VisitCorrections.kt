@@ -87,11 +87,15 @@ object VisitCorrections {
 
     /** 間にあった滞在をやめたので、続いた1つの移動とみなせるか（判定し直して滞在の端がずれると、境目が範囲の外に出る。[release] で含めるのは範囲の長さまで） */
     private fun isOneTrip(a: TripSegment, b: TripSegment, ranges: List<VisitCorrectionEntity>): Boolean =
-        a.isSameRide(b) && a.inference == null && b.inference == null && b.startTime - a.endTime < MIN_FRAGMENT_MS &&
+        a.isSameRide(b) && !isCarAndBus(a, b) && a.inference == null && b.inference == null && b.startTime - a.endTime < MIN_FRAGMENT_MS &&
                 ranges.any {
                     val slack = max(MIN_FRAGMENT_MS, it.endTime - it.startTime)
                     a.endTime >= it.startTime - slack && b.startTime <= it.endTime + slack
                 }
+
+    /** 車とバスに直し分けた移動か（統計ではどちらも車なので、[TripSegment.isSameRide] では分かれない） */
+    private fun isCarAndBus(a: TripSegment, b: TripSegment): Boolean =
+        a.correctedKind != null && b.correctedKind != null && a.correctedDetail != b.correctedDetail
 
     /**
      * 保存した日を読むとき、修正した滞在に印を付ける（保存した判定には修正が反映済み。印と、ユーザーが選んだ滞在先かどうかは保存しない）
