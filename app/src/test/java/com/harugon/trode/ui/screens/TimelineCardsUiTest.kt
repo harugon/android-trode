@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -261,13 +262,14 @@ class TimelineCardsUiTest {
         }
     }
 
-    /** 滞在のアイコンの縦の中心（左の列の真ん中から10dp 左の列で、背景と違う画素の範囲） */
+    /** 滞在のアイコンの縦の中心（左の列の真ん中から10dp 左の列で、カードの中の、カードの色と違う画素の範囲） */
     private fun iconCenter(): Float {
         val image = compose.onNodeWithTag("card").captureToImage().asAndroidBitmap()
         val density = compose.density
         val x = with(density) { (16.dp + 22.dp * minOf(fontScale, 1.2f) - 10.dp).roundToPx() }
-        val background = image.getPixel(1, 1)
-        val rows = (0 until image.height).filter { image.getPixel(x, it) != background }
+        val inside = with(density) { 6.dp.roundToPx() }
+        val card = image.getPixel(x, inside)
+        val rows = (inside until image.height - inside).filter { image.getPixel(x, it) != card }
         assertTrue("アイコンが見つからない", rows.isNotEmpty())
         return (rows.first() + rows.last() + 1) / 2f
     }
@@ -314,36 +316,42 @@ class TimelineCardsUiTest {
     @Test
     @Config(qualifiers = "ja-rJP-w360dp-h900dp-xxhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `滞在の行が高くても、上下の移動の跡がアイコンの手前まで続く`() {
+    fun `滞在の行が高くても、移動の跡はカードの手前で終わり、メモの横には並ばない`() {
         val car = train.copy(vehicleKind = VehicleKind.ROAD_VEHICLE)
-        val bicycle = train.copy(startTime = at(8), endTime = at(9), mode = MovementMode.BICYCLE, vehicleKind = null)
         // 折り返す住所・手で直した印・メモで、行を高くする
         val tall = visit.copy(
             address = "東京都千代田区見本1-2-3 とても長い名前の見本ビルディング 12階 南側", isVisitCorrected = true,
             notes = listOf(NoteEntity(noteId = 1, target = NoteEntity.VISIT, text = "見本のメモ", createdAt = 0, updatedAt = 0))
         )
-        val home = visit.copy(startTime = at(7), endTime = at(8), placeName = "自宅")
+        var cardColor = 0
         compose.setContent {
             TrodeTheme(darkTheme = false) {
+                cardColor = MaterialTheme.colorScheme.surfaceContainer.toArgb()
                 Box(Modifier.testTag("list").background(MaterialTheme.colorScheme.background)) {
-                    TimelineList(items = listOf(home.copy(startTime = at(13), endTime = at(14)), car.copy(startTime = at(12), endTime = at(13)), tall, bicycle, home))
+                    TimelineList(items = listOf(car.copy(startTime = at(12), endTime = at(13)), tall, car.copy(startTime = at(8), endTime = at(9))))
                 }
             }
         }
         val image = compose.onNodeWithTag("list").captureToImage().asAndroidBitmap()
         val background = image.getPixel(1, 1)
-        // アイコンの中の絵を避けて、跡の線の中（中心から2dp）を縦にたどる
-        val x = with(compose.density) { (16.dp + 22.dp - 2.dp).roundToPx() }
-        val column = (0 until image.height).map { image.getPixel(x, it) }
-        val drawn = column.subList(column.indexOfFirst { it != background }, column.indexOfLast { it != background } + 1)
-        // 同じ色の続きにまとめる（色と長さ）
-        val runs = drawn.fold(mutableListOf<Pair<Int, Int>>()) { runs, color ->
-            if (runs.lastOrNull()?.first == color) runs[runs.lastIndex] = color to runs.last().second + 1 else runs += color to 1
-            runs
-        }
-        val gaps = runs.filter { it.first == background }.map { it.second / compose.density.density }
-        assertEquals("すき間は、アイコンと跡の間だけ: $gaps", 4, gaps.size)
-        gaps.forEach { assertEquals("アイコンと跡の間", 4f, it, 1f) }
+        val density = compose.density
+        fun column(x: Float) = with(density) { x.dp.roundToPx() }.let { at -> (0 until image.height).map { image.getPixel(at, it) } }
+        fun dp(px: Int) = px / density.density
+
+        // 左の列の真ん中を縦にたどる
+        val middle = column(38f)
+        val card = middle.indexOf(cardColor)..middle.lastIndexOf(cardColor)
+        val icon = card.filter { middle[it] != cardColor }
+        assertEquals("カードの中は、アイコンのほかに何も描かない", 28f, dp(icon.last() - icon.first() + 1), 1f)
+        assertTrue("アイコンは名前の段に置き、カードの真ん中まで下げない", icon.last() < (card.first + card.last) / 2)
+        val above = (0 until card.first).filter { middle[it] != background }
+        val below = (card.last + 1 until image.height).filter { middle[it] != background }
+        assertEquals("上の跡とカードの間", 6f, dp(card.first - above.last() - 1), 1f)
+        assertEquals("カードと下の跡の間", 6f, dp(below.first() - card.last - 1), 1f)
+
+        // 車の線の端は丸い（線の縁では、真ん中より内側から始まる）
+        val edge = column(38f - 4f)
+        assertTrue("跡の端が角ばっている", dp((0 until card.first).first { edge[it] != background } - above.first()) >= 1.5f)
     }
 
     @Test

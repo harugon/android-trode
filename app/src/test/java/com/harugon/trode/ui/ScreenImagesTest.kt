@@ -617,7 +617,7 @@ class ScreenImagesTest {
         Surface(Modifier.fillMaxSize()) { TimelineList(items = errand, onEdit = {}) }
     }
 
-    /** 行の高い滞在（折り返す住所・手で直した印・写真）と、上下で移動手段が違う滞在でも、跡がアイコンまで続くか */
+    /** 行の高い滞在（折り返す住所・手で直した印・写真）と、上下で移動手段が違う滞在で、カードと跡の区切りが分かるか */
     private fun joinedTracks(name: String, dark: Boolean) = shootPhoto(name, dark) {
         val photos = remember { listOf(samplePhoto("a", at(16, 49), 800, 800), samplePhoto("b", at(16, 50), 800, 800)) }
         val home = errand.first()
@@ -629,11 +629,11 @@ class ScreenImagesTest {
 
     @Test
     @Config(qualifiers = "ja-rJP-w360dp-h860dp-xhdpi")
-    fun `滞在から滞在へ続く跡`() = joinedTracks("timeline-joined", dark = false)
+    fun `滞在のカードと移動の跡`() = joinedTracks("timeline-joined", dark = false)
 
     @Test
     @Config(qualifiers = "ja-rJP-w360dp-h860dp-xhdpi")
-    fun `滞在から滞在へ続く跡（ダーク）`() = joinedTracks("timeline-joined-dark", dark = true)
+    fun `滞在のカードと移動の跡（ダーク）`() = joinedTracks("timeline-joined-dark", dark = true)
 
     @Test
     @Config(qualifiers = "ja-rJP-w360dp-h400dp-xhdpi")
