@@ -1,6 +1,8 @@
 # エージェント向けの手引き
 
-ビルドの基本は [README.md](README.md) の「ビルド」にある。
+ビルドの基本は [README.ja.md](README.ja.md) の「ビルド」にある。
+
+README は英語（`README.md`）と日本語（`README.ja.md`）がある。片方の内容を変えたら、もう片方も合わせる。
 
 ## Maven が失敗するときは、ミラーを使う
 

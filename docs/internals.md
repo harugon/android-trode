@@ -1,7 +1,7 @@
 # Trode のしくみ
 
 記録・判定・保存・画面の作りと、そう決めた理由をまとめています。
-使い方とビルドの手順は [README](../README.md)、画面の基準は [ui-guidelines.md](ui-guidelines.md) にあります。
+使い方とビルドの手順は [README](../README.ja.md)、画面の基準は [ui-guidelines.md](ui-guidelines.md) にあります。
 
 ## アーキテクチャ
 
