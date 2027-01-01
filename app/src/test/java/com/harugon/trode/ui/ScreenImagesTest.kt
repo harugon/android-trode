@@ -152,7 +152,7 @@ class ScreenImagesTest {
     @Before
     fun onlyWhenAsked() {
         assumeTrue(System.getenv("TRODE_SCREENS") == "1")
-        if (System.getenv("TRODE_SCREENS_LANGUAGE") == "en") {
+        if (english) {
             RuntimeEnvironment.setQualifiers("+en-rUS")
             Texts.install(ApplicationProvider.getApplicationContext())
         }
@@ -160,6 +160,11 @@ class ScreenImagesTest {
 
     @After
     fun resetLanguage() = Texts.reset()
+
+    private val english = System.getenv("TRODE_SCREENS_LANGUAGE") == "en"
+
+    /** README に載せる画面の、架空の場所や路線の名前（英語の画面では英語にする） */
+    private fun name(ja: String, en: String) = if (english) en else ja
 
     private fun at(hour: Int, minute: Int): Long = Calendar.getInstance().apply {
         set(2026, Calendar.DECEMBER, 26, hour, minute, 0)
@@ -179,13 +184,13 @@ class ScreenImagesTest {
         )
 
     private val day = listOf(
-        visit(at(10, 58), at(12, 10), "喫茶ノラ", 3, "カフェ", PlaceKind.FOOD).copy(isOngoing = true),
+        visit(at(10, 58), at(12, 10), name("喫茶ノラ", "Cafe Nora"), 3, name("カフェ", "Cafe"), PlaceKind.FOOD).copy(isOngoing = true),
         trip(at(10, 40), at(10, 58), MovementMode.BICYCLE, 3_900.0, 13.0),
-        visit(at(9, 21), at(10, 40), "あさひ市場", 2, "買い物", PlaceKind.SHOPPING),
+        visit(at(9, 21), at(10, 40), name("あさひ市場", "Asahi Market"), 2, name("買い物", "Shopping"), PlaceKind.SHOPPING),
         trip(at(9, 12), at(9, 21), MovementMode.WALKING, 600.0, 4.0),
-        trip(at(8, 58), at(9, 12), MovementMode.VEHICLE, 6_300.0, 27.0, VehicleKind.TRAIN, "しおさい線 経由"),
+        trip(at(8, 58), at(9, 12), MovementMode.VEHICLE, 6_300.0, 27.0, VehicleKind.TRAIN, name("しおさい線 経由", "via Shiosai Line")),
         trip(at(8, 42), at(8, 55), MovementMode.WALKING, 900.0, 4.0),
-        visit(at(7, 30), at(8, 42), "自宅", 1, category = "HOME")
+        visit(at(7, 30), at(8, 42), name("自宅", "Home"), 1, category = "HOME")
     )
 
     private val summary = DaySummary(
@@ -365,7 +370,7 @@ class ScreenImagesTest {
     }
 
     private val order = day.reversed().map { it.copy(isOngoing = false) }
-    private val market = order.single { it.placeName == "あさひ市場" }
+    private val market = order.single { it.placeId == 2L }
     private val dayRange = TimeRange(at(0, 0), at(23, 59))
 
     private fun place(id: Long, name: String) =
