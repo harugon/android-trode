@@ -909,6 +909,7 @@
     <string name="undone">Undone</string>
     <string name="place_changes_saved">Place changes saved</string>
     <string name="set_back_to_automatic">Set back to automatic</string>
+    <string name="back_to_the_apps_result">Back to the app\'s result</string>
     <string name="changed_to">Changed to \"%1$s\"</string>
     <string name="travel_mode_changed">Travel mode changed</string>
     <string name="checking_again_on_the_map">Checking again on the map</string>
@@ -2270,10 +2271,11 @@
     <string name="reload">Reload</string>
     <string name="back_to_list">Back to list</string>
     <!-- ui/screens/TripModeDialog.kt -->
-    <string name="tell_apart_automatically">%1$s (tell apart automatically)</string>
-    <string name="you_chose_this_mode_set_back_to">You chose this mode. \"Set back to automatic\" uses speed, activity recognition and the map again</string>
-    <string name="this_is_estimated_as_from_trips_on_the">This is estimated as \"%1$s\" from trips on the same section. The mode you choose is saved for the time of this trip and used for later estimates on the same section</string>
-    <string name="the_mode_you_choose_is_saved_for_the">The mode you choose is saved for the time of this trip and stays even if the timeline is recalculated</string>
+    <string name="how_did_you_travel">How did you travel?</string>
+    <string name="car_or_bus">Car or bus</string>
+    <string name="use_the_apps_result">Use the app\'s result</string>
+    <string name="this_is_the_mode_you_chose">This is the mode you chose</string>
+    <string name="this_is_estimated_as_from_trips_on_the">Estimated as \"%1$s\" from your usual trips. If you change it, later estimates use your choice</string>
     <string name="check_car_or_train_and_the_route_on_the">Check car or train and the route on the map again</string>
     <string name="turn_back_into_a_stay_automatic">Turn back into a stay (automatic)</string>
     <string name="this_wasnt_a_trip_join_with_the_stays">This wasn\'t a trip (join with the stays before and after)</string>

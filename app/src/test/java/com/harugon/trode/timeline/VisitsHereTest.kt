@@ -122,7 +122,7 @@ class VisitsHereTest {
         assertEquals("車", PassNames(listOf(route), listOf(car), emptyList()).of(pass).title)
         assertEquals("バス", PassNames(emptyList(), emptyList(), listOf(bus)).of(pass).title)
         assertEquals("乗り物", PassNames(emptyList(), emptyList(), emptyList()).of(pass).title)
-        assertEquals("歩行", PassNames(listOf(route), emptyList(), emptyList()).of(pass.copy(mode = MovementMode.WALKING)).title)
+        assertEquals("徒歩", PassNames(listOf(route), emptyList(), emptyList()).of(pass.copy(mode = MovementMode.WALKING)).title)
     }
 
     @Test
@@ -142,7 +142,7 @@ class VisitsHereTest {
         assertEquals("車", PassNames(emptyList(), listOf(car), emptyList(), estimates).of(pass).title)
         // 取り込んだ飛行機などを、電車と言わない
         assertEquals(PassNames(emptyList(), emptyList(), listOf(plane)).of(pass), PassNames(emptyList(), emptyList(), listOf(plane), estimates).of(pass))
-        assertEquals("歩行", PassNames(emptyList(), emptyList(), emptyList(), estimates).of(pass.copy(mode = MovementMode.WALKING)).title)
+        assertEquals("徒歩", PassNames(emptyList(), emptyList(), emptyList(), estimates).of(pass.copy(mode = MovementMode.WALKING)).title)
     }
 
     @Test

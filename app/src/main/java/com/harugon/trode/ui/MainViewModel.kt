@@ -1098,7 +1098,7 @@ class MainViewModel @Inject constructor(
     fun correctTripMode(item: TimelineItem, choice: TripModeChoice?) {
         val correction = TripModeChoice.correctionFor(item, choice) ?: return
         val message = when {
-            choice == null -> txt(R.string.set_back_to_automatic)
+            choice == null -> txt(R.string.back_to_the_apps_result)
             choice.vehicleKind != null -> txt(R.string.changed_to, choice.vehicleKind.label)
             else -> txt(R.string.travel_mode_changed)
         }

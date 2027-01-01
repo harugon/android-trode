@@ -88,7 +88,7 @@ class DayReplayControlsUiTest {
         state.time = midnight + 8 * hour + 15 * minute
         show(state)
         compose.onNodeWithText("8:15").assertExists()
-        compose.onNodeWithText("歩行で移動中").assertExists()
+        compose.onNodeWithText("徒歩で移動中").assertExists()
         compose.onNodeWithText("滞在は早送り").assertExists()
         // この移動の半分（その日の移動はこれだけなので、この日の移動も同じ）
         compose.onAllNodesWithText("0.6km").assertCountEquals(2)

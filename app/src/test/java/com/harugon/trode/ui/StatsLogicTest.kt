@@ -116,7 +116,7 @@ class StatsLogicTest {
             byMode = mapOf(MovementMode.WALKING to ModeTotal(1, 900.0), MovementMode.VEHICLE to ModeTotal(1, 10_000.0))
         )
         val shares = trackShares(summary, listOf(trip(VehicleKind.TRAIN, 6_000.0), trip(null, 4_000.0)))
-        assertEquals(listOf("電車", "車/電車", "歩行"), shares.map { it.label })
+        assertEquals(listOf("電車", "車/電車", "徒歩"), shares.map { it.label })
         assertEquals(listOf(TrackShape.RAIL, TrackShape.VEHICLE, TrackShape.WALK), shares.map { it.shape })
         assertEquals(10_900.0, shares.sumOf { it.meters }, 0.01)
     }

@@ -145,7 +145,7 @@ class NoteUiTest {
 
     @Test
     fun `移動の詳細からもメモを書ける`() {
-        val trip = TimelineItem(TimelineItem.Kind.TRIP, at(12), at(12, 15), inferenceLabel = "歩行")
+        val trip = TimelineItem(TimelineItem.Kind.TRIP, at(12), at(12, 15), inferenceLabel = "徒歩")
         var target: TimelineItem? = null
         show {
             TimelineItemDetail(

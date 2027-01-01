@@ -6,7 +6,9 @@ import com.harugon.trode.timeline.TripCorrection
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.ui.screens.TripModeChoice
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -65,10 +67,31 @@ class TripModeChoiceTest {
         }
         // 選べる手段にない種類（ロープウェイなど）は、何も選ばれていない（選ぶまで保存できない）
         assertNull(TripModeChoice.of(trip().copy(isImported = true, importedDetail = ImportedTripTypes.Detail.ROPEWAY)))
-        // 「車/電車」に直したあとは、「車/電車」が選ばれている
-        assertEquals(TripModeChoice(MovementMode.VEHICLE), TripModeChoice.of(trip(isModeCorrected = true).copy(isImported = true)))
-        // この端末の記録で、地図と照らし合わせて見分けた電車は、今までどおり「車/電車」
-        assertEquals(TripModeChoice(MovementMode.VEHICLE), TripModeChoice.of(trip(vehicleKind = VehicleKind.TRAIN)))
+    }
+
+    @Test
+    fun `一覧に出ている手段が選ばれていて、車か電車か決めきれなければ何も選ばれていない`() {
+        assertEquals(train, TripModeChoice.of(trip(vehicleKind = VehicleKind.TRAIN)))
+        assertEquals(TripModeChoice(MovementMode.WALKING), TripModeChoice.of(trip(mode = MovementMode.WALKING)))
+        assertNull(TripModeChoice.of(trip()))
+        assertNull(TripModeChoice.of(trip(inferenceLabel = "乗り物（推定）")))
+        // 前の版で「車/電車」に直した移動も、乗り物が分からなければ選び直してもらう
+        assertNull(TripModeChoice.of(trip(isModeCorrected = true)))
+    }
+
+    @Test
+    fun `選べるのは乗った本人が答えられる手段だけで、車か電車かをまとめた選択肢は出さない`() {
+        assertEquals(listOf("徒歩", "ランニング", "自転車", "車・バス", "電車", "飛行機", "船"), TripModeChoice.all.map { it.label })
+    }
+
+    @Test
+    fun `自動で見分けた手段は、同じものを選んで確かめられ、手で決めてあれば保存しても変わらない`() {
+        assertFalse(TripModeChoice.isDecided(trip(vehicleKind = VehicleKind.TRAIN), train))
+        assertTrue(TripModeChoice.isDecided(trip(vehicleKind = VehicleKind.TRAIN, isVehicleKindCorrected = true), train))
+        // 移動手段だけを直してあり、電車は地図で見分けたものなら、電車だと確かめられる
+        assertFalse(TripModeChoice.isDecided(trip(isModeCorrected = true, vehicleKind = VehicleKind.TRAIN), train))
+        assertTrue(TripModeChoice.isDecided(trip(mode = MovementMode.WALKING, isModeCorrected = true), TripModeChoice(MovementMode.WALKING)))
+        assertFalse(TripModeChoice.isDecided(trip(mode = MovementMode.WALKING, isModeCorrected = true), train))
     }
 
     @Test

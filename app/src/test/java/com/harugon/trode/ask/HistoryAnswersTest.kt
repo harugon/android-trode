@@ -226,7 +226,7 @@ class HistoryAnswersTest {
 
     private val train = PassName("電車", MovementMode.VEHICLE, VehicleKind.TRAIN)
     private val vehicle = PassName("乗り物", MovementMode.VEHICLE)
-    private val walk = PassName("歩行", MovementMode.WALKING)
+    private val walk = PassName("徒歩", MovementMode.WALKING)
 
     @Test
     fun `種類の分からない乗り物は、数えずに伝える`() {

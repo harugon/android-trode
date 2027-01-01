@@ -38,7 +38,7 @@ enum class VehicleKind(@param:StringRes private val labelRes: Int) {
         val GROUND = listOf(ROAD_VEHICLE, TRAIN)
 
         /** 手で選べる順 */
-        val CHOICES = listOf(TRAIN, ROAD_VEHICLE, PLANE, SHIP)
+        val CHOICES = listOf(ROAD_VEHICLE, TRAIN, PLANE, SHIP)
     }
 }
 

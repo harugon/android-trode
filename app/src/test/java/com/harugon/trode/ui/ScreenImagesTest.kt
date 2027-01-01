@@ -305,6 +305,22 @@ class ScreenImagesTest {
     @Test
     fun `船（ダーク）`() = shoot("ship-dark", dark = true) { Home(ferryDay) }
 
+    /** 手で直した車の移動（アプリの判定に戻す・地図で調べ直す・滞在と結合が出る） */
+    @Composable
+    private fun CarModeDialog() = TripModeDialog(
+        errand[1].copy(isVehicleKindCorrected = true), onDismiss = {}, onSelect = {}, onMakeStay = {}, onRelookup = {}
+    )
+
+    @Test
+    fun `車を直すダイアログ`() = shootDialog("car-mode-dialog") { CarModeDialog() }
+
+    @Test
+    @Config(qualifiers = "+w360dp-h1100dp", fontScale = 1.6f)
+    fun `車を直すダイアログ（大きな文字）`() = shootDialog("car-mode-dialog-large") { CarModeDialog() }
+
+    @Test
+    fun `車を直すダイアログ（ダーク）`() = shootDialog("car-mode-dialog-dark", dark = true) { CarModeDialog() }
+
     @Test
     fun `飛行機を直すダイアログ`() = shootDialog("flight-mode-dialog") { TripModeDialog(flightDay[2], onDismiss = {}, onSelect = {}, onMakeStay = {}, onCorrect = {}) }
 
@@ -314,8 +330,8 @@ class ScreenImagesTest {
     @Test
     fun `記録なしを直すダイアログ`() = shootDialog("gap-mode-dialog") { TripModeDialog(ferryDay[0], onDismiss = {}, onSelect = {}) }
 
-    private fun shootDialog(name: String, content: @Composable () -> Unit) {
-        compose.setContent { TrodeTheme { content() } }
+    private fun shootDialog(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+        compose.setContent { TrodeTheme(darkTheme = dark) { content() } }
         compose.waitForIdle()
         // ダイアログは別のウィンドウなので captureToImage には写らない。ウィンドウの中身を直接描く
         val view = checkNotNull(ShadowDialog.getLatestDialog().window).decorView
@@ -837,7 +853,7 @@ class ScreenImagesTest {
         }
         val trips = listOf(listOf(19, 9, 22, 1_600), listOf(19, 17, 31, 2_300), listOf(20, 10, 48, 3_700), listOf(20, 15, 26, 1_900)).map { (day, hour, minutes, meters) ->
             val start = askTime(12, day, hour)
-            HistoryTrip(LocalDate.of(2026, 12, day), start, start + minutes * 60_000L, MovementMode.WALKING, meters.toDouble(), PassName("歩行", MovementMode.WALKING), askPlaces[0])
+            HistoryTrip(LocalDate.of(2026, 12, day), start, start + minutes * 60_000L, MovementMode.WALKING, meters.toDouble(), PassName("徒歩", MovementMode.WALKING), askPlaces[0])
         }
         return HistoryRecords(DayIndex(emptyList(), askZone), askPlaces, visits, trips, emptyList())
     }

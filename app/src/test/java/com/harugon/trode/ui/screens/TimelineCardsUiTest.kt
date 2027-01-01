@@ -175,7 +175,7 @@ class TimelineCardsUiTest {
         )
         compose.setContent { TrodeTheme(darkTheme = false) { TimelineList(items = listOf(cafe, walk)) } }
         compose.onNode(hasText("見本珈琲店") and hasText("カフェ") and hasText("千代田区見本1-2-3") and hasText("1時間")).assertExists()
-        compose.onNode(hasText("歩行") and hasText("13分") and hasText("900m") and hasText("平均 3.6km/h")).assertExists()
+        compose.onNode(hasText("徒歩") and hasText("13分") and hasText("900m") and hasText("平均 3.6km/h")).assertExists()
     }
 
     @Test

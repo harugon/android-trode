@@ -1,28 +1,33 @@
 package com.harugon.trode.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +37,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.harugon.trode.R
 import com.harugon.trode.i18n.txt
@@ -39,27 +49,26 @@ import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.TripCorrection
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.ui.TimelineItem
+import com.harugon.trode.ui.theme.LocalActivityColors
 
 /**
  * 移動手段を直すダイアログで選べる手段
  *
- * 「車/電車」は、電車か車かも選べる（[vehicleKind] が null なら、地図との照合で見分けたものを使う）。
+ * 乗り物は、車・電車・飛行機・船のどれか（[vehicleKind]）まで選ぶ。「車/電車のどちらか」は選べるようにしない
+ * （アプリの都合の分け方で、乗った本人の答えにならない。アプリに任せるときは「アプリの判定に戻す」を使う）。
  */
 data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? = null) {
     val label: String
-        get() = when {
-            vehicleKind != null -> vehicleKind.label
-            mode == MovementMode.VEHICLE -> txt(R.string.tell_apart_automatically, mode.label)
-            else -> mode.label
+        get() = when (vehicleKind) {
+            // バスで移動した人が迷わないように書く（バスと車は見分けないので、一覧では「車」になる）
+            VehicleKind.ROAD_VEHICLE -> txt(R.string.car_or_bus)
+            null -> mode.label
+            else -> vehicleKind.label
         }
 
     companion object {
         val all: List<TripModeChoice> = MovementMode.entries.flatMap { mode ->
-            if (mode == MovementMode.VEHICLE) {
-                listOf(TripModeChoice(mode)) + VehicleKind.CHOICES.map { TripModeChoice(mode, it) }
-            } else {
-                listOf(TripModeChoice(mode))
-            }
+            if (mode == MovementMode.VEHICLE) VehicleKind.CHOICES.map { TripModeChoice(mode, it) } else listOf(TripModeChoice(mode))
         }
 
         /**
@@ -83,16 +92,20 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
         }
 
         /**
-         * 今の移動で選ばれている手段（乗り物は、手で直したか、取り込み元が決めたときだけ）
+         * 今の移動で選ばれている手段（一覧に出ている手段と同じ）
          *
-         * 飛行機・船とみなした移動は「飛行機」「船」にする（「車/電車」にすると、開いてそのまま保存しただけで判定が外れる）。
-         * 取り込んだ移動も同じ理由で取り込み元の乗り物にし、選べる手段にない種類（ロープウェイなど）なら、何も選ばれていない（null）。
+         * 飛行機・船とみなした移動は「飛行機」「船」にする。車か電車か決めきれない移動と、
+         * 取り込んだ移動で選べる手段にない種類（ロープウェイなど）は、何も選ばれていない（null）。
          */
-        fun of(item: TimelineItem): TripModeChoice? = item.mode?.let { mode ->
-            if (item.isFlightInferred || item.isShipInferred) return TripModeChoice(mode, item.carrier)
-            if (item.importedDetail != null && item.vehicleKind == null) return null
-            TripModeChoice(mode, item.vehicleKind.takeIf { mode == MovementMode.VEHICLE && (item.isVehicleKindCorrected || item.isImported) })
+        fun of(item: TimelineItem): TripModeChoice? {
+            val mode = item.mode ?: return null
+            if (mode != MovementMode.VEHICLE) return TripModeChoice(mode)
+            return (item.carrier ?: item.vehicleKind.takeIf { item.inferenceLabel == null })?.let { TripModeChoice(mode, it) }
         }
+
+        /** [item] を、もう手で [choice] に決めてあるか（同じ手段をもう一度保存しても、何も変わらない） */
+        fun isDecided(item: TimelineItem, choice: TripModeChoice): Boolean =
+            choice == of(item) && if (choice.vehicleKind != null) item.isVehicleKindCorrected else item.isModeCorrected
     }
 }
 
@@ -101,7 +114,7 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
  *
  * 直した手段は時刻の範囲で保存し、タイムラインが組み直されても同じ移動に当てはめる。
  *
- * @param onSelect 選んだ手段（null なら修正を消して自動判定に戻す）
+ * @param onSelect 選んだ手段（null なら修正を消して、アプリの判定に戻す）
  * @param onCorrect 自動判定の手段で合っている（まだ確かめていない移動だけ。それ以外は null）
  * @param onRestoreStay 移動の一部にした滞在を、自動判定の滞在に戻す（そういう滞在を含む移動だけ。それ以外は null）
  * @param onRelookup 電車か車かと経由を地図で調べ直す（調べられない移動・設定がオフなら null）
@@ -116,85 +129,108 @@ fun TripModeDialog(
     onCorrect: (() -> Unit)? = null,
     onRestoreStay: (() -> Unit)? = null
 ) {
-    val current = TripModeChoice.of(item)
-    var selected by remember(item.startTime) { mutableStateOf(current) }
+    var selected by remember(item.startTime) { mutableStateOf(TripModeChoice.of(item)) }
     val isCorrected = item.isModeCorrected || item.isVehicleKindCorrected
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.Route, contentDescription = null) },
-        title = { Text(txt(R.string.edit_travel_mode)) },
+        title = { Text(txt(R.string.how_did_you_travel)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (onCorrect != null) {
-                    FilledTonalButton(onClick = onCorrect, modifier = Modifier.fillMaxWidth()) { Text(txt(R.string.is_correct, item.tripTitle)) }
+                    FilledTonalButton(onClick = onCorrect, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) { Text(txt(R.string.is_correct, item.tripTitle)) }
                 }
-                TripModeChoice.all.forEach { choice ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selected = choice }
-                            .padding(vertical = 2.dp, horizontal = if (choice.vehicleKind != null) 24.dp else 0.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = selected == choice, onClick = { selected = choice })
-                        Text(choice.label, style = MaterialTheme.typography.bodyLarge)
-                    }
+                ModeTiles(selected, onSelect = { selected = it })
+                val note = if (item.vehicleEstimate != null) {
+                    txt(R.string.this_is_estimated_as_from_trips_on_the, item.tripTitle)
+                } else if (item.isGap) {
+                    txt(R.string.pick_how_you_travelled_without_records)
+                } else {
+                    null
                 }
-                Text(
-                    text = if (isCorrected) {
-                        txt(R.string.you_chose_this_mode_set_back_to)
-                    } else if (item.vehicleEstimate != null) {
-                        txt(R.string.this_is_estimated_as_from_trips_on_the, item.tripTitle)
-                    } else if (item.isGap) {
-                        txt(R.string.pick_how_you_travelled_without_records)
-                    } else {
-                        txt(R.string.the_mode_you_choose_is_saved_for_the)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
-                if (onRelookup != null || onMakeStay != null || onRestoreStay != null) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                if (note != null) {
+                    Text(
+                        note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
                 }
-                if (onRelookup != null) {
-                    TextButton(onClick = onRelookup, contentPadding = PaddingValues(0.dp)) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(txt(R.string.check_car_or_train_and_the_route_on_the))
-                    }
+                if (isCorrected || onRelookup != null || onMakeStay != null || onRestoreStay != null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                 }
-                if (onRestoreStay != null) {
-                    TextButton(onClick = onRestoreStay, contentPadding = PaddingValues(0.dp)) {
-                        Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(txt(R.string.turn_back_into_a_stay_automatic))
-                    }
+                if (isCorrected) {
+                    DialogAction(Icons.Default.Restore, txt(R.string.use_the_apps_result), txt(R.string.this_is_the_mode_you_chose)) { onSelect(null) }
                 }
-                if (onMakeStay != null) {
-                    TextButton(onClick = onMakeStay, contentPadding = PaddingValues(0.dp)) {
-                        Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(txt(R.string.this_wasnt_a_trip_join_with_the_stays))
-                    }
-                }
+                if (onRelookup != null) DialogAction(Icons.Default.Refresh, txt(R.string.check_car_or_train_and_the_route_on_the), onClick = onRelookup)
+                if (onRestoreStay != null) DialogAction(Icons.Default.LocationOn, txt(R.string.turn_back_into_a_stay_automatic), onClick = onRestoreStay)
+                if (onMakeStay != null) DialogAction(Icons.Default.Link, txt(R.string.this_wasnt_a_trip_join_with_the_stays), onClick = onMakeStay)
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { selected?.let(onSelect) },
-                enabled = selected != null && (selected != current || !isCorrected)
-            ) {
+            TextButton(onClick = { selected?.let(onSelect) }, enabled = selected?.let { !TripModeChoice.isDecided(item, it) } == true) {
                 Text(txt(R.string.save))
             }
         },
-        dismissButton = {
-            Row {
-                if (isCorrected) {
-                    TextButton(onClick = { onSelect(null) }) { Text(txt(R.string.set_back_to_automatic_3)) }
-                }
-                TextButton(onClick = onDismiss) { Text(txt(R.string.cancel_2)) }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(txt(R.string.cancel_2)) } }
+    )
+}
+
+/** 手段のボタンの並び（絵と色はタイムラインの一覧と同じ。文字を大きくした端末・狭い画面では2列にする） */
+@Composable
+private fun ModeTiles(selected: TripModeChoice?, onSelect: (TripModeChoice) -> Unit) {
+    val columns = if (isLargeText()) 2 else 3
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TripModeChoice.all.chunked(columns).forEach { row ->
+            // 名前が折り返しても、同じ段のボタンの高さをそろえる
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { ModeTile(it, it == selected, { onSelect(it) }, Modifier.weight(1f).fillMaxHeight()) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-    )
+    }
+}
+
+/** 手段1つのボタン（選んだものは、面の色のほかに枠と太字でも分かるようにする） */
+@Composable
+private fun ModeTile(choice: TripModeChoice, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val style = vehicleStyle(choice.mode, choice.vehicleKind, null, LocalActivityColors.current)
+    val shape = MaterialTheme.shapes.medium
+    Column(
+        modifier = modifier
+            .heightIn(min = 80.dp)
+            .clip(shape)
+            .background(if (selected) scheme.secondaryContainer else scheme.surface)
+            .then(if (selected) Modifier.border(2.dp, scheme.primary, shape) else Modifier)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+    ) {
+        Icon(style.icon, contentDescription = null, tint = if (selected) scheme.onSecondaryContainer else style.color, modifier = Modifier.size(28.dp))
+        Text(
+            choice.label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) scheme.onSecondaryContainer else scheme.onSurface, textAlign = TextAlign.Center
+        )
+    }
+}
+
+/** 手段を選ぶほかにできること（押すとすぐ行い、ダイアログを閉じる） */
+@Composable
+private fun DialogAction(icon: ImageVector, text: String, supporting: String? = null, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            supporting?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
 }

@@ -30,7 +30,7 @@ class AskTextsTest {
     private fun at(text: String) = LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli()
     private fun day(text: String) = LocalDateTime.parse(text).toLocalDate()
     private fun visit(from: String, minutes: Int) = HistoryHit(at(from), at(from) + minutes * 60_000L, listOf(HistoryPortion(day(from), minutes * 60_000L)), dentist)
-    private fun trip(from: String, minutes: Int, meters: Double, name: PassName = PassName("歩行", MovementMode.WALKING), to: PlaceEntity? = null) =
+    private fun trip(from: String, minutes: Int, meters: Double, name: PassName = PassName("徒歩", MovementMode.WALKING), to: PlaceEntity? = null) =
         HistoryHit(at(from), at(from) + minutes * 60_000L, listOf(HistoryPortion(day(from), minutes * 60_000L, meters)), to, HistoryTrip(day(from), at(from), at(from) + minutes * 60_000L, name.mode, meters, name, to))
 
     private fun text(answer: HistoryAnswer) = AskTexts.answer(answer, zone)
@@ -97,7 +97,7 @@ class AskTextsTest {
     @Test
     fun `行の言葉`() {
         assertEquals("駅前歯科", AskTexts.title(visits.first()))
-        assertEquals("歩行・駅前歯科へ", AskTexts.title(trip("2026-12-20T09:00", 60, 4700.0, to = dentist)))
+        assertEquals("徒歩・駅前歯科へ", AskTexts.title(trip("2026-12-20T09:00", 60, 4700.0, to = dentist)))
         assertEquals("22:00〜翌1:00", AskTexts.times(visit("2026-12-20T22:00", 180), zone))
         val note = HistoryHit(at("2026-04-01T00:00"), at("2026-04-01T00:00"), listOf(HistoryPortion(LocalDate.of(2026, 4, 1), 0)), null, note = NoteEntity(target = NoteEntity.DAY, localDate = LocalDate.of(2026, 4, 1).toEpochDay(), text = "\n桜が満開\nまた来たい", createdAt = 0, updatedAt = 0))
         assertEquals("桜が満開", AskTexts.title(note))

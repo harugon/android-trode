@@ -116,7 +116,7 @@ class StatsScreenUiTest {
             }
         }
         compose.onNodeWithContentDescription("滞在 3時間 75%").assertExists()
-        compose.onNodeWithContentDescription("歩行 1時間 25%").assertExists()
+        compose.onNodeWithContentDescription("徒歩 1時間 25%").assertExists()
         compose.onAllNodesWithText("静止").assertCountEquals(0)
     }
 

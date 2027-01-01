@@ -458,7 +458,7 @@ private val DURATION_BESIDE_MIN_WIDTH = 340.dp
 /** 文字を大きくしている・画面が狭くて、横に並べると名前や住所を押しのける端末か */
 @Composable
 @ReadOnlyComposable
-private fun isLargeText(): Boolean = LocalDensity.current.fontScale > DURATION_BESIDE_MAX_FONT_SCALE ||
+internal fun isLargeText(): Boolean = LocalDensity.current.fontScale > DURATION_BESIDE_MAX_FONT_SCALE ||
         LocalWindowInfo.current.containerDpSize.width < DURATION_BESIDE_MIN_WIDTH
 
 /** 区間の長さと時刻のまとまり（テストで位置を確かめる） */

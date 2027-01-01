@@ -43,6 +43,7 @@ import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.PoiCandidate
 import com.harugon.trode.timeline.TimeRange
+import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.timeline.VisitEdit
 import com.harugon.trode.ui.NearbyPoiState
 import com.harugon.trode.ui.NewPlace
@@ -822,5 +823,25 @@ class VisitEditorUiTest {
         compose.waitForIdle()
         compose.onNodeWithText("滞在に戻す（自動判定）").performScrollTo().performClick()
         assertEquals(1, restored)
+    }
+
+    @Test
+    fun `移動の画面は、一覧に出ている手段が選ばれていて、選び直して保存できる`() {
+        var item by mutableStateOf(day[1].copy(mode = MovementMode.VEHICLE, vehicleKind = VehicleKind.TRAIN, isModeCorrected = false, isVehicleKindCorrected = true))
+        val chosen = mutableListOf<TripModeChoice?>()
+        show { TripModeDialog(item, onDismiss = {}, onSelect = { chosen += it }) }
+        compose.onNodeWithText("電車").assertIsSelected()
+        compose.onNodeWithText("保存").assertIsNotEnabled()
+        compose.onNodeWithText("車・バス").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("電車").assertIsNotSelected()
+        compose.onNodeWithText("保存").assertIsEnabled().performClick()
+        compose.onNodeWithText("アプリの判定に戻す").performScrollTo().performClick()
+        assertEquals(listOf(TripModeChoice(MovementMode.VEHICLE, VehicleKind.ROAD_VEHICLE), null), chosen)
+
+        item = item.copy(startTime = item.startTime + 1, vehicleKind = null, isVehicleKindCorrected = false)
+        compose.waitForIdle()
+        compose.onNodeWithText("電車").assertIsNotSelected()
+        compose.onNodeWithText("保存").assertIsNotEnabled()
+        compose.onNodeWithText("アプリの判定に戻す").assertDoesNotExist()
     }
 }

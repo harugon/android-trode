@@ -73,7 +73,7 @@ class EnglishTextsTest {
         val labels by localized { listOf(MovementMode.WALKING.label, periodTitle(StatsPeriod.DAY, first, first)) }
         assertEquals(listOf("Walking", "Mon, Dec 28, 2026"), labels)
         RuntimeEnvironment.setQualifiers("ja-rJP")
-        assertEquals(listOf("歩行", "2026年12月28日(月)"), labels)
+        assertEquals(listOf("徒歩", "2026年12月28日(月)"), labels)
     }
 
     @Test
@@ -83,7 +83,7 @@ class EnglishTextsTest {
         manager.applicationLocales = LocaleList.forLanguageTags("ja")
         app.onConfigurationChanged(app.resources.configuration)
         assertEquals("en", app.resources.configuration.locales[0].language)
-        assertEquals("歩行", MovementMode.WALKING.label)
+        assertEquals("徒歩", MovementMode.WALKING.label)
         assertEquals("2026年12月28日(月)", periodTitle(StatsPeriod.DAY, first, first))
 
         // 「システムのデフォルト」に戻すと、端末の言語になる

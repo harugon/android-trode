@@ -267,7 +267,7 @@ Google タイムラインから取り込んだだけで、この端末ではま�
        "minutes": 540, "startsBeforeDay": true,
        "placeId": 1, "placeName": "自宅", "category": "HOME", "latitude": 35.681236, "longitude": 139.767125},
       {"type": "trip", "start": "2026-10-05T09:00:00+09:00", "end": "2026-10-05T09:12:00+09:00", "minutes": 12,
-       "mode": "WALKING", "modeLabel": "歩行", "inferred": null, "distanceMeters": 850, "averageSpeedKmh": 4.3,
+       "mode": "WALKING", "modeLabel": "徒歩", "inferred": null, "distanceMeters": 850, "averageSpeedKmh": 4.3,
        "fromPlaceId": 1, "toPlaceId": 2, "path": "_}rtE_mkoYgE?…", "pathPoints": 14},
       {"type": "visit", "start": "2026-10-05T09:12:00+09:00", "end": "2026-10-05T10:00:00+09:00", "minutes": 48,
        "ongoing": true, "placeId": 2, "placeName": "いつものカフェ", "category": "NONE",
