@@ -95,10 +95,11 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
          * 今の移動で選ばれている手段（一覧に出ている手段と同じ）
          *
          * 飛行機・船とみなした移動は「飛行機」「船」にする。車か電車か決めきれない移動と、
-         * 取り込んだ移動で選べる手段にない種類（ロープウェイなど）は、何も選ばれていない（null）。
+         * 取り込んだ移動で選べる手段にない種類（ロープウェイ・車いすなど）は、何も選ばれていない（null）。
          */
         fun of(item: TimelineItem): TripModeChoice? {
             val mode = item.mode ?: return null
+            if (item.importedDetail != null && item.vehicleKind == null && item.carrier == null) return null
             if (mode != MovementMode.VEHICLE) return TripModeChoice(mode)
             return (item.carrier ?: item.vehicleKind.takeIf { item.inferenceLabel == null })?.let { TripModeChoice(mode, it) }
         }

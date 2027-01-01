@@ -67,6 +67,7 @@ class TripModeChoiceTest {
         }
         // 選べる手段にない種類（ロープウェイなど）は、何も選ばれていない（選ぶまで保存できない）
         assertNull(TripModeChoice.of(trip().copy(isImported = true, importedDetail = ImportedTripTypes.Detail.ROPEWAY)))
+        assertNull(TripModeChoice.of(trip(mode = MovementMode.WALKING).copy(isImported = true, importedDetail = ImportedTripTypes.Detail.WHEELCHAIR)))
     }
 
     @Test
