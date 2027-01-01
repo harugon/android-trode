@@ -1099,7 +1099,7 @@ class MainViewModel @Inject constructor(
         val correction = TripModeChoice.correctionFor(item, choice) ?: return
         val message = when {
             choice == null -> txt(R.string.back_to_the_apps_result)
-            choice.vehicleKind != null -> txt(R.string.changed_to, choice.vehicleKind.label)
+            choice.vehicle != null -> txt(R.string.changed_to, choice.label)
             else -> txt(R.string.travel_mode_changed)
         }
         edit(message) { timelineRepository.correctTrip(item.startTime, item.endTime, correction, item.tripTitle) }
@@ -1498,7 +1498,7 @@ class MainViewModel @Inject constructor(
         val editId = timelineRepository.correctVisits(
             TimeRange(current.startTime, current.endTime), emptyList(), txt(R.string.manual_choice_automatic, range(current.startTime, current.endTime), label(current))
         )
-        EditNotice(txt(R.string.set_back_to_automatic), editId)
+        EditNotice(txt(R.string.back_to_the_apps_result), editId)
     }
 
     // ============================================================
@@ -1895,11 +1895,12 @@ class MainViewModel @Inject constructor(
      */
     private fun TimelineItem.withRoute(overlay: RouteOverlay, estimates: Map<Long, SectionEstimate>): TimelineItem {
         if (kind != TimelineItem.Kind.TRIP || mode != MovementMode.VEHICLE) return this
-        val corrected = TripRoutes.correctedKind(overlay.corrections, startTime, endTime)
+        val chosen = TripRoutes.correctedVehicle(overlay.corrections, startTime, endTime)
+        val corrected = chosen?.kind
         if (carrier != null) {
             // 飛行機・船は地図と照らし合わせない（前に調べた結果も使わない）。手で直した乗り物だけを優先する
             return if (corrected == null) this else copy(
-                vehicleKind = corrected, isVehicleKindCorrected = true, isFlightInferred = false, isShipInferred = false, inferenceLabel = null, inferenceDescription = null
+                vehicleKind = corrected, tripDetail = chosen.detail, isVehicleKindCorrected = true, isFlightInferred = false, isShipInferred = false, inferenceLabel = null, inferenceDescription = null
             )
         }
         if (inferenceLabel != null) return this
@@ -1916,6 +1917,7 @@ class MainViewModel @Inject constructor(
             ?.takeIf { it !== locations }
         return copy(
             vehicleKind = vehicle,
+            tripDetail = chosen?.detail,
             isVehicleKindCorrected = corrected != null,
             isCarLinked = linked != null,
             vehicleEstimate = estimate,
@@ -1955,17 +1957,18 @@ class MainViewModel @Inject constructor(
     /**
      * 取り込んだ区間に印を付け、移動には取り込み元の細かい種類（飛行機・バスなど）と乗り物を添える
      *
-     * 手で直した移動手段・乗り物と、地図と照らし合わせて見分けた乗り物を優先し、食い違うときは取り込み元の種類を出さない。
+     * 手で直した移動手段・乗り物があれば取り込み元の種類は出さない（「バス」を「車」に直したら「車」にする）。
+     * 地図と照らし合わせて見分けた乗り物と食い違うときも出さない。
      */
     private fun TimelineItem.withImported(overlay: RouteOverlay): TimelineItem {
         if (isGap) return this
         val source = ImportedTimeline.source(overlay.imported, startTime, endTime, isVisit)
             ?: return if (overlay.imported.isEmpty()) this else copy(isImported = true)
         val type = ImportedTripTypes.of(source.sourceType)?.takeIf { kind == TimelineItem.Kind.TRIP }
-        val usable = type != null && !isModeCorrected && (vehicleKind == null || vehicleKind == type.vehicleKind)
+        val usable = type != null && !isModeCorrected && !isVehicleKindCorrected && (vehicleKind == null || vehicleKind == type.vehicleKind)
         return copy(
             isImported = true,
-            importedDetail = type?.detail?.takeIf { usable },
+            tripDetail = if (isVehicleKindCorrected) tripDetail else type?.detail?.takeIf { usable },
             vehicleKind = vehicleKind ?: type?.vehicleKind?.takeIf { usable && mode == MovementMode.VEHICLE },
             // 取り込み元で乗り物が分かっているなら、決めきれなかったわけは出さない
             routeUndecidedReason = routeUndecidedReason?.takeIf { type?.vehicleKind == null }

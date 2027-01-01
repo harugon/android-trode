@@ -110,7 +110,9 @@ data class TripSegment(
     /** ユーザーが手で直した乗り物（ModeCorrections） */
     val correctedKind: VehicleKind? = null,
     /** 取り込んだ移動の、取り込み元での乗り物（ImportedTimeline.withKinds） */
-    val importedKind: VehicleKind? = null
+    val importedKind: VehicleKind? = null,
+    /** タイムラインの一覧に出ている名前（書き出し・Webhook でだけ付ける。[TripTitles]） */
+    val title: String? = null
 ) : TimelineSegment {
     /**
      * 手で直した乗り物 > 自動で見分けた飛行機・船 > 取り込み元の乗り物（この端末の記録の電車か車かは、地図との照合でしか分からないので入らない）
@@ -134,9 +136,9 @@ data class TripSegment(
     /** 続いた [next] と、同じ乗り物に乗り続けていたとみなせるか（日付の境目で切れた移動を1回と数える・間の滞在をやめた移動をつなぐ） */
     fun isSameRide(next: TripSegment): Boolean = mode == next.mode && isSameCarrier(carrier, next.carrier)
 
-    /** 表示名（推定した移動は「乗り物（推定）」など） */
+    /** 表示名（一覧に出ている名前 [title] があればそれ。なければ、推定した移動は「乗り物（推定）」など） */
     val displayLabel: String
-        get() = inference?.label ?: mode.label
+        get() = title ?: inference?.label ?: mode.label
 
     /** 平均速度（km/h） */
     val averageSpeedKmh: Double

@@ -62,6 +62,7 @@ import com.harugon.trode.time.LocalAppClock
 import com.harugon.trode.time.inZone
 import com.harugon.trode.timeline.AddressText
 import com.harugon.trode.timeline.DaySummary
+import com.harugon.trode.timeline.ImportedTripTypes
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.VehicleKind
 import com.harugon.trode.ui.TimelineItem
@@ -844,7 +845,7 @@ private fun ModeDistanceBreakdown(summary: DaySummary, items: List<TimelineItem>
             shares.forEach { share ->
                 TrackBar(
                     shape = share.shape,
-                    color = vehicleStyle(share.mode, share.vehicleKind, null, colors).color,
+                    color = vehicleStyle(share.mode, share.vehicleKind, share.detail, colors).color,
                     modifier = Modifier.weight((share.meters / total).toFloat().coerceAtLeast(TRACK_BAR_MIN_SHARE))
                 )
             }
@@ -866,29 +867,27 @@ private fun ModeDistanceBreakdown(summary: DaySummary, items: List<TimelineItem>
     }
 }
 
-/** 1日の距離の帯の1区切り（[vehicleKind] は、車か電車か分かっている分だけ） */
-internal data class TrackShare(val mode: MovementMode, val vehicleKind: VehicleKind?, val label: String, val meters: Double) {
-    val shape: TrackShape get() = TrackShape.of(mode, vehicleKind)
+/** 1日の距離の帯の1区切り（[vehicleKind]・[detail] は、乗り物や細かい種類が分かっている分だけ） */
+internal data class TrackShare(val mode: MovementMode, val vehicleKind: VehicleKind?, val detail: ImportedTripTypes.Detail?, val meters: Double) {
+    val label: String get() = detail?.label ?: vehicleKind?.label ?: mode.label
+    val shape: TrackShape get() = trackShape(mode, vehicleKind, detail)
 }
 
 /**
  * 移動手段ごとの距離に、跡の形を付けたもの（距離の長い順）
  *
- * 「車/電車」は、地図で見分けた・手で直した分を電車と車に分け、残りは「車/電車」のままにする。
+ * 一覧に出ている名前（[TimelineItem.tripTitle]）ごとに分ける（電車・車・取り込んだ地下鉄・手で選んだバスなど）。
+ * 乗り物が分からない分と、地下・トンネルで推定した分は、移動手段の名前（「車/電車」）のままにまとめる。
  */
 internal fun trackShares(summary: DaySummary, items: List<TimelineItem>): List<TrackShare> =
     modeDistanceShares(summary).flatMap { (mode, meters) ->
-        if (mode != MovementMode.VEHICLE) return@flatMap listOf(TrackShare(mode, null, mode.label, meters))
-        val known = VehicleKind.entries.mapNotNull { kind ->
-            val of = items.filter {
-                if (it.carrier != null) kind == it.carrier
-                else it.mode == mode && it.vehicleKind == kind && it.inferenceLabel == null && it.importedDetail == null
-            }
-                .sumOf { it.distanceMeters }
-            if (of < 1.0) null else TrackShare(mode, kind, kind.label, of)
-        }
+        val known = items.filter { it.mode == mode && (it.carrier != null || it.inferenceLabel == null) }
+            .groupBy { item -> item.carrier?.let { it to null } ?: (item.vehicleKind to item.tripDetail) }
+            .filterKeys { (kind, detail) -> kind != null || detail != null }
+            .map { (key, trips) -> TrackShare(mode, key.first, key.second, trips.sumOf { it.distanceMeters }) }
+            .filter { it.meters >= 1.0 }
         val rest = meters - known.sumOf { it.meters }
-        if (rest < 1.0) known else known + TrackShare(mode, null, mode.label, rest)
+        if (rest < 1.0) known else known + TrackShare(mode, null, null, rest)
     }.sortedByDescending { it.meters }
 
 /** 移動手段ごとの距離（距離の長い順。距離のない手段は除く） */

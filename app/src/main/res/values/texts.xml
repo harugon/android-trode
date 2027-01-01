@@ -823,6 +823,7 @@
     <string name="fits_your_path_and_stops_better_than">Fits your path and stops better than \"%1$s\", which runs alongside</string>
     <!-- timeline/TimelineMaterializer.kt -->
     <string name="automatic">Automatic</string>
+    <string name="the_apps_result">The app\'s result</string>
     <string name="the_place_has_been_deleted">The place has been deleted</string>
     <string name="none">None</string>
     <string name="note_for">Note for %1$s</string>
@@ -908,7 +909,6 @@
     <string name="retry">Retry</string>
     <string name="undone">Undone</string>
     <string name="place_changes_saved">Place changes saved</string>
-    <string name="set_back_to_automatic">Set back to automatic</string>
     <string name="back_to_the_apps_result">Back to the app\'s result</string>
     <string name="changed_to">Changed to \"%1$s\"</string>
     <string name="travel_mode_changed">Travel mode changed</string>
@@ -945,7 +945,7 @@
     <string name="made_it_part_of_the_trip">Made it part of the trip</string>
     <string name="turned_it_back_into_a_stay">Turned it back into a stay</string>
     <string name="stay_merged_into_a_trip_stay">"%1$s  Stay merged into a trip → stay"</string>
-    <string name="manual_choice_automatic">"%1$s  Manual choice (%2$s) → automatic"</string>
+    <string name="manual_choice_automatic">"%1$s  Manual choice (%2$s) → the app\'s result"</string>
     <string name="stopped_adding_photos">Stopped adding photos</string>
     <string name="removed_the_photo">Removed the photo</string>
     <string name="photo_shown">"%1$s  Photo shown → %2$s"</string>
@@ -2085,7 +2085,6 @@
     <string name="confirmed_line">Confirmed line</string>
     <string name="options_for_this_trip">Options for this trip</string>
     <string name="this_line_is_correct">This line is correct</string>
-    <string name="set_back_to_automatic_2">Set back to automatic</string>
     <string name="remove_this_trip">Remove this trip</string>
     <string name="same_section_times">" · Same section %1$s times"</string>
     <!-- ui/screens/RestoreRecoveryScreen.kt -->
@@ -2272,14 +2271,12 @@
     <string name="back_to_list">Back to list</string>
     <!-- ui/screens/TripModeDialog.kt -->
     <string name="how_did_you_travel">How did you travel?</string>
-    <string name="car_or_bus">Car or bus</string>
     <string name="use_the_apps_result">Use the app\'s result</string>
     <string name="this_is_the_mode_you_chose">This is the mode you chose</string>
     <string name="this_is_estimated_as_from_trips_on_the">Estimated as \"%1$s\" from your usual trips. If you change it, later estimates use your choice</string>
     <string name="check_car_or_train_and_the_route_on_the">Check car or train and the route on the map again</string>
-    <string name="turn_back_into_a_stay_automatic">Turn back into a stay (automatic)</string>
+    <string name="turn_back_into_a_stay_automatic">Turn back into a stay (the app\'s result)</string>
     <string name="this_wasnt_a_trip_join_with_the_stays">This wasn\'t a trip (join with the stays before and after)</string>
-    <string name="set_back_to_automatic_3">Set back to automatic</string>
     <!-- ui/screens/TripProfileChart.kt -->
     <string name="from_to">%1$s. From %2$s to %3$s</string>
     <string name="average_2">, average %1$s</string>
@@ -2297,7 +2294,6 @@
     <string name="was_chosen_automatically_is_it_correct">\"%1$s\" was chosen automatically. Is it correct?</string>
     <string name="couldnt_decide_between_car_and_train">Couldn\'t decide between car and train</string>
     <string name="you_confirmed_that_you_rode">You confirmed that you rode \"%1$s\"</string>
-    <string name="set_back_to_automatic_4">Set back to automatic</string>
     <string name="no_rail_line_is_attached_to_this_trip">No rail line is attached to this trip</string>
     <string name="if_you_know_which_line_you_rode_you_can">If you know which line you rode, you can choose it</string>
     <string name="couldnt_decide_which_line_you_rode">Couldn\'t decide which line you rode</string>
@@ -2332,8 +2328,8 @@
     <string name="photos_taken_during_this_time_that_you">Photos taken during this time that you removed</string>
     <string name="what_you_changed">What you changed</string>
     <string name="review_earlier_changes_and_undo_them">Review earlier changes and undo them</string>
-    <string name="set_back_to_automatic_5">Set back to automatic?</string>
-    <string name="undoes_the_changes_you_made_to_split">Undoes the changes you made to %1$s (split, join, time, place) and goes back to the automatic result. The place\'s name and type don\'t change.</string>
+    <string name="use_the_apps_result_2">Use the app\'s result?</string>
+    <string name="undoes_the_changes_you_made_to_split">Undoes the changes you made to %1$s (split, join, time, place) and goes back to the app\'s result. The place\'s name and type don\'t change.</string>
     <!-- ui/screens/VisitReviewScreen.kt -->
     <string name="checking_what_to_confirm">Checking what to confirm…</string>
     <string name="marks_it_as_checked_with_the_same_place">Marks it as checked with the same place and time</string>

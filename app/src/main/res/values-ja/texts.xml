@@ -817,6 +817,7 @@
     <string name="fits_your_path_and_stops_better_than">並んで走る「%1$s」より、通った道と停まった駅に合う</string>
     <!-- timeline/TimelineMaterializer.kt -->
     <string name="automatic">自動判定</string>
+    <string name="the_apps_result">アプリの判定</string>
     <string name="the_place_has_been_deleted">場所が削除されています</string>
     <string name="none">なし</string>
     <string name="note_for">%1$s の日のメモ</string>
@@ -901,7 +902,6 @@
     <string name="retry">再試行</string>
     <string name="undone">元に戻しました</string>
     <string name="place_changes_saved">場所の変更を保存しました</string>
-    <string name="set_back_to_automatic">自動判定に戻しました</string>
     <string name="back_to_the_apps_result">アプリの判定に戻しました</string>
     <string name="changed_to">「%1$s」に直しました</string>
     <string name="travel_mode_changed">移動手段を直しました</string>
@@ -938,7 +938,7 @@
     <string name="made_it_part_of_the_trip">移動の一部にしました</string>
     <string name="turned_it_back_into_a_stay">滞在に戻しました</string>
     <string name="stay_merged_into_a_trip_stay">"%1$s　移動の一部にした滞在 → 滞在"</string>
-    <string name="manual_choice_automatic">"%1$s　手動指定（%2$s） → 自動判定"</string>
+    <string name="manual_choice_automatic">"%1$s　手動指定（%2$s） → アプリの判定"</string>
     <string name="stopped_adding_photos">写真の追加をやめました</string>
     <string name="removed_the_photo">写真を外しました</string>
     <string name="photo_shown">"%1$s　写真を表示 → %2$s"</string>
@@ -2059,7 +2059,6 @@
     <string name="confirmed_line">合っていると確かめた路線</string>
     <string name="options_for_this_trip">この移動の操作</string>
     <string name="this_line_is_correct">この路線で合っている</string>
-    <string name="set_back_to_automatic_2">自動の判定に戻す</string>
     <string name="remove_this_trip">この移動を外す</string>
     <string name="same_section_times">・同じ区間%1$s回</string>
     <!-- ui/screens/RestoreRecoveryScreen.kt -->
@@ -2245,14 +2244,12 @@
     <string name="back_to_list">一覧に戻る</string>
     <!-- ui/screens/TripModeDialog.kt -->
     <string name="how_did_you_travel">何で移動しましたか？</string>
-    <string name="car_or_bus">車・バス</string>
     <string name="use_the_apps_result">アプリの判定に戻す</string>
     <string name="this_is_the_mode_you_chose">いまは、自分で選んだ手段になっています</string>
     <string name="this_is_estimated_as_from_trips_on_the">いつもの移動から「%1$s」と推定しています。直すと、次からの推定にも使います</string>
     <string name="check_car_or_train_and_the_route_on_the">電車か車かと経由を地図で調べ直す</string>
-    <string name="turn_back_into_a_stay_automatic">滞在に戻す（自動判定）</string>
+    <string name="turn_back_into_a_stay_automatic">滞在に戻す（アプリの判定）</string>
     <string name="this_wasnt_a_trip_join_with_the_stays">移動ではなかった（前後の滞在と結合）</string>
-    <string name="set_back_to_automatic_3">自動判定に戻す</string>
     <!-- ui/screens/TripProfileChart.kt -->
     <string name="from_to">%1$s。%2$sから%3$s</string>
     <string name="average_2">、平均%1$s</string>
@@ -2270,7 +2267,6 @@
     <string name="was_chosen_automatically_is_it_correct">「%1$s」と自動で決めました。合っていますか？</string>
     <string name="couldnt_decide_between_car_and_train">電車か車か決めきれませんでした</string>
     <string name="you_confirmed_that_you_rode">「%1$s」に乗ったと確かめました</string>
-    <string name="set_back_to_automatic_4">自動に戻す</string>
     <string name="no_rail_line_is_attached_to_this_trip">この移動には、鉄道の路線を付けていません</string>
     <string name="if_you_know_which_line_you_rode_you_can">どの路線に乗ったか分かれば選べます</string>
     <string name="couldnt_decide_which_line_you_rode">どの路線に乗ったか決めきれませんでした</string>
@@ -2305,8 +2301,8 @@
     <string name="photos_taken_during_this_time_that_you">この時間に撮った写真のうち、外したもの</string>
     <string name="what_you_changed">変更した内容</string>
     <string name="review_earlier_changes_and_undo_them">これまでの変更を確かめて、取り消せます</string>
-    <string name="set_back_to_automatic_5">自動判定に戻しますか？</string>
-    <string name="undoes_the_changes_you_made_to_split">%1$s に手で変えた内容（分割・結合・時刻・場所）を取り消して、自動判定の結果に戻します。場所の名前と種別は変わりません。</string>
+    <string name="use_the_apps_result_2">アプリの判定に戻しますか？</string>
+    <string name="undoes_the_changes_you_made_to_split">%1$s に手で変えた内容（分割・結合・時刻・場所）を取り消して、アプリの判定に戻します。場所の名前と種別は変わりません。</string>
     <!-- ui/screens/VisitReviewScreen.kt -->
     <string name="checking_what_to_confirm">確かめることを調べています…</string>
     <string name="marks_it_as_checked_with_the_same_place">場所も時刻も、このままで確認済みにします</string>

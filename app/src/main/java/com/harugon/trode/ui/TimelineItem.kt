@@ -77,7 +77,7 @@ data class TimelineItem(
     val rail: RailCheck? = null,            // 鉄道の路線と、「合っている」「修正する」と答えるための選択肢（鉄道に乗っていなさそうなら null）
     val routeUndecidedReason: String? = null, // 地図と照らし合わせても電車か車か決めきれなかったわけ（RouteEvidence.undecidedReason）
     val isImported: Boolean = false,        // 他のアプリ（Google タイムライン）から取り込んだ区間か
-    val importedDetail: ImportedTripTypes.Detail? = null, // 取り込んだ移動の、移動手段より細かい種類（飛行機・バスなど。手で直したら null）
+    val tripDetail: ImportedTripTypes.Detail? = null, // 移動手段より細かい種類（取り込み元の種類か、手で選んだバス。手で別のものに直したら null）
     val isPlaceChosen: Boolean = false,     // 滞在先の場所をユーザーが選んだか（false なら位置から自動で当てはめた）
     val isVisitCorrected: Boolean = false,  // ユーザーが滞在を直したか（分けた・つなげた・時刻や場所）
     val hasFormerStay: Boolean = false,     // ユーザーが移動の一部にした滞在を含むか（移動のみ。滞在に戻せる）
@@ -101,12 +101,12 @@ data class TimelineItem(
      * どれでもなくても、手段を直していない「車/電車」で、地上の乗り物では届かない速さなら飛行機とみなす（前の版の判定で保存した日）。
      */
     val isFlight: Boolean
-        get() = kind == Kind.TRIP && (isFlightInferred || vehicleKind == VehicleKind.PLANE || importedDetail == ImportedTripTypes.Detail.AIRPLANE ||
+        get() = kind == Kind.TRIP && (isFlightInferred || vehicleKind == VehicleKind.PLANE || tripDetail == ImportedTripTypes.Detail.AIRPLANE ||
             (mode == MovementMode.VEHICLE && vehicleKind == null && !isModeCorrected && Flights.isTooFast(averageSpeedKmh ?: 0.0, distanceMeters)))
 
     /** 船での移動か（自動で見分けた・手で選んだ・取り込み元の種類） */
     val isShip: Boolean
-        get() = kind == Kind.TRIP && (isShipInferred || vehicleKind == VehicleKind.SHIP || importedDetail == ImportedTripTypes.Detail.SHIP)
+        get() = kind == Kind.TRIP && (isShipInferred || vehicleKind == VehicleKind.SHIP || tripDetail == ImportedTripTypes.Detail.SHIP)
 
     /** 飛行機か船での移動なら、その乗り物（空と海の上では位置が途切れやすく、地図の道路・線路とも照らし合わせない） */
     val carrier: VehicleKind?
@@ -124,9 +124,9 @@ data class TimelineItem(
     /** 滞在先の見た目の種類（一覧の色を決める） */
     val placeLook: PlaceLook get() = PlaceLook.of(placeCategory, placeKind)
 
-    /** 移動の表示名（推定した移動 > 取り込んだ細かい種類 > 手で直した・地図で見分けた乗り物 > 移動手段） */
+    /** 移動の表示名（推定した移動 > 細かい種類 > 手で直した・地図で見分けた乗り物 > 移動手段。書き出し・Webhook の [TripTitles] と同じ） */
     val tripTitle: String
-        get() = inferenceLabel ?: importedDetail?.label ?: vehicleKind?.label ?: mode?.label ?: txt(R.string.trip_2)
+        get() = inferenceLabel ?: tripDetail?.label ?: vehicleKind?.label ?: carrier?.label ?: mode?.label ?: txt(R.string.trip_2)
 
     /** 前の日から続いている滞在か（[startTime] は日付の変わり目で、来た時刻ではない） */
     val continuesFromPreviousDay: Boolean get() = continued?.from != null

@@ -67,6 +67,10 @@ class SectionKindRepository @Inject constructor(
      */
     suspend fun savedRoutes(): List<TripRouteEntity> = if (settingsStore.routeLookupEnabled.value) tripRouteDao.getAllNames() else emptyList()
 
+    /** [start]〜[end] に重なる、前に地図と照らし合わせた結果（設定がオフなら空。[savedRoutes] と同じ決まり） */
+    suspend fun savedRoutes(start: Long, end: Long): List<TripRouteEntity> =
+        if (settingsStore.routeLookupEnabled.value) tripRouteDao.getOverlapping(start, end) else emptyList()
+
     /** 今の根拠を1回だけ読む（設定がオフなら、根拠なし） */
     suspend fun load(): SectionKinds = observe().first() ?: SectionKinds.NONE
 

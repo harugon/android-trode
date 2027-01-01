@@ -52,7 +52,7 @@ class SectionKindRepositoryTest {
         until(VehicleKind.TRAIN)
 
         val edit = f.timeline.correctTrip(
-            f.morning(9), f.at(f.date(9), 8, 20), TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.ROAD_VEHICLE, changeKind = true)
+            f.morning(9), f.at(f.date(9), 8, 20), TripCorrection(MovementMode.VEHICLE, changeMode = false, ChosenVehicle(VehicleKind.ROAD_VEHICLE), changeKind = true)
         )
         until(VehicleKind.ROAD_VEHICLE)
         assertEquals(1, live.value!!.on(10)!!.corrected)

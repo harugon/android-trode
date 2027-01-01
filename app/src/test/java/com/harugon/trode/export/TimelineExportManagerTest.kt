@@ -11,7 +11,11 @@ import com.harugon.trode.simulation.GpsSimulator.Env
 import com.harugon.trode.simulation.GpsSimulator.LatLon
 import com.harugon.trode.simulation.GpsSimulator.Leg
 import com.harugon.trode.time.TravelClock
+import com.harugon.trode.timeline.ChosenVehicle
 import com.harugon.trode.timeline.FsqPlacesStore
+import com.harugon.trode.timeline.MovementMode
+import com.harugon.trode.timeline.TripCorrection
+import com.harugon.trode.timeline.TripSegment
 import com.harugon.trode.timeline.OverpassClient
 import com.harugon.trode.timeline.PlaceGeocoder
 import com.harugon.trode.timeline.PlacePoiNamer
@@ -79,7 +83,11 @@ class TimelineExportManagerTest {
             db.locationDao(), db.activityDao(), db.placeDao(), db.timelineSnapshotDao(), db.importedSegmentDao(), db.editHistoryDao(), db.diagnosticsDao(),
             com.harugon.trode.diagnostics.PressureSampleStore(db.pressureSampleDao(), clock), poiNamer, settings, materializer, clock, placeMatching(db, clock)
         )
-        manager = TimelineExportManager(context, repository, materializer, clock)
+        val titler = com.harugon.trode.timeline.TripTitler(
+            com.harugon.trode.timeline.SectionKindRepository(repository, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock),
+            db.vehicleKindCorrectionDao(), db.importedSegmentDao()
+        )
+        manager = TimelineExportManager(context, repository, materializer, titler, clock)
     }
 
     @After
@@ -147,6 +155,19 @@ class TimelineExportManagerTest {
             assertEquals(0, empty.visits + empty.trips)
         } finally {
             file.delete()
+        }
+    }
+
+    @Test
+    fun `移動の名前は、どの形式でも一覧と同じ（手で選んだバス）`() = runBlocking {
+        val day = today.minusDays(2)
+        recordDay(day)
+        val trip = repository.buildDay(day, repository.getPlaces(), zone).map { it.segment }.filterIsInstance<TripSegment>().first()
+        repository.correctTrip(trip.startTime, trip.endTime, TripCorrection(MovementMode.VEHICLE, changeMode = true, ChosenVehicle.BUS, changeKind = true))
+        for (format in ExportFormat.entries) {
+            val text = export(format, ExportRange.LAST_7_DAYS).text!!
+            assertTrue("$format", "バス" in text)
+            assertFalse("$format", MovementMode.VEHICLE.label in text)
         }
     }
 

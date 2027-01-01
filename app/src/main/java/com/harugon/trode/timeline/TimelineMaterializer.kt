@@ -63,13 +63,13 @@ import javax.inject.Singleton
  *
  * @property mode 移動手段（null なら修正を消して自動判定に戻す）
  * @property changeMode 移動手段の修正を変えるか（乗り物だけを直すときは false）
- * @property vehicleKind 乗り物（電車・車。null なら手直しを消して地図との照合の結果に戻す）
+ * @property vehicle 乗り物（null なら手直しを消して地図との照合の結果に戻す）
  * @property changeKind 乗り物の手直しを変えるか
  */
 data class TripCorrection(
     val mode: MovementMode?,
     val changeMode: Boolean,
-    val vehicleKind: VehicleKind? = null,
+    val vehicle: ChosenVehicle? = null,
     val changeKind: Boolean = false
 )
 
@@ -420,10 +420,10 @@ class TimelineMaterializer @Inject constructor(
         correctTrip(startTime, endTime, TripCorrection(mode = mode, changeMode = true))
 
     /**
-     * 移動手段と乗り物（電車・車）を1つの編集として直す（取り消すと、どちらも直す前に戻る）
+     * 移動手段と乗り物（電車・車など）を1つの編集として直す（取り消すと、どちらも直す前に戻る）
      *
      * 乗り物の手直しは、範囲の大半が重なる手直しを置き換える（TripRoutes.matchingCorrections）。
-     * 移動手段を変えないとき（乗り物だけを直したとき）は、確定した日の中身は変わらない。
+     * 乗り物だけを直したときも、送る・書き出す手段の名前（modeLabel）が変わるので、その日の中身が変わったものとして記録する。
      *
      * @return 編集の記録の ID（取り消しに使う）
      */
@@ -447,15 +447,15 @@ class TimelineMaterializer @Inject constructor(
             emptyList()
         }
         if (kindBefore.isNotEmpty()) kindDao.deleteByIds(kindBefore.map { it.correctionId })
-        val kindAddedId = correction.vehicleKind?.takeIf { correction.changeKind }?.let {
-            kindDao.insert(VehicleKindCorrectionEntity(startTime = startTime, endTime = endTime, kind = it.name, createdAt = now))
+        val kindAddedId = correction.vehicle?.takeIf { correction.changeKind }?.let {
+            kindDao.insert(VehicleKindCorrectionEntity(startTime = startTime, endTime = endTime, kind = it.storedName, createdAt = now))
         }
-        if (correction.changeMode) snapshotDao.markRevised(startTime, endTime, now)
+        if (correction.changeMode || correction.changeKind) snapshotDao.markRevised(startTime, endTime, now)
         val time = EditHistory.timeRangeLabel(startTime, endTime, clock.zone())
-        val label = correction.vehicleKind?.label ?: mode?.label
+        val label = correction.vehicle?.label ?: mode?.label
         record(
             EditKind.CORRECT_MODE,
-            "$time　${beforeLabel ?: txt(R.string.trip_2)} → ${label ?: txt(R.string.automatic)}",
+            "$time　${beforeLabel ?: txt(R.string.trip_2)} → ${label ?: txt(R.string.the_apps_result)}",
             EditPayload.CorrectMode(
                 range = TimeRange(startTime, endTime),
                 before = before.map {
@@ -770,13 +770,13 @@ class TimelineMaterializer @Inject constructor(
                             if (start < end) it.toEntity().copy(startTime = start, endTime = end) else null
                         }
                         if (restored.isNotEmpty()) snapshotDao.insertCorrections(restored)
-                        snapshotDao.markRevised(payload.range.start, payload.range.end, now)
                     }
                     if (payload.kindChanged) {
                         val kindDao = db.vehicleKindCorrectionDao()
                         payload.kindAddedId?.let { kindDao.deleteByIds(listOf(it)) }
                         payload.kindBefore.forEach { kindDao.insert(it.toEntity()) }
                     }
+                    snapshotDao.markRevised(payload.range.start, payload.range.end, now)
                 }
                 is EditPayload.CorrectVisit -> {
                     if (payload.addedIds.isNotEmpty()) snapshotDao.deleteVisitCorrectionsByIds(payload.addedIds)

@@ -451,7 +451,7 @@ private fun LazyListScope.tripItems(
             profile.climb?.let { txt(R.string.total_climb_and_descent) to txt(R.string.up_down, formatAltitude(it.up), formatAltitude(it.down)) },
             profile.climb?.let { txt(R.string.highest_point) to heightAt(it.highest, zone) },
             profile.climb?.let { txt(R.string.lowest_point) to heightAt(it.lowest, zone) },
-            if (item.isModeCorrected) txt(R.string.travel_mode) to txt(R.string.edited_by_you, item.mode?.label.orEmpty()) else null,
+            if (item.isModeCorrected) txt(R.string.travel_mode) to txt(R.string.edited_by_you, item.tripTitle) else null,
             if (item.hasFormerStay) txt(R.string.edit_3) to txt(R.string.includes_a_stay_merged_into_the_trip_2) else null
         )
     )

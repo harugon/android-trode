@@ -79,8 +79,12 @@ class DebugReportBuilderTest {
             PressureSampleStore(db.pressureSampleDao(), clock), poiNamer, settings, materializer, clock, placeMatching(db, clock)
         )
         val health = RecordingHealthMonitor(context, ServiceStateManager(context, TrackerStateStore(context), clock), clock)
+        val titler = com.harugon.trode.timeline.TripTitler(
+            com.harugon.trode.timeline.SectionKindRepository(repository, db.tripRouteDao(), db.vehicleKindCorrectionDao(), settings, clock),
+            db.vehicleKindCorrectionDao(), db.importedSegmentDao()
+        )
         builder = DebugReportBuilder(
-            context, db, TimelineExportManager(context, repository, materializer, clock), repository, CrashStore(context, clock), health,
+            context, db, TimelineExportManager(context, repository, materializer, titler, clock), repository, CrashStore(context, clock), health,
             WifiTrialReader(wifi, db.placeDao(), clock), clock
         )
     }

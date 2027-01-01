@@ -143,7 +143,7 @@ class MapCursorTest {
         assertEquals(colors.unknownVehicle.color, tripStyle(train.copy(inferenceLabel = "乗り物（推定）"), colors).color)
         // 飛行機・ロープウェイなど、取り込み元の種類が分かっているものは淡くしない
         listOf(ImportedTripTypes.Detail.AIRPLANE, ImportedTripTypes.Detail.ROPEWAY).forEach {
-            assertEquals(colors.vehicle.color, tripStyle(vehicle.copy(importedDetail = it), colors).color)
+            assertEquals(colors.vehicle.color, tripStyle(vehicle.copy(tripDetail = it), colors).color)
         }
         listOf(car, train, vehicle).forEach {
             assertEquals(tripStyle(it, colors).color.toHex(), buildMapRoutes(listOf(it), colors).first().colorHex)

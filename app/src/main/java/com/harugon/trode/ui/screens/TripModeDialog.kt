@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.harugon.trode.R
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.timeline.ChosenVehicle
 import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.TripCorrection
 import com.harugon.trode.timeline.VehicleKind
@@ -54,21 +55,18 @@ import com.harugon.trode.ui.theme.LocalActivityColors
 /**
  * 移動手段を直すダイアログで選べる手段
  *
- * 乗り物は、車・電車・飛行機・船のどれか（[vehicleKind]）まで選ぶ。「車/電車のどちらか」は選べるようにしない
+ * 乗り物は、車・バス・電車・飛行機・船のどれか（[vehicle]）まで選ぶ。「車/電車のどちらか」は選べるようにしない
  * （アプリの都合の分け方で、乗った本人の答えにならない。アプリに任せるときは「アプリの判定に戻す」を使う）。
+ * 選んだ言葉は、そのまま一覧に出る（[TimelineItem.tripTitle]）。
  */
-data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? = null) {
-    val label: String
-        get() = when (vehicleKind) {
-            // バスで移動した人が迷わないように書く（バスと車は見分けないので、一覧では「車」になる）
-            VehicleKind.ROAD_VEHICLE -> txt(R.string.car_or_bus)
-            null -> mode.label
-            else -> vehicleKind.label
-        }
+data class TripModeChoice(val mode: MovementMode, val vehicle: ChosenVehicle? = null) {
+    constructor(mode: MovementMode, kind: VehicleKind) : this(mode, ChosenVehicle(kind))
+
+    val label: String get() = vehicle?.label ?: mode.label
 
     companion object {
         val all: List<TripModeChoice> = MovementMode.entries.flatMap { mode ->
-            if (mode == MovementMode.VEHICLE) VehicleKind.CHOICES.map { TripModeChoice(mode, it) } else listOf(TripModeChoice(mode))
+            if (mode == MovementMode.VEHICLE) ChosenVehicle.CHOICES.map { TripModeChoice(mode, it) } else listOf(TripModeChoice(mode))
         }
 
         /**
@@ -80,33 +78,34 @@ data class TripModeChoice(val mode: MovementMode, val vehicleKind: VehicleKind? 
          * - 「飛行機（推定）」を「飛行機」に、「船（推定）」を「船」にするときは、合っていると答えたのと同じなので、判定は外さない
          */
         fun correctionFor(item: TimelineItem, choice: TripModeChoice?): TripCorrection? {
-            val kind = choice?.vehicleKind
-            val changeKind = kind != null || item.isVehicleKindCorrected
+            val vehicle = choice?.vehicle
+            val changeKind = vehicle != null || item.isVehicleKindCorrected
             val changeMode = if (choice == null) {
                 item.isModeCorrected
             } else {
-                kind == null || choice.mode != item.mode || (item.inferenceLabel != null && kind != item.carrier)
+                vehicle == null || choice.mode != item.mode || (item.inferenceLabel != null && vehicle.kind != item.carrier)
             }
             if (!changeMode && !changeKind) return null
-            return TripCorrection(mode = choice?.mode, changeMode = changeMode, vehicleKind = kind, changeKind = changeKind)
+            return TripCorrection(mode = choice?.mode, changeMode = changeMode, vehicle = vehicle, changeKind = changeKind)
         }
 
         /**
          * 今の移動で選ばれている手段（一覧に出ている手段と同じ）
          *
          * 飛行機・船とみなした移動は「飛行機」「船」にする。車か電車か決めきれない移動と、
-         * 取り込んだ移動で選べる手段にない種類（ロープウェイ・車いすなど）は、何も選ばれていない（null）。
+         * 取り込んだ移動で選べる手段にない種類（タクシー・地下鉄・車いすなど）は、何も選ばれていない（null）。
          */
         fun of(item: TimelineItem): TripModeChoice? {
             val mode = item.mode ?: return null
-            if (item.importedDetail != null && item.vehicleKind == null && item.carrier == null) return null
+            if (item.carrier == null && item.tripDetail != null && item.tripDetail != ChosenVehicle.BUS.detail) return null
             if (mode != MovementMode.VEHICLE) return TripModeChoice(mode)
-            return (item.carrier ?: item.vehicleKind.takeIf { item.inferenceLabel == null })?.let { TripModeChoice(mode, it) }
+            val kind = item.carrier ?: item.vehicleKind.takeIf { item.inferenceLabel == null } ?: return null
+            return TripModeChoice(mode, if (item.tripDetail == ChosenVehicle.BUS.detail) ChosenVehicle.BUS else ChosenVehicle(kind))
         }
 
         /** [item] を、もう手で [choice] に決めてあるか（同じ手段をもう一度保存しても、何も変わらない） */
         fun isDecided(item: TimelineItem, choice: TripModeChoice): Boolean =
-            choice == of(item) && if (choice.vehicleKind != null) item.isVehicleKindCorrected else item.isModeCorrected
+            choice == of(item) && if (choice.vehicle != null) item.isVehicleKindCorrected else item.isModeCorrected
     }
 }
 
@@ -194,7 +193,7 @@ private fun ModeTiles(selected: TripModeChoice?, onSelect: (TripModeChoice) -> U
 @Composable
 private fun ModeTile(choice: TripModeChoice, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val style = vehicleStyle(choice.mode, choice.vehicleKind, null, LocalActivityColors.current)
+    val style = vehicleStyle(choice.mode, choice.vehicle?.kind, choice.vehicle?.detail, LocalActivityColors.current)
     val shape = MaterialTheme.shapes.medium
     Column(
         modifier = modifier

@@ -140,7 +140,7 @@ internal fun RailVerdictCard(check: RailCheck, actions: VerdictActions, question
     when {
         current != null && check.confirmed -> VerdictCard(txt(R.string.you_confirmed_that_you_rode, current)) {
             TextButton(onClick = { actions.onRailFix(check) }) { Text(txt(R.string.edit)) }
-            TextButton(onClick = { actions.onRailReset(check) }) { Text(txt(R.string.set_back_to_automatic_4)) }
+            TextButton(onClick = { actions.onRailReset(check) }) { Text(txt(R.string.use_the_apps_result)) }
         }
         current != null -> VerdictCard(txt(R.string.was_chosen_automatically_is_it_correct, current), check.reasons) {
             AnswerButtons(onCorrect = { actions.onRailCorrect(check) }, onFix = { actions.onRailFix(check) })

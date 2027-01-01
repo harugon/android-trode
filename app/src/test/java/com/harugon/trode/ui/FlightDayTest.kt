@@ -16,6 +16,7 @@ import com.harugon.trode.timeline.MovementMode
 import com.harugon.trode.timeline.RailTrip
 import com.harugon.trode.timeline.StatsPeriod
 import com.harugon.trode.timeline.TimelineDay
+import com.harugon.trode.timeline.ChosenVehicle
 import com.harugon.trode.timeline.TripCorrection
 import com.harugon.trode.timeline.TripInference
 import com.harugon.trode.timeline.TripSegment
@@ -165,7 +166,7 @@ class FlightDayTest {
         val ship = items.single { it.isShip }
         assertTrue(ship.isShipInferred && !ship.isFlight)
         assertEquals("JP" to "KR", ship.startPlace?.country to ship.endPlace?.country)
-        assertEquals(VehicleKind.SHIP, TripModeChoice.of(ship)?.vehicleKind)
+        assertEquals(VehicleKind.SHIP, TripModeChoice.of(ship)?.vehicle?.kind)
         assertEquals(ship.distanceMeters, model!!.daySummary.first { it.voyage.distanceMeters > 0 }.voyage.distanceMeters, 1.0)
 
         model!!.correctTripMode(ship, TripModeChoice(MovementMode.VEHICLE, VehicleKind.ROAD_VEHICLE))
@@ -226,10 +227,10 @@ class FlightDayTest {
         suspend fun commute() = f.timeline.periodSummary(StatsPeriod.WEEK, f.date(10), f.date(10)).total
         assertEquals(10_000.0, commute().byGroundMode.getValue(MovementMode.VEHICLE).distanceMeters, 0.1)
         val start = f.morning(10)
-        f.timeline.correctTrip(start, start + 20 * minute, TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.SHIP, changeKind = true))
+        f.timeline.correctTrip(start, start + 20 * minute, TripCorrection(MovementMode.VEHICLE, changeMode = false, ChosenVehicle(VehicleKind.SHIP), changeKind = true))
         assertEquals(10_000.0, commute().voyage.distanceMeters, 0.1)
         assertTrue(commute().byGroundMode.isEmpty())
-        f.timeline.correctTrip(start, start + 20 * minute, TripCorrection(MovementMode.VEHICLE, changeMode = false, VehicleKind.PLANE, changeKind = true))
+        f.timeline.correctTrip(start, start + 20 * minute, TripCorrection(MovementMode.VEHICLE, changeMode = false, ChosenVehicle(VehicleKind.PLANE), changeKind = true))
         assertEquals(10_000.0, commute().flight.distanceMeters, 0.1)
     }
 
@@ -263,7 +264,7 @@ class FlightDayTest {
         // 手で直した乗り物を優先する（画面と同じく、1日分ずつ直す）
         val midnight = f.at(f.date(5), 0)
         suspend fun correct(kind: VehicleKind?) = listOf(f.at(f.date(4), 22) to midnight - 1, midnight to f.at(f.date(5), 2)).forEach { (start, end) ->
-            f.timeline.correctTrip(start, end, TripCorrection(kind?.let { MovementMode.VEHICLE }, changeMode = false, kind, changeKind = true))
+            f.timeline.correctTrip(start, end, TripCorrection(kind?.let { MovementMode.VEHICLE }, changeMode = false, kind?.let { ChosenVehicle(it) }, changeKind = true))
         }
         correct(VehicleKind.TRAIN)
         assertEquals(0.0, importedTotal().voyage.distanceMeters, 0.1)

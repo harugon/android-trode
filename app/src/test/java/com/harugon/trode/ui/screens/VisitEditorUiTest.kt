@@ -119,16 +119,16 @@ class VisitEditorUiTest {
             compose.onNodeWithText(label).assertHeightIsAtLeast(48.dp).performClick()
         }
         assertEquals(listOf("滞在先", "時刻", "結合", "分割", "移動", "メモ", "履歴"), log)
-        compose.onNodeWithText("自動判定に戻す").assertDoesNotExist()
+        compose.onNodeWithText("アプリの判定に戻す").assertDoesNotExist()
         compose.onNodeWithText("写真を追加").assertDoesNotExist()
 
         // 手で直した滞在だけ、消える内容を確かめてから自動判定に戻せる
         log.clear()
         item = cafe.copy(isVisitCorrected = true, placeId = null, endTime = cafe.startTime + 90_000)
         neighbors = VisitNeighbors(null, null)
-        scrollTo("自動判定に戻す")
-        press("自動判定に戻す")
-        compose.onNodeWithText("自動判定に戻しますか？").assertExists()
+        scrollTo("アプリの判定に戻す")
+        press("アプリの判定に戻す")
+        compose.onNodeWithText("アプリの判定に戻しますか？").assertExists()
         press("キャンセル")
         assertTrue(log.isEmpty())
         for ((label, reason) in listOf(
@@ -818,10 +818,10 @@ class VisitEditorUiTest {
         var item by mutableStateOf(day[1])
         var restored = 0
         show { TripModeDialog(item, onDismiss = {}, onSelect = {}, onRestoreStay = if (item.hasFormerStay) ({ restored++ }) else null) }
-        compose.onNodeWithText("滞在に戻す（自動判定）").assertDoesNotExist()
+        compose.onNodeWithText("滞在に戻す（アプリの判定）").assertDoesNotExist()
         item = day[1].copy(hasFormerStay = true)
         compose.waitForIdle()
-        compose.onNodeWithText("滞在に戻す（自動判定）").performScrollTo().performClick()
+        compose.onNodeWithText("滞在に戻す（アプリの判定）").performScrollTo().performClick()
         assertEquals(1, restored)
     }
 
@@ -832,7 +832,7 @@ class VisitEditorUiTest {
         show { TripModeDialog(item, onDismiss = {}, onSelect = { chosen += it }) }
         compose.onNodeWithText("電車").assertIsSelected()
         compose.onNodeWithText("保存").assertIsNotEnabled()
-        compose.onNodeWithText("車・バス").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText("車").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithText("電車").assertIsNotSelected()
         compose.onNodeWithText("保存").assertIsEnabled().performClick()
         compose.onNodeWithText("アプリの判定に戻す").performScrollTo().performClick()

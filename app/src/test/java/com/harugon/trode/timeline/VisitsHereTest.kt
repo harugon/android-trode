@@ -121,6 +121,10 @@ class VisitsHereTest {
         assertEquals("電車", PassNames(listOf(transfer), emptyList(), emptyList()).of(pass).title)
         assertEquals("車", PassNames(listOf(route), listOf(car), emptyList()).of(pass).title)
         assertEquals("バス", PassNames(emptyList(), emptyList(), listOf(bus)).of(pass).title)
+        // 手で選んだ車とバスは、取り込み元や地図の結果より優先する
+        assertEquals("車", PassNames(emptyList(), listOf(car), listOf(bus)).of(pass).title)
+        val byBus = PassNames(listOf(route), listOf(car.copy(kind = "BUS")), emptyList()).of(pass)
+        assertEquals(PassName("バス", MovementMode.VEHICLE, VehicleKind.ROAD_VEHICLE, ImportedTripTypes.Detail.BUS), byBus)
         assertEquals("乗り物", PassNames(emptyList(), emptyList(), emptyList()).of(pass).title)
         assertEquals("徒歩", PassNames(listOf(route), emptyList(), emptyList()).of(pass.copy(mode = MovementMode.WALKING)).title)
     }
