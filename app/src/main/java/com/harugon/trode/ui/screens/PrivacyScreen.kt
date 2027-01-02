@@ -29,7 +29,7 @@ import com.harugon.trode.ui.components.ReadableLazyColumn
  */
 object PrivacyPolicy {
 
-    val UPDATED: String get() = txt(R.string.december_30_2026)
+    val UPDATED: String get() = txt(R.string.january_2_2027)
 
     val sections: List<Pair<String, String>> by localized {
         listOf(

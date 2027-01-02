@@ -2,6 +2,7 @@ package com.harugon.trode.ui.components
 
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.Style
+import org.maplibre.geojson.FeatureCollection
 
 /**
  * 地図に重ねる線のまとまり（移動の線・乗った鉄道）
@@ -11,6 +12,9 @@ import org.maplibre.android.maps.Style
 interface LineOverlay {
     /** 全体が収まる範囲（南西と北東の角。線がなければ空） */
     val bounds: List<LatLng>
+
+    /** 描く線（[bounds] の角だけでは、線がどの国を通るか分からない） */
+    val features: FeatureCollection
 
     /** 読み込んだばかりのスタイルに、線を足す */
     fun addTo(style: Style, dark: Boolean)

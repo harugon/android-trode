@@ -1298,7 +1298,7 @@ Google アナリティクス for Firebase で、知りたいことから決め�
 ### 表示（ダークモード）
 
 設定 → 地図と表示 で、画面の明るさ（端末に合わせる・ライト・ダーク）と壁紙の色を使うかを選べます。
-ダークのときは、Mapbox のトークンがあれば地図も Mapbox Dark にします（国土地理院には暗い地図がありません）。
+ダークのときは、Mapbox のトークンがあれば地図も Mapbox Dark にします（国土地理院には暗い地図がありません）。カスタム地図を選んでいる間は替えません。
 
 ### プライバシー
 
@@ -1421,6 +1421,21 @@ Google アナリティクス for Firebase で、知りたいことから決め�
 
 設定 → 地図と表示 → 地図の表示言語 で、Mapbox と OpenFreeMap Liberty の地名を「日本語（優先）」（初期値）・「現地語」・「英語」・「端末の言語に合わせる」から選べます。
 選んだ言語の地名がない場合は現地語で表示します。国土地理院の地図とスタイル選択画面の見本には反映されません。
+カスタム地図のうち、Mapbox Studio の地図の地名にも使います（ほかのカスタム地図は元のまま）。
+
+選択画面は「世界で使える地図」と「日本のみの地図」（国土地理院の3つ）に分け（`MapCoverage`）、初期値の地図と同じ範囲のほうを先に出します。
+日本で使い始めた人には日本のみの地図が、それ以外の国で使い始めた人には世界の地図が先です。
+
+### 日本の外の地図
+
+国土地理院を選んでいても、**その地図に描くもの**（経路・滞在・場所・移動の線）に日本の外が1つでも含まれるときは、OpenFreeMap Liberty で表示します（`OutsideJapan`・`MiniMapView`）。
+
+- 今いる場所や、地図で見ている範囲では決めません。帰国してから旅行の日を見返しても、出国した日のように日本と外国が混ざっても、描くものの全部が地図のある所に載ります。リプレイや拡大の途中で地図が替わることもありません
+- 場所の一覧や1年分の移動の線のように、広い期間をまとめた地図では、一度の海外旅行が入るだけで世界の地図になります
+- 描くものがなく現在地だけを出す地図は、現在地で決めます
+- 国は同梱した国境のデータで、端末の中で調べます（座標を外へ送りません）。海の上はどの国にも数えないので、国内の船や飛行機では替わりません
+- 選んだ設定は書き換えません。替えた地図には「日本の外を含むため世界の地図」と出します
+- Mapbox・OpenFreeMap・カスタム地図は世界で使えるので、替えません
 
 地図を選んでいないときの初期値は、初めて起動したときに1度だけ決めて残します（`MapSettingsStore`）。
 
@@ -1441,7 +1456,7 @@ Google アナリティクス for Firebase で、知りたいことから決め�
     （`https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg`）を敷きます
   - 見本は同じ地図の画像タイル（`xyz/std`・`xyz/pale`・`xyz/seamlessphoto`）です
 - OpenFreeMap Liberty: `https://tiles.openfreemap.org/styles/liberty`
-  - GPS Debugger と同じ背景スタイルを使用します。API キー不要で、OpenFreeMap / OpenMapTiles / OpenStreetMap の帰属表示が必要です。
+  - GPS Debugger（`tools/gps-debugger`）と同じ背景スタイルです。API キー不要で、OpenFreeMap / OpenMapTiles / OpenStreetMap の帰属表示が必要です。
   - ラスタ画像の見本タイルを提供していないため、選択画面では地図アイコンで表示します。
 - Mapbox: `https://api.mapbox.com/styles/v1/mapbox/{light-v11|outdoors-v12|dark-v11|streets-v12}?access_token=…`
   - `mapbox://` のスタイル URI は使いません。スタイルの中の `mapbox://`（タイル・スプライト・フォント）は、
@@ -1457,6 +1472,13 @@ Google アナリティクス for Firebase で、知りたいことから決め�
   - Mapbox の帰属表示のルールに沿って、Mapbox のスタイルでは地図の左下に Mapbox のロゴを出します（MapLibre のロゴは隠します）。
     ロゴの画像（`res/drawable-*/mapbox_logo.png`）は Mapbox GL JS v1.13.3（BSD-3-Clause）の `mapboxgl-ctrl-logo.svg` を
     そのまま書き出したもので、色や形は変えていません
+- Mapbox Studio のスタイル（カスタム地図の「Mapbox Studio」。`MapboxStudio`）
+  - スタイル URL（`mapbox://styles/ユーザー名/スタイルID`）のほか、共有用の URL（`https://api.mapbox.com/styles/v1/…`）も受け付けます。
+    保存するのは「ユーザー名/スタイルID」だけで、URL に付いていたトークンは捨てます
+  - 組み込みの Mapbox の地図と同じ仕組みで、表示のたびに設定のトークンで読みます（Studio で公開し直した内容が反映されます）。
+    ロゴ・i ボタン・課金も同じです。トークンを消すと初期値の地図に戻り、入れ直すとまた表示します
+  - 登録する前に一度読み、下書き（`/draft`）・見つからないもの・トークンで読めないもの・Mapbox Standard を使うもの（`imports` か `schema` のあるもの。MapLibre は対応していない）は理由を出して断ります
+  - 旅のムービーには使えません。Mapbox の製品規約（Product Terms。2023年8月版で確認）は動画への利用をアプリの宣伝などに限っていて、ムービーには Mapbox のロゴも出していないためです
 
 ## Android の自動バックアップを使わない理由
 

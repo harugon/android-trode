@@ -29,7 +29,7 @@ class MovementOverlay(lines: MovementLineSet) : LineOverlay {
     /** 線があった日数（凡例に出す） */
     val days = lines.days
     override val bounds: List<LatLng>
-    val features: FeatureCollection
+    override val features: FeatureCollection
     val opacity: Float = (1.2 / sqrt(days.coerceAtLeast(1).toDouble())).coerceIn(0.12, 0.5).toFloat()
 
     init {

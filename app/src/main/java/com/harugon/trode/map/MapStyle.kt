@@ -77,7 +77,7 @@ enum class MapStyle(
     OPENFREEMAP_LIBERTY(
         key = "openfreemap_liberty",
         labelRes = R.string.openfreemap_liberty,
-        descriptionRes = R.string.no_key_needed_the_same_map_as_gps,
+        descriptionRes = R.string.no_key_needed_covers_the_whole_world,
         styleUriBase = "https://tiles.openfreemap.org/styles/liberty",
         maxZoom = 20.0,
         requiresAttribution = true,
@@ -147,6 +147,9 @@ enum class MapStyle(
 
     /** 国土地理院の地図か（ラベルの言語は切り替えない。出典は国土地理院） */
     val isGsi: Boolean get() = this == GSI || this == GSI_PALE || this == GSI_PHOTO
+
+    /** 地図のある範囲（国土地理院は日本だけ） */
+    val coverage: MapCoverage get() = if (isGsi) MapCoverage.JAPAN else MapCoverage.WORLD
 
     /**
      * 地図の上に文字で出す出典（null なら出さない）
@@ -252,6 +255,23 @@ enum class MapStyle(
     }
 }
 
+/**
+ * 地図のある範囲（選択画面の見出し）
+ */
+enum class MapCoverage(@param:StringRes private val labelRes: Int) {
+    WORLD(R.string.maps_for_the_whole_world),
+    JAPAN(R.string.maps_for_japan_only);
+
+    val label: String get() = txt(labelRes)
+
+    val styles: List<MapStyle> get() = MapStyle.entries.filter { it.coverage == this }
+
+    companion object {
+        /** 選択画面に並べる順（使い始めた国で決まる初期値の地図と、同じ範囲のものを先に出す） */
+        fun ordered(default: MapStyle): List<MapCoverage> = entries.sortedByDescending { it == default.coverage }
+    }
+}
+
 private const val GSI_STYLES = "https://gsi-cyberjapan.github.io/gsivectortile-mapbox-gl-js"
 
 /** 国土地理院のタイルの出典（国土地理院が示す表示の例に合わせる） */
@@ -266,7 +286,7 @@ internal const val GSI_HILLSHADE_TILES = "https://cyberjapandata.gsi.go.jp/xyz/h
 /** 国土地理院の全国最新写真（シームレス）。地図の写真と見本の両方に使う */
 internal const val GSI_PHOTO_TILES = "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg"
 
-private const val MAPBOX_STYLES = "https://api.mapbox.com/styles/v1/mapbox"
+private const val MAPBOX_STYLES = "$MAPBOX_STYLES_API/mapbox"
 
 /** Static Tiles API（512px の @2x で見本を取る） */
 private const val MAPBOX_TILE_PATH = "tiles/256/{z}/{x}/{y}@2x"

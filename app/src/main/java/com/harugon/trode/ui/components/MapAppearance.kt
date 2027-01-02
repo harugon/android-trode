@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.harugon.trode.R
+import com.harugon.trode.i18n.txt
 import com.harugon.trode.map.MapSettings
 import com.harugon.trode.map.MapStyle
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +117,7 @@ fun MapLibreMap.applyMapSettings(
     onStyleLoaded: (Style) -> Unit
 ) {
     val style = settings.effective
-    val uri = settings.custom?.styleUri(context) ?: style.styleUri(settings.mapboxToken) ?: settings.default.styleUriBase
+    val uri = settings.custom?.styleUri(context, settings.mapboxToken) ?: style.styleUri(settings.mapboxToken) ?: settings.default.styleUriBase
     if (style.requiresToken) {
         MapLibre.getInstance(context, settings.mapboxToken, WellKnownTileServer.Mapbox)
     }
@@ -128,7 +129,8 @@ fun MapLibreMap.applyMapSettings(
         if (style == MapStyle.GSI_PHOTO) loaded.useGsiPhoto()
         if (style.hidesMapSymbols) loaded.hideMapSymbols()
         if (style.hasHillshade) loaded.addGsiHillshade()
-        if (settings.custom == null) loaded.applyLabelLanguage(fields)
+        // カスタム地図の地名は元のまま（地名のデータの形が分かる Mapbox Studio の地図だけは、表示言語に合わせる）
+        if (settings.custom == null || settings.custom.studio != null) loaded.applyLabelLanguage(fields)
         // 端末で文字を大きくしているときは、地図の地名も大きくする（設定の選択肢は増やさない）
         loaded.scaleLabels(configuration.fontScale)
         onStyleLoaded(loaded)
@@ -161,25 +163,28 @@ fun BoxScope.MapboxLogo(style: MapStyle, bottomInset: Dp = 0.dp) {
 }
 
 /**
- * 地図の出典の文字（[MapStyle.sourceCredit] があるスタイルだけ、地図の左下・ロゴの右に出す）
+ * 地図の出典の文字（[MapStyle.sourceCredit] があるスタイルとカスタム地図だけ、地図の左下・ロゴの右に出す）
  *
  * 国土地理院のタイルは出典の明示が利用の条件なので、タップしなくても読めるよう文字で常に出す。
  * タップすると出典の説明のページ（[MapStyle.sourceCreditUrl]）を開く。
+ * 日本の外が含まれるので世界の地図に替えたときは、同じ所にその理由を出す（出典は i ボタンで見られる）。
  * 地図の上に重ねるよう、地図と同じ Box の中で呼ぶ。
  *
  * @param bottomInset 地図の下端から空ける高さ（下端がタイムラインやグラデーションに隠れる画面用）
  */
 @Composable
 fun BoxScope.MapSourceCredit(
-    style: MapStyle,
+    settings: MapSettings,
     bottomInset: Dp = 0.dp,
     onHeightChanged: (Int) -> Unit = {}
 ) {
-    val credit = LocalMapSettings.current.custom?.credit ?: style.sourceCredit ?: return
+    val style = settings.effective
+    val credit = settings.custom?.credit
+        ?: if (settings.worldInstead) txt(R.string.world_map_because_outside_japan) else style.sourceCredit ?: return
     val url = style.sourceCreditUrl
     val uriHandler = LocalUriHandler.current
-    // MapLibre のロゴ（左下）の右に、i ボタンと同じ位置で並べる
-    val start = (if (LocalMapSettings.current.custom != null) 148f else MAPBOX_LOGO_MARGIN_DP + MAPLIBRE_LOGO_WIDTH_DP + MAPBOX_LOGO_MARGIN_DP / 2).dp
+    // ロゴ（左下）の右に並べる。i ボタンが出ている地図では、その右に置く
+    val start = (if (style.requiresAttribution) 148f else MAPBOX_LOGO_MARGIN_DP + MAPLIBRE_LOGO_WIDTH_DP + MAPBOX_LOGO_MARGIN_DP / 2).dp
     Text(
         text = credit,
         style = MaterialTheme.typography.labelSmall,
