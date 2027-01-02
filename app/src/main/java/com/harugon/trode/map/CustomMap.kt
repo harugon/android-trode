@@ -13,7 +13,7 @@ import java.net.URI
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 
-enum class MapInput { STYLE, XYZ, VECTOR, PMTILES }
+enum class MapInput { STUDIO, STYLE, XYZ, VECTOR, PMTILES }
 
 @Serializable
 data class CustomMap(
@@ -25,9 +25,17 @@ data class CustomMap(
     /** 背景が暗いか（重ねる線と文字の色を決める。画像の地図は分からないので明るいとみなす） */
     val dark: Boolean = false,
     /** スタイルの配信元にあると分かるフォント（空なら、地図の上に場所の名前を重ねない） */
-    val labelFonts: List<String> = emptyList()
+    val labelFonts: List<String> = emptyList(),
+    /** Mapbox Studio のスタイル（「ユーザー名/スタイルID」。表示のたびに Mapbox から読むので、端末には写しを置かない） */
+    val studio: String? = null
 ) {
-    fun styleUri(context: Context) = Uri.fromFile(file(context, "json")).toString()
+    /** 地図に読み込む URI（Mapbox Studio の地図は [token] を付ける。トークンは保存しない） */
+    fun styleUri(context: Context, token: String? = null): String =
+        if (studio != null) MapboxStudio.styleUri(studio, token.orEmpty()) else Uri.fromFile(file(context, "json")).toString()
+
+    /** 表示に要るものが端末にあるか */
+    internal fun isStored(context: Context): Boolean = studio != null || file(context, "json").isFile
+
     internal fun file(context: Context, extension: String): File {
         require(UUID.fromString(id).toString() == id)
         return File(context.noBackupFilesDir, "map-$id.$extension")
@@ -65,10 +73,15 @@ internal object MapImporter {
     }
 
     // A style is imported once. Reject file paths and app-specific URL schemes in its dependencies.
-    internal fun hosts(style: JSONObject): List<String> {
+    // mapbox:// is resolved by MapLibre with the user's token, so it is accepted only for Mapbox Studio styles.
+    internal fun hosts(style: JSONObject, mapbox: Boolean = false): List<String> {
         require(style.getInt("version") == 8 && style.getJSONArray("layers").length() > 0)
         val hosts = sortedSetOf<String>()
         fun add(url: String) {
+            if (mapbox && url.startsWith("mapbox://")) {
+                hosts += MapboxStudio.HOST
+                return
+            }
             val address = https(url.removePrefix("pmtiles://"))
             hosts += address.host
         }
@@ -107,17 +120,44 @@ internal object MapImporter {
         return emptyList()
     }
 
-    /** 背景のレイヤーの色が暗いか（# で書いた色だけを読む） */
+    /** 背景のレイヤーの色が暗いか（縮尺で色が変わるときは、引いたときの色で決める。読めない書き方なら明るいとみなす） */
     internal fun isDark(style: JSONObject): Boolean {
         val layers = style.getJSONArray("layers")
         val background = (0 until layers.length()).map { layers.getJSONObject(it) }.firstOrNull { it.optString("type") == "background" }
-        val hex = background?.optJSONObject("paint")?.optString("background-color")?.takeIf { it.startsWith("#") }?.drop(1) ?: return false
-        val rgb = when (hex.length) {
-            3, 4 -> hex.take(3).map { "$it$it" }
-            6, 8 -> hex.take(6).chunked(2)
-            else -> return false
-        }.map { it.toIntOrNull(16) ?: return false }
-        return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 110
+        val (red, green, blue) = firstColor(background?.optJSONObject("paint")?.opt("background-color")) ?: return false
+        return 0.299 * red + 0.587 * green + 0.114 * blue < 110
+    }
+
+    /** 値か式の中で、最初に出てくる色（赤・緑・青。0〜255） */
+    private fun firstColor(value: Any?): List<Double>? = when (value) {
+        is String -> color(value)
+        is JSONArray -> (0 until value.length()).firstNotNullOfOrNull { firstColor(value.opt(it)) }
+        else -> null
+    }
+
+    private val colorFunction = Regex("""(rgb|hsl)a?\(([^()]+)\)""")
+
+    /** #、rgb()、hsl() で書いた色（Mapbox Studio は hsl() で書き出す） */
+    private fun color(text: String): List<Double>? {
+        if (text.startsWith("#")) {
+            val hex = text.drop(1)
+            val parts = when (hex.length) {
+                3, 4 -> hex.take(3).map { "$it$it" }
+                6, 8 -> hex.take(6).chunked(2)
+                else -> return null
+            }
+            return parts.map { (it.toIntOrNull(16) ?: return null).toDouble() }
+        }
+        val (kind, values) = colorFunction.matchEntire(text.trim())?.destructured ?: return null
+        val (a, b, c) = values.trim().split(Regex("[\\s,/]+")).map { it.removeSuffix("%").toDoubleOrNull() ?: return null }
+            .takeIf { it.size in 3..4 } ?: return null
+        if (kind == "rgb") return listOf(a, b, c)
+        val saturation = b / 100
+        val lightness = c / 100
+        return listOf(0.0, 8.0, 4.0).map { n ->
+            val k = (n + a / 30).mod(12.0)
+            255 * (lightness - saturation * minOf(lightness, 1 - lightness) * minOf(k - 3, 9 - k, 1.0).coerceAtLeast(-1.0))
+        }
     }
 
     internal fun tiles(template: String, layer: String?, archive: Boolean): JSONObject {
@@ -153,6 +193,7 @@ internal object MapImporter {
             return withContext(Dispatchers.IO) {
                 val data = value.trim()
                 val style = when (input) {
+                    MapInput.STUDIO -> error("Use MapboxStudio.prepare")
                     MapInput.STYLE -> {
                         require(data.length <= LIMIT)
                         JSONObject(if (data.startsWith("{")) data else download(data))

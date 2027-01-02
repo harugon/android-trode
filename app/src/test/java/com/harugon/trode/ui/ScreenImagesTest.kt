@@ -64,6 +64,8 @@ import com.harugon.trode.diagnostics.QualityKind
 import com.harugon.trode.diagnostics.SegmentOutline
 import com.harugon.trode.i18n.Texts
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.map.MapSettings
+import com.harugon.trode.map.MapStyle
 import com.harugon.trode.photos.LinkedPhoto
 import com.harugon.trode.time.FakeClock
 import com.harugon.trode.time.LocalAppClock
@@ -112,7 +114,10 @@ import com.harugon.trode.ui.screens.VisitMenuScreen
 import com.harugon.trode.ui.screens.VisitReviewActions
 import com.harugon.trode.ui.screens.VisitReviewScreen
 import com.harugon.trode.ui.screens.VisitToTripScreen
+import com.harugon.trode.ui.screens.settings.AppliedStyleCard
+import com.harugon.trode.ui.screens.settings.SettingsScaffold
 import com.harugon.trode.ui.screens.settings.SettingsSectionHeader
+import com.harugon.trode.ui.screens.settings.mapStyleOptions
 import com.harugon.trode.ui.theme.LocalActivityColors
 import com.harugon.trode.ui.theme.TrodeTheme
 import com.harugon.trode.widget.RouteSketchRenderer
@@ -243,6 +248,23 @@ class ScreenImagesTest {
 
     @Test
     fun `タイムライン（ライト）`() = shoot("timeline-light", dark = false) { Home(day) }
+
+    /** 地図のスタイルの選択画面（見本のタイルは、撮るまでに届かなければ地図の印になる） */
+    @Composable
+    private fun MapStyles(settings: MapSettings) = SettingsScaffold(title = txt(R.string.map_style), onBack = {}) {
+        item { AppliedStyleCard(settings, darkMapEnabled = true, onDarkMapChange = {}, onSetToken = {}) }
+        mapStyleOptions(settings, onSelect = {}, onSetToken = {})
+    }
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w400dp-h3600dp-xhdpi")
+    fun `地図のスタイル（日本・ライト）`() = shoot("map-style-japan", dark = false) { MapStyles(MapSettings()) }
+
+    @Test
+    @Config(qualifiers = "ja-rJP-w400dp-h3600dp-xhdpi")
+    fun `地図のスタイル（日本の外・ダーク）`() = shoot("map-style-world-dark", dark = true) {
+        MapStyles(MapSettings(selected = MapStyle.DEFAULT_WORLD, default = MapStyle.DEFAULT_WORLD, dark = true))
+    }
 
     /** Google タイムラインから取り込んだ日のタイムラインの見出しと、両方の記録がある期間の統計 */
     @Test

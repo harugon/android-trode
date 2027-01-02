@@ -76,8 +76,9 @@ Check the dates, place names and routes before you share a video.
 
 ## Custom maps
 
-Go to **Settings → Map and display → Map style → Add custom map**, and enter a name and the attribution. To try it out, choose **Style JSON** and tap **Use Trode Midnight template** for a dark blue map that uses OpenFreeMap tiles.
+Go to **Settings → Map and display → Map style → Add custom map**, choose a type, and enter a name and the attribution. To try it out, choose **Style JSON** and tap **Use Trode Midnight template** for a dark blue map that uses OpenFreeMap tiles.
 
+- **Mapbox Studio**: Just paste the style URL (`mapbox://styles/…`) from **Share** in Studio. The map is loaded from Mapbox each time with your own public token (`pk.`), which you set on the same screen. You don't need to enter a name or attribution. Draft URLs and styles based on Mapbox Standard can't be used. These maps can't be used for trip movies either.
 - **Style JSON**: Paste MapLibre Style Spec v8 JSON, or enter an HTTPS URL that returns it directly. The URL is loaded once, when you save (up to 2 MiB, no redirects). Everything the style refers to must use an absolute HTTPS URL. The style can also set the colors and text of multiple layers.
 - **XYZ** and **MVT**: Enter an HTTPS URL containing `{z}/{x}/{y}`, for 256 px image tiles (XYZ) or vector tiles (MVT). For MVT, specify one source layer to show.
 - **PMTiles**: Copies a v3 file (PNG, JPEG, WebP or MVT) from your device into the app. For MVT, specify one source layer. The original file is not changed.

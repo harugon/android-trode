@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
@@ -41,6 +42,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.trode.R
 import com.harugon.trode.i18n.txt
+import com.harugon.trode.map.MapCoverage
 import com.harugon.trode.map.MapSettings
 import com.harugon.trode.map.MapStyle
 import com.harugon.trode.map.MapStyleOverride
@@ -84,15 +86,8 @@ fun MapStyleScreen(
                 onSetToken = openTokenDialog
             )
         }
-        item { CustomMapManager(settings, viewModel.mapSettingsStore) }
-        items(MapStyle.entries, key = { it.key }) { style ->
-            MapStyleOption(
-                style = style,
-                settings = settings,
-                onSelect = { viewModel.setMapStyle(style) },
-                onSetToken = openTokenDialog
-            )
-        }
+        item { CustomMapManager(settings, viewModel.mapSettingsStore, onSetToken = openTokenDialog) }
+        mapStyleOptions(settings, onSelect = viewModel::setMapStyle, onSetToken = openTokenDialog)
         item {
             Text(
                 text = txt(R.string.the_samples_show_the_area_around_tokyo, MapStyle.PREVIEW_ZOOM),
@@ -100,6 +95,30 @@ fun MapStyleScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
             )
+        }
+    }
+}
+
+/**
+ * スタイルの選択肢（世界で使える地図と、日本だけの地図に分ける。使い始めた国に合うほうを先に出す）
+ */
+internal fun LazyListScope.mapStyleOptions(settings: MapSettings, onSelect: (MapStyle) -> Unit, onSetToken: () -> Unit) {
+    MapCoverage.ordered(settings.default).forEach { coverage ->
+        item(key = coverage.name) {
+            Column {
+                SettingsSectionHeader(coverage.label)
+                if (coverage == MapCoverage.JAPAN) {
+                    Text(
+                        text = txt(R.string.maps_that_include_other_countries_use, MapStyle.DEFAULT_WORLD.label),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+            }
+        }
+        items(coverage.styles, key = { it.key }) { style ->
+            MapStyleOption(style = style, settings = settings, onSelect = { onSelect(style) }, onSetToken = onSetToken)
         }
     }
 }
@@ -123,9 +142,9 @@ internal fun AppliedStyleCard(
             supporting = when (override) {
                 MapStyleOverride.NONE -> txt(R.string.showing_the_style_you_chose)
                 MapStyleOverride.NO_TOKEN ->
-                    txt(R.string.you_chose_but_is_shown_because_no_mapbox, settings.selected.label, settings.effective.label)
+                    txt(R.string.you_chose_but_is_shown_because_no_mapbox, settings.chosenLabel, settings.effective.label)
                 MapStyleOverride.DARK_THEME ->
-                    txt(R.string.you_chose_but_is_shown_because_of_dark, settings.selected.label, settings.effective.label)
+                    txt(R.string.you_chose_but_is_shown_because_of_dark, settings.chosenLabel, settings.effective.label)
             }
         )
         SettingsDivider()
@@ -164,7 +183,7 @@ internal fun MapStyleOption(
     onSetToken: () -> Unit
 ) {
     val enabled = style.styleUri(settings.mapboxToken) != null
-    val selected = settings.custom == null && style == settings.selected
+    val selected = settings.custom == null && settings.locked == null && style == settings.selected
     val applied = settings.custom == null && style == settings.effective
     OutlinedCard(
         shape = MaterialTheme.shapes.large,

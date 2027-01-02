@@ -26,7 +26,7 @@ import org.maplibre.geojson.Point
  */
 class RailOverlay(network: RailNetwork, ridden: Set<Int>, selected: RailLineRecord? = null) : LineOverlay {
     override val bounds: List<LatLng>
-    val features: FeatureCollection
+    override val features: FeatureCollection
 
     init {
         var south = 90.0; var north = -90.0; var west = 180.0; var east = -180.0

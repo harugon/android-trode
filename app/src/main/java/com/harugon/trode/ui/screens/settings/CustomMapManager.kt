@@ -20,7 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun CustomMapManager(settings: MapSettings, store: MapSettingsStore) {
+internal fun CustomMapManager(settings: MapSettings, store: MapSettingsStore, onSetToken: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<CustomMap?>(null) }
     OutlinedCard(Modifier.fillMaxWidth()) {
@@ -33,19 +33,33 @@ internal fun CustomMapManager(settings: MapSettings, store: MapSettingsStore) {
                 Text(map.credit, style = MaterialTheme.typography.bodySmall)
                 Text(map.hosts.joinToString().ifEmpty { txt(R.string.cm_local) }, style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(settings.custom == map, {
-                        store.selectCustom(map.takeUnless { settings.custom == map }, false)
-                    }, { Text(txt(R.string.cm_normal)) })
+                    // トークンがなくて表示できない間も、選んでいたことは見せ、やめられるようにする
+                    val chosen = settings.custom == map || settings.locked == map
+                    FilterChip(chosen, {
+                        store.selectCustom(map.takeUnless { chosen }, false)
+                    }, { Text(txt(R.string.cm_normal)) }, enabled = chosen || map.studio == null || settings.mapboxToken != null)
                     FilterChip(settings.movieMap == map, {
                         store.selectCustom(map.takeUnless { settings.movieMap == map }, true)
                     }, { Text(txt(R.string.movie_title)) }, enabled = map.allowMovie)
                     TextButton({ removing = map }) { Text(txt(R.string.cm_delete)) }
                 }
+                if (map.studio != null && settings.mapboxToken == null) {
+                    TextButton(onSetToken) { Text(txt(R.string.available_after_you_set_a_token)) }
+                }
             }
             FilledTonalButton({ adding = true }) { Text(txt(R.string.cm_add)) }
         }
     }
-    if (adding) AddMap(store) { adding = false }
+    if (adding) AddMap(
+        mapboxToken = settings.mapboxToken,
+        onAdd = { map ->
+            store.addCustom(map)
+            // スタイルの URL を貼った人は、その地図を使いたいので、すぐ切り替える
+            if (map.studio != null) store.selectCustom(map, false)
+        },
+        onSetToken = onSetToken,
+        close = { adding = false }
+    )
     removing?.let { map ->
         AlertDialog(onDismissRequest = { removing = null },
             title = { Text(txt(R.string.cm_remove, map.name)) },
@@ -55,20 +69,21 @@ internal fun CustomMapManager(settings: MapSettings, store: MapSettingsStore) {
 }
 
 @Composable
-private fun AddMap(store: MapSettingsStore, close: () -> Unit) {
+internal fun AddMap(mapboxToken: String?, onAdd: (CustomMap) -> Unit, onSetToken: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    var input by remember { mutableStateOf(MapInput.STYLE) }
+    var input by remember { mutableStateOf(if (mapboxToken != null) MapInput.STUDIO else MapInput.STYLE) }
     var name by remember { mutableStateOf("") }
     var value by remember { mutableStateOf("") }
     var layer by remember { mutableStateOf("") }
     var credit by remember { mutableStateOf("") }
     var movie by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     var document by remember { mutableStateOf<Uri?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) document = it }
-    val ready = name.isNotBlank() && credit.isNotBlank() && when (input) {
+    val ready = if (input == MapInput.STUDIO) value.isNotBlank() && mapboxToken != null
+    else name.isNotBlank() && credit.isNotBlank() && when (input) {
         MapInput.PMTILES -> document != null
         MapInput.VECTOR -> value.isNotBlank() && layer.isNotBlank()
         else -> value.isNotBlank()
@@ -77,11 +92,11 @@ private fun AddMap(store: MapSettingsStore, close: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(txt(R.string.cm_notice), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val names = listOf("Style JSON", "XYZ", "MVT", "PMTiles")
+                val names = listOf("Mapbox Studio", "Style JSON", "XYZ", "MVT", "PMTiles")
                 MapInput.entries.forEach {
                     FilterChip(input == it, {
                         input = it
-                        failed = false
+                        error = null
                         value = ""
                         layer = ""
                         movie = false
@@ -94,46 +109,64 @@ private fun AddMap(store: MapSettingsStore, close: () -> Unit) {
                     value = context.assets.open("trode-midnight.json").bufferedReader().use { it.readText() }
                     credit = "OpenFreeMap © OpenMapTiles © OpenStreetMap contributors"
                     movie = false
-                    failed = false
+                    error = null
                 }) { Text(txt(R.string.cm_sample)) }
             }
-            OutlinedTextField(name, { name = it.take(48) }, label = { Text(txt(R.string.cm_name)) }, enabled = !busy, singleLine = true)
+            if (input == MapInput.STUDIO) {
+                Text(txt(R.string.studio_help), style = MaterialTheme.typography.bodySmall)
+                if (mapboxToken == null) TextButton(onSetToken) { Text(txt(R.string.available_after_you_set_a_token)) }
+            }
+            OutlinedTextField(name, { name = it.take(48) }, enabled = !busy, singleLine = true,
+                label = { Text(txt(if (input == MapInput.STUDIO) R.string.studio_name else R.string.cm_name)) })
             if (input == MapInput.PMTILES) {
                 OutlinedButton({ pick.launch(arrayOf("*/*")) }, enabled = !busy) {
                     Text(txt(if (document == null) R.string.cm_pick else R.string.cm_picked))
                 }
                 Text(txt(R.string.cm_file), style = MaterialTheme.typography.bodySmall)
             } else {
-                OutlinedTextField(value, { value = it }, enabled = !busy, maxLines = 4, label = {
-                    Text(if (input == MapInput.STYLE) txt(R.string.cm_json) else "https://…/{z}/{x}/{y}")
+                OutlinedTextField(value, {
+                    value = it
+                    // 「Style JSON」に Mapbox Studio の URL を貼ったときも、そのまま使えるようにする
+                    if (input == MapInput.STYLE && MapboxStudio.parse(it) != null) input = MapInput.STUDIO
+                }, enabled = !busy, maxLines = 4, label = {
+                    Text(when (input) {
+                        MapInput.STUDIO -> "mapbox://styles/…"
+                        MapInput.STYLE -> txt(R.string.cm_json)
+                        else -> "https://…/{z}/{x}/{y}"
+                    })
                 })
             }
             if (input == MapInput.VECTOR || input == MapInput.PMTILES) {
                 OutlinedTextField(layer, { layer = it }, enabled = !busy, singleLine = true,
                     label = { Text(txt(R.string.cm_layer)) })
             }
-            OutlinedTextField(credit, { credit = it.take(80) }, enabled = !busy, singleLine = true,
-                label = { Text(txt(R.string.cm_credit)) })
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(movie, { movie = it }, enabled = !busy)
-                Text(txt(R.string.cm_license), style = MaterialTheme.typography.bodySmall)
+            if (input != MapInput.STUDIO) {
+                OutlinedTextField(credit, { credit = it.take(80) }, enabled = !busy, singleLine = true,
+                    label = { Text(txt(R.string.cm_credit)) })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(movie, { movie = it }, enabled = !busy)
+                    Text(txt(R.string.cm_license), style = MaterialTheme.typography.bodySmall)
+                }
             }
             if (busy) LinearProgressIndicator()
-            if (failed) Text(txt(R.string.cm_error), color = MaterialTheme.colorScheme.error)
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }, confirmButton = {
         TextButton(enabled = ready && !busy, onClick = {
             busy = true
-            failed = false
+            error = null
             scope.launch {
                 try {
-                    val map = MapImporter.prepare(context, input, name, credit, movie, value, layer, document)
-                    store.addCustom(map)
+                    val map = if (input == MapInput.STUDIO) MapboxStudio.prepare(name, value, mapboxToken)
+                    else MapImporter.prepare(context, input, name, credit, movie, value, layer, document)
+                    onAdd(map)
                     close()
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: MapImportException) {
+                    error = e.reason
                 } catch (_: Exception) {
-                    failed = true
+                    error = txt(R.string.cm_error)
                 } finally {
                     busy = false
                 }

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 30, 2026 ([日本語](privacy-policy.md))
+Last updated: January 2, 2027 ([日本語](privacy-policy.md))
 
 This is the same text as in the app (Settings → Privacy → Privacy policy).
 
@@ -32,9 +32,9 @@ These are saved only on your device and aren't sent out, except for "What is sen
 
 ## What is sent out
 
-- Custom maps: saving a style URL requests the style from that server. Viewing a custom map requests resources such as tiles for the displayed area and fonts from its providers and any referenced servers. Imported local PMTiles files stay on the device.
+- Custom maps: saving a style URL requests the style from that server. Viewing a custom map requests resources such as tiles for the displayed area and fonts from its providers and any referenced servers. Imported local PMTiles files stay on the device. Mapbox Studio maps are loaded from Mapbox with the access token you set, when you add them and each time they are shown.
 - Unless you select a custom map, trip movies request map tiles from OpenFreeMap for the areas shown (no closer than about 150 km across). Routes and videos are processed on your device.
-- Showing maps: the map of the area shown is loaded from the Geospatial Information Authority of Japan (OpenFreeMap if you started using the app outside Japan), or from OpenFreeMap or Mapbox if you chose them in settings (the access token you set is also sent to Mapbox)
+- Showing maps: the map of the area shown is loaded from the Geospatial Information Authority of Japan (OpenFreeMap if you started using the app outside Japan, or if the map includes places or routes outside Japan), or from OpenFreeMap or Mapbox if you chose them in settings (the access token you set is also sent to Mapbox)
 - Addresses: addresses of places you stayed are looked up with Android's geocoder (a Google service). For places that were only imported, addresses are looked up only when you tap "Look up address" on the import screen or in the place details
 - Getting location and physical activity: uses location and activity recognition in Google Play services
 - Where OpenStreetMap (Overpass API) requests are sent: normally to the public server of FOSSGIS (Germany). Only when it can't be used, for example because it is busy, they are sent to backup public servers of the same kind (Private.coffee in Austria and OSMF Japan in Japan)
@@ -77,4 +77,4 @@ Report problems or ask questions in the Issues of the repository (GitHub) where 
 
 ## Changes
 
-When this policy changes, this text is updated in the app and the repository. Last updated: December 30, 2026
+When this policy changes, this text is updated in the app and the repository. Last updated: January 2, 2027

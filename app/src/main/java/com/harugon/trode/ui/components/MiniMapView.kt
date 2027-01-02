@@ -45,6 +45,7 @@ import com.harugon.trode.data.local.LocationEntity
 import com.harugon.trode.i18n.txt
 import com.harugon.trode.map.MapSettings
 import com.harugon.trode.map.MapStyle
+import com.harugon.trode.map.OutsideJapan
 import androidx.core.view.doOnLayout
 import com.harugon.trode.ui.replay.ReplayBounds
 import com.harugon.trode.ui.replay.ReplayCameraPolicy
@@ -54,7 +55,9 @@ import com.harugon.trode.ui.replay.ReplayCinemaPlacesFrame
 import com.harugon.trode.ui.replay.ReplayRouteStyle
 import com.harugon.trode.ui.replay.ReplayViewMode
 import com.harugon.trode.ui.track.TrackShape
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -195,9 +198,16 @@ fun MiniMapView(
             modifier = modifier
         )
     } else {
+        // 日本だけの地図を選んでいても、描くものに日本の外が含まれるときは、世界の地図にする
+        val chosen = LocalMapSettings.current
+        val outsideJapan = rememberOutsideJapan(chosen.japanOnly, locations, defaultLatitude, defaultLongitude, routes, markers, area, overlay)
+        val mapSettings = chosen.copy(outsideJapan = outsideJapan == true)
         // 実際のマップ（全画面ボタン付き）
         Box(modifier = modifier) {
             ActualMapView(
+                mapSettings = mapSettings,
+                // 調べ終わるまで待ち、替えるときに2度読み込まない
+                styleDecided = outsideJapan != null,
                 locations = locations,
                 modifier = Modifier.matchParentSize(),
                 enableInteraction = enableInteraction,
@@ -223,11 +233,10 @@ fun MiniMapView(
             )
 
             // Mapbox のスタイルではロゴを左下に出す（地図の下端が隠れる分は上げる）
-            val mapStyle = LocalMapSettings.current.effective
-            MapboxLogo(mapStyle, bottomInset)
+            MapboxLogo(mapSettings.effective, bottomInset)
             // 国土地理院の出典は、文字が大きいときや狭い地図でも操作に隠れないようにする
-            var creditHeightPx by remember(LocalMapSettings.current) { mutableIntStateOf(0) }
-            MapSourceCredit(mapStyle, bottomInset, onHeightChanged = { creditHeightPx = it })
+            var creditHeightPx by remember(mapSettings) { mutableIntStateOf(0) }
+            MapSourceCredit(mapSettings, bottomInset, onHeightChanged = { creditHeightPx = it })
             val creditHeight = with(LocalDensity.current) { creditHeightPx.toDp() }
 
             // 動かした地図を全体表示に戻す（地図の高さを変える操作とは別）
@@ -299,6 +308,54 @@ fun MiniMapView(
     }
 }
 
+/**
+ * 地図に描くものに、日本の外が含まれるか（[OutsideJapan]。調べ終わるまでは null）
+ *
+ * 描くものが変わったら調べ直し、その間は前の答えを使う（記録が増えるたびに地図が替わらないように）。
+ *
+ * @param japanOnly 日本だけの地図で表示するときだけ調べる
+ */
+@Composable
+private fun rememberOutsideJapan(
+    japanOnly: Boolean,
+    locations: List<LocationEntity>,
+    defaultLatitude: Double?,
+    defaultLongitude: Double?,
+    routes: List<MapRoute>,
+    markers: List<MapMarker>,
+    area: MapArea?,
+    overlay: LineOverlay?
+): Boolean? {
+    var included by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(japanOnly, locations, defaultLatitude, defaultLongitude, routes, markers, area, overlay) {
+        if (!japanOnly) return@LaunchedEffect
+        included = withContext(Dispatchers.Default) {
+            OutsideJapan.includedIn(drawnPoints(locations, defaultLatitude, defaultLongitude, routes, markers, area, overlay))
+        }
+    }
+    return if (japanOnly) included else false
+}
+
+/** 地図に描く点（緯度と経度）。何を描くかの決まりは、地図を寄せる範囲（ActualMapView の latLngPoints）と同じ */
+internal fun drawnPoints(
+    locations: List<LocationEntity>,
+    defaultLatitude: Double?,
+    defaultLongitude: Double?,
+    routes: List<MapRoute>,
+    markers: List<MapMarker>,
+    area: MapArea?,
+    overlay: LineOverlay?
+): Sequence<Pair<Double, Double>> = when {
+    overlay != null -> overlay.features.features().orEmpty().asSequence()
+        .flatMap { (it.geometry() as? LineString)?.coordinates().orEmpty() }.map { it.latitude() to it.longitude() }
+    routes.isNotEmpty() || markers.isNotEmpty() || area != null ->
+        (routes.asSequence().flatMap { it.points } + markers.asSequence().map { it.position } + listOfNotNull(area?.center))
+            .map { it.latitude to it.longitude }
+    locations.isNotEmpty() -> locations.asSequence().map { it.latitude to it.longitude }
+    defaultLatitude != null && defaultLongitude != null -> sequenceOf(defaultLatitude to defaultLongitude)
+    else -> emptySequence()
+}
+
 /** 地図の上に浮かぶボタンの面の高さ（タップ領域は別に確保する） */
 internal val MAP_CONTROL_HEIGHT = 40.dp
 
@@ -364,6 +421,8 @@ private fun MapPlaceholder(
  */
 @Composable
 private fun ActualMapView(
+    mapSettings: MapSettings,
+    styleDecided: Boolean,
     locations: List<LocationEntity>,
     modifier: Modifier = Modifier,
     enableInteraction: Boolean = true,
@@ -408,7 +467,6 @@ private fun ActualMapView(
     val mapHandle = rememberMapViewWithLifecycle()
     val mapView = mapHandle.view
     val context = LocalContext.current
-    val mapSettings = LocalMapSettings.current
 
     val density = LocalDensity.current
     val brandingBottomPx = with(density) { bottomInset.roundToPx() }
@@ -466,8 +524,8 @@ private fun ActualMapView(
     // スタイルは、設定で変えたとき・描くものの種類が変わったときだけ読み直す（座標が変わるたびには読み直さない。
     // 読み直すとタイルとレイヤーを作り直すうえ、見ている範囲を全体表示に戻してしまう）。
     // ロゴと出典の位置（下端の隠れる高さ）が変わっただけでは読み直さない（下の効果で位置だけ変える）
-    LaunchedEffect(mapHandle, mode, enableInteraction, mapSettings) {
-        if (mapHandle.disposed) return@LaunchedEffect
+    LaunchedEffect(mapHandle, mode, enableInteraction, mapSettings, styleDecided) {
+        if (mapHandle.disposed || !styleDecided) return@LaunchedEffect
         val generation = ++mapHandle.generation
         mapView.getMapAsync { mapLibreMap ->
             if (mapHandle.disposed || generation != mapHandle.generation) return@getMapAsync

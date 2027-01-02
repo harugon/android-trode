@@ -62,8 +62,9 @@
 
 ## カスタム地図
 
-「設定 → 地図と表示 → 地図のスタイル → カスタム地図を追加」で地図名と出典を入力します。「Style JSON」で「Trode Midnight の例を入力」を押すと、OpenFreeMap のタイルを使う濃紺の地図を試せます。
+「設定 → 地図と表示 → 地図のスタイル → カスタム地図を追加」で種類を選び、地図名と出典を入力します。「Style JSON」で「Trode Midnight の例を入力」を押すと、OpenFreeMap のタイルを使う濃紺の地図を試せます。
 
+- **Mapbox Studio** は、Studio の「Share」にあるスタイル URL（`mapbox://styles/…`）を貼るだけです。同じ画面で設定した自分の公開トークン（`pk.`）を使い、表示のたびに Mapbox から読みます。名前と出典の入力は要りません。下書き（draft）の URL と、Mapbox Standard を元にしたスタイルは使えません。旅のムービーにも使えません。
 - **Style JSON** は MapLibre Style Spec v8 の JSON を貼り付けるか、直接取得できる HTTPS URL を指定します。URL は保存時に1回だけ読み込みます（上限2 MiB、転送なし）。スタイルの各参照先には HTTPS の絶対 URL を使ってください。複数レイヤーの配色や文字もここで指定できます。
 - **XYZ** は256 pxの画像タイル、**MVT** はベクタータイルの HTTPS URL に `{z}/{x}/{y}` を含めます。MVT は表示する source-layer を1つ指定します。
 - **PMTiles** は端末内の v3 ファイル（PNG・JPEG・WebP・MVT）をアプリ内にコピーします。MVT の場合は source-layer を1つ指定します。元のファイルは変更しません。

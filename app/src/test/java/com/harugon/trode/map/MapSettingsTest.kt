@@ -46,6 +46,43 @@ class MapSettingsTest {
     }
 
     @Test
+    fun `国土地理院を選んでいても、日本の外を含む地図は世界の地図にし、選んだ設定は変えない`() {
+        for (style in listOf(MapStyle.GSI, MapStyle.GSI_PALE, MapStyle.GSI_PHOTO)) {
+            val settings = MapSettings(selected = style)
+            assertFalse(settings.worldInstead)
+            val abroad = settings.copy(outsideJapan = true)
+            assertEquals(MapStyle.OPENFREEMAP_LIBERTY, abroad.effective)
+            assertTrue(abroad.worldInstead)
+            assertEquals(style, abroad.selected)
+            assertEquals(MapStyleOverride.NONE, abroad.override)
+        }
+        // Mapbox を選んだがトークンがなく、国土地理院になる人も同じ
+        assertEquals(MapStyle.OPENFREEMAP_LIBERTY, MapSettings(selected = MapStyle.MAPBOX_LIGHT, outsideJapan = true).effective)
+    }
+
+    @Test
+    fun `世界の地図を選んでいれば、日本の外でもそのまま`() {
+        listOf(
+            MapSettings(selected = MapStyle.OPENFREEMAP_LIBERTY),
+            MapSettings(selected = MapStyle.MAPBOX_OUTDOORS, mapboxToken = token),
+            MapSettings(selected = MapStyle.GSI, mapboxToken = token, dark = true)
+        ).forEach {
+            assertFalse(it.japanOnly)
+            assertEquals(it.effective, it.copy(outsideJapan = true).effective)
+            assertFalse(it.copy(outsideJapan = true).worldInstead)
+        }
+    }
+
+    @Test
+    fun `選択画面は、世界と日本だけに分け、使い始めた国に合うほうを先に出す`() {
+        assertEquals(listOf(MapCoverage.JAPAN, MapCoverage.WORLD), MapCoverage.ordered(MapStyle.DEFAULT))
+        assertEquals(listOf(MapCoverage.WORLD, MapCoverage.JAPAN), MapCoverage.ordered(MapStyle.DEFAULT_WORLD))
+        assertEquals(listOf(MapStyle.GSI, MapStyle.GSI_PALE, MapStyle.GSI_PHOTO), MapCoverage.JAPAN.styles)
+        assertEquals(MapStyle.entries.toSet(), MapCoverage.entries.flatMap { it.styles }.toSet())
+        MapCoverage.JAPAN.styles.forEach { assertTrue(it.description.startsWith("日本のみ")) }
+    }
+
+    @Test
     fun `選択画面の見本は隣のタイルを並べられ、キーの要否と出典を持つ`() {
         assertEquals(
             "https://cyberjapandata.gsi.go.jp/xyz/std/15/29106/12903.png",

@@ -107,6 +107,20 @@ class CustomMapTest {
         assertTrue(MapImporter.labelFonts(style("""["get","font"]""")).isEmpty())
         assertTrue(MapImporter.labelFonts(style("""["step",["zoom"],["literal",["A"]],8,["literal",["B"]]]""")).isEmpty())
         assertTrue(MapImporter.labelFonts(style("""["A"]""", glyphs = "")).isEmpty())
-        assertEquals(listOf(true, true, false, false), listOf("#123", "#162135", "#F8F4F0", "hsl(0,0%,10%)").map { MapImporter.isDark(style("[]", it)) })
+        assertEquals(listOf(true, true, false, false), listOf("#123", "#162135", "#F8F4F0", "black").map { MapImporter.isDark(style("[]", it)) })
+    }
+
+    @Test fun readsTheColorsThatMapboxStudioWrites() {
+        fun dark(color: Any) = MapImporter.isDark(JSONObject().put("layers", org.json.JSONArray().put(
+            JSONObject().put("type", "background").put("paint", JSONObject().put("background-color", color)))))
+        assertTrue(dark("hsl(220, 1%, 11%)"))
+        assertTrue(dark("hsla(230, 60%, 20%, 1)"))
+        assertTrue(dark("rgb(12, 20, 30)"))
+        assertFalse(dark("hsl(60, 20%, 85%)"))
+        assertFalse(dark("hsl(55, 100%, 50%)"))
+        assertFalse(dark("rgba(240, 240, 230, 1)"))
+        // 縮尺で変わる色は、引いたときの色で決める
+        assertTrue(dark(org.json.JSONArray("""["interpolate",["linear"],["zoom"],9,"hsl(0,0%,8%)",13,"hsl(0,0%,90%)"]""")))
+        assertFalse(dark("hsl(a, b, c)"))
     }
 }
